@@ -47,6 +47,9 @@ window.bindTouchJoystick = function (base, onChange, options = {}) {
     base.addEventListener(type, event => { if (event.pointerId === pointer) reset(); });
   }
   addEventListener('blur', reset);
+  document.addEventListener('visibilitychange', () => {
+    if (document.hidden) reset();
+  });
   if (options.cacheBounds) {
     addEventListener('resize', reset);
     addEventListener('scroll', () => {
