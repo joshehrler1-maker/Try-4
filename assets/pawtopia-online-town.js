@@ -11,11 +11,7 @@
     $('online-title').textContent = 'Welcome to Pawtopia';
     $('online-intro').textContent = 'Meet your cat companion and make yourself at home.';
     $('online-arena-link').parentElement.hidden = true;
-    $('account-session').after($('entry-actions'));
-    if (!api) {
-      $('online-disabled').after($('entry-actions'));
-      $('entry-actions').hidden = false;
-    }
+    $('entry-actions').hidden = false;
   }
   if (!api) return;
   const duelCode = params.get('duel');
@@ -106,7 +102,10 @@
     $('online-features').hidden = !signedIn || fromHome;
     if (fromHome) {
       enterWorld.textContent = signedIn ? 'Continue to Pawtopia' : 'Continue as a guest';
-      $('entry-actions').hidden = false;
+      const actionRow = $('entry-actions');
+      const anchor = $(signedIn ? 'account-session' : 'password-signin');
+      if (anchor.nextElementSibling !== actionRow) anchor.after(actionRow);
+      actionRow.hidden = false;
     }
     if (!signedIn) {
       $('account-key').value = '';

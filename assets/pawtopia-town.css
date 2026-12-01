@@ -19,7 +19,13 @@ ul{padding-left:1.25rem}
 #feedback{position:sticky;top:0;background:#f9f2df;padding:.5rem .2rem;min-height:2.4rem;margin:0;z-index:1}
 section{scroll-margin-top:5rem}
 .foot{color:#554564;font-size:.9rem}
-@media(max-width:650px){.layout{grid-template-columns:1fr}nav{display:flex;flex-wrap:wrap}nav a{border:0}.banner{min-height:9rem}}
+@media(max-width:750px) {
+  .layout { grid-template-columns:minmax(0,1fr); }
+  .layout > main { min-width:0; }
+  .layout > nav { display:flex; flex-wrap:wrap; }
+  .layout > nav a { border:0; }
+  .banner { min-height:9rem; }
+}
 .town-map{position:relative;max-width:46rem;margin:.8rem auto;background:#4e773e;border:1px solid #785839;border-radius:.65rem;overflow:hidden;container-type:inline-size}
 .town-map img{display:block;width:100%;height:auto}
 .town-map a,.town-map a:last-child{position:absolute;left:var(--x);top:var(--y);transform:translate(-50%,-50%);display:grid;place-items:center;width:15%;min-height:8%;padding:.15em;border:2px solid #513469;border-radius:50%;background:#e3f7fc;color:#2b2141;text-align:center;text-decoration:none;line-height:1.05;font-size:clamp(.57rem,2.65cqw,1rem);box-shadow:0 2px 0 #231b34aa}
@@ -30,3 +36,25 @@ section{scroll-margin-top:5rem}
 #album li{border:1px solid #d6b875;border-radius:.45rem;padding:.45rem;background:#fff3d5;font-weight:700}
 #album img{display:block;width:100%;height:auto;aspect-ratio:16/9;object-fit:cover;border-radius:.25rem;margin-bottom:.35rem}
 #album .missing img{filter:grayscale(1);opacity:.65}
+
+.shop-map-directory { margin:.75rem 0; }
+.shop-map-directory summary { min-height:44px; align-content:center; font-weight:700; cursor:pointer; }
+.shop-directory {
+  display:grid;
+  grid-template-columns:repeat(auto-fit,minmax(min(100%,9rem),1fr));
+  gap:.45rem;
+  padding:0;
+  list-style:none;
+}
+.shop-directory a {
+  display:flex;
+  align-items:center;
+  min-height:44px;
+  padding:.4rem .55rem;
+  border:1px solid #d6b875;
+  border-radius:.55rem;
+  background:#fff3d5;
+  color:#442863;
+  font-weight:700;
+}
+.shop-directory a:hover { background:#ffebad; }

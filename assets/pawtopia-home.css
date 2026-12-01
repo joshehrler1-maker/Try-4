@@ -40,3 +40,24 @@
 @media(max-width:79rem){.home-directory{margin-inline:1rem}}
 @media(max-width:660px){.home-welcome img{max-height:16rem}.home-directory{margin-top:1rem}}
 @media(prefers-reduced-motion:reduce){html{scroll-behavior:auto}}
+
+.home-header .home-signin {
+  padding-inline:.85rem;
+  border:1px solid #ad8ec2;
+  color:#fff2d5;
+}
+.home-header .home-signin:hover { border-color:var(--home-gold); }
+.home-directory h2 { text-align:left; }
+@media(max-width:660px) {
+  .home-header nav { position:relative; }
+  .home-more { position:static; }
+  .home-more > div {
+    inset-inline:0;
+    min-width:0;
+  }
+  .home-more[open] > div {
+    display:grid;
+    grid-template-columns:repeat(2,minmax(0,1fr));
+  }
+  .home-more > div a { white-space:normal; }
+}

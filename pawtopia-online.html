@@ -4,12 +4,13 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="theme-color" content="#17182d">
 <title>Pawtopia Players | Super Paw Heroes</title>
 <link rel="stylesheet" href="assets/pawtopia-progress-center.css">
 <script defer src="assets/pawtopia-save.js"></script>
 <script defer src="assets/pawtopia-online-config.js?v=production-1"></script>
 <script defer src="assets/pawtopia-cloud-save.js?v=account-session-1"></script>
-<script defer src="assets/pawtopia-online-town.js?v=welcome-art-1"></script>
+<script defer src="assets/pawtopia-online-town.js?v=welcome-guest-20261201"></script>
 <style>
   main section { margin-block: 1.25rem; }
   form label, form button { margin-block: .4rem; }
@@ -25,7 +26,7 @@
 </style>
 
 <link rel="stylesheet" href="assets/super-paw-world-art.css?v=1">
-<link rel="stylesheet" href="assets/pawtopia-welcome.css?v=2">
+<link rel="stylesheet" href="assets/pawtopia-welcome.css?v=3">
 </head>
 <body>
 <main>
@@ -36,19 +37,19 @@
 
 <p id="account-links"><a href="pawtopia-town.html">Town Square</a> · <a href="pawtopia-progress.html#backup-title">Save backups</a></p>
 <section class="hero" id="online-hero">
+<p class="welcome-brand">Super Paw <b>Heroes</b></p>
 <h1 id="online-title">Pawtopia Players</h1>
 <p><a id="online-arena-link" href="pawtopia-battle-arena.html#arena-duels">Back to player battles</a></p>
 <p id="online-intro">Visit player shops, trade collectible pins, and join a club.</p>
 </section>
 <figure class="welcome-heroes">
-<img src="assets/whisker-luna-master.webp" alt="Whisker and Luna welcome you to Pawtopia" width="1229" height="1536" loading="lazy" decoding="async">
+<img src="assets/whisker-luna-master.webp" alt="Whisker and Luna welcome you to Pawtopia" width="1229" height="1536" decoding="async">
 </figure>
-<p id="online-disabled">Online features are awaiting server setup. You can still <a href="pawtopia-progress.html#backup-title">download your progress and move it to another device</a>.</p>
+<p id="online-disabled">Sign-in is unavailable right now. <a href="index.html#pawtopia">Continue as a guest</a> or <a href="pawtopia-progress.html#backup-title">download a save backup</a>.</p>
 <div id="online-enabled" hidden>
 <section aria-labelledby="account-title">
 <h2 id="account-title">Your Pawtopia account</h2>
 <p id="account-status" role="status"></p>
-<p id="entry-actions" hidden><a id="enter-world" href="index.html#pawtopia">Continue as a guest</a></p>
 <div id="account-recovery" hidden>
 <p><strong>Save your recovery code now.</strong> Keep it somewhere private. You can use it once to reset your password.</p>
 <input id="key-display" aria-label="One-time recovery code" readonly autocomplete="off">
@@ -67,6 +68,7 @@
 </div>
 <button type="submit">Sign in</button>
 </form>
+<p id="entry-actions" hidden><a id="enter-world" href="index.html#pawtopia">Continue as a guest</a></p>
 <details id="new-account-details" hidden><summary>Create a free account</summary>
 <form id="password-signup"><label for="signup-username">Username</label><input id="signup-username" name="username" type="text" maxlength="24" autocomplete="username" autocapitalize="off" spellcheck="false" required><label for="signup-password">Choose a password</label><input id="signup-password" name="password" type="password" maxlength="128" autocomplete="new-password" minlength="15" required>
 <p>Other players will see your username. Choose a nickname without personal information and a password with at least 15 characters.</p>
