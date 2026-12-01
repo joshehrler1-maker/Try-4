@@ -29,7 +29,7 @@ test('home invites parents to a free sample and offers the real book', () => {
   assert.equal(offers.url, 'https://payhip.com/b/rk4E5');
   assert.equal(offers.priceCurrency, 'USD');
   assert.match(offers.price, /^\d+\.\d{2}$/);
-  assert.ok(home.includes(`href="${offers.url}">Full Book on Payhip · ${offers.price}</a>`));
+  assert.ok(home.includes(`href="${offers.url}">Full Book on Payhip · ` + '$' + offers.price + '</a>'));
   assert.ok(home.includes('<meta property="og:image" content="' + approvedArt + '">'));
 });
 
