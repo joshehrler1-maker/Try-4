@@ -1,6 +1,6 @@
 /* Static public content only. Never cache accounts, money, or private operations. */
 'use strict';
-const CACHE = 'try4-public-v152-arena-tournament';
+const CACHE = 'try4-public-v153-site-quality';
 const FILES = ['crystal-professional.js','crystal-professional.css','face-review.js','assets/super-paw-rig.js','assets/whisker-luna-master.webp','assets/heroes-master.json','hero-models.html','approved-voices.js','voice-test.html','index.html','studio.html','studio.css','studio.js?v=creative-workspace-1','core.js','3d-games.html','super-paw-3d.html','cross-platform.css','cross-platform.js','app.js','manifest.webmanifest','app-icon.svg','offline.html','readiness.html','readiness.js','release-policy.json','super-paw-heroes.png','super-paw-wallpaper.png'];
 FILES.push("pawtopia-battle-art-gallery.html","assets/pawtopia-battle-art-gallery.css","assets/pawtopia-battle-art-gallery.js");
 FILES.push("assets/pawtopia-cat-flow.css");
@@ -9,14 +9,14 @@ FILES.push("pawtopia-battle-arena.html","assets/pawtopia-battle-arena.css","asse
 FILES.push("pawtopia-scout-trails.html","assets/pawtopia-scout-trails.css","assets/pawtopia-scout.js","assets/pawtopia-scout-trails.js");
 FILES.push("pawtopia-companions.html","pawtopia-arcade.html","crystal-regions/blue-tech-mines.html","crystal-regions/brown-earth-quarries.html","crystal-regions/cyan-frost-caverns.html","crystal-regions/green-life-groves.html","crystal-regions/indigo-shadow-tunnels.html","crystal-regions/orange-volcanic-depths.html","crystal-regions/pink-harmony-grotto.html","crystal-regions/purple-mystic-halls.html","crystal-regions/red-flame-caves.html","crystal-regions/yellow-light-ruins.html","assets/pawtopia-scenes.css","assets/scenes/pawtopia.webp","assets/scenes/cottage.webp","assets/scenes/arcade.webp","assets/scenes/catacombs.webp","assets/scenes/red-flame-caves.webp","assets/scenes/purple-mystic-halls.webp","assets/scenes/blue-tech-mines.webp","assets/scenes/green-life-groves.webp","assets/scenes/orange-volcanic-depths.webp","assets/scenes/cyan-frost-caverns.webp","assets/scenes/indigo-shadow-tunnels.webp","assets/scenes/yellow-light-ruins.webp","assets/scenes/pink-harmony-grotto.webp","assets/scenes/brown-earth-quarries.webp","assets/whisker-luna-master.png","assets/pawtopia-atlas.css","assets/crystal-regions.css","assets/pawtopia-save.js","assets/pawtopia-pet-bond.js","assets/companion-cottage.css","assets/companion-cottage.js");
 FILES.push('enemy-3d-prototype.html','assets/animation/enemy-3d-prototype-v1.js?v=3d-ten-polished-12b6180','enemy-motion-lab.html');
-FILES.push("pawtopia-town.html","assets/pawtopia-town.js","assets/pawtopia-town.css");
+FILES.push("pawtopia-town.html","assets/pawtopia-town.js","assets/pawtopia-town.css","assets/pawtopia-town.css?v=20261201");
 FILES.push("assets/scenes/town-market.webp","assets/scenes/town-bank.webp","assets/scenes/town-well.webp","assets/scenes/town-trading.webp","assets/scenes/town-arena.webp","assets/scenes/town-gazette.webp");
 FILES.push("assets/pawcade-visuals.css","assets/scenes/pawcade-flame.webp","assets/scenes/pawcade-mystic.webp");
 FILES.push("assets/scenes/town-shop-map.webp");
 FILES.push("assets/pawtopia-explore.css","assets/scenes/games-world-map.webp","assets/scenes/cottage-world-map.webp","assets/scenes/crystal-world-map.webp");
 FILES.push(...['maine-coon','siamese','bengal','british-shorthair','ragdoll','sphynx'].map(breed => 'assets/scenes/adopt-' + breed + '.webp'));
 FILES.push("assets/scenes/adopt-catalog-1.webp","assets/scenes/adopt-catalog-2.webp");
-FILES.push("assets/pawtopia-home.css","assets/pawtopia-hub.css","assets/pawtopia-hub.js","assets/pawtopia-storybook.css","assets/pawtopia-adventure-map.svg","assets/pawtopia-world-shell.css");
+FILES.push("assets/pawtopia-home.css","assets/pawtopia-home.css?v=20261201","assets/pawtopia-hub.css","assets/pawtopia-hub.js","assets/pawtopia-storybook.css","assets/pawtopia-adventure-map.svg","assets/pawtopia-world-shell.css");
 FILES.push("guest-arcade.html","assets/guest-arcade.js","assets/guest-arcade-catalog.json");
 FILES.push("guest-3d-arcade.html","assets/guest-3d-arcade.js","assets/guest-3d-catalog.json");
 FILES.push("pawcade-collection.html","assets/pawcade-collection.js","assets/pawcade-collection.css");
@@ -32,9 +32,11 @@ FILES.push(
   'assets/pawcade-side-scroll-no-badges-v2.js?v=approved-opening-art-batch1',
   'assets/pawcade-side-scroll-no-badges-v2.js?v=steamworks-parry-range',
   'assets/pawcade-side-scroll-no-badges-v2.js?v=swept-hostile-rounds-20261120',
+  'assets/pawcade-side-scroll-no-badges-v2.js?v=walljump-grace-20261130',
   'assets/pawcade-side-scroll.css?v=landscape-controls-68386cd',
   'assets/platform-worlds.js', 'assets/game-fullscreen.css', 'assets/game-fullscreen.js',
   'assets/touch-joystick.css', 'assets/touch-joystick.js', 'assets/touch-joystick.js?v=pointer-stability-v1', 'assets/whisker-luna-master.webp',
+  'assets/touch-joystick.js?v=visibility-reset-20261129',
   ...['levels','sprites','enemies','heroes','terrain','stage-props','combat','landmarks','guardians']
     .map(name => 'assets/scenes/platform-' + name + '.webp')
 );
