@@ -23,8 +23,13 @@ test('canon art stays original and present', () => {
 test('home invites parents to a free sample and offers the real book', () => {
   assert.ok(home.includes('For parents &amp; caregivers: try 3 free printable coloring pages'));
   assert.ok(home.includes('href="coloring-book.html"'));
-  assert.ok(home.includes('href="https://payhip.com/b/rk4E5"'));
-  assert.ok(home.includes('Full Book on Payhip · $7.99'));
+  const schema = crystal.match(/<script type="application\/ld\+json">([\s\S]*?)<\/script>/);
+  assert.ok(schema, 'Crystal Catacombs needs a structured product offer');
+  const { offers } = JSON.parse(schema[1]);
+  assert.equal(offers.url, 'https://payhip.com/b/rk4E5');
+  assert.equal(offers.priceCurrency, 'USD');
+  assert.match(offers.price, /^\d+\.\d{2}$/);
+  assert.ok(home.includes(`href="${offers.url}">Full Book on Payhip · ${offers.price}</a>`));
   assert.ok(home.includes('<meta property="og:image" content="' + approvedArt + '">'));
 });
 
