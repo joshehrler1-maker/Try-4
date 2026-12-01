@@ -209,6 +209,7 @@ const arenaHtml = await readFile(new URL('../pawtopia-battle-arena.html',import.
 
 function browserArena(call, player) {
   const listeners = new Map(), timers = new Map(), windowListeners = new Map(), cache = new Map();
+  const pendingRequests = new Set();
   let timerId = 0, paints = 0;
   let pets = [{breed:'Bengal',name:'First cat',battleId:'first'},{breed:'Bengal',name:'Second cat',battleId:'second'}];
   const controls = new Map([...arenaHtml.matchAll(/id="(duel-[^"]+)"/g)].map(([,id])=>[id,{
@@ -224,9 +225,15 @@ function browserArena(call, player) {
     PawtopiaOnline:{
       key:()=>player,
       async call(path,method,body) {
-        const response = await call(player,path,body);
-        if (response.status >= 400) throw Object.assign(new Error(response.body.error),{status:response.status});
-        return response.body;
+        const request = call(player,path,body);
+        pendingRequests.add(request);
+        try {
+          const response = await request;
+          if (response.status >= 400) throw Object.assign(new Error(response.body.error),{status:response.status});
+          return response.body;
+        } finally {
+          pendingRequests.delete(request);
+        }
       }
     },
     PawtopiaSave:{read:()=>({companion:pets[0],otherCompanions:pets.slice(1)})},
@@ -244,7 +251,12 @@ function browserArena(call, player) {
     clearTimeout:id=>timers.delete(id)
   };
   runInNewContext(arenaScript,context);
-  const flush = async()=>{for(let i=0;i<5;i++) await new Promise(resolve=>setImmediate(resolve));};
+  const flush = async () => {
+    do {
+      await Promise.allSettled(pendingRequests);
+      await new Promise(setImmediate);
+    } while (pendingRequests.size);
+  };
   return {
     flush,control:id=>controls.get('duel-'+id),
     async click(id) { await listeners.get('duel-'+id+' click')(); await flush(); },
