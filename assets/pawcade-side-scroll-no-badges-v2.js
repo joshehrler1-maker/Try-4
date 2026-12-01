@@ -1735,6 +1735,8 @@
       player.vx=-player.wall*295;
       player.wallLock=.16;
       player.wall=0;
+      player.coyote=0;
+      player.jumps=Math.max(1,player.jumps);
       player.jumpBuffer=0;
       player.jumpCut=true;
       return;
