@@ -4,14 +4,17 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="theme-color" content="#263459">
-<meta name="description" content="Preview original animated battle artwork and all four fighting moves for all 56 Super Paw Heroes adopted cat breeds. Free, no signup or purchases.">
+<meta name="description" content="Preview all 56 Pawtopia cat fighters, 207 dog challengers, and Baron Brasswhirl in the animated Battle Art Gallery.">
 <link rel="canonical" href="https://joshehrler1-maker.github.io/Try-4/pawtopia-battle-art-gallery.html">
-<title>56-Cat Battle Art Gallery | Super Paw Heroes</title>
-<link rel="stylesheet" href="assets/pawtopia-battle-art-gallery.css">
+<title>Pawtopia Battle Art Gallery | Super Paw Heroes</title>
+<link rel="stylesheet" href="assets/pawtopia-battle-art-gallery.css?v=fighter-designs-1">
 <link rel="stylesheet" href="assets/pawtopia-cat-flow.css">
 <script defer src="assets/pawtopia-battle-data.js"></script>
 <script defer src="assets/pawtopia-battle-character-art.js?v=arena-polish-1"></script>
 <script defer src="assets/pawtopia-battle-art-gallery.js"></script>
+<script defer src="assets/pawtopia-battle-foe-art.js?v=grounded-1"></script>
+<script defer src="assets/pawtopia-battle-3d.js?v=fighter-designs-1"></script>
+<script defer src="assets/pawtopia-fighter-showcase.js?v=1"></script>
 
 <link rel="stylesheet" href="assets/super-paw-world-art.css?v=1">
 </head>
@@ -33,12 +36,34 @@
 
 <section class="intro">
 <div>
-<p class="eyebrow">Battle art workshop · 56 approved cat breeds</p>
-<h1 id="gallery-title">The 56 Cat Champions</h1>
-<p>See how each cat moves, guards, swipes and launches its own signature skill. Their faces are based on the approved original adoption artwork, with individually illustrated bodies and vector attack effects.</p>
+<h1 id="gallery-title">Battle Art Gallery</h1>
+<p>Meet all 56 cat fighters and 207 dog challengers, then inspect Baron Brasswhirl. Turn the 3D fighters to see their coats, ears, paws, and tails up close.</p>
 <p><a class="primary" href="pawtopia-battle-arena.html">Play the Battle Arena</a></p>
 </div>
 <img src="assets/scenes/town-arena.webp" width="500" height="500" loading="lazy" alt="Pawtopia's original training arena">
+</section>
+<section class="workshop" aria-labelledby="showcase-title">
+<h2 id="showcase-title">3D fighter showcase</h2>
+<div class="controls">
+<label for="showcase-group">Roster</label>
+<select id="showcase-group">
+<option value="cats">56 cat fighters</option>
+<option value="dogs">207 dog challengers</option>
+<option value="boss">Baron Brasswhirl</option>
+</select>
+<label for="showcase-fighter">Fighter</label>
+<select id="showcase-fighter"></select>
+</div>
+<div class="showcase-stage" id="showcase-stage">
+<canvas id="showcase-canvas" role="img" aria-label="3D fighter preview"></canvas>
+<img id="showcase-art" alt="" hidden>
+</div>
+<div class="showcase-controls">
+<label for="showcase-angle">View angle</label>
+<input id="showcase-angle" type="range" min="-180" max="180" step="5" value="30">
+<button id="showcase-animate" type="button">Play move</button>
+</div>
+<p class="caption" id="showcase-caption" aria-live="polite"></p>
 </section>
 <section class="workshop" aria-labelledby="workshop-title">
 <h2 id="workshop-title">Choose any cat and preview its animation</h2>
@@ -86,7 +111,7 @@
 </details>
 <section class="info">
 <h2>How these fight animations work</h2>
-<p>Each breed has its own fur and marking design, body, paw and tail details, six animated drawings per action, and a unique signature symbol. They are lightweight original vector artworks using the existing adoption pictures as face textures. They are not individually hand-painted feature-film frames.</p>
+<p>Each breed has its own fur and marking design, body, paw and tail details, six animated drawings per action, and a unique signature symbol. They are lightweight original vector artworks using the existing adoption pictures as face textures. </p>
 <p>This is a visual-only preview: it does not modify your adopted cats, spend Paw Coins, level a pet, or change battle progress. The same characters appear in the <a href="pawtopia-battle-arena.html">Battle Arena</a>.</p>
 </section>
 </main>

@@ -167,6 +167,118 @@
     }
     return p;
   }
+  // Width, height, chest depth, skull width, muzzle projection, ear size, and leg thickness.
+  // Values follow the adopted breed art in catalog order.
+  const catAnatomy={
+    'Maine Coon':[1.11,1.08,1.12,1.08,1.16,1.16,1.12],
+    'Siamese':[.83,1.06,.88,.84,1.02,1.16,.80],
+    'Bengal':[.97,1.03,1.06,.96,1.12,.90,1.02],
+    'British Shorthair':[1.16,.95,1.12,1.16,.72,.81,1.15],
+    'Ragdoll':[1.08,1.09,1.13,1.05,.93,.96,1.10],
+    'Sphynx':[.89,.98,1.08,.89,.9,1.28,.85],
+    'Abyssinian':[.91,1.02,.94,.90,1.03,1.13,.87],
+    'American Bobtail':[1.07,1.00,1.10,1.06,1.04,1.00,1.04],
+    'American Curl':[.96,1.00,.98,.98,.96,1.06,.90],
+    'American Shorthair':[1.03,1.00,1.05,1.04,.95,.92,1.03],
+    'American Wirehair':[1.05,.99,1.04,1.03,.98,.90,1.01],
+    'Balinese':[.84,1.04,.90,.86,1.06,1.11,.83],
+    'Birman':[1.07,1.02,1.10,1.08,.87,.86,1.02],
+    'Bombay':[.99,1.00,1.02,1.06,.85,.86,.96],
+    'Burmese':[1.01,.97,1.05,1.07,.86,.87,1.00],
+    'Burmilla':[.97,1.00,1.02,1.00,.89,.94,.96],
+    'Chartreux':[1.12,.98,1.17,1.07,.94,.84,.96],
+    'Cornish Rex':[.80,1.05,.87,.83,1.05,1.18,.78],
+    'Devon Rex':[.89,.94,1.04,.98,.84,1.31,.82],
+    'Egyptian Mau':[.91,1.04,.93,.94,1.02,1.05,.85],
+    'European Shorthair':[1.00,1.00,1.01,1.02,.96,.98,1.00],
+    'Exotic Shorthair':[1.16,.92,1.17,1.19,.59,.76,1.15],
+    'Havana Brown':[.95,1.00,.96,.89,1.12,1.08,.90],
+    'Japanese Bobtail':[.87,1.01,.93,.90,1.00,1.08,.85],
+    'Khao Manee':[.91,1.02,.94,.94,.93,1.07,.89],
+    'Korat':[.96,.96,1.08,1.03,.91,1.05,.92],
+    'LaPerm':[.95,.98,.98,.94,1.01,.98,.92],
+    'Lykoi':[.87,1.00,.95,.94,1.08,1.07,.85],
+    'Manx':[1.10,.96,1.13,1.08,.91,.88,1.08],
+    'Nebelung':[.91,1.07,.95,.92,1.00,1.02,.87],
+    'Norwegian Forest Cat':[1.13,1.10,1.12,.98,1.11,1.10,1.13],
+    'Ocicat':[1.01,1.05,1.05,.98,1.07,1.03,1.02],
+    'Oriental Shorthair':[.79,1.08,.84,.80,1.15,1.32,.76],
+    'Persian':[1.19,.92,1.20,1.20,.55,.75,1.14],
+    'Peterbald':[.80,1.07,.88,.83,1.13,1.20,.77],
+    'Pixiebob':[1.11,1.04,1.13,1.05,1.10,.87,1.13],
+    'Ragamuffin':[1.17,1.05,1.15,1.13,.89,.87,1.10],
+    'Russian Blue':[.90,1.04,.93,.93,.96,1.06,.87],
+    'Savannah':[.89,1.17,.95,.88,1.10,1.33,.86],
+    'Scottish Fold':[1.10,.95,1.08,1.13,.79,.74,1.01],
+    'Selkirk Rex':[1.13,1.00,1.12,1.11,.84,.90,1.08],
+    'Siberian':[1.16,1.03,1.16,1.10,.95,1.00,1.11],
+    'Singapura':[.87,.89,.92,.98,.90,1.15,.82],
+    'Snowshoe':[.97,1.01,1.02,.97,.97,1.01,.93],
+    'Somali':[.93,1.03,.98,.94,1.04,1.12,.88],
+    'Tonkinese':[.94,1.00,.96,.94,.94,1.04,.90],
+    'Toyger':[1.07,1.01,1.12,1.02,1.13,.87,1.05],
+    'Turkish Angora':[.88,1.05,.92,.91,1.02,1.10,.82],
+    'Turkish Van':[1.08,1.06,1.09,1.00,1.02,.99,1.06],
+    'York Chocolate':[1.02,1.03,1.03,1.01,.96,1.02,.99],
+    'Australian Mist':[1.00,.98,1.01,1.06,.90,.95,.95],
+    'Cymric':[1.15,.96,1.14,1.12,.91,.91,1.10],
+    'Donskoy':[.94,1.00,1.08,.96,1.05,1.20,.90],
+    'German Rex':[.97,.98,1.00,1.02,.90,1.00,.93],
+    'Kurilian Bobtail':[1.10,1.01,1.12,1.09,.98,.92,1.10],
+    'Sokoke':[.90,1.09,.93,.88,1.02,1.07,.87]
+  };
+  // Distinctive silhouettes where a breed departs from its build family.
+  const dogDetails={
+    'Pomeranian':{ears:'upright',tail:'plume',coat:'silky',leg:27,colors:['#b46733','#f6d7a3','#874620']},
+    'Maltese':{ears:'long',tail:'plume',coat:'silky'},
+    'Chinese Crested':{ears:'upright',tail:'feather',coat:'crest',leg:40},
+    'Pug':{ears:'fold',tail:'curved',muzzle:3,coat:'mask',colors:['#c9a47a','#ecceaa','#32282d']},
+    'Pekingese':{ears:'long',tail:'plume',muzzle:3,coat:'mane',leg:22},
+    'Shih Tzu':{ears:'long',tail:'plume',muzzle:4,coat:'silky',leg:25},
+    'French Bulldog':{ears:'butterfly',tail:'nub',muzzle:5,coat:'mask'},
+    'Boston Terrier':{ears:'upright',tail:'nub',muzzle:5},
+    'Basset Hound':{ears:'long',tail:'upright',leg:20,muzzle:22,coat:'saddle',colors:['#a76437','#fff0dd','#302927']},
+    'Bloodhound':{ears:'long',tail:'straight',muzzle:23,coat:'mask',colors:['#985b37','#d5a677','#493027']},
+    'Dachshund':{ears:'drop',tail:'straight',leg:20,muzzle:22,coat:'points',colors:['#332a29','#d59862','#1d2029']},
+    'Pembroke Welsh Corgi':{ears:'butterfly',tail:'nub',leg:24,coat:'blaze',colors:['#c68248','#f8e8d0','#7b4b2f']},
+    'Cardigan Welsh Corgi':{ears:'butterfly',tail:'feather',leg:25,coat:'merle',colors:['#748092','#f3e6df','#33374c']},
+    'Italian Greyhound':{ears:'half',tail:'whip',leg:53,muzzle:23,coat:'solid',colors:['#7a818d','#dad7d4','#494852']},
+    'Greyhound':{ears:'half',tail:'whip',leg:56,muzzle:24,coat:'brindle'},
+    'Whippet':{ears:'half',tail:'whip',leg:55,muzzle:23,coat:'blaze'},
+    'Borzoi':{ears:'half',tail:'feather',leg:59,muzzle:31,coat:'silky',colors:['#e9d8c2','#fff4e6','#a9775e']},
+    'Afghan Hound':{ears:'long',tail:'curved',leg:56,muzzle:23,coat:'silky',colors:['#bd9567','#e9c899','#413837']},
+    'German Shepherd Dog':{ears:'upright',tail:'feather',muzzle:23,coat:'saddle',colors:['#b58551','#e2b780','#292733']},
+    'Belgian Malinois':{ears:'upright',tail:'straight',muzzle:21,coat:'mask',colors:['#b9834e','#ca9b69','#322c32']},
+    'Siberian Husky':{ears:'upright',tail:'plume',coat:'blaze',eyes:'#93c9e8',colors:['#596475','#f1ebdf','#303645']},
+    'Alaskan Malamute':{ears:'upright',tail:'plume',coat:'blaze',colors:['#62606b','#e7ddd0','#463e48']},
+    'Shiba Inu':{ears:'upright',tail:'curved',coat:'cream',colors:['#bc6b37','#f9e7cb','#8e5332']},
+    'Chow Chow':{ears:'fold',tail:'plume',coat:'mane',muzzle:10,colors:['#a56540','#e6be88','#663337']},
+    'Poodle':{ears:'long',tail:'pom',coat:'poodle',leg:48,colors:['#e4c5a4','#fff1dc','#aa7d6b']},
+    'Bichon Frise':{ears:'drop',tail:'pom',coat:'curly',colors:['#e5e0db','#fff1e5','#bfb8bc']},
+    'Puli':{ears:'drop',tail:'curved',coat:'corded',colors:['#38363f','#625a69','#21222d']},
+    'Komondor':{ears:'drop',tail:'feather',coat:'corded',colors:['#d9cdb8','#fff0d6','#9e8f80']},
+    'Dalmatian':{ears:'drop',tail:'whip',leg:47,coat:'spots',colors:['#e9e4db','#fff4e6','#292733']},
+    'Australian Shepherd':{ears:'half',tail:'nub',coat:'merle',eyes:'#9ad6ec',colors:['#81879d','#f5e4cc','#38394e']},
+    'Golden Retriever':{ears:'drop',tail:'feather',coat:'silky'},
+    'Flat-Coated Retriever':{ears:'drop',tail:'feather',coat:'silky',colors:['#302d34','#66525a','#1d1d27']},
+    'Doberman Pinscher':{ears:'fold',tail:'short',muzzle:24,leg:49,coat:'points',colors:['#302c36','#b57c4b','#201e26']},
+    'Great Dane':{ears:'fold',tail:'whip',muzzle:22,leg:57,coat:'merle',colors:['#c5c0b9','#faf0df','#393646']},
+    'Saint Bernard':{ears:'drop',tail:'feather',coat:'blaze',colors:['#a16545','#efe4d4','#484037']},
+    'Bernese Mountain Dog':{ears:'drop',tail:'feather',coat:'tricolor',colors:['#333141','#f2e5d4','#a96a44']},
+    'Newfoundland':{ears:'drop',tail:'feather',coat:'mane',colors:['#38333d','#756069','#23212f']},
+    'Great Pyrenees':{ears:'drop',tail:'plume',coat:'mane',colors:['#dfd7c6','#faf0dc','#b8a696']}
+  };
+  function designFor(actor){
+    if(!actor)return null;
+    if(!actor.dog)return catAnatomy[actor.breed]||null;
+    const [back,depth,head,leg,paw,muzzle,ears,tail,coat,fur,light,dark]=actor.shape;
+    const details=Object.hasOwn(dogDetails,actor.breed)?dogDetails[actor.breed]:{};
+    const seed=Array.from(actor.id).reduce((value,char)=>(Math.imul(value,31)+char.charCodeAt(0))>>>0,7);
+    const [base,cream,shade]=details.colors||[fur,light,dark];
+    return {back,depth,head,paw,leg:details.leg??leg,muzzle:details.muzzle??muzzle,ears:details.ears||ears,
+      tail:details.tail||tail,coat:details.coat||coat,base,cream,shade,eyes:details.eyes||'#a66a46',
+      seed:(seed%509)/37};
+  }
   function profileFor(actor,foe=false){
     if(foe){
       const [label,technique,spread,depth,crouch,lead]=houndStyles[(actor.rank||1)-1]||houndStyles[0];
@@ -255,7 +367,7 @@
     }
     return p;
   }
-  function create(canvas,stage,{floorOnly=false,chase=false}={}) {
+  function create(canvas,stage,{floorOnly=false,chase=false,showcase=false}={}) {
     if(!canvas||!stage)return null;
     let gl;
     try{gl=canvas.getContext('webgl',{alpha:true,antialias:true,premultipliedAlpha:false});}catch{return null;}
@@ -305,8 +417,22 @@
             mark=smoothstep(.26,.83,p.z*.76-p.y*.40)*.82;
           }else if(coat.y<5.5){
             mark=smoothstep(.19,.88,-p.y*.72+p.x*.12)*.58;
-          }else {
+          }else if(coat.y<6.5){
             mark=.15+.10*sin(p.y*6.2+p.x*3.2);
+          }else if(coat.y<7.5){
+            mark=smoothstep(.12,.32,p.y+.32*p.z+.11*sin(p.z*7.0+coat.z))*.94;
+          }else if(coat.y<8.5){
+            mark=(1.0-smoothstep(.17,.38,abs(p.x)+.45*abs(p.y+.1)))*smoothstep(-.18,.36,p.z);
+          }else if(coat.y<9.5){
+            mark=smoothstep(.18,.56,sin(p.x*11.0+p.y*9.0)*sin(p.z*8.0+coat.z))*.84;
+          }else if(coat.y<10.5){
+            mark=smoothstep(.12,.90,sin(p.y*15.0+p.z*4.0+sin(p.x*6.0)+coat.z))*.80;
+          }else if(coat.y<11.5){
+            vec2 d=fract(vec2(atan(p.z,p.x)*2.7,p.y*4.5)+vec2(coat.z,.28))-.5;
+            float edge=length(d*vec2(1.0,1.25))+.035*sin(d.x*33.0+d.y*27.0);
+            mark=smoothstep(.075,.125,edge)*(1.0-smoothstep(.19,.27,edge))*.86;
+          }else{
+            mark=(1.0-smoothstep(.10,.55,p.y+.30*abs(p.x)))*.83;
           }
           if(coat.w>.5) mark*=.79;
           float grain=sin(p.x*151.0+p.z*103.0+sin(p.y*17.0)*4.0)
@@ -365,6 +491,7 @@
     }
 
     let meshInUse=null,pet=null,foe=null,style=null,petStance=null,foeStance=null,efficient=false,visible=true,raf=0,lost=false,lastFrame=0;
+    let catDesign=null,dogDesign=null,showcaseAngle=.46;
     const reduced=window.matchMedia?.('(prefers-reduced-motion: reduce)');
     const tracks={pet:{name:'idle',time:0,duration:1,end:'idle'},foe:{name:'idle',time:0,duration:1,end:'idle'}};
     let impact=null;
@@ -456,7 +583,8 @@
       gl.depthMask(true);
     }
     function actorMatrices(x,p,direction,scale) {
-      const yaw=turnY(direction*((chase?1.24:.44)+p.turn)), dimensions=size(scale,scale,scale);
+      const yaw=turnY(showcase?showcaseAngle+direction*p.turn:direction*((chase?1.24:.44)+p.turn));
+      const dimensions=size(scale,scale,scale);
       const root=multiply(multiply(multiply(position(x,p.lift-p.stance.crouch,p.z),
         tilt(-p.bend*direction)),yaw),dimensions);
       const feet=multiply(multiply(position(x,p.lift>.04?p.lift:0,p.z),yaw),dimensions);
@@ -474,16 +602,14 @@
       }
     }
     function catModel(root,feet,a,p,t) {
-      const stocky=['British Shorthair','Exotic Shorthair','Persian','Cymric','Manx','Chartreux','Selkirk Rex'].includes(a.breed);
-      const rangy=['Siamese','Oriental Shorthair','Savannah','Cornish Rex','Peterbald','Balinese','Sphynx'].includes(a.breed);
-      const build=stocky?1.12:rangy?.85:1, height=stocky?.93:rangy?1.09:1;
-      root=multiply(root,size(build,height,stocky?1.1:1));
-      feet=multiply(feet,size(build,height,stocky?1.1:1));
+      const [build,height,chest,shape,projection,earSize,limbWidth]=catDesign||[1,1,1,1,1,1,1];
+      root=multiply(root,size(build,height,chest));
+      feet=multiply(feet,size(build,height,chest));
       const long=a.tail==='plume'||a.ears==='tuft';
-      const slim=['large','curl'].includes(a.ears)&&a.tail!=='plume';
-      const flatFace=['Persian','Exotic Shorthair','British Shorthair'].includes(a.breed);
-      const shape=.93+(a.uniq%8)*.018, fur=a.fur, trim=a.shade, marks=a.marks, jewel=a.color;
-      const coat=a.pattern==='skin'?null:{params:[long?1.0:.76,patternTypes[a.pattern]||5,(a.uniq%17)*.43,0],shade:trim};
+      const slim=build<.96;
+      const fur=a.fur, trim=a.shade, marks=a.marks, jewel=a.color;
+      const pattern=a.breed==='Bengal'?11:patternTypes[a.pattern]||5;
+      const coat=a.pattern==='skin'?null:{params:[long?1.0:.76,pattern,(a.uniq%17)*.43,0],shade:pattern===11?marks:trim};
       const faceCoat=coat?{params:[...coat.params.slice(0,3),1],shade:trim}:null;
       const neutralCoat=coat?{params:[coat.params[0],5,coat.params[2],0],shade:trim}:null;
       const pawColor=a.pattern==='point'&&!['Birman','Snowshoe'].includes(a.breed)?trim:fur;
@@ -503,30 +629,42 @@
       draw(root,[0,1.343,.405],[.063,.074,.035],jewel,{metal:.65});
 
       draw(root,[0,1.934,.116],[.505*shape,slim?.437:.417,.388],fur,{coat:faceCoat});
-      draw(root,[0,1.72,.307],[flatFace?.387:.332,.225,.218],a.pattern==='point'?trim:fur,{coat:faceCoat});
-      draw(root,[0,1.685,.442],[.189,.096,.103],cheekColor,{coat:neutralCoat});
-      const muzzleZ=flatFace?.493:.535;
+      draw(root,[0,1.72,.307],[.331*shape,.225,.218*projection],a.pattern==='point'?trim:fur,{coat:faceCoat});
+      const muzzleZ=.31+.215*projection;
+      draw(root,[0,1.685,muzzleZ-.076],[.186*shape,.097,.112*projection],cheekColor,{coat:neutralCoat});
+      if(a.pattern==='skin'){
+        for(let i=0;i<3;i++)draw(root,[0,2.045+i*.054,.477-i*.023],
+          [.133-i*.022,.012,.019],trim,{shape:'detail'});
+      }
+      if(a.breed==='Snowshoe'){
+        draw(root,[0,1.91,.473],[.085,.174,.029],fur,{shape:'almond',rotate:tilt(PI)});
+      }
       const noseColor=a.pattern==='point'||a.fur==='#30313c'?'#4f3a46':'#8e5660';
       draw(root,[0,1.792,muzzleZ+.096],[.058,.044,.033],noseColor,{shape:'cone',rotate:tilt(PI),metal:.43});
       draw(root,[0,1.742,muzzleZ+.081],[.011,.035,.009],'#674550',{shape:'detail'});
       for(const side of [-1,1]){
-        const earX=side*(slim?.397:.366),fold=a.ears==='fold',round=a.ears==='round'||fold;
-        const earY=round?2.263:2.365+(a.ears==='large'?.076:0);
-        const earHeight=round?.156:a.ears==='large'?.303:.252;
+        const earX=side*(slim?.397:.366)*shape,fold=a.ears==='fold',round=a.ears==='round'||fold;
+        const earY=fold?2.194:round?2.263:2.31+(a.ears==='large'?.056:0)+(earSize-1)*.17;
+        const earHeight=(round?.156:a.ears==='large'?.303:.252)*earSize;
         const earTurn=side*(a.ears==='curl'?-.39:-.225);
         const rotation=tilt(earTurn);
         draw(root,[earX,earY,.043],[round?.144:.144,earHeight,.099],fur,
           {shape:round?'round':'cone',rotate:rotation,coat:neutralCoat});
         draw(root,[earX,earY-.026,.125],[.088,earHeight*.59,.030],
           a.pattern==='point'?trim:'#ad777c',{shape:round?'round':'cone',rotate:rotation});
+        if(fold)draw(root,[earX,earY-.041,.144],[.104,.063,.094],fur,
+          {shape:'detail',rotate:tilt(earTurn),coat:neutralCoat});
+        if(a.ears==='curl')draw(root,[earX+side*.034,earY+.104,-.024],[.068,.108,.068],fur,
+          {rotate:turnX(-.9),coat:neutralCoat});
         if(a.ears==='tuft')draw(root,[earX+side*.025,earY+.21,.021],[.031,.093,.026],trim,
           {shape:'cone',rotate:tilt(earTurn-side*.08),coat:neutralCoat});
 
-        const blink=Math.max(.1,p.eyes),eyeY=1.956+p.step*.07,eyeX=side*.204;
-        const eyeAngle=tilt(side*.18),eyeZ=.440;
+        const blink=Math.max(.1,p.eyes),eyeY=1.956+p.step*.07,eyeX=side*.204*shape;
+        const eyeAngle=tilt(side*(slim?.24:.12)),eyeZ=.440;
+        const eyeColor=a.breed==='Khao Manee'&&side===1?'#dbad62':a.eyes;
         draw(root,[eyeX,eyeY,eyeZ],[.134,.082*blink,.068],'#342b35',{shape:'almond',rotate:eyeAngle});
         if(blink>.23){
-          draw(root,[eyeX+side*.011,eyeY,eyeZ+.044],[.108,.059*blink,.042],a.eyes,
+          draw(root,[eyeX+side*.011,eyeY,eyeZ+.044],[.108,.059*blink,.042],eyeColor,
             {shape:'almond',rotate:eyeAngle,metal:.38});
           draw(root,[eyeX+side*.014,eyeY-.004,eyeZ+.077],[.019,.055*blink,.018],'#171925',
             {shape:'detail',rotate:tilt(side*.07),metal:.42});
@@ -555,17 +693,17 @@
         const kicking=p.kicking===side;
         const toe=[side*p.stance.spread,.100+Math.max(0,step)*.31,.20+(lead?1:-1)*p.stance.depth+step*.42];
         if(kicking){toe[0]+=side*p.arcKick;toe[1]+=p.knee;toe[2]+=p.kick;}
-        leg(root,feet,hip,toe,slim?.099:.119,pawColor,.05,neutralCoat);
+        leg(root,feet,hip,toe,.116*limbWidth,pawColor,.05,neutralCoat);
         catPaw(feet,toe,pawColor,neutralCoat);
 
         const reach=lead?p.paw:p.offhand, stanceGuard=p.stance.depth*(lead?1:.46), lift=p.overhead*(lead?1:.36);
         const shoulder=[side*.324,1.203,.018];
         const elbow=[side*(.405+reach*.17),.96+reach*.19+p.curl*.19+lift*.52,.16+reach*.21+stanceGuard];
         const hand=[side*(.35-reach*.10),.83+reach*.43+p.curl*.40+lift,.25+reach*.66+stanceGuard];
-        if(chase)skinLimb(root,shoulder,elbow,hand,.125,fur,neutralCoat);
+        if(chase)skinLimb(root,shoulder,elbow,hand,.122*limbWidth,fur,neutralCoat);
         else{
-          limb(root,shoulder,elbow,.109,fur,.05,neutralCoat);
-          limb(root,elbow,hand,.094,pawColor,.05,neutralCoat);
+          limb(root,shoulder,elbow,.109*limbWidth,fur,.05,neutralCoat);
+          limb(root,elbow,hand,.094*limbWidth,pawColor,.05,neutralCoat);
         }
         catPaw(root,hand,pawColor,neutralCoat,true);
       }
@@ -580,27 +718,120 @@
         draw(root,last,[thick*.58,thick*.64,thick*.58],fur,{shape:'detail',coat:neutralCoat});
       }
     }
-    function houndModel(root,feet,a,p,t) {
-      if(chase&&a.dog){
-        const fur=a.breed==='Chihuahua'?'#be895c':a.color,cream=a.rank%2?'#edd6ac':'#beb0a4',nose='#292232';
-        const stocky=a.rank>=6?1.18:1;
-        draw(root,[0,.79,0],[.31*stocky,.36,.58],fur);
-        draw(root,[0,.99,.34],[.27,.37,.29],cream);
-        draw(root,[0,1.38,.48],[.36,.35,.32],fur);
-        draw(root,[0,1.28,.75],[.21,.145,.25],cream);
-        draw(root,[0,1.34,.958],[.096,.067,.065],nose);
-        for(const k of [-1,1]){
-          draw(root,[k*.26,1.72,.48],[.15,a.rank<4?.32:.20,.10],fur,{shape:'cone',rotate:tilt(-k*.29)});
-          draw(root,[k*.26,1.73,.54],[.082,.17,.05],'#bd837e',{shape:'cone',rotate:tilt(-k*.29)});
-          draw(root,[k*.18,1.45,.743],[.073,.084,.044],nose);
-          draw(root,[k*.18-.018,1.478,.776],[.019,.019,.012],'#fff8df');
-          for(const j of [-1,1]){
-            const step=k*j*p.step*.42;
-            draw(feet,[k*.205,.43,j*.34+step*.5],[.104,.33,.115],fur,{rotate:turnX(step)});
-            draw(feet,[k*.205,.13,j*.34+.055+step],[.108,.08,.147],cream);
-          }
+    const dogPatterns={
+      spots:2,merle:9,brindle:10,saddle:7,blaze:8,tuxedo:12,tricolor:12,cream:12,
+      corded:6,curly:6,poodle:6
+    };
+    function dogModel(root,feet,a,p,t){
+      const d=dogDesign;
+      const longCoat=['silky','mane','corded','poodle','curly'].includes(d.coat);
+      const height=.65+(d.leg-21)*.017, length=d.back*.0085;
+      const width=d.depth*.0078, head=d.head*.0104, paw=d.paw*.0054;
+      const foreZ=length*.50, hindZ=-length*.59;
+      const headY=height+head*.91, headZ=foreZ+head*.32;
+      const muzzleLength=.064+d.muzzle*.0086, noseZ=headZ+head*.66+muzzleLength;
+      const darkMask=['mask','points'].includes(d.coat);
+      const bodyTint=['blaze','tuxedo','tricolor','cream'].includes(d.coat)?d.cream:d.shade;
+      const coat=(pattern=5,shade=d.shade)=>({params:[longCoat?.97:.71,pattern,d.seed,0],shade});
+      const fur=coat(), bodyCoat=coat(dogPatterns[d.coat]||5,bodyTint);
+      const faceCoat=['blaze','tuxedo','tricolor'].includes(d.coat)?coat(8,d.cream):
+        ['spots','merle','brindle'].includes(d.coat)?bodyCoat:fur;
+      const muzzle=d.coat==='mask'?d.shade:darkMask||['tuxedo','tricolor','blaze','cream','saddle'].includes(d.coat)?d.cream:d.base;
+
+      draw(root,[0,height,-length*.06],[width,.27+width*.17,length],d.base,{coat:bodyCoat});
+      draw(root,[0,height-.025,hindZ],[width*.87,width*.89,length*.43],d.base,{coat:bodyCoat});
+      draw(root,[0,height+.036,foreZ],[width*.90,width*1.10,length*.46],d.base,{coat:bodyCoat});
+      draw(root,[0,height+head*.28,foreZ+.025],[head*.78,head*.90,head*.70],d.base,{coat:fur,rotate:turnX(.31)});
+      if(['cream','tuxedo','tricolor','blaze','saddle','mane'].includes(d.coat)){
+        draw(root,[0,height-.034,foreZ+length*.364],[width*.59,width*.80,.104],d.cream,{coat:coat(5,d.base)});
+      }
+      if(d.coat==='mane'||d.tail==='plume'){
+        draw(root,[0,height+head*.27,foreZ+.02],[head*1.09,head*.97,head*.74],d.base,{coat:bodyCoat});
+      }
+      if(d.coat==='corded'||d.coat==='silky'){
+        for(const side of [-1,1])for(let i=0;i<4;i++){
+          draw(root,[side*width*.75,height-width*.36,hindZ+(i+.4)*length*.40],
+            [.077,width*.66,.10],i===0?d.shade:d.base,{shape:'detail',rotate:tilt(-side*.17),coat:fur});
         }
-        draw(root,[0,1.02,-.53],[.085,.29,.09],fur,{rotate:turnX(-.65+p.step*.25)});
+      }
+
+      const skull=multiply(root,position(0,headY,headZ));
+      draw(skull,[0,0,0],[head,head*.83,head*.78],d.base,{coat:faceCoat});
+      if(d.coat==='mask'){
+        draw(skull,[0,-head*.095,head*.63],[head*.70,head*.56,head*.28],d.shade,{coat:fur});
+      }
+      const muzzleY=headY-head*.29, muzzleZ=noseZ-muzzleLength*.57;
+      draw(root,[0,muzzleY-.024,muzzleZ],[head*.52,head*.28,muzzleLength*.91],muzzle,{coat:coat(5,d.shade)});
+      draw(root,[0,muzzleY-head*.19,muzzleZ-.025],[head*.49,head*.12,muzzleLength*.78],'#49313a',{shape:'detail'});
+      draw(root,[0,muzzleY+.040,noseZ],[head*.35,head*.194,.048],'#272432',{metal:.43});
+      if(['poodle','curly','crest'].includes(d.coat)){
+        for(let i=-1;i<=1;i++)draw(skull,[i*head*.35,head*.65+(.06-Math.abs(i)*.045),.02],
+          [head*.48,head*.44,head*.46],d.cream,{coat:bodyCoat});
+      }
+      for(const side of [-1,1]){
+        const eyeX=side*head*.54, eyeY=head*.13, eyeZ=head*.55;
+        const blink=Math.max(.25,p.eyes);
+        if(d.coat==='points'||d.coat==='tricolor'){
+          draw(skull,[eyeX,eyeY+head*.23,eyeZ+.014],[head*.24,head*.10,.035],d.coat==='points'?d.cream:d.shade,{coat:fur});
+        }
+        draw(skull,[eyeX,eyeY,eyeZ],[head*.247,head*.198*blink,head*.17],'#282435',{shape:'almond',rotate:tilt(side*.17)});
+        if(blink>.3){
+          draw(skull,[eyeX,eyeY,eyeZ+head*.125],[head*.134,head*.143*blink,.026],d.eyes,{shape:'detail',metal:.38});
+          draw(skull,[eyeX,eyeY-.002,eyeZ+head*.174],[head*.072,head*.102*blink,.018],'#1c1725',{shape:'detail'});
+          draw(skull,[eyeX-head*.048,eyeY+head*.062,eyeZ+head*.202],[.013,.012,.008],'#fff7e9',{shape:'detail'});
+        }
+        const hanging=['drop','long','fold'].includes(d.ears);
+        const earLength=d.ears==='long'?head*.94:d.ears==='drop'?head*.68:d.ears==='fold'?head*.42:
+          d.ears==='half'?head*.53:d.ears==='butterfly'?head*.91:head*.79;
+        const earX=side*head*(hanging?.79:.69);
+        const earY=hanging?head*.04:head*.76, earZ=hanging?.012:-head*.14;
+        const angle=tilt(side*(hanging?.31:d.ears==='butterfly'?-.48:-.22) + p.step*.07);
+        draw(skull,[earX,earY,earZ],[head*(d.ears==='butterfly'?.44:.34),earLength,head*.24],
+          hanging&&d.coat!=='solid'?d.shade:d.base,{shape:hanging?'round':'cone',rotate:angle,coat:fur});
+        if(!hanging){
+          draw(skull,[earX,earY-.022,earZ+head*.17],[head*.208,earLength*.64,head*.09],
+            '#bd8080',{shape:'cone',rotate:angle});
+        }
+
+        for(const front of [false,true]){
+          const z=front?foreZ:hindZ;
+          const stride=side*(front?1:-1)*p.step;
+          const lift=Math.max(0,stride)*.28;
+          const spread=width*(front?.70:.79);
+          const lunge=front?p.paw*.24*(side===p.stance.lead?1:.55):0;
+          const ankle=[side*spread,.080+lift+lunge*.52,z+.064+stride*.33+lunge];
+          const hip=[side*spread,height-.09,z];
+          const knee=[side*spread*1.035,height*.51,z+(front?.015:.18)+stride*.15];
+          const a0=world(root,hip),a1=world(root,knee),a2=world(feet,ankle);
+          const legColor=(d.coat==='points'||d.coat==='tricolor')?d.cream:d.base;
+          limb(identity(),a0,a1,paw*(front?1.0:1.13),d.base,.05,fur);
+          limb(identity(),a1,a2,paw*.79,legColor,.05,fur);
+          const marked=['blaze','tuxedo','tricolor','cream'].includes(d.coat);
+          draw(feet,[ankle[0],ankle[1],ankle[2]+.045],[paw*1.10,.074,paw*1.40],
+            marked?d.cream:legColor,{shape:'detail',coat:fur});
+          if(d.coat==='poodle')draw(feet,[ankle[0],ankle[1]+.105,ankle[2]-.04],
+            [paw*1.30,.11,paw*1.26],d.cream,{coat:bodyCoat});
+        }
+      }
+      const tiny=d.tail==='nub',short=d.tail==='short'||tiny, curved=['curved','plume','pom'].includes(d.tail);
+      const thick=d.tail==='plume'||d.tail==='feather';
+      const tailWidth=paw*(thick?.87:tiny?.8:.61), tailLength=(short?tiny?.15:.25:d.tail==='whip'?.75:.60);
+      const y=height+.09,z=-length*.91;
+      let last=[0,y,z];
+      const segments=short?2:4;
+      for(let i=1;i<=segments;i++){
+        const q=i/segments;
+        const bend=Math.sin(t*3.3+d.seed+q*.6)*q*.25;
+        const rise=curved?Math.sin(q*2.34)*.48:d.tail==='upright'?q*.54:short?q*.105:q*.03-q*q*.20;
+        const next=[bend,y+rise,z-q*tailLength*(curved?.57:1)];
+        limb(root,last,next,tailWidth*(1-q*.55),i===segments&&d.coat==='saddle'?d.cream:d.base,.04,fur);
+        last=next;
+      }
+      if(thick||d.tail==='pom')draw(root,last,[tailWidth*.93,tailWidth*1.13,tailWidth*1.34],d.cream,{coat:fur});
+    }
+    function houndModel(root,feet,a,p,t) {
+      if(a.dog&&dogDesign){
+        dogModel(root,feet,a,p,t);
         return;
       }
       const brass=a.color,iron=a.body,bone=a.metal,led=a.eye;
@@ -722,8 +953,9 @@
       cameraX+=(-fighterGap*.5+body.shift*.44-cameraX)*follow;
       cameraZ+=(body.z*.52-cameraZ)*follow;
       const portrait=clamp((1.3-ratio)/.75,0,1);
-      const distance=chase?Math.max(5.6,4.75/Math.max(.48,ratio)):Math.max(6.4,8.3/ratio);
-      const baseView=multiply(position(-kick*.25,chase?-1.29:-1.42,-distance+kick),turnX(chase?.10:.18));
+      const distance=showcase?Math.max(4.65,3.10/Math.max(.45,ratio)):
+        chase?Math.max(5.6,4.75/Math.max(.48,ratio)):Math.max(6.4,8.3/ratio);
+      const baseView=multiply(position(-kick*.25,showcase?-1.18:chase?-1.29:-1.42,-distance+kick),turnX(showcase?.08:chase?.10:.18));
       const angle=chase?.97-portrait*.09+(steady?0:kick*.12):0;
       const view=chase?multiply(multiply(baseView,turnY(angle)),position(-cameraX-.95+portrait*.38,0,-cameraZ-.18)):baseView;
       gl.uniformMatrix4fv(uniforms.view,false,multiply(perspective(ratio),view));
@@ -734,9 +966,11 @@
         if(!profile)continue;
         const [action,t]=current(side,now);
         const p=motion(action,t,stance,steady);
-        const x=direction*(-fighterGap*.5+Math.min(p.shift,Math.max(.08,fighterGap-.83)));
+        const x=showcase?direction*p.shift*.22:direction*(-fighterGap*.5+Math.min(p.shift,Math.max(.08,fighterGap-.83)));
         shadow(x,p.z,p.lift);
-        const scale=side==='foe'?(chase&&profile.dog?Math.max(.84,profile.size):profile.size)*(profile.rank>=9?1.10:1):.96+(profile.uniq%5)*.018;
+        const scale=side==='foe'?
+          (showcase&&profile.dog?1.12:(profile.dog?Math.max(.70,profile.size):profile.size)*(profile.rank>=9?1.10:1)):
+          .96+(profile.uniq%5)*.018;
         const {root,feet}=actorMatrices(x,p,direction,scale);
         if(chase&&side==='pet'&&action.startsWith('combo')){
           // Anchor the foot frame to the starting stance while the hips transfer weight.
@@ -776,6 +1010,8 @@
     }
     function roster(cat,enemy,kit,options={}){
       pet=cat;foe=enemy;style=kit?.theme;
+      catDesign=designFor(cat);
+      dogDesign=enemy?.dog?designFor(enemy):null;
       petStance=cat?profileFor(cat):null;
       foeStance=enemy?profileFor(enemy,true):null;
       efficient=options.efficient===true;
@@ -803,6 +1039,7 @@
     stage.classList.add(floorOnly?'battle-has-floor':'battle-has-3d');
     schedule();
     return {roster,pose,spacing(value){fighterGap=value;},
+      setView(degrees){showcaseAngle=degrees*PI/180;schedule();},
       setPaused(value){
         const now=window.performance.now();
         if(value){
@@ -828,5 +1065,5 @@
         impact={time:window.performance.now(),x:(who==='pet'?-1:1)*fighterGap*.5,tint,power};schedule();}
     };
   }
-  window.PawtopiaBattle3D=Object.freeze({create,profileFor});
+  window.PawtopiaBattle3D=Object.freeze({create,profileFor,designFor});
 })();

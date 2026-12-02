@@ -68,6 +68,7 @@ jobs:
           node --test tests/pawtopia-action-frames.test.cjs
           node --test tests/pawtopia-battle-gallery.test.cjs
           node --test tests/pawtopia-battle-foe-art.test.cjs
+          node --test tests/pawtopia-fighter-designs.test.cjs
           node --test tests/pawtopia-battle-watch.test.cjs
           node --test tests/pawtopia-battle-cinematics.test.cjs
           node --test tests/pawtopia-smooth-articulated-cats.test.cjs
