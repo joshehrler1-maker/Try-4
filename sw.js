@@ -2,7 +2,7 @@
 'use strict';
 const CACHE = 'try4-public-v156-fighter-designs';
 const FILES = ['crystal-professional.js','crystal-professional.css','face-review.js','assets/super-paw-rig.js','assets/whisker-luna-master.webp','assets/heroes-master.json','hero-models.html','approved-voices.js','voice-test.html','index.html','studio.html','studio.css','studio.js?v=creative-workspace-1','core.js','3d-games.html','super-paw-3d.html','cross-platform.css','cross-platform.js','app.js','manifest.webmanifest','app-icon.svg','offline.html','readiness.html','readiness.js','release-policy.json','super-paw-heroes.png','super-paw-wallpaper.png'];
-FILES.push("pawtopia-battle-art-gallery.html","assets/pawtopia-battle-art-gallery.css?v=fighter-designs-1",
+FILES.push("pawtopia-battle-art-gallery.html","assets/pawtopia-battle-art-gallery.css","assets/pawtopia-battle-art-gallery.css?v=fighter-designs-1",
   "assets/pawtopia-battle-art-gallery.js","assets/pawtopia-fighter-showcase.js?v=1");
 FILES.push("assets/pawtopia-cat-flow.css");
 FILES.push("assets/pawtopia-upgrade-points.js","assets/pawtopia-save.js");
