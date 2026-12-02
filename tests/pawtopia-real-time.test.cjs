@@ -240,3 +240,25 @@ test('Baron introduces Clockwork Sweep below 45 percent health',()=>{
   assert.ok(tell().startsWith('Clockwork Sweep'));
   assert.ok(game.node('rush-life').value>0);
 });
+
+test('an on-screen card press never starts a ring gesture or double-fires',()=>{
+  const game=setup();
+  const field=game.node('rush-field');
+  const captured=[];
+  field.setPointerCapture=id=>captured.push(id);
+  const event={button:0,pointerId:11,clientX:200,clientY:220};
+  field.onpointerdown({...event,target:{closest:selector=>selector==='.rush-dock button'?game.node('strike'):null}});
+  field.onpointerup(event);
+  game.tick(350);
+  assert.deepEqual(captured,[]);
+  assert.equal(game.node('rush-enemy-life').value,85);
+  game.move('strike');
+  game.tick(350);
+  assert.equal(game.node('rush-enemy-life').value,77);
+
+  field.onpointerdown({...event,pointerId:12,target:{closest:()=>null}});
+  assert.deepEqual(captured,[12]);
+  game.move('brace');
+  assert.equal(game.node('brace').dataset.active,'true');
+  field.onpointercancel({pointerId:12});
+});

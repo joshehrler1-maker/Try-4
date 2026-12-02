@@ -485,7 +485,7 @@
     };
   }
   field.onpointerdown=e=>{
-    if(!state?.live||state.paused||origin||e.button!==0)return;
+    if(!state?.live||state.paused||origin||e.button!==0||e.target?.closest?.('.rush-dock button'))return;
     origin={pointerId:e.pointerId,x:e.clientX,y:e.clientY,time:performance.now(),moved:false};
     field.setPointerCapture(e.pointerId);
   };

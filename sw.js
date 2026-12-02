@@ -1,6 +1,6 @@
 /* Static public content only. Never cache accounts, money, or private operations. */
 'use strict';
-const CACHE = 'try4-public-v159-combat-depth';
+const CACHE = 'try4-public-v160-onscreen-controls';
 const FILES = ['crystal-professional.js','crystal-professional.css','face-review.js','assets/super-paw-rig.js','assets/whisker-luna-master.webp','assets/heroes-master.json','hero-models.html','approved-voices.js','voice-test.html','index.html','studio.html','studio.css','studio.js?v=creative-workspace-1','core.js','3d-games.html','super-paw-3d.html','cross-platform.css','cross-platform.js','app.js','manifest.webmanifest','app-icon.svg','offline.html','readiness.html','readiness.js','release-policy.json','super-paw-heroes.png','super-paw-wallpaper.png'];
 FILES.push("pawtopia-battle-art-gallery.html","assets/pawtopia-battle-art-gallery.css","assets/pawtopia-battle-art-gallery.css?v=fighter-designs-1",
   "assets/pawtopia-battle-art-gallery.js","assets/pawtopia-fighter-showcase.js?v=1");
@@ -217,7 +217,7 @@ FILES.push('assets/pawtopia-arena-tournament.css?v=arena-tournament-1','assets/p
 FILES.push('assets/pawtopia-battle-character-art.js?v=arena-polish-1','assets/pawtopia-battle-3d.js?v=fighter-designs-1','assets/pawtopia-battle-3d.js?v=temple-lighting-1',
   'assets/game-fullscreen.js?v=arena-polish-1','assets/pawtopia-real-time.js?v=temple-lighting-1',
   'assets/pawtopia-real-time.css?v=temple-lighting-1','assets/scenes/crystal-temple-arena.jpg');
-FILES.push('assets/pawtopia-real-time.js?v=combat-depth-1','assets/pawtopia-real-time.css?v=combat-depth-1',
+FILES.push('assets/pawtopia-real-time.js?v=onscreen-controls-1','assets/pawtopia-real-time.css?v=onscreen-controls-1',
   'assets/pawtopia-battle-engine.js?v=combat-depth-1');
 FILES.push('assets/pawtopia-battle-3d.js?v=crystal-combat-fx-1',
   'assets/pawtopia-real-time.css?v=crystal-combat-fx-1',

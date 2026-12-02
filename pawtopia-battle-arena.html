@@ -41,8 +41,8 @@
 <link rel="stylesheet" href="assets/pawtopia-battle-3d.css?v=dogs-painted">
 
 <link rel="stylesheet" href="assets/super-paw-world-art.css?v=1">
-<link rel="stylesheet" href="assets/pawtopia-real-time.css?v=combat-depth-1">
-<script defer src="assets/pawtopia-real-time.js?v=combat-depth-1"></script>
+<link rel="stylesheet" href="assets/pawtopia-real-time.css?v=onscreen-controls-1">
+<script defer src="assets/pawtopia-real-time.js?v=onscreen-controls-1"></script>
 </head>
 <body>
 <a class="skip" href="#arena-main">Skip to Battle Arena</a>
@@ -103,6 +103,24 @@
     </div>
     <strong id="rush-combo" hidden></strong>
     <strong id="rush-status" role="status">Ready to spar</strong>
+    <div class="rush-dock" role="group" aria-label="On-screen sparring controls">
+      <div class="rush-footwork" role="group" aria-label="Movement and defense">
+        <button type="button" data-rush="advance" disabled>Approach</button>
+        <button type="button" data-rush="retreat" disabled>Retreat</button>
+        <button type="button" data-rush="dodge" disabled>Dodge</button>
+        <button type="button" data-rush="brace" disabled>Brace</button>
+      </div>
+      <div class="rush-offense">
+        <div class="rush-utility">
+          <button type="button" id="rush-start">Start fight</button>
+          <button type="button" data-rush="swap" id="rush-swap" disabled>Tag ally</button>
+        </div>
+        <div class="rush-cards" role="group" aria-label="Attack cards">
+          <button type="button" data-rush="strike" disabled>Strike</button>
+          <button type="button" data-rush="burst" disabled>Signature</button>
+        </div>
+      </div>
+    </div>
   </div>
   <div class="rush-meters" aria-label="Sparring meters">
     <span>Range <strong id="rush-range">Mid</strong></span>
@@ -110,23 +128,13 @@
     <label>Energy <progress id="rush-energy" value="70" max="100"></progress></label>
     <label>Finisher <progress id="rush-meter" value="0" max="100"></progress></label>
   </div>
-  <div class="rush-dock" role="group" aria-label="Sparring controls">
-    <button type="button" id="rush-start">Start fight</button>
-    <button type="button" data-rush="strike" disabled>Strike</button>
-    <button type="button" data-rush="burst" disabled>Signature</button>
-    <button type="button" data-rush="dodge" disabled>Dodge</button>
-    <button type="button" data-rush="brace" disabled>Brace</button>
-    <button type="button" data-rush="advance" disabled>Approach</button>
-    <button type="button" data-rush="retreat" disabled>Retreat</button>
-    <button type="button" data-rush="swap" id="rush-swap" disabled>Tag ally</button>
-  </div>
   <div class="rush-prefs">
     <button type="button" data-arena-sound aria-pressed="false">Sound: Off</button>
     <label>Battle effects <select data-battle-effects><option value="standard">Standard</option><option value="low">Low Effects</option></select></label>
   </div>
   <details class="rush-help">
     <summary>Touch and keyboard controls</summary>
-    <p id="rush-instructions">Tap the ring to strike. Land three close-range strikes in quick succession for a combo finisher. Dodge when the warning flashes, then strike to counter. Brace before a hit to reduce the damage for 12 energy. Break an enemy guard with Signature or strike as it lowers. Hold the ring to charge energy. Swipe up to approach, down to retreat, or sideways to dodge. With the ring focused, use Space to strike, arrows to move or dodge, X for Signature, G to brace, C to charge, and T to tag.</p>
+    <p id="rush-instructions">Tap the on-screen cards to attack or use the open part of the ring to strike and swipe. Land three close-range strikes in quick succession for a combo finisher. Dodge when the warning flashes, then strike to counter. Brace before a hit to reduce the damage for 12 energy. Break an enemy guard with Signature or strike as it lowers. Hold the ring to charge energy. Swipe up to approach, down to retreat, or sideways to dodge. With the ring focused, use Space to strike, arrows to move or dodge, X for Signature, G to brace, C to charge, and T to tag.</p>
   </details>
 </div>
 </section>
