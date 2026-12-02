@@ -67,9 +67,14 @@ test('signature-seal geometry and frame progression are not eight repeated gener
 test('gallery is reachable through arena and cottage and available offline',()=>{
   assert.match(read('pawtopia-battle-arena.html'),/href="pawtopia-battle-art-gallery\.html"/);
   assert.match(read('pawtopia-companions.html'),/href="pawtopia-battle-art-gallery\.html"/);
+  const sources=Array.from(galleryHtml.matchAll(/<script\b[^>]*\bsrc="([^"]+)"/g),match=>match[1]);
+  const worker=read('sw.js');
   for(const script of ['assets/pawtopia-battle-data.js','assets/pawtopia-battle-character-art.js',
-    'assets/pawtopia-battle-art-gallery.js'])
-    assert.ok(galleryHtml.includes('src="'+script+'"'),script);
+    'assets/pawtopia-battle-art-gallery.js']){
+    const source=sources.find(entry=>entry.split('?')[0]===script);
+    assert.ok(source,script);
+    assert.ok(worker.includes('"'+source+'"')||worker.includes("'"+source+"'"),source+' must be cached offline');
+  }
   assert.ok(galleryHtml.indexOf('pawtopia-battle-character-art.js')<galleryHtml.indexOf('pawtopia-battle-art-gallery.js'));
   for(const pose of ['idle','approach','swipe','guard','signature','ultimate','impact','victory','defeat'])
     assert.ok(galleryHtml.includes('data-pose="'+pose+'"'),pose);
