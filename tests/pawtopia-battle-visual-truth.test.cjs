@@ -105,6 +105,8 @@ function arena(cat,foeIndex=0){
    if(result)progress=current;
    return result;
   }}};
+ el('stage-pet-hp').parentElement=el('pet-health-row');
+ el('stage-foe-hp').parentElement=el('foe-health-row');
  el('battle-pet-sprite').left=35;
  el('battle-foe-sprite').left=265;
  let clock=0;
