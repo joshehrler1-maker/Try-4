@@ -2,6 +2,7 @@
 .arena-hero-links a{display:inline-flex;align-items:center;min-height:44px;text-underline-offset:.2em}
 .rush-intro{color:#dae4f6}
 .rush-play{min-width:0;color:#f6f8ff}
+.rush-play .game-fullscreen-tools{position:relative;top:auto}
 #rush-field{
   position:relative;
   isolation:isolate;

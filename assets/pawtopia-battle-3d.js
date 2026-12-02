@@ -722,10 +722,10 @@
       cameraX+=(-fighterGap*.5+body.shift*.44-cameraX)*follow;
       cameraZ+=(body.z*.52-cameraZ)*follow;
       const portrait=clamp((1.3-ratio)/.75,0,1);
-      const distance=chase?Math.max(5.6,4.55/Math.max(.48,ratio)):Math.max(6.4,8.3/ratio);
+      const distance=chase?Math.max(5.6,4.75/Math.max(.48,ratio)):Math.max(6.4,8.3/ratio);
       const baseView=multiply(position(-kick*.25,chase?-1.29:-1.42,-distance+kick),turnX(chase?.10:.18));
       const angle=chase?.97-portrait*.09+(steady?0:kick*.12):0;
-      const view=chase?multiply(multiply(baseView,turnY(angle)),position(-cameraX-.95+portrait*.18,0,-cameraZ-.18)):baseView;
+      const view=chase?multiply(multiply(baseView,turnY(angle)),position(-cameraX-.95+portrait*.38,0,-cameraZ-.18)):baseView;
       gl.uniformMatrix4fv(uniforms.view,false,multiply(perspective(ratio),view));
       draw(identity(),[0,0,0],[5.5,1,4.4],'#596171',{shape:'plane',stone:1});
       if(chase)templePillars(now,steady);

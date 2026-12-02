@@ -136,7 +136,7 @@ test('zero-damage defense animations show guard and a label without a fake hit',
   'A fully blocked foe blow must not hit-flinch the cat');
  assert.equal(a.el('battle-foe-sprite').added.includes('state-impact'),false);
  assert.equal(a.el('battle-vfx').children.filter(x=>x.className==='battle-impact-ring').length,0);
- const defense=a.el('battle-vfx').children.filter(x=>x.className==='defense-popup');
+ const defense=a.el('stage-pet-hp').parentElement.children.filter(x=>x.className==='defense-popup');
  assert.ok(defense.length>=2,'Both guard action and blocked attack should have defense labels');
  assert.equal(a.el('battle-cat-art').innerHTML.includes('paw-battle-full-body'),true);
 });
