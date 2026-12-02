@@ -9,7 +9,7 @@ const dataSource = asset('pawtopia-battle-data.js');
 const engineSource = asset('pawtopia-battle-engine.js');
 const rushSource = asset('pawtopia-real-time.js');
 
-function setup(foeIndex=0, owned=false){
+function setup(foeIndex=0, owned=false, lowEffects=false){
   const elements=new Map(), queue=new Map(), paint=[], docEvents={}, effects=[];
   let now=0,id=0;
   function node(id){
@@ -29,6 +29,7 @@ function setup(foeIndex=0, owned=false){
   const ctx={window:{},document,performance:{now:()=>now},requestAnimationFrame(fn){const key=++id;queue.set(key,fn);return key;},
     cancelAnimationFrame(key){queue.delete(key);},setTimeout:()=>++id,clearTimeout(){},encodeURIComponent};
   const run = code => runInNewContext(code, ctx);
+  ctx.window.PawtopiaBattleEffects={low:()=>lowEffects};
   run(dataSource);
   ctx.window.PawtopiaBattleCharacterArt={getArt(breed='Maine Coon'){return {breed,uniq:0,color:'#fff',fightingStyle:{footwork:'root',amplitude:8,form:'Root Strike'}};},paintFighter(...args){paint.push(args);}};
   ctx.window.PawtopiaBattleFoeArt={profile:foe=>({id:foe.id,dog:true}),paint(...args){paint.push(args);}};
@@ -143,4 +144,29 @@ test('health labels and non-WebGL damage feedback match actual combat damage',()
   const marker=game.effects.find(effect=>effect.className==='rush-damage');
   assert.equal(marker?.textContent,'−8');
   assert.equal(marker?.dataset.side,'foe');
+});
+
+test('perfect dodge and counter have distinct contact feedback, with a low-effects path',()=>{
+  for(const low of [false,true]){
+    const game=setup(0,false,low);
+    game.tick(2140);
+    game.move('dodge');
+    game.tick(260);
+    assert.equal(game.node('rush-life').value,100);
+    const dodge=game.effects.find(effect=>effect.dataset.cue==='dodge');
+    assert.equal(Boolean(dodge),!low);
+    game.move('strike');
+    game.tick(400);
+    const damage=game.effects.find(effect=>effect.dataset.side==='foe' && effect.className.startsWith('rush-damage'));
+    assert.equal(damage?.textContent,'−16');
+    assert.equal(Boolean(game.effects.find(effect=>effect.dataset.cue==='counter')),!low);
+  }
+});
+
+test('a swap shows an arrival cue and the challenger can launch a shot',()=>{
+  const game=setup(2,true);
+  game.move('swap');
+  assert.ok(game.effects.some(effect=>effect.dataset.cue==='tag'&&effect.dataset.side==='pet'));
+  game.tick(2290);
+  assert.ok(game.effects.some(effect=>effect.dataset.cue==='shot'&&effect.dataset.side==='foe'));
 });

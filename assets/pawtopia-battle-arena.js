@@ -17,7 +17,7 @@
   if(!save||!data||!engine||!el('battle-stage'))return;
   let challengerTier=0;
   const requestedPet=window.location?.search?new URLSearchParams(window.location.search).get('pet'):null;
-  let selectedPet=/^[0-5]$/.test(requestedPet||'')?Number(requestedPet):0,selectedFoe=0,busy=false,soundOn=false;
+  let selectedPet=/^[0-5]$/.test(requestedPet||'')?Number(requestedPet):0,selectedFoe=0,busy=false;
   let watchMode=false,watchPaused=false,watchLoopRunning=false,waitForResume=null,playbackSpeed=1;
   let frameQuality=window.navigator?.connection?.saveData?'efficient':'smooth';
   const select=el('battle-pet-select');
@@ -979,12 +979,6 @@
       previewBox.querySelectorAll('button').forEach(item=>item.disabled=false);
       render();
     }
-  });
-  el('battle-sound').addEventListener('click',()=>{
-    soundOn=Boolean(sound?.setEnabled(!soundOn));
-    el('battle-sound').setAttribute('aria-pressed',String(soundOn));
-    el('battle-sound').textContent='Sound: '+(soundOn?'On':'Off');
-    if(soundOn)cueSound('enabled');
   });
   window.addEventListener('pageshow',()=>{if(!busy)render();});
   window.addEventListener('storage',()=>{if(!busy)render();});

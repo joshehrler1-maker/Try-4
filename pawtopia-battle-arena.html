@@ -10,11 +10,11 @@
 <meta property="og:description" content="Watch your adopted cat face 207 dog challengers and Baron Brasswhirl, unlock special moves and earn free rewards.">
 <title>Pawtopia Battle Arena | Super Paw Heroes</title>
 <link rel="stylesheet" href="assets/game-fullscreen.css">
-<link rel="stylesheet" href="assets/pawtopia-battle-arena.css?v=ring-closeup">
+<link rel="stylesheet" href="assets/pawtopia-battle-arena.css?v=crystal-combat-fx-1">
 <link rel="stylesheet" href="assets/pawtopia-item-art.css?v=painted-1">
 <link rel="stylesheet" href="assets/pawtopia-pet-equipment.css?v=1">
 <link rel="stylesheet" href="assets/pawtopia-cat-flow.css">
-<link rel="stylesheet" href="assets/pawtopia-arena-duels.css?v=arena-fx-1">
+<link rel="stylesheet" href="assets/pawtopia-arena-duels.css?v=crystal-combat-fx-1">
 <script defer src="assets/pawtopia-save.js?v=catalog-2569"></script>
 <script defer src="assets/pawtopia-upgrade-points.js?v=arena-rewards-1"></script>
 <script defer src="assets/pawtopia-battle-data.js?v=martial-forms-1"></script>
@@ -26,23 +26,23 @@
 <script defer src="assets/pawtopia-battle-foe-art.js?v=grounded-1"></script>
 <script defer src="assets/pawtopia-battle-watch.js"></script>
 <script defer src="assets/pawtopia-battle-cinematics.js?v=duel-flow-1"></script>
-<script defer src="assets/pawtopia-battle-3d.js?v=temple-lighting-1"></script>
-<script defer src="assets/pawtopia-battle-sound.js?v=1"></script>
+<script defer src="assets/pawtopia-battle-3d.js?v=crystal-combat-fx-1"></script>
+<script defer src="assets/pawtopia-battle-sound.js?v=crystal-combat-fx-1"></script>
 <script defer src="assets/pawtopia-item-art.js?v=painted-1"></script>
 <script defer src="assets/pawtopia-battle-motion.js?v=martial-forms-1"></script>
 <script defer src="assets/game-fullscreen.js?v=arena-polish-1"></script>
 <script defer src="assets/pawtopia-battle-effects.js?v=arena-fx-1"></script>
 <link rel="stylesheet" href="assets/pawtopia-arena-tournament.css?v=arena-tournament-1">
 <script defer src="assets/pawtopia-arena-tournament.js?v=arena-tournament-1"></script>
-<script defer src="assets/pawtopia-battle-arena.js?v=martial-forms-1"></script>
+<script defer src="assets/pawtopia-battle-arena.js?v=crystal-combat-fx-1"></script>
 <script defer src="assets/pawtopia-online-config.js?v=production-1"></script>
 <script defer src="assets/pawtopia-cloud-save.js"></script>
 <script defer src="assets/pawtopia-arena-duels.js?v=arena-tournament-1"></script>
 <link rel="stylesheet" href="assets/pawtopia-battle-3d.css?v=dogs-painted">
 
 <link rel="stylesheet" href="assets/super-paw-world-art.css?v=1">
-<link rel="stylesheet" href="assets/pawtopia-real-time.css?v=temple-lighting-1">
-<script defer src="assets/pawtopia-real-time.js?v=temple-lighting-1"></script>
+<link rel="stylesheet" href="assets/pawtopia-real-time.css?v=crystal-combat-fx-1">
+<script defer src="assets/pawtopia-real-time.js?v=crystal-combat-fx-1"></script>
 </head>
 <body>
 <a class="skip" href="#arena-main">Skip to Battle Arena</a>
@@ -118,6 +118,10 @@
     <button type="button" data-rush="advance" disabled>Approach</button>
     <button type="button" data-rush="retreat" disabled>Retreat</button>
     <button type="button" data-rush="swap" id="rush-swap" disabled>Tag ally</button>
+  </div>
+  <div class="rush-prefs">
+    <button type="button" data-arena-sound aria-pressed="false">Sound: Off</button>
+    <label>Battle effects <select data-battle-effects><option value="standard">Standard</option><option value="low">Low Effects</option></select></label>
   </div>
   <details class="rush-help">
     <summary>Touch and keyboard controls</summary>
@@ -281,7 +285,7 @@
 <div class="watch-speed"><label for="battle-quality">Character animation detail</label>
 <select id="battle-quality" aria-label="Character animation detail"><option value="smooth">Cinematic</option><option value="efficient">Battery saver</option></select></div>
 <button id="battle-forfeit" type="button" class="secondary">Forfeit current battle</button>
-<button id="battle-sound" type="button" class="secondary" aria-pressed="false">Sound: Off</button>
+<button id="battle-sound" type="button" class="secondary" data-arena-sound aria-pressed="false">Sound: Off</button>
 </div>
 <p class="arena-status" id="battle-status" role="status" aria-live="polite">Choose your adopted cat and a challenger to start the fight.</p>
 <div class="battle-outcome" id="battle-outcome" role="status" aria-live="polite"></div>

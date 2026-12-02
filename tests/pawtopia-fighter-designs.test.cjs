@@ -37,7 +37,7 @@ test('every roster design has distinct anatomy before applying fur colors or dec
 
 test('the sparring renderer submits finite geometry for every fighter, including the final boss', () => {
   const callbacks = [];
-  let drawCount = 0, now = 500;
+  let drawCount = 0, now = 500, low = false;
   const noop = () => {};
   const gl = new Proxy({
     createBuffer:() => ({}),
@@ -51,6 +51,7 @@ test('the sparring renderer submits finite geometry for every fighter, including
   }, {get:(target,key) => Reflect.get(target,key) ?? noop});
   const window = world({
     performance:{now:() => now},
+    PawtopiaBattleEffects:{low:() => low},
     cancelAnimationFrame:noop,
     requestAnimationFrame(fn){callbacks.push(fn);return 1;}
   }, {addEventListener:noop});
@@ -84,6 +85,23 @@ test('the sparring renderer submits finite geometry for every fighter, including
     }
     assert.ok(pet.x<foe.x,'Chase camera should keep the player on the near left');
   }
-  scene.hit('foe','#ffad69',true);
+  drawCount=0;
   callbacks.shift()(now+=40);
+  const idleDraws=drawCount;
+  scene.hit('foe','#ffad69',true,'finisher','gear');
+  scene.cue('shot','pet','#ffad69','gear',280);
+  drawCount=0;
+  callbacks.shift()(now+=40);
+  const fxDraws=drawCount;
+  assert.ok(fxDraws>idleDraws+8&&fxDraws<idleDraws+30);
+  scene.cancelCue('shot','pet');
+  drawCount=0;
+  callbacks.shift()(now+=40);
+  assert.ok(drawCount<=fxDraws-5);
+  low=true;
+  drawCount=0;
+  callbacks.shift()(now+=40);
+  assert.ok(drawCount<fxDraws-9);
+  scene.resetArena();
+  assert.equal(scene.anchor('pet'),undefined);
 });

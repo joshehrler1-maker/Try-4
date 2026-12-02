@@ -100,6 +100,19 @@
       v.bell(top*.82,.06,.29,.085);
       if(options.ultimate)v.tone('sine',69,32,0,.34,.22,.012);
     },
+    evade(v){
+      v.noise('bandpass',1350,4600,0,.17,.13,.016);
+      v.bell(784,.04,.18,.084);v.bell(1046.5,.09,.22,.078);
+    },
+    counter(v){
+      scores.hit(v,{heavy:true});
+      v.bell(698.46,.015,.19,.145);v.bell(932.33,.075,.21,.08);
+    },
+    clash(v){
+      v.noise('bandpass',3900,1250,0,.17,.23,.004);
+      v.bell(484,.01,.23,.155);v.bell(689,.03,.32,.10);
+      v.tone('triangle',108,44,.01,.21,.20,.01);
+    },
     victory(v){
       [523.25,659.25,783.99,1046.50].forEach((note,i)=>v.bell(note,i*.085,.27,.105));
       v.bell(1318.51,.29,.33,.077);
@@ -153,5 +166,14 @@
       scores[cue]({tone,noise,bell},options);
     }catch{}
   }
+  const controls=[...document.querySelectorAll('[data-arena-sound]')];
+  for(const control of controls)control.addEventListener('click',()=>{
+    const on=setEnabled(!enabled);
+    for(const button of controls){
+      button.setAttribute('aria-pressed',String(on));
+      button.textContent=on?'Sound: On':'Sound: Off';
+    }
+    if(on)play('enabled');
+  });
   window.PawtopiaBattleSound=Object.freeze({setEnabled,play});
 })();

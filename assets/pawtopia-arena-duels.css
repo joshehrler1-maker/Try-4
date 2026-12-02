@@ -91,3 +91,18 @@
 @keyframes duel-trail {from{opacity:.9;transform:translate(0,0) scaleX(.7)}to{opacity:.25;transform:translate(var(--fx-distance),var(--fx-rise,0px)) scaleX(1.6)}}
 [data-battle-effects="low"] .duel-effect,[data-battle-effects="low"] .duel-effect::before {animation:none}
 [data-battle-effects="low"] .duel-effect::before {box-shadow:none}
+
+.duel-effect[data-effect=ultimate]::before{
+  width:3.1rem;height:3.1rem;
+  border:5px double currentColor;
+  border-radius:50%;
+  animation:duel-crest .48s ease-out both;
+}
+.duel-effect[data-effect=cast]::before{border-radius:50%;border-style:dashed}
+.duel-effect[data-effect=sweep]::before{border-right-color:transparent;border-bottom-color:transparent}
+@keyframes duel-crest{
+  from{opacity:.85;transform:translate(-50%,-50%) scale(.5)}
+  to{opacity:0;transform:translate(-50%,-50%) rotate(60deg) scale(1.55)}
+}
+[data-battle-effects=low] .duel-effect[data-effect=ultimate]::before{animation:none;border-width:1px}
+@media(prefers-reduced-motion:reduce){.duel-effect[data-effect=ultimate]::before{animation:none}}

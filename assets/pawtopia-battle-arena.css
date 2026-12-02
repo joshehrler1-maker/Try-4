@@ -527,3 +527,20 @@ footer{padding:16px 0 28px;text-align:center}
   #battle-moves .locked::before {content:"🔒"}
   #battle-stage .battle-cue {font-size:.7rem;width:34%}
 }
+
+.battle-impact-ring:is([data-strength=strong],[data-strength=ultimate]){
+  border-width:2px;
+  box-shadow:0 0 .65rem var(--effect-color),inset 0 0 .42rem var(--effect-color);
+}
+.battle-impact-ring:is([data-strength=strong],[data-strength=ultimate])::before,
+.battle-impact-ring[data-strength=ultimate]::after{
+  content:"";
+  position:absolute;
+  inset:12%;
+  pointer-events:none;
+  border:1px solid var(--effect-color);
+  border-radius:50%;
+}
+.battle-impact-ring[data-strength=strong]::before{border-style:dashed}
+.battle-impact-ring[data-strength=ultimate]::before{inset:7%;border-style:dashed;border-width:3px}
+.battle-impact-ring[data-strength=ultimate]::after{inset:24%;border-color:#fff0bd}

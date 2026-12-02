@@ -124,14 +124,9 @@
 #rush-meter{accent-color:#d8b6ff}
 .rush-help summary{min-height:44px;align-content:center;cursor:pointer;font-weight:700}
 .rush-help p{margin:.25rem 0 .5rem;max-width:64ch;color:#d2e3f0}
-.rush-hud,#rush-tell,#rush-status,.rush-fx{z-index:3}
+.rush-hud,#rush-tell,#rush-status{z-index:3}
 #rush-cat{translate:calc(-1 * var(--spread,0px)) 0}
 #rush-dog{translate:var(--spread,0px) 0}
-.rush-fx{position:absolute;pointer-events:none;left:39%;top:55%;width:1.2rem;height:.65rem;background:var(--tint);border-radius:100%;box-shadow:0 0 12px var(--tint);animation:rush-flight .32s ease-in forwards}
-.rush-arc,.rush-finish{background:transparent;width:17%;height:13%;border-top:4px solid var(--tint);animation:rush-impact .45s ease-out forwards}
-.rush-finish{border:4px solid gold}
-@keyframes rush-flight{to{left:63%;top:45%;opacity:0}}
-@keyframes rush-impact{to{transform:scale(1.8);opacity:0}}
 .rush-play:is(:fullscreen,.game-fullscreen-expanded)>*{width:min(100%,72rem);margin-inline:auto}
 .rush-play:is(:fullscreen,.game-fullscreen-expanded) #rush-field{height:clamp(190px,63dvh,710px)}
 @media(max-width:650px){
@@ -147,7 +142,6 @@
   .rush-play:is(:fullscreen,.game-fullscreen-expanded) #rush-swap{grid-column:auto}
 }
 @media(prefers-reduced-motion:reduce){
-  .rush-fx{display:none}
   .rush-dock button:enabled:active{transform:none}
 }
 
@@ -280,3 +274,62 @@
   .rush-fighter-line{gap:.22rem}
 }
 @media(prefers-reduced-motion:reduce){.rush-damage{display:none}}
+
+.rush-prefs{
+  display:flex;
+  flex-wrap:wrap;
+  gap:.4rem .8rem;
+  align-items:center;
+  margin:.55rem 0 .1rem;
+  font-size:.87rem;
+}
+.rush-prefs label{display:flex;align-items:center;gap:.48rem}
+.rush-prefs select,.rush-prefs button{
+  min-height:44px;
+  padding:.3rem .6rem;
+  border:1px solid #819ebe;
+  border-radius:.55rem;
+  background:#142640;
+  color:#f4f8ff;
+  font:inherit;
+}
+.rush-prefs button[aria-pressed=true]{border-color:#88e7cf}
+.rush-prefs :is(select,button):focus-visible{outline:2px solid #a7fdec;outline-offset:2px}
+.rush-echo{
+  position:absolute;
+  z-index:2;
+  pointer-events:none;
+  left:var(--cue-x,50%);
+  top:56%;
+  width:clamp(50px,13%,124px);
+  aspect-ratio:1;
+  transform:translate(-50%,-50%) scale(.4);
+  border-radius:50%;
+  border:2px solid var(--cue-color,#b8f2ee);
+  box-shadow:0 0 .8rem var(--cue-color,#b8f2ee);
+  opacity:0;
+  animation:rush-echo-ring var(--cue-time,.52s) ease-out both;
+}
+.rush-echo[data-cue=shot]{
+  width:clamp(25px,6%,62px);
+  aspect-ratio:3.4;
+  border:0;
+  background:linear-gradient(90deg,transparent,var(--cue-color) 65%,#fff1c6);
+  animation:rush-echo-shot var(--cue-time,.28s) linear both;
+}
+.rush-echo:is([data-cue=clash],[data-cue=signature],[data-cue=finisher],[data-cue=boss]){
+  border:5px double var(--cue-color);
+  background:radial-gradient(ellipse,#fff5c733,transparent 55%);
+}
+.rush-echo[data-cue=dodge]{aspect-ratio:1.9;border-right-color:transparent}
+@keyframes rush-echo-ring{
+  from{opacity:.88;transform:translate(-50%,-50%) scale(.44)}
+  to{opacity:0;transform:translate(-50%,-50%) scale(1.55)}
+}
+@keyframes rush-echo-shot{
+  from{opacity:.8;left:var(--cue-x)}
+  to{opacity:1;left:var(--cue-end)}
+}
+[data-battle-effects=low] .rush-echo{display:none}
+[data-battle-effects=low] .rush-damage{animation:none}
+@media(prefers-reduced-motion:reduce){.rush-echo{display:none}}

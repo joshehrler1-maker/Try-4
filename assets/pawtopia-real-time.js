@@ -23,7 +23,9 @@
     boss:['heavy','shot','feint','boss'],
     final:['boss','feint','shot','boss','heavy']
   };
-  const sound=(cue,side,heavy=false)=>window.PawtopiaBattleSound?.play(cue,{side,heavy});
+  const sound=(cue,side,options={})=>window.PawtopiaBattleSound?.play(cue,{side,...options});
+  const kit=()=>data.kitFor(cat.breed)?.theme;
+  const lowEffects=()=>Boolean(reducedMotion?.matches||window.PawtopiaBattleEffects?.low?.());
   let paintedTimers={};
   const stopPaintedTimers=()=>{
     for(const timer of Object.values(paintedTimers))clearTimeout(timer);
@@ -118,26 +120,50 @@
   function shift(amount){
     state.targetGap=clamp(state.gap+amount,1.15,3.8);
   }
-  function effect(kind){
-    const node=document.createElement('i');node.className='rush-fx rush-'+kind;
-    node.style.setProperty('--tint',cat.color);field.append(node);setTimeout(()=>node.remove(),550);
+  function effect(kind,side='pet',duration){
+    if(lowEffects())return;
+    const theme=side==='pet'?kit():null;
+    const tint=kind==='dodge'||kind==='counter'?'#8afce4':kind==='clash'?'#ffd494':theme?.color||'#ffad70';
+    if(scene?.active()){
+      scene.cue?.(kind,side,tint,theme?.type||(side==='foe'?'gear':undefined),duration);
+      return;
+    }
+    const node=document.createElement('i');
+    node.className='rush-echo';
+    node.dataset.cue=kind;
+    node.dataset.side=side;
+    node.style.setProperty('--cue-color',tint);
+    node.style.setProperty('--cue-x',kind==='clash'?'50%':side==='pet'?'29%':'71%');
+    node.style.setProperty('--cue-end',side==='pet'?'71%':'29%');
+    node.style.setProperty('--cue-time',(duration||520)+'ms');
+    field.append(node);
+    setTimeout(()=>node.remove(),duration||520);
+  }
+  function cancelShot(side){
+    scene?.cancelCue?.('shot',side);
+    field.querySelectorAll?.('.rush-echo[data-cue=shot][data-side='+side+']').forEach(node=>node.remove());
+  }
+  function clearEffects(){
+    field.querySelectorAll?.('.rush-echo,.rush-damage').forEach(node=>node.remove());
   }
   function swap(){
     if(!state.reserve.length||clock<state.swapReady)return;
     const ally=state.reserve.shift();
+    cancelShot('pet');
     if(state.hp>0)state.reserve.push({cat,hp:state.hp});
     cat=ally.cat;state.hp=ally.hp;
     state.swapReady=clock+8;state.safeUntil=clock+.6;state.pending=null;state.buffer=null;state.ready=clock+.18;state.combo=0;
     state.counterUntil=0;
     scene?.roster(cat,dogs.profile(foe),data.kitFor(cat.breed),{efficient:true});
-    portraits();get('rush-pet-name').textContent=cat.breed;pose('pet','guard',480);message(cat.breed+' covers!');
+    portraits();get('rush-pet-name').textContent=cat.breed;pose('pet','guard',480);
+    effect('tag');sound('guard','pet');message(cat.breed+' covers!');
   }
   function finishClash(won){
     state.clash=null;
     state.next=clock+state.cadence;
     state.turn++;
     if(won){
-      damageFoe(18,true,26);
+      damageFoe(18,true,26,false,'clash');
       if(state.live){state.counterUntil=clock+1.25;message('Clash won · Follow up!');}
     }else{
       damagePet(8);
@@ -157,6 +183,7 @@
     if(move==='swap'){swap();return;}
     if(move==='dodge'){
       if(clock<state.evadeReady)return;
+      cancelShot('pet');
       state.pending=null;state.buffer=null;state.combo=0;
       state.ready=clock+.12;state.dodgedAt=clock;
       state.evadeReady=clock+DODGE_COOLDOWN;
@@ -185,12 +212,14 @@
     const finisher=comboStep===3;
     const delay=ultimate?.42:projectile?.28:pounce?.30:.14;
     state.ready=clock+delay+(finisher||burst?.33:.16);
-    state.pending={at:clock+delay,reach:ultimate||projectile?4:pounce?2:1.85,comboStep,
+    state.pending={at:clock+delay,burst,reach:ultimate||projectile?4:pounce?2:1.85,comboStep,
       damage:ultimate?35:burst?16+Math.round(form.amplitude*.45):projectile?5:finisher?14:8,
       knock:ultimate||finisher||(burst&&form.footwork==='kick'),ultimate,counter,pounce};
     const poseName=ultimate?'ultimate':burst||projectile?'signature':pounce?'charge':'combo'+comboStep;
     pose('pet',poseName,(delay+.22)*1000);
-    if(projectile||ultimate||burst)effect(ultimate?'finish':projectile?'shot':'arc');
+    if(projectile)effect('shot','pet',delay*1000);
+    else if(!scene?.active()&&burst)effect(ultimate?'finisher':'signature');
+    if(burst||projectile)sound(projectile?'cast':'windup','pet',{theme:kit()?.type,ultimate});
     message(ultimate?'Team finisher':burst?form.form:projectile?'Ranged shot':pounce?'Pounce':'Strike');
   }
   function contactFeedback(side,amount,power){
@@ -206,23 +235,28 @@
     field.append(marker);
     setTimeout(()=>marker.remove(),690);
   }
-  function damageFoe(amount,knock,meter,keepStance=false){
+  function damageFoe(amount,knock,meter,keepStance=false,kind=knock?'heavy':'strike'){
     state.enemy=Math.max(0,state.enemy-amount);
     state.meter=Math.min(100,state.meter+meter);
     if(!keepStance)pose('foe',knock?'knockback':'impact',knock?390:245);
-    scene?.hit('foe',cat.color,knock);
-    contactFeedback('foe',amount,knock);
-    sound('hit','foe',knock);
+    const theme=kit();
+    scene?.hit('foe',theme?.color||cat.color,knock,kind,theme?.type);
+    if(!scene?.active()&&['finisher','counter','clash'].includes(kind))effect(kind,'foe');
+    contactFeedback('foe',amount,knock||kind==='counter');
+    if(kind==='counter'||kind==='clash')sound('counter','foe');
+    else if(kind==='signature'||kind==='finisher')sound('spellHit','foe',{theme:theme?.type,ultimate:kind==='finisher'});
+    else sound('hit','foe',{heavy:knock});
     if(knock)shift(1.45);
     if(!state.enemy)end(true);
   }
   function damagePet(amount,heavy=false){
+    cancelShot('pet');
     state.hp=Math.max(0,state.hp-amount);
     state.combo=0;state.pending=null;state.buffer=null;state.ready=clock+.26;
     pose('pet',heavy?'knockback':'impact',heavy?430:250);
     scene?.hit('pet','#ffbc73',heavy);
     contactFeedback('pet',amount,heavy);
-    sound('hit','pet',heavy);
+    sound('hit','pet',{heavy});
     message('Hit · −'+amount+' HP');
     if(state.hp)return;
     if(!state.reserve.length){end(false);return;}
@@ -238,6 +272,7 @@
     if(clashable&&hit.pounce&&!hit.counter&&timeLeft>0&&timeLeft<=.33&&state.gap<=hit.reach){
       state.clash={open:clock+.38,close:clock+.84};state.warning=null;state.buffer=null;
       state.combo=0;
+      effect('clash');sound('clash','pet');
       message('Clash · Wait for the signal');
       return;
     }
@@ -247,9 +282,11 @@
     const damage=hit.damage+(hit.counter?8:0);
     const armored=warning===patterns.heavy||warning===patterns.boss;
     const keepStance=Boolean(warning&&!hit.ultimate&&(armored||!hit.knock&&!hit.counter));
-    damageFoe(damage,hit.knock&&!keepStance,hit.counter?22:hit.comboStep===3?15:8,keepStance);
+    const kind=hit.ultimate?'finisher':hit.counter?'counter':hit.burst?'signature':hit.knock?'heavy':'strike';
+    damageFoe(damage,hit.knock&&!keepStance,hit.counter?22:hit.comboStep===3?15:8,keepStance,kind);
     if(!state.live)return;
     if(warning&&(hit.ultimate||!armored&&(hit.knock||hit.counter))){
+      cancelShot('foe');
       state.warning=null;
       state.next=clock+state.cadence;
       state.turn++;
@@ -267,8 +304,17 @@
       state.warning=pattern;
       state.targetGap=pattern.gap;
       state.next=Math.max(state.next,clock+pattern.lead);
-      if(enraged&&!state.bossPhase){state.bossPhase=true;message('Baron powers up!');}
+      state.shotLaunched=false;
+      if(enraged&&!state.bossPhase){
+        state.bossPhase=true;effect('boss','foe');sound('charge','foe');
+        message('Baron powers up!');
+      }
       pose('foe',pattern.pose,pattern.lead*1000);
+    }
+    if(state.warning===patterns.shot&&!state.shotLaunched&&state.next-clock<.28){
+      state.shotLaunched=true;
+      effect('shot','foe',Math.max(70,(state.next-clock)*1000));
+      sound('cast','foe',{theme:'gear'});
     }
     if(!state.warning||clock<state.next)return;
     const warning=state.warning, impactAt=state.next;
@@ -281,7 +327,7 @@
       state.counterUntil=clock+1.25;
       state.meter=Math.min(100,state.meter+(dodged?14:7));
       message(dodged?'Perfect dodge · Counter!':'Attack avoided · Counter!');
-      if(dodged)sound('swipe','pet');
+      if(dodged){effect('dodge');sound('evade','pet');}
     }else{
       damagePet(state.foeDamage+warning.damage,warning.damage>=6);
     }
@@ -310,7 +356,7 @@
   }
   function pause(){
     cancelAnimationFrame(loop);state.paused=true;keyCharge=false;origin=null;state.buffer=null;
-    stopPaintedTimers();
+    stopPaintedTimers();clearEffects();
     scene?.setPaused?.(true);
     if(!scene?.active()){pose('pet','idle',0);pose('foe','idle',0);}
     start.textContent='Resume';message('Paused');refresh();
@@ -329,6 +375,7 @@
     foe=data.foes[Number(get('rush-challenger').value)]||data.foes[0];
     if(scene===undefined)scene=window.PawtopiaBattle3D?.create(get('rush-canvas'),field,{chase:true})||null;
     field.dataset.painted=String(!scene?.active());
+    clearEffects();
     scene?.resetArena();
     scene?.roster(cat,dogs.profile(foe),data.kitFor(cat.breed),{efficient:true});
     pose('pet','idle',1);pose('foe','idle',1);
