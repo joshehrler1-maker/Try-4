@@ -1,6 +1,6 @@
 /* Static public content only. Never cache accounts, money, or private operations. */
 'use strict';
-const CACHE = 'try4-public-v153-site-quality';
+const CACHE = 'try4-public-v154-arena-polish';
 const FILES = ['crystal-professional.js','crystal-professional.css','face-review.js','assets/super-paw-rig.js','assets/whisker-luna-master.webp','assets/heroes-master.json','hero-models.html','approved-voices.js','voice-test.html','index.html','studio.html','studio.css','studio.js?v=creative-workspace-1','core.js','3d-games.html','super-paw-3d.html','cross-platform.css','cross-platform.js','app.js','manifest.webmanifest','app-icon.svg','offline.html','readiness.html','readiness.js','release-policy.json','super-paw-heroes.png','super-paw-wallpaper.png'];
 FILES.push("pawtopia-battle-art-gallery.html","assets/pawtopia-battle-art-gallery.css","assets/pawtopia-battle-art-gallery.js");
 FILES.push("assets/pawtopia-cat-flow.css");
@@ -213,6 +213,9 @@ FILES.push('assets/pawtopia-battle-effects.js?v=arena-fx-1','assets/pawtopia-bat
 FILES.push('assets/pawtopia-arena-tournament.css?v=arena-tournament-1','assets/pawtopia-arena-tournament.js?v=arena-tournament-1',
   'assets/pawtopia-battle-engine.js?v=arena-tournament-1','assets/pawtopia-battle-arena.js?v=arena-tournament-1','assets/pawtopia-arena-duels.js?v=arena-tournament-1',
   'assets/scenes/cottage.webp','assets/scenes/purple-mystic-halls.webp','assets/scenes/blue-tech-mines.webp');
+FILES.push('assets/pawtopia-battle-character-art.js?v=arena-polish-1','assets/pawtopia-battle-3d.js?v=arena-polish-1',
+  'assets/game-fullscreen.js?v=arena-polish-1','assets/pawtopia-real-time.js?v=arena-polish-1',
+  'assets/pawtopia-real-time.css?v=arena-polish-1','assets/scenes/crystal-temple-arena.jpg');
 const gamePage = new URL('pawcade-side-scroll.html', self.registration.scope);
 const allowed = new Set(FILES.map(file => new URL(file, self.registration.scope).href));
 self.addEventListener('install', event => {

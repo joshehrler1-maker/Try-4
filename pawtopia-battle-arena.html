@@ -22,15 +22,15 @@
 <script defer src="assets/pawtopia-items.js?v=balance-1"></script>
 <script defer src="assets/pawtopia-battle-engine.js?v=arena-tournament-1"></script>
 <script defer src="assets/pawtopia-battle-puppet.js?v=martial-forms-1"></script>
-<script defer src="assets/pawtopia-battle-character-art.js?v=martial-forms-1"></script>
+<script defer src="assets/pawtopia-battle-character-art.js?v=arena-polish-1"></script>
 <script defer src="assets/pawtopia-battle-foe-art.js?v=grounded-1"></script>
 <script defer src="assets/pawtopia-battle-watch.js"></script>
 <script defer src="assets/pawtopia-battle-cinematics.js?v=duel-flow-1"></script>
-<script defer src="assets/pawtopia-battle-3d.js?v=breed-combos-1"></script>
+<script defer src="assets/pawtopia-battle-3d.js?v=arena-polish-1"></script>
 <script defer src="assets/pawtopia-battle-sound.js?v=1"></script>
 <script defer src="assets/pawtopia-item-art.js?v=painted-1"></script>
 <script defer src="assets/pawtopia-battle-motion.js?v=martial-forms-1"></script>
-<script defer src="assets/game-fullscreen.js?v=arena-focus-1"></script>
+<script defer src="assets/game-fullscreen.js?v=arena-polish-1"></script>
 <script defer src="assets/pawtopia-battle-effects.js?v=arena-fx-1"></script>
 <link rel="stylesheet" href="assets/pawtopia-arena-tournament.css?v=arena-tournament-1">
 <script defer src="assets/pawtopia-arena-tournament.js?v=arena-tournament-1"></script>
@@ -41,8 +41,8 @@
 <link rel="stylesheet" href="assets/pawtopia-battle-3d.css?v=dogs-painted">
 
 <link rel="stylesheet" href="assets/super-paw-world-art.css?v=1">
-<link rel="stylesheet" href="assets/pawtopia-real-time.css?v=crystal-temple-1">
-<script defer src="assets/pawtopia-real-time.js?v=breed-combos-1"></script>
+<link rel="stylesheet" href="assets/pawtopia-real-time.css?v=arena-polish-1">
+<script defer src="assets/pawtopia-real-time.js?v=arena-polish-1"></script>
 </head>
 <body>
 <a class="skip" href="#arena-main">Skip to Battle Arena</a>
@@ -61,31 +61,64 @@
 <ul id="battle-gear-items" aria-label="Illustrated battle gear"></ul>
 <section class="welcome">
 <div class="welcome-copy">
-<p class="eyebrow">Pawtopia · Original, free pet battles</p>
 <h1>Battle Arena</h1>
-<p id="arena-matchup"></p><a class="primary" href="#rush-mode">Play 3D battle</a> <a class="secondary" href="#arena-play-area">Jump to turn-based battle</a>
-<p>Every adopted cat can become a champion! Choose your companion, face a dog challenger, and <strong>watch the fight</strong> as pets move, strike, cast their unique skills, and celebrate victories.</p>
-<p>Battle through 207 dog challengers from smallest to largest, then face Baron Brasswhirl in his Clockwork Avatar.</p>
-<a class="primary" href="#arena-duels">Online pet battles</a>
-<a class="secondary" href="pawtopia-companions.html">Adopt or train a cat</a>
-<a class="secondary" href="pawtopia-battle-art-gallery.html">Preview all 56 fighter designs</a>
+<p>Take on 207 dog challengers with your cat, then face Baron Brasswhirl.</p>
+<nav class="arena-mode-nav" aria-label="Battle modes">
+  <a class="primary" href="#rush-mode">3D Sparring</a>
+  <a class="secondary" href="#arena-play-area">Solo Ladder</a>
+  <a class="secondary" href="#arena-duels">Player Duels</a>
+</nav>
+<p id="arena-matchup"></p>
+<p class="arena-hero-links"><a href="pawtopia-companions.html">Adopt or train a cat</a> <a href="pawtopia-battle-art-gallery.html">Fighter gallery</a></p>
 </div>
 <img src="assets/scenes/town-arena.webp" width="500" height="500" loading="lazy" alt="Original Pawtopia arena environment art">
 </section>
 
 <section id="rush-mode" class="panel" aria-labelledby="rush-title">
 <h2 id="rush-title">3D sparring arena</h2>
-<p>Swipe up to approach, down to retreat, and sideways to dodge. Tap for a swipe, pounce, or shot depending on distance. Hold to charge. Tag an adopted ally or a guest training partner for cover.</p>
-<div id="rush-field" data-painted="false">
-<canvas id="rush-canvas" aria-hidden="true"></canvas>
-<div class="rush-paint" aria-hidden="true"><div id="rush-cat"></div><div id="rush-dog"></div></div>
-<div class="rush-hud"><label><img id="rush-cat-portrait" alt=""><span id="rush-pet-name">Your fighter</span><progress id="rush-life" value="100" max="100"></progress></label><label><img id="rush-foe-portrait" alt=""><span id="rush-foe-name">Challenger</span><progress id="rush-enemy-life" value="100" max="100"></progress></label></div>
-<strong id="rush-status" role="status">Ready to spar</strong>
+<p class="rush-intro">Practice timing, dodges, and tag-team moves against the challenger you select in the Solo Ladder.</p>
+<div class="rush-play" data-fullscreen-game data-fullscreen-modal>
+  <div id="rush-field" data-painted="false" role="region" aria-label="Sparring ring" aria-describedby="rush-instructions" tabindex="0">
+    <canvas id="rush-canvas" aria-hidden="true"></canvas>
+    <div class="rush-paint" aria-hidden="true"><div id="rush-cat"></div><div id="rush-dog"></div></div>
+    <div class="rush-hud">
+      <div class="rush-fighter">
+        <img id="rush-cat-portrait" alt="">
+        <span id="rush-pet-name">Your fighter</span>
+        <progress id="rush-life" aria-label="Your fighter’s health" value="100" max="100"></progress>
+      </div>
+      <div class="rush-fighter">
+        <img id="rush-foe-portrait" alt="">
+        <span id="rush-foe-name">Challenger</span>
+        <progress id="rush-enemy-life" aria-label="Challenger’s health" value="100" max="100"></progress>
+      </div>
+    </div>
+    <div id="rush-tell" hidden>
+      <strong id="rush-tell-name" role="status"></strong>
+      <progress id="rush-tell-time" aria-label="Time before incoming attack" value="0" max="1"></progress>
+    </div>
+    <strong id="rush-status" role="status">Ready to spar</strong>
+  </div>
+  <div class="rush-meters" aria-label="Sparring meters">
+    <span>Range <strong id="rush-range">Mid</strong></span>
+    <label>Dodge <progress id="rush-evade" value="1" max="1"></progress></label>
+    <label>Energy <progress id="rush-energy" value="70" max="100"></progress></label>
+    <label>Finisher <progress id="rush-meter" value="0" max="100"></progress></label>
+  </div>
+  <div class="rush-dock" role="group" aria-label="Sparring controls">
+    <button type="button" id="rush-start">Start fight</button>
+    <button type="button" data-rush="strike" disabled>Strike</button>
+    <button type="button" data-rush="burst" disabled>Signature</button>
+    <button type="button" data-rush="dodge" disabled>Dodge</button>
+    <button type="button" data-rush="advance" disabled>Approach</button>
+    <button type="button" data-rush="retreat" disabled>Retreat</button>
+    <button type="button" data-rush="swap" id="rush-swap" disabled>Tag ally</button>
+  </div>
+  <details class="rush-help">
+    <summary>Touch and keyboard controls</summary>
+    <p id="rush-instructions">Tap the ring to attack at the current range. Hold to charge energy. Swipe up to approach, down to retreat, or sideways to dodge. With the ring focused, use Space to strike, arrows to move or dodge, X for Signature, C to charge, and T to tag.</p>
+  </details>
 </div>
-<div class="rush-dock"><button id="rush-start">Start fight</button><button data-rush="strike" disabled>Strike</button><button data-rush="burst" disabled>Signature</button><button data-rush="dodge" disabled>Dodge</button></div>
-<div class="rush-dock rush-footwork"><button data-rush="advance" disabled>Approach</button><button data-rush="retreat" disabled>Retreat</button><button data-rush="swap" id="rush-swap" disabled>Tag ally</button></div>
-<div class="rush-meters"><strong id="rush-range">Mid</strong><label>Dodge <progress id="rush-evade" value="1" max="1"></progress></label><label>Finisher <progress id="rush-meter" value="0" max="100"></progress></label></div>
-<label>Energy <progress id="rush-energy" value="70" max="100"></progress></label>
 </section>
 <section class="panel" id="arena-duels" aria-labelledby="duel-heading">
   <h2 id="duel-heading">Player vs. player</h2>

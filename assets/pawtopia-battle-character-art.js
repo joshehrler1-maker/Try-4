@@ -525,10 +525,11 @@
     const tilt=Math.round((attack?Math.min(6,art.choreography.arc/5):guard?-3:hit?-5:0)*weight);
     const personal=personalMotion(art,pose,frame);
     const gait=travel?Math.sin((frame/5)*Math.PI*2*(pose==='run'?2:1))*Math.min(3,art.choreography.arc/12):0;
+    const personalShift=shift+Math.round(personal.torso[0]*.65)+Math.round(gait*.3);
     // Do not translate the feet with this body movement. The rear paws stay
     // planted even when the cat performs a forceful heavy or acrobatic move.
     return Object.freeze({
-      shift:shift+Math.round(personal.torso[0]*.65)+Math.round(gait*.3),
+      shift:pose==='swipe'&&weight>0?Math.max(Math.round(weight),personalShift):personalShift,
       lift:lift+Math.round(personal.torso[1]*.5)-Math.round(Math.abs(gait)),
       tilt:tilt+Math.round(personal.torso[0]*.16)+Math.round(gait*.5)
     });
@@ -588,6 +589,14 @@
     const movingFoot=drawn[2+individual.leadIndex];
     movingFoot[0]+=individual.foot[0];
     movingFoot[1]+=individual.foot[1];
+    if(pose==='swipe'){
+      const supportIndex=3-individual.leadIndex;
+      drawn[supportIndex][0]=base[supportIndex][0];
+      drawn[supportIndex][1]=base[supportIndex][1];
+      const [groundX,groundY]=base[2+individual.leadIndex];
+      movingFoot[0]=Math.max(groundX-10,Math.min(groundX+10,movingFoot[0]));
+      movingFoot[1]=Math.max(groundY-5,Math.min(groundY+5,movingFoot[1]));
+    }
     const headAngle=Math.round(target[4]*weight+
       (pose==='impact'?-counter*.2:0)+individual.torso[0]*.14);
     drawn.push(headAngle);

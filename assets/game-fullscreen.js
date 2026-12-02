@@ -1,6 +1,4 @@
-(() => {
-  const stage = document.querySelector('[data-fullscreen-game]');
-  if (!stage) return;
+document.querySelectorAll('[data-fullscreen-game]').forEach(stage => {
 
   const modal = stage.hasAttribute?.('data-fullscreen-modal');
   const isolated = [];
@@ -70,4 +68,4 @@
     setExpanded(false);
   }, true);
   addEventListener('pagehide', () => { if (expanded) setExpanded(false); });
-})();
+});

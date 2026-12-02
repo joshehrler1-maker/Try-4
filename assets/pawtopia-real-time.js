@@ -4,7 +4,13 @@
   const field=get('rush-field'), start=get('rush-start'), status=get('rush-status');
   const art=window.PawtopiaBattleCharacterArt, dogs=window.PawtopiaBattleFoeArt;
   const data=window.PawtopiaBattleData;
-  let scene,cat,foe,state,clock=0,loop=0,last=0,charging=false,origin=null;
+  let scene,cat,foe,state,clock=0,loop=0,last=0,keyCharge=false,origin=null,nextHud=0;
+  const hud={life:get('rush-life'),enemy:get('rush-enemy-life'),energy:get('rush-energy'),
+    range:get('rush-range'),evade:get('rush-evade'),meter:get('rush-meter'),swap:get('rush-swap'),
+    tell:get('rush-tell'),tellName:get('rush-tell-name'),tellTime:get('rush-tell-time')};
+  const tells={heavy:'Heavy charge',shot:'Ranged shot',feint:'Feint',pounce:'Quick pounce'};
+  const tellLead=.72;
+  const keyboard={ArrowUp:'advance',ArrowDown:'retreat',ArrowLeft:'dodge',ArrowRight:'dodge',Space:'strike',KeyX:'burst',KeyT:'swap'};
   const moves=Array.from(document.querySelectorAll('[data-rush]'));
   function pose(side,name,duration,end='idle'){
     if(scene?.active())scene.pose(side,name,duration,end);
@@ -19,21 +25,38 @@
   }
   function message(value){if(status.textContent!==value)status.textContent=value;}
   function refresh(){
-    get('rush-life').value=state.hp;
-    get('rush-enemy-life').value=state.enemy;
-    get('rush-energy').value=state.energy;
-    get('rush-range').textContent=range();
-    get('rush-evade').value=clamp(1-(state.evadeReady-clock)/1.65,0,1);
-    get('rush-meter').value=state.meter;
-    get('rush-swap').textContent=state.reserve[0]?'Tag '+state.reserve[0].cat.breed:'Tag ally';
+    hud.life.value=state.hp;
+    hud.enemy.value=state.enemy;
+    hud.energy.value=Math.floor(state.energy);
+    hud.range.textContent=range();
+    hud.evade.value=clamp(1-(state.evadeReady-clock)/1.65,0,1);
+    hud.meter.value=state.meter;
+    const swapLabel=state.reserve[0]?'Tag '+state.reserve[0].cat.breed:'Tag ally';
+    if(hud.swap.textContent!==swapLabel)hud.swap.textContent=swapLabel;
+    const warning=state.live&&!state.paused&&state.warning;
+    hud.tell.hidden=!warning;
+    field.dataset.warning=warning?'on':'';
+    if(warning){
+      const label=tells[state.pattern]+' · Dodge';
+      if(hud.tellName.textContent!==label)hud.tellName.textContent=label;
+      hud.tellTime.value=clamp((state.next-clock)/tellLead,0,1);
+    }else if(hud.tellName.textContent){
+      hud.tellName.textContent='';
+    }
     for(const button of moves){
       const move=button.dataset.rush;
-      if(move==='burst')button.textContent=state.meter>=100?'Finisher':'Signature';
-      button.disabled=!state.live || (move==='swap'&&(!state.reserve.length||clock<state.swapReady)) || (move==='burst'&&state.energy<35&&state.meter<100) || (move==='dodge'&&clock<state.evadeReady);
+      if(move==='burst'){
+        const name=state.meter>=100?'Finisher':'Signature';
+        if(button.textContent!==name)button.textContent=name;
+      }
+      const unable=!state.live||state.paused;
+      const unavailable=move==='swap'&&(!state.reserve.length||clock<state.swapReady) ||
+        move==='burst'&&state.energy<35&&state.meter<100 || move==='dodge'&&clock<state.evadeReady;
+      button.disabled=unable||unavailable||Boolean(state.clash&&move!=='strike');
     }
   }
   function end(won){
-    state.live=false;origin=null;charging=false;field.dataset.warning='';
+    state.live=false;origin=null;keyCharge=false;
     pose('pet',won?'victory':'defeat',650,won?'victory':'defeat');
     pose('foe',won?'defeat':'victory',650,won?'defeat':'victory');
     message(won?'Victory!':'Defeat · Try another round');
@@ -107,6 +130,7 @@
     state.gap+=(state.targetGap-state.gap)*(1-Math.exp(-dt*9));
     scene?.spacing?.(state.gap);
     field.style.setProperty('--spread',Math.round((state.gap-2)*14)+'px');
+    const charging=keyCharge||Boolean(origin&&time-origin.time>=230&&!origin.moved);
     state.energy=Math.min(100,state.energy+dt*(charging?30:7));
     if(state.clash){
       if(clock>state.clash+.3){state.clash=0;state.hp=Math.max(0,state.hp-7);message('Clash lost');if(!state.hp){end(false);return;}}
@@ -117,24 +141,22 @@
       if(hit&&clock>=hit.at){
         state.pending=null;
         if(state.warning&&['pounce','heavy'].includes(state.pattern)&&hit.pounce&&state.next-clock<.38&&state.gap<=hit.reach){
-          state.clash=clock+.45;state.next=clock+2.3;state.warning=false;field.dataset.warning='';message('Clash · get ready');
+          state.clash=clock+.45;state.next=clock+2.3;state.warning=false;message('Clash · get ready');
         }else if(state.gap<=hit.reach){
           state.enemy=Math.max(0,state.enemy-hit.damage-(hit.counter?6:0));
           state.meter=Math.min(100,state.meter+(hit.counter?24:10));
           pose('foe',hit.knock?'knockback':'impact',hit.knock?470:265);scene?.hit('foe',cat.color,hit.knock);
           if(hit.knock){shift(1.45);state.combo=0;}
-          if(state.warning){state.warning=false;field.dataset.warning='';state.next=clock+1.05;}
+          if(state.warning){state.warning=false;state.next=clock+1.05;}
           if(!state.enemy){end(true);return;}
         }else{state.combo=0;message('Out of reach');}
       }
-      if(!state.clash&&clock>=state.next-.72&&!state.warning){
-        state.warning=true;field.dataset.warning='on';state.turn++;
+      if(!state.clash&&clock>=state.next-tellLead&&!state.warning){
+        state.warning=true;state.turn++;
         const pattern=state.heavy?'heavy':(state.turn+state.foeIndex)%3===0?'shot':(state.turn+state.foeIndex)%3===1?'feint':'pounce';
         state.pattern=pattern;
         state.enemyReach=pattern==='shot'?4:pattern==='heavy'?1.8:2.15;
         state.targetGap=pattern==='shot'?3.1:pattern==='feint'?1.9:1.35;
-        const tell={heavy:'Heavy charge',shot:'Ranged shot',feint:'Feint',pounce:'Quick pounce'};
-        message(tell[pattern]+' · dodge');
         pose('foe',pattern==='shot'?'signature':pattern==='feint'?'slipLeft':'approach',690);
       }
       if(!state.clash&&clock>=state.next){
@@ -142,20 +164,23 @@
         if(clock<=state.safeUntil||state.gap>state.enemyReach){state.counterUntil=clock+.95;message('Missed you · counter!');state.meter=Math.min(100,state.meter+12);}
         else{state.hp=Math.max(0,state.hp-state.foeDamage);state.combo=0;state.pending=null;state.ready=clock+.28;
           pose('pet',state.heavy?'knockback':'impact',state.heavy?470:265);scene?.hit('pet','#ffbc73',state.heavy);message('Hit · −'+state.foeDamage+' HP');}
-        state.next=clock+state.cadence+Math.random()*.55;state.warning=false;field.dataset.warning='';
+        state.next=clock+state.cadence+Math.random()*.55;state.warning=false;
         if(!state.hp){end(false);return;}
       }
     }
-    refresh();loop=requestAnimationFrame(tick);
+    if(clock>=nextHud){refresh();nextHud=clock+.05;}
+    loop=requestAnimationFrame(tick);
   }
   function pause(){
-    cancelAnimationFrame(loop);state.paused=true;charging=false;origin=null;
-    start.textContent='Resume';message('Paused');moves.forEach(b=>b.disabled=true);
+    cancelAnimationFrame(loop);state.paused=true;keyCharge=false;origin=null;
+    scene?.setPaused?.(true);
+    start.textContent='Resume';message('Paused');refresh();
   }
   start.onclick=()=>{
     if(state?.live){
       if(!state.paused){pause();return;}
-      state.paused=false;start.textContent='Pause';message(state.warning?'Incoming · Dodge':'Fight');last=performance.now();loop=requestAnimationFrame(tick);return;
+      state.paused=false;scene?.setPaused?.(false);start.textContent='Pause';message('Fight');
+      last=performance.now();refresh();loop=requestAnimationFrame(tick);return;
     }
     const breed=get('battle-cat-tag').textContent;
     cat=art.getArt(breed);
@@ -178,23 +203,43 @@
     const index=data.foes.indexOf(foe);
     Object.assign(state,{reserve,swapReady:0,gap:2.25,targetGap:2.25,meter:0,clash:0,counterUntil:0,
       turn:0,foeIndex:index,enemyReach:2.15,heavy:foe.rank>=6,foeDamage:8+foe.rank+(index%3),cadence:1.45+foe.rank*.09+(index%4)*.1});
-    clock=0;last=performance.now();start.textContent='Pause';message('Fight');refresh();loop=requestAnimationFrame(tick);
+    clock=0;nextHud=0;last=performance.now();start.textContent='Pause';message('Fight');refresh();loop=requestAnimationFrame(tick);
   };
   for(const b of moves)b.onclick=()=>act(b.dataset.rush);
   field.onpointerdown=e=>{
-    if(!state?.live||state.paused||origin)return;
-    origin={pointerId:e.pointerId,x:e.clientX,y:e.clientY,time:performance.now()};field.setPointerCapture(e.pointerId);charging=true;
+    if(!state?.live||state.paused||origin||e.button!==0)return;
+    origin={pointerId:e.pointerId,x:e.clientX,y:e.clientY,time:performance.now(),moved:false};
+    field.setPointerCapture(e.pointerId);
+  };
+  field.onpointermove=e=>{
+    if(origin?.pointerId===e.pointerId&&Math.hypot(e.clientX-origin.x,e.clientY-origin.y)>14)origin.moved=true;
   };
   field.onpointerup=e=>{
     if(origin?.pointerId!==e.pointerId)return;
-    charging=false;
-    const dx=e.clientX-origin.x,dy=e.clientY-origin.y,elapsed=performance.now()-origin.time;origin=null;
+    const dx=e.clientX-origin.x,dy=e.clientY-origin.y,elapsed=performance.now()-origin.time;
+    const moved=origin.moved;origin=null;
     if(Math.abs(dx)>28&&Math.abs(dx)>Math.abs(dy))act('dodge',Math.sign(dx));
     else if(Math.abs(dy)>28)act(dy<0?'advance':'retreat');
-    else if(elapsed<280&&Math.abs(dy)<24)act('strike');
+    else if(elapsed<230&&!moved&&Math.hypot(dx,dy)<24)act('strike');
   };
   field.onpointercancel=field.onlostpointercapture=e=>{
-    if(origin?.pointerId===e.pointerId){charging=false;origin=null;}
+    if(origin?.pointerId===e.pointerId)origin=null;
   };
+  field.addEventListener('keydown',event=>{
+    const action=keyboard[event.code];
+    if(!state?.live||state.paused||event.altKey||event.ctrlKey||event.metaKey||(!action&&event.code!=='KeyC'))return;
+    event.preventDefault();
+    if(event.repeat)return;
+    if(event.code==='KeyC')keyCharge=true;
+    else act(action,event.code==='ArrowLeft'?-1:1);
+  });
+  field.addEventListener('keyup',event=>{if(event.code==='KeyC')keyCharge=false;});
+  field.addEventListener('blur',()=>{keyCharge=false;});
+  get('rush-canvas').addEventListener('webglcontextlost',()=>{
+    if(!state)return;
+    field.dataset.painted='true';
+    art.paintFighter(get('rush-cat'),cat.breed,'idle',3);
+    dogs.paint(get('rush-dog'),foe,'idle',3);
+  });
   document.addEventListener('visibilitychange',()=>{if(document.hidden&&state?.live&&!state.paused)pause();});
 })();

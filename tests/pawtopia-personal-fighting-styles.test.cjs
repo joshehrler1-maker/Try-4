@@ -36,10 +36,10 @@ test('all 56 specific breed/skill names map to hand-authored fighting identities
   assert.equal(labels.size,56);
   assert.equal(indices.size,56);
   assert.ok(techniques.size>=11,'More than eight genuinely different attack techniques');
-  assert.equal(art.identityFor('Siamese').label,'Twin Moon Cross');
-  assert.equal(art.identityFor('Bengal').label,'Sunstripe Dash');
-  assert.equal(art.identityFor('British Shorthair').label,'Royal Counter');
-  assert.equal(art.identityFor('Sphynx').label,'Phantom Feint');
+  assert.equal(art.identityFor('Siamese').label,'Wing Chun · Rolling Bridge');
+  assert.equal(art.identityFor('Bengal').label,'Taekwondo · Turning Crescent');
+  assert.equal(art.identityFor('British Shorthair').label,'Goju-ryu · Breathing Circle');
+  assert.equal(art.identityFor('Sphynx').label,'Capoeira Angola · Low Compass');
 });
 
 test('56 different signature movement trajectories, offhand reactions and skill arcs',()=>{

@@ -694,11 +694,12 @@
         }
       }
     }
-    let cameraX=0,cameraZ=0,cameraTime=0;
+    let cameraX=0,cameraZ=0,cameraTime=0,pausedAt=null;
     function render(now) {
       raf=0;
       if(lost||!visible||document.hidden)return;
-      if(efficient&&now-lastFrame<31){schedule();return;}
+      if(pausedAt!==null)now=pausedAt;
+      if(pausedAt===null&&efficient&&now-lastFrame<31){schedule();return;}
       lastFrame=now;
       const width=canvas.clientWidth,height=canvas.clientHeight;
       if(width<2||height<2){if(!floorOnly)schedule();return;}
@@ -716,14 +717,15 @@
       const kick=Math.sin(after*PI)*.16*(impact?.power?1.55:1);
       const [petAction,phase]=current('pet',now);
       const body=pet?motion(petAction,phase,petStance,steady):{shift:0,z:0};
-      const follow=1-Math.exp(-Math.min(.12,(now-cameraTime)/1000)*9);
+      const follow=1-Math.exp(-clamp((now-cameraTime)/1000,0,.12)*9);
       cameraTime=now;
       cameraX+=(-fighterGap*.5+body.shift*.44-cameraX)*follow;
       cameraZ+=(body.z*.52-cameraZ)*follow;
-      const distance=chase?Math.max(5.45,3.75/Math.max(.45,ratio)):Math.max(6.4,8.3/ratio);
-      const baseView=multiply(position(-kick*.25,chase?-1.12:-1.42,-distance+kick),turnX(chase?.11:.18));
-      const angle=chase?.94+(steady?0:kick*.12):0;
-      const view=chase?multiply(multiply(baseView,turnY(angle)),position(-cameraX-.95,0,-cameraZ-.18)):baseView;
+      const portrait=clamp((1.3-ratio)/.75,0,1);
+      const distance=chase?Math.max(5.6,4.55/Math.max(.48,ratio)):Math.max(6.4,8.3/ratio);
+      const baseView=multiply(position(-kick*.25,chase?-1.29:-1.42,-distance+kick),turnX(chase?.10:.18));
+      const angle=chase?.97-portrait*.09+(steady?0:kick*.12):0;
+      const view=chase?multiply(multiply(baseView,turnY(angle)),position(-cameraX-.95+portrait*.18,0,-cameraZ-.18)):baseView;
       gl.uniformMatrix4fv(uniforms.view,false,multiply(perspective(ratio),view));
       draw(identity(),[0,0,0],[5.5,1,4.4],'#596171',{shape:'plane',stone:1});
       if(chase)templePillars(now,steady);
@@ -763,7 +765,7 @@
         }
         gl.depthMask(true);
       }
-      if(!floorOnly&&(!steady||Object.values(tracks).some(t=>t.name!=='idle'&&now-t.time<t.duration)))schedule();
+      if(pausedAt===null&&!floorOnly&&(!steady||Object.values(tracks).some(t=>t.name!=='idle'&&now-t.time<t.duration)))schedule();
     }
     function schedule(){
       if(!raf && !lost && visible && !document.hidden)raf=window.requestAnimationFrame(render);
@@ -801,6 +803,20 @@
     stage.classList.add(floorOnly?'battle-has-floor':'battle-has-3d');
     schedule();
     return {roster,pose,spacing(value){fighterGap=value;},
+      setPaused(value){
+        const now=window.performance.now();
+        if(value){
+          if(pausedAt===null)pausedAt=now;
+        }else if(pausedAt!==null){
+          const elapsed=now-pausedAt;
+          for(const track of Object.values(tracks))track.time+=elapsed;
+          for(const [pillar,time] of breaks)breaks.set(pillar,time+elapsed);
+          if(impact)impact.time+=elapsed;
+          pausedAt=null;
+          cameraTime=now;
+        }
+        schedule();
+      },
       resetArena(){breaks.clear();schedule();},
       active:()=>!lost,
       hit(who,tint,power){
