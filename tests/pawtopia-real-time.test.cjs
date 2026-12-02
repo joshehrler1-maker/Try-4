@@ -10,13 +10,14 @@ const engineSource = asset('pawtopia-battle-engine.js');
 const rushSource = asset('pawtopia-real-time.js');
 
 function setup(foeIndex=0, owned=false){
-  const elements=new Map(), queue=new Map(), paint=[], docEvents={};
+  const elements=new Map(), queue=new Map(), paint=[], docEvents={}, effects=[];
   let now=0,id=0;
   function node(id){
     if(!elements.has(id)){
       elements.set(id,{id,value:'',textContent:'',dataset:{},hidden:false,disabled:false,events:{},
         style:{setProperty(){}},replaceChildren(...children){this.children=children; if(children.length) this.value=children[0].value;},
-        append(){},remove(){},focus(){},setPointerCapture(){},
+        append(element){if(this.id==='rush-field')effects.push(element);},
+        setAttribute(){},remove(){},focus(){},setPointerCapture(){},
         matches(){return Boolean(this.dataset.rush);},closest(){return node('controls');},
         addEventListener(type,fn){this.events[type]=fn;}});
     }
@@ -47,7 +48,7 @@ function setup(foeIndex=0, owned=false){
   const click=()=>node('rush-start').onclick();
   node('rush-challenger').value=String(foeIndex<0?ctx.window.PawtopiaBattleData.foes.length-1:foeIndex);
   click();
-  return {node,tick,move,click,paint,queue,document,docEvents};
+  return {node,tick,move,click,paint,queue,document,docEvents,effects};
 }
 
 const status=g=>g.node('rush-status').textContent;
@@ -130,4 +131,16 @@ test('Victory, restart, forced tag, and team defeat',()=>{
   g.click();assert(g.node('rush-life').value===100&&g.node('rush-enemy-life').value===85,'restart');
   g.tick(180000);
   assert(status(g).startsWith('Defeat')&&g.node('rush-pet-name').textContent==='Bengal','team defeat and auto-tag');
+});
+
+test('health labels and non-WebGL damage feedback match actual combat damage',()=>{
+  const game=setup();
+  game.move('advance');
+  game.tick(400);
+  game.move('strike');
+  game.tick(250);
+  assert.equal(game.node('rush-enemy-life-text').textContent,String(game.node('rush-enemy-life').value));
+  const marker=game.effects.find(effect=>effect.className==='rush-damage');
+  assert.equal(marker?.textContent,'−8');
+  assert.equal(marker?.dataset.side,'foe');
 });

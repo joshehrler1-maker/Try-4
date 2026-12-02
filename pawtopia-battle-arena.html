@@ -26,7 +26,7 @@
 <script defer src="assets/pawtopia-battle-foe-art.js?v=grounded-1"></script>
 <script defer src="assets/pawtopia-battle-watch.js"></script>
 <script defer src="assets/pawtopia-battle-cinematics.js?v=duel-flow-1"></script>
-<script defer src="assets/pawtopia-battle-3d.js?v=fighter-designs-1"></script>
+<script defer src="assets/pawtopia-battle-3d.js?v=temple-lighting-1"></script>
 <script defer src="assets/pawtopia-battle-sound.js?v=1"></script>
 <script defer src="assets/pawtopia-item-art.js?v=painted-1"></script>
 <script defer src="assets/pawtopia-battle-motion.js?v=martial-forms-1"></script>
@@ -41,8 +41,8 @@
 <link rel="stylesheet" href="assets/pawtopia-battle-3d.css?v=dogs-painted">
 
 <link rel="stylesheet" href="assets/super-paw-world-art.css?v=1">
-<link rel="stylesheet" href="assets/pawtopia-real-time.css?v=sparring-timing-1">
-<script defer src="assets/pawtopia-real-time.js?v=sparring-timing-1"></script>
+<link rel="stylesheet" href="assets/pawtopia-real-time.css?v=temple-lighting-1">
+<script defer src="assets/pawtopia-real-time.js?v=temple-lighting-1"></script>
 </head>
 <body>
 <a class="skip" href="#arena-main">Skip to Battle Arena</a>
@@ -81,18 +81,19 @@
   <select id="rush-challenger"><option value="0">Chihuahua · Tier 1</option></select>
 </label>
 <div class="rush-play" data-fullscreen-game data-fullscreen-modal>
-  <div id="rush-field" data-painted="false" role="region" aria-label="Sparring ring" aria-describedby="rush-instructions" tabindex="0">
+  <div id="rush-field" data-painted="false" role="region" aria-label="Crystal Temple sparring ring" aria-describedby="rush-instructions" tabindex="0">
+    <img class="rush-backdrop" src="assets/scenes/pawtopia-crystal-temple-ring.png" width="1672" height="941" alt="" loading="lazy" decoding="async" fetchpriority="low">
     <canvas id="rush-canvas" aria-hidden="true"></canvas>
     <div class="rush-paint" aria-hidden="true"><div id="rush-cat"></div><div id="rush-dog"></div></div>
     <div class="rush-hud">
       <div class="rush-fighter">
         <img id="rush-cat-portrait" alt="">
-        <span id="rush-pet-name">Your fighter</span>
+        <span class="rush-fighter-line"><span id="rush-pet-name">Your fighter</span><b id="rush-life-text" aria-hidden="true">100</b></span>
         <progress id="rush-life" aria-label="Your fighter’s health" value="100" max="100"></progress>
       </div>
       <div class="rush-fighter">
         <img id="rush-foe-portrait" alt="">
-        <span id="rush-foe-name">Challenger</span>
+        <span class="rush-fighter-line"><span id="rush-foe-name">Challenger</span><b id="rush-enemy-life-text" aria-hidden="true">100</b></span>
         <progress id="rush-enemy-life" aria-label="Challenger’s health" value="100" max="100"></progress>
       </div>
     </div>

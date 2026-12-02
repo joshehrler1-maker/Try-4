@@ -385,7 +385,8 @@
       }`;
     const fragment=`
       precision mediump float;
-      uniform vec3 base,coatShade;
+      uniform vec3 base,coatShade,eyePosition;
+      uniform float arenaLighting;
       uniform vec4 coat;
       uniform float roughness,alpha,glow,stone;
       varying vec3 n,w,p;
@@ -393,13 +394,14 @@
         vec3 v=normalize(n);
         vec3 sun=normalize(vec3(-.56,.85,.56));
         vec3 rim=normalize(vec3(.6,.35,-.7));
-        vec3 eye=normalize(vec3(0.0,2.4,8.0)-w);
+        vec3 eye=normalize(eyePosition-w);
+        float coverage=alpha;
         float diffuse=max(0.0,dot(v,sun));
         float edge=pow(1.0-max(0.0,dot(v,eye)),2.5);
         float highlight=pow(max(0.0,dot(v,normalize(sun+eye))),mix(20.0,75.0,roughness));
         float fiber=sin(p.y*97.0+sin(p.x*63.0)*2.7)*sin(p.z*81.0);
         float band=.38*smoothstep(.10,.16,diffuse)+.34*smoothstep(.48,.53,diffuse)+.12*diffuse;
-        vec3 light=vec3(.49,.52,.67)+band*vec3(.93,.78,.61);
+        vec3 light=mix(vec3(.49,.52,.67),vec3(.59,.63,.80),arenaLighting)+band*vec3(.93,.78,.61);
         vec3 tint=base;
         float bristle=0.0;
         if(coat.x>.5){
@@ -450,11 +452,15 @@
         // Ink the silhouette and flatten the specular response on fur.
         if(stone<.5 && coat.x>.5){
           lit=mix(lit,tint*vec3(.43,.48,.68),.36*(1.0-smoothstep(.14,.20,diffuse)));
-          lit=mix(lit,vec3(.09,.09,.14),.82*smoothstep(.61,.86,edge));
+          lit=mix(lit,vec3(.09,.09,.14),mix(.82,.67,arenaLighting)*smoothstep(.61,.86,edge));
+          lit+=arenaLighting*vec3(.28,.47,.88)*edge*max(.12,dot(v,rim))*.43;
         }else lit*=1.0-.46*smoothstep(.62,.96,edge);
         lit+=tint*fiber*.020*(1.0-roughness);
         lit+=tint*edge*max(0.0,bristle)*.12;
-        if(stone>.5){
+        if(stone>2.5){
+          coverage*=1.0-smoothstep(.025,.13,abs(length(p.xz)-.72));
+          lit=base;
+        }else if(stone>.5){
           vec2 bricks=w.xz*vec2(1.23,1.42);
           bricks.x+=.5*mod(floor(bricks.y),2.0);
           vec2 tile=fract(bricks);
@@ -468,8 +474,19 @@
           float ring=1.0-smoothstep(.025,.05,abs(length(w.xz*vec2(1.0,1.42))-2.05));
           lit=mix(lit,vec3(.60,.46,.29),ring*.65);
           lit*=mix(.80,1.12,clamp((w.z+2.1)*.18,0.0,1.0));
+          if(stone>1.5){
+            float r=length(w.xz*vec2(1.0,1.26));
+            float inlay=(1.0-smoothstep(.016,.059,abs(r-2.58)))+
+              .55*(1.0-smoothstep(.013,.042,abs(r-2.43)));
+            float glyph=(1.0-smoothstep(.05,.11,abs(r-2.505)))*
+              smoothstep(.84,.96,cos(atan(w.z,w.x)*28.0));
+            lit=mix(lit,lit*.54+vec3(.03,.07,.15),.70);
+            lit+=vec3(.10,.20,.38)*exp(-.11*dot(w.xz+vec2(2.6,1.4),w.xz+vec2(2.6,1.4)));
+            lit+=vec3(.43,.33,.18)*inlay+vec3(.20,.29,.46)*glyph;
+            coverage*=1.0-smoothstep(.39,1.0,max(abs(p.x),abs(p.z)));
+          }
         }
-        gl_FragColor=vec4(clamp(mix(lit,base,glow),0.0,1.0),alpha);
+        gl_FragColor=vec4(clamp(mix(lit,base,glow),0.0,1.0),coverage);
       }`;
     let program;
     try {
@@ -480,7 +497,7 @@
       if(!gl.getProgramParameter(program,gl.LINK_STATUS))return null;
     }catch{return null;}
     gl.useProgram(program);
-    const uniforms=Object.fromEntries(['model','view','orientation','base','roughness','alpha','glow','stone','coat','coatShade'].map(key=>[key,gl.getUniformLocation(program,key)]));
+    const uniforms=Object.fromEntries(['model','view','orientation','base','roughness','alpha','glow','stone','coat','coatShade','eyePosition','arenaLighting'].map(key=>[key,gl.getUniformLocation(program,key)]));
     const locPoint=gl.getAttribLocation(program,'point'),locNormal=gl.getAttribLocation(program,'normal');
     const meshes={};
     for(const [name,values] of Object.entries({round:sphere(12,19),detail:sphere(8,12),almond:sphere(9,16,true),cone:cone(),plane:plane()})){
@@ -907,13 +924,15 @@
     let fighterGap=3.18;
     const pillars=[{x:2.3,z:-1.6},{x:2.7,z:1.8},{x:-1.4,z:-2.2},{x:3.4,z:-.3}];
     const breaks=new Map();
+    const contact={};
     function templePillars(now,steady){
       for(const pillar of pillars){
         const {x,z}=pillar;
         draw(identity(),[x,.09,z],[.47,.11,.47],'#42516a',{shape:'detail'});
         if(!breaks.has(pillar)){
-          draw(identity(),[x,.61,z],[.28,.64,.28],'#596785',{shape:'cone'});
-          draw(identity(),[x,1.12,z],[.23,.36,.23],'#67d6de',{shape:'cone',emit:.23});
+          draw(identity(),[x,.40,z],[.23,.42,.23],'#384a68',{shape:'cone'});
+          draw(identity(),[x,.75,z],[.19,.49,.19],'#557fd0',{shape:'cone',rotate:tilt(.19),metal:.55});
+          draw(identity(),[x,.86,z],[.134,.23,.134],'#8eedec',{shape:'cone',rotate:tilt(.19),emit:.57});
           continue;
         }
         const t=steady?1:clamp((now-breaks.get(pillar))/590,0,1);
@@ -950,16 +969,23 @@
       const body=pet?motion(petAction,phase,petStance,steady):{shift:0,z:0};
       const follow=1-Math.exp(-clamp((now-cameraTime)/1000,0,.12)*9);
       cameraTime=now;
-      cameraX+=(-fighterGap*.5+body.shift*.44-cameraX)*follow;
-      cameraZ+=(body.z*.52-cameraZ)*follow;
+      cameraX+=(-fighterGap*.32+body.shift*.40-cameraX)*follow;
+      cameraZ+=(body.z*.43-cameraZ)*follow;
       const portrait=clamp((1.3-ratio)/.75,0,1);
       const distance=showcase?Math.max(4.65,3.10/Math.max(.45,ratio)):
-        chase?Math.max(5.6,4.75/Math.max(.48,ratio)):Math.max(6.4,8.3/ratio);
+        chase?Math.max(5.25+Math.max(0,fighterGap-2.0)*.27,4.95/Math.max(.55,ratio)):Math.max(6.4,8.3/ratio);
       const baseView=multiply(position(-kick*.25,showcase?-1.18:chase?-1.29:-1.42,-distance+kick),turnX(showcase?.08:chase?.10:.18));
-      const angle=chase?.97-portrait*.09+(steady?0:kick*.12):0;
-      const view=chase?multiply(multiply(baseView,turnY(angle)),position(-cameraX-.95+portrait*.38,0,-cameraZ-.18)):baseView;
-      gl.uniformMatrix4fv(uniforms.view,false,multiply(perspective(ratio),view));
-      draw(identity(),[0,0,0],[5.5,1,4.4],'#596171',{shape:'plane',stone:1});
+      const angle=chase?.99-portrait*.22+(steady?0:kick*.16):0;
+      const view=chase?multiply(multiply(baseView,turnY(angle)),position(-cameraX-.54+portrait*.30,0,-cameraZ-.13)):baseView;
+      const projection=multiply(perspective(ratio),view);
+      gl.uniformMatrix4fv(uniforms.view,false,projection);
+      const eye=chase?[0,4,8].map(col=>{
+        return -(view[col]*view[12]+view[col+1]*view[13]+view[col+2]*view[14]);
+      }):[0,2.4,8];
+      gl.uniform3fv(uniforms.eyePosition,eye);
+      gl.uniform1f(uniforms.arenaLighting,chase?1:0);
+      draw(identity(),[0,0,0],[5.5,1,4.4],'#596171',
+        {shape:'plane',stone:chase?2:1,opacity:chase?.88:1});
       if(chase)templePillars(now,steady);
       const elapsed=steady?0:now*.001;
       for(const [side,profile,stance,direction] of [['pet',pet,petStance,1],['foe',foe,foeStance,-1]]){
@@ -977,6 +1003,11 @@
           feet[12]=direction*(-fighterGap*.5);
           feet[14]=0;
         }
+        if(chase){
+          const point=world(root,[0,side==='foe'&&profile.dog?1.48:2.14,.06]);
+          const clip=[0,1,3].map(i=>projection[i]*point[0]+projection[i+4]*point[1]+projection[i+8]*point[2]+projection[i+12]);
+          contact[side]={x:clamp(.5+clip[0]/(2*clip[2]),.1,.9),y:clamp(.5-clip[1]/(2*clip[2]),.25,.80),world:point};
+        }
         if(side==='pet')catModel(root,feet,profile,p,elapsed);
         else houndModel(root,feet,profile,p,elapsed);
         skillEffect(root,side==='pet'?{color:style?.color||profile.color}:profile,p,action,t);
@@ -991,11 +1022,18 @@
       if(after<1 && impact){
         const count=efficient?7:15;
         gl.depthMask(false);
+        const [baseX,baseY,baseZ]=impact.point;
+        if(impact.power){
+          const spread=.28+after*1.56;
+          draw(identity(),[baseX,.024,baseZ],[spread,1,spread],'#bdf3ff',
+            {shape:'plane',stone:3,opacity:(1-after)*.83,emit:.88});
+        }
         for(let i=0;i<count;i++){
-          const a=i*TAU/count, radius=.15+after*(.80+i%3*.21),x=impact.x+Math.cos(a)*radius;
-          const y=1.25+Math.sin(a)*radius+after*.25;
-          draw(identity(),[x,y,.71+after*.4],[.062,.041,.052],impact.tint,
-            {shape:'detail',opacity:1-after,emit:1});
+          const a=i*TAU/count+i*.43, radius=.14+after*(.75+i%3*.21);
+          const x=baseX+Math.cos(a)*radius,y=baseY+Math.sin(a)*radius+after*.22;
+          const tint=i%3===0?'#fff3c9':impact.tint;
+          draw(identity(),[x,y,baseZ+.17+after*.12],[.077+(1-after)*.11,.029,.039],tint,
+            {shape:'detail',rotate:tilt(a),opacity:1-after,emit:.96});
         }
         gl.depthMask(true);
       }
@@ -1056,13 +1094,15 @@
       },
       resetArena(){breaks.clear();schedule();},
       active:()=>!lost,
+      anchor(who){return contact[who];},
       hit(who,tint,power){
         if(chase&&power){
           const targetX=(who==='pet'?-1:1)*fighterGap*.5;
           const nearest=pillars.filter(p=>!breaks.has(p)).sort((a,b)=>Math.hypot(a.x-targetX,a.z)-Math.hypot(b.x-targetX,b.z))[0];
           if(nearest)breaks.set(nearest,window.performance.now());
         }
-        impact={time:window.performance.now(),x:(who==='pet'?-1:1)*fighterGap*.5,tint,power};schedule();}
+        const point=contact[who]?.world||[(who==='pet'?-1:1)*fighterGap*.5,1.25,.42];
+        impact={time:window.performance.now(),point,tint,power};schedule();}
     };
   }
   window.PawtopiaBattle3D=Object.freeze({create,profileFor,designFor});

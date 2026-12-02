@@ -6,14 +6,14 @@
 #rush-field{
   position:relative;
   isolation:isolate;
-  height:clamp(240px,48svh,520px);
+  height:clamp(260px,52svh,580px);
   overflow:hidden;
   touch-action:none;
   user-select:none;
-  border:1px solid #8cadd280;
-  border-radius:1rem;
+  border:1px solid #93a9d680;
+  border-radius:1.1rem;
   background:#20364e url("scenes/crystal-temple-arena.jpg") center 43%/cover no-repeat;
-  box-shadow:0 .65rem 1.6rem #080f2875;
+  box-shadow:0 1rem 2.4rem #070c24b5,0 0 1.35rem #4156aa45;
 }
 #rush-field:focus-visible,.rush-dock button:focus-visible,.rush-help summary:focus-visible{
   outline:3px solid #9ff4ff;
@@ -40,8 +40,9 @@
   gap:.23rem .5rem;
   padding:.42rem .55rem;
   border:1px solid #77dccc85;
+  box-shadow:0 .3rem .65rem #090f25a0,inset 0 1px 0 #c2edff1e;
   border-radius:.7rem;
-  background:#101a2eef;
+  background:linear-gradient(150deg,#152742f5,#0c1427f2);
 }
 .rush-fighter:last-child{border-color:#f1ad828e}
 .rush-fighter img{width:32px;height:34px;object-fit:cover;object-position:50% 23%;grid-row:span 2;border-radius:.3rem;background:#233a51}
@@ -123,7 +124,7 @@
 #rush-meter{accent-color:#d8b6ff}
 .rush-help summary{min-height:44px;align-content:center;cursor:pointer;font-weight:700}
 .rush-help p{margin:.25rem 0 .5rem;max-width:64ch;color:#d2e3f0}
-.rush-hud,#rush-tell,#rush-status,.rush-fx{z-index:2}
+.rush-hud,#rush-tell,#rush-status,.rush-fx{z-index:3}
 #rush-cat{translate:calc(-1 * var(--spread,0px)) 0}
 #rush-dog{translate:var(--spread,0px) 0}
 .rush-fx{position:absolute;pointer-events:none;left:39%;top:55%;width:1.2rem;height:.65rem;background:var(--tint);border-radius:100%;box-shadow:0 0 12px var(--tint);animation:rush-flight .32s ease-in forwards}
@@ -186,7 +187,7 @@
 #rush-field:is([data-warning=counter],[data-warning=clash-ready]) #rush-tell progress{accent-color:#9ff4dc}
 #rush-combo{
   position:absolute;
-  z-index:2;
+  z-index:3;
   inset:auto .65rem 2.65rem auto;
   padding:.22rem .5rem;
   border:1px solid #b8a1f5;
@@ -196,3 +197,86 @@
   font-size:.82rem;
   pointer-events:none;
 }
+
+.rush-backdrop{
+  position:absolute;
+  inset:0;
+  width:100%;
+  height:100%;
+  object-fit:cover;
+  object-position:50% 67%;
+  pointer-events:none;
+}
+#rush-field::after{
+  content:"";
+  position:absolute;
+  z-index:1;
+  inset:0;
+  pointer-events:none;
+  background:linear-gradient(180deg,#0711227d,transparent 27%,transparent 68%,#070e229e),
+    radial-gradient(ellipse at 50% 57%,transparent 53%,#0b102e55 100%);
+}
+#rush-field[data-match=boss]{border-color:#e3a764bb}
+#rush-field[data-match=boss]::after{
+  background:linear-gradient(180deg,#141324a6,transparent 29%,transparent 65%,#2719319c),
+    radial-gradient(ellipse at 54% 50%,transparent 48%,#50305e70 100%);
+}
+.rush-fighter-line{
+  display:flex;
+  align-items:baseline;
+  justify-content:space-between;
+  gap:.4rem;
+  min-width:0;
+}
+.rush-fighter-line b{
+  flex:none;
+  font-variant-numeric:tabular-nums;
+  color:#adffe1;
+}
+.rush-fighter:last-child .rush-fighter-line b{color:#ffc8a5}
+.rush-fighter progress{
+  appearance:none;
+  border:0;
+  border-radius:.22rem;
+  background:#0c162a;
+  overflow:hidden;
+}
+.rush-fighter progress::-webkit-progress-bar{background:#0c162a}
+.rush-fighter progress::-webkit-progress-value{background:linear-gradient(90deg,#389a8e,#94f1bd)}
+.rush-fighter progress::-moz-progress-bar{background:linear-gradient(90deg,#389a8e,#94f1bd)}
+.rush-fighter:last-child progress::-webkit-progress-value{background:linear-gradient(90deg,#f2bd87,#e78462)}
+.rush-fighter:last-child progress::-moz-progress-bar{background:linear-gradient(90deg,#f2bd87,#e78462)}
+.rush-dock [data-rush=strike]{
+  background:linear-gradient(150deg,#346b82,#234658);
+  border-color:#7ddecb;
+}
+.rush-dock [data-rush=dodge]{
+  background:linear-gradient(150deg,#455f87,#263855);
+  border-color:#a0b5e2;
+}
+.rush-damage{
+  position:absolute;
+  z-index:2;
+  left:var(--x);
+  top:var(--y);
+  pointer-events:none;
+  color:#fff3cc;
+  font:950 clamp(1.15rem,4.7vw,2.2rem)/1 system-ui,sans-serif;
+  font-variant-numeric:tabular-nums;
+  text-shadow:0 2px 0 #171b32,0 3px .4rem #020915,0 0 .65rem #ffd46671;
+  transform:translate(-50%,-50%);
+  animation:rush-damage-rise .66s ease-out both;
+}
+.rush-damage[data-side=pet]{color:#ffbaa9}
+.rush-damage-power{color:#ffe497;letter-spacing:.025em;font-size:clamp(1.4rem,5vw,2.6rem)}
+@keyframes rush-damage-rise{
+  0%{opacity:0;transform:translate(-50%,-25%) scale(.75)}
+  16%{opacity:1;transform:translate(-50%,-45%) scale(1.09)}
+  72%{opacity:1}
+  100%{opacity:0;transform:translate(-50%,-145%) scale(.92)}
+}
+@media(max-width:500px){
+  .rush-backdrop{object-position:53% 58%}
+  .rush-fighter-line{gap:.22rem}
+}
+@media(prefers-reduced-motion:reduce){.rush-damage{display:none}}

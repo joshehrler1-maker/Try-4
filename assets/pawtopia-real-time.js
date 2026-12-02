@@ -31,6 +31,8 @@
   };
   const keyboard={ArrowUp:'advance',ArrowDown:'retreat',ArrowLeft:'dodge',ArrowRight:'dodge',Space:'strike',KeyX:'burst',KeyT:'swap'};
   const moves=Array.from(document.querySelectorAll('[data-rush]'));
+  const reducedMotion=window.matchMedia?.('(prefers-reduced-motion: reduce)');
+  const petHealth=get('rush-life-text'),foeHealth=get('rush-enemy-life-text');
   function pose(side,name,duration,end='idle'){
     if(scene?.active())scene.pose(side,name,duration,end);
     else {
@@ -55,6 +57,8 @@
     hud.life.value=state.hp;
     hud.enemy.max=state.enemyMax;
     hud.enemy.value=state.enemy;
+    if(petHealth.textContent!==String(state.hp))petHealth.textContent=String(state.hp);
+    if(foeHealth.textContent!==String(state.enemy))foeHealth.textContent=String(state.enemy);
     hud.energy.value=Math.floor(state.energy);
     hud.range.textContent=range();
     hud.evade.value=clamp(1-(state.evadeReady-clock)/DODGE_COOLDOWN,0,1);
@@ -189,11 +193,25 @@
     if(projectile||ultimate||burst)effect(ultimate?'finish':projectile?'shot':'arc');
     message(ultimate?'Team finisher':burst?form.form:projectile?'Ranged shot':pounce?'Pounce':'Strike');
   }
+  function contactFeedback(side,amount,power){
+    if(reducedMotion?.matches)return;
+    const anchor=scene?.anchor?.(side);
+    const marker=document.createElement('span');
+    marker.className='rush-damage'+(power?' rush-damage-power':'');
+    marker.setAttribute('aria-hidden','true');
+    marker.dataset.side=side;
+    marker.textContent='−'+amount;
+    marker.style.setProperty('--x',((anchor?.x??(side==='pet'?.32:.68))*100)+'%');
+    marker.style.setProperty('--y',((anchor?.y??.47)*100)+'%');
+    field.append(marker);
+    setTimeout(()=>marker.remove(),690);
+  }
   function damageFoe(amount,knock,meter,keepStance=false){
     state.enemy=Math.max(0,state.enemy-amount);
     state.meter=Math.min(100,state.meter+meter);
     if(!keepStance)pose('foe',knock?'knockback':'impact',knock?390:245);
     scene?.hit('foe',cat.color,knock);
+    contactFeedback('foe',amount,knock);
     sound('hit','foe',knock);
     if(knock)shift(1.45);
     if(!state.enemy)end(true);
@@ -203,6 +221,7 @@
     state.combo=0;state.pending=null;state.buffer=null;state.ready=clock+.26;
     pose('pet',heavy?'knockback':'impact',heavy?430:250);
     scene?.hit('pet','#ffbc73',heavy);
+    contactFeedback('pet',amount,heavy);
     sound('hit','pet',heavy);
     message('Hit · −'+amount+' HP');
     if(state.hp)return;
@@ -327,6 +346,7 @@
     Object.assign(state,{reserve,swapReady:0,gap:2.25,targetGap:2.25,meter:0,clash:null,counterUntil:0,
       turn:0,rotation,foeDamage:8+Math.floor(foe.rank*.7),cadence:2.35-foe.rank*.065});
     clock=0;nextHud=0;last=performance.now();start.textContent='Pause';
+    field.dataset.match=foe.isBoss?'boss':'standard';
     get('rush-challenger').disabled=true;
     field.focus({preventScroll:true});
     message(selectedPet?'Fight':'Fight · Guest fighter');refresh();loop=requestAnimationFrame(tick);

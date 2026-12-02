@@ -37,7 +37,7 @@ test('every roster design has distinct anatomy before applying fur colors or dec
 
 test('the sparring renderer submits finite geometry for every fighter, including the final boss', () => {
   const callbacks = [];
-  let drawCount = 0;
+  let drawCount = 0, now = 500;
   const noop = () => {};
   const gl = new Proxy({
     createBuffer:() => ({}),
@@ -50,7 +50,7 @@ test('the sparring renderer submits finite geometry for every fighter, including
     }
   }, {get:(target,key) => Reflect.get(target,key) ?? noop});
   const window = world({
-    performance:{now:() => 0},
+    performance:{now:() => now},
     cancelAnimationFrame:noop,
     requestAnimationFrame(fn){callbacks.push(fn);return 1;}
   }, {addEventListener:noop});
@@ -59,7 +59,6 @@ test('the sparring renderer submits finite geometry for every fighter, including
   const {PawtopiaBattle3D:renderer,PawtopiaBattleCharacterArt:cats,PawtopiaBattleFoeArt:foes} = window;
   const scene = renderer.create(canvas,stage,{chase:true});
   assert.ok(scene?.active());
-  let now = 500;
   function frame(cat,foe){
     drawCount = 0;
     scene.roster(cat,foe,null,{efficient:true});
@@ -69,4 +68,22 @@ test('the sparring renderer submits finite geometry for every fighter, including
   }
   for(const cat of cats.collection)frame(cat,null);
   for(const foe of foes.models)frame(null,foe);
+
+  // Exercise projected contact and heavy impact while the two fighters are
+  // idle at opposite ends of the ring, including a narrow portrait viewport.
+  scene.roster(cats.getArt('Maine Coon'),foes.profile('foe-12'),null,{efficient:true});
+  for(const [width,height,gap] of [[640,360,2.25],[340,480,3.8]]){
+    canvas.clientWidth=width;
+    canvas.clientHeight=height;
+    scene.spacing(gap);
+    callbacks.shift()(now+=40);
+    const pet=scene.anchor('pet'),foe=scene.anchor('foe');
+    for(const anchor of [pet,foe]){
+      assert.ok(anchor.x>.1&&anchor.x<.9,'Contact should remain clear of horizontal edges');
+      assert.ok(anchor.y>=.25&&anchor.y<=.8,'Contact should remain below the HUD');
+    }
+    assert.ok(pet.x<foe.x,'Chase camera should keep the player on the near left');
+  }
+  scene.hit('foe','#ffad69',true);
+  callbacks.shift()(now+=40);
 });
