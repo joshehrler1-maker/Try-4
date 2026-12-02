@@ -20,7 +20,7 @@
 <script defer src="assets/pawtopia-battle-data.js?v=martial-forms-1"></script>
 <script defer src="assets/pawtopia-item-tiers.js?v=shop-prices-3"></script>
 <script defer src="assets/pawtopia-items.js?v=balance-1"></script>
-<script defer src="assets/pawtopia-battle-engine.js?v=arena-tournament-1"></script>
+<script defer src="assets/pawtopia-battle-engine.js?v=combat-depth-1"></script>
 <script defer src="assets/pawtopia-battle-puppet.js?v=martial-forms-1"></script>
 <script defer src="assets/pawtopia-battle-character-art.js?v=arena-polish-1"></script>
 <script defer src="assets/pawtopia-battle-foe-art.js?v=grounded-1"></script>
@@ -41,8 +41,8 @@
 <link rel="stylesheet" href="assets/pawtopia-battle-3d.css?v=dogs-painted">
 
 <link rel="stylesheet" href="assets/super-paw-world-art.css?v=1">
-<link rel="stylesheet" href="assets/pawtopia-real-time.css?v=crystal-combat-fx-1">
-<script defer src="assets/pawtopia-real-time.js?v=crystal-combat-fx-1"></script>
+<link rel="stylesheet" href="assets/pawtopia-real-time.css?v=combat-depth-1">
+<script defer src="assets/pawtopia-real-time.js?v=combat-depth-1"></script>
 </head>
 <body>
 <a class="skip" href="#arena-main">Skip to Battle Arena</a>
@@ -115,6 +115,7 @@
     <button type="button" data-rush="strike" disabled>Strike</button>
     <button type="button" data-rush="burst" disabled>Signature</button>
     <button type="button" data-rush="dodge" disabled>Dodge</button>
+    <button type="button" data-rush="brace" disabled>Brace</button>
     <button type="button" data-rush="advance" disabled>Approach</button>
     <button type="button" data-rush="retreat" disabled>Retreat</button>
     <button type="button" data-rush="swap" id="rush-swap" disabled>Tag ally</button>
@@ -125,7 +126,7 @@
   </div>
   <details class="rush-help">
     <summary>Touch and keyboard controls</summary>
-    <p id="rush-instructions">Tap the ring to strike. Land three close-range strikes in quick succession for a combo finisher. Dodge when the warning flashes, then strike to counter. Hold the ring to charge energy. Swipe up to approach, down to retreat, or sideways to dodge. With the ring focused, use Space to strike, arrows to move or dodge, X for Signature, C to charge, and T to tag.</p>
+    <p id="rush-instructions">Tap the ring to strike. Land three close-range strikes in quick succession for a combo finisher. Dodge when the warning flashes, then strike to counter. Brace before a hit to reduce the damage for 12 energy. Break an enemy guard with Signature or strike as it lowers. Hold the ring to charge energy. Swipe up to approach, down to retreat, or sideways to dodge. With the ring focused, use Space to strike, arrows to move or dodge, X for Signature, G to brace, C to charge, and T to tag.</p>
   </details>
 </div>
 </section>

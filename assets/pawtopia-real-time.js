@@ -9,20 +9,41 @@
     range:get('rush-range'),evade:get('rush-evade'),meter:get('rush-meter'),swap:get('rush-swap'),combo:get('rush-combo'),
     tell:get('rush-tell'),tellName:get('rush-tell-name'),tellTime:get('rush-tell-time')};
   const DODGE_COOLDOWN=1.15, DODGE_WINDOW=.34, INPUT_BUFFER=.22;
+  const BRACE_COST=12, BRACE_WINDOW=.86, BRACE_COOLDOWN=1.25;
   const patterns={
     pounce:{name:'Quick pounce',hint:'Retreat or dodge',lead:.92,reach:1.95,gap:1.45,damage:0,pose:'approach'},
     shot:{name:'Ranged shot',hint:'Dodge at impact',lead:1.02,reach:4,gap:3.1,damage:-2,pose:'signature'},
     heavy:{name:'Heavy charge',hint:'Retreat or dodge',lead:1.16,reach:2.45,gap:1.3,damage:6,pose:'approach'},
     feint:{name:'Delayed lunge',hint:'Wait for the flash',lead:1.38,reach:2.25,gap:1.65,damage:3,pose:'slipLeft'},
-    boss:{name:'Gear Fang Charge',hint:'Dodge at impact',lead:1.04,reach:3.05,gap:1.3,damage:8,pose:'approach'}
+    boss:{name:'Gear Fang Charge',hint:'Dodge or brace',lead:1.04,reach:3.05,gap:1.3,damage:8,pose:'approach'},
+    sweep:{name:'Clockwork Sweep',hint:'Retreat to far range or dodge',lead:1.32,reach:2.88,gap:1.54,damage:5,pose:'approach'},
+    brace:{name:'Enemy guard',hint:'Break it with Signature',lead:.96,pose:'guard'}
   };
-  const rotations={
-    quick:['pounce','feint','pounce','shot'],
-    ranged:['shot','pounce','shot','feint'],
-    heavy:['heavy','pounce','feint','heavy','shot'],
-    boss:['heavy','shot','feint','boss'],
-    final:['boss','feint','shot','boss','heavy']
+  const repertoires={
+    quick:['pounce','feint','shot'],
+    ranged:['shot','feint','pounce'],
+    heavy:['heavy','pounce','shot','brace'],
+    skirmish:['feint','pounce','brace','shot'],
+    boss:['heavy','shot','brace','boss'],
+    final:['sweep','boss','shot','feint','brace']
   };
+  function stanceFor(foe){
+    if(foe.isBoss)return 'boss';
+    if([1,6].includes(foe.build))return 'heavy';
+    if([3,7,9].includes(foe.build))return 'ranged';
+    if([4,5,8,10].includes(foe.build))return 'skirmish';
+    return 'quick';
+  }
+  function nextPattern(enraged){
+    const options=repertoires[enraged?'final':state.stance];
+    if(!state.turn||(enraged&&!state.bossPhase))return options[0];
+    const choices=options.filter(key=>key!==state.lastPattern);
+    // Read the range before committing. The foe keeps its chosen attack
+    // even if the player changes distance during the warning.
+    if(range()==='Far'&&choices.includes('shot'))return 'shot';
+    if(range()==='Close'&&state.pressure>=2&&choices.includes('brace'))return 'brace';
+    return choices[state.turn%choices.length];
+  }
   const sound=(cue,side,options={})=>window.PawtopiaBattleSound?.play(cue,{side,...options});
   const kit=()=>data.kitFor(cat.breed)?.theme;
   const lowEffects=()=>Boolean(reducedMotion?.matches||window.PawtopiaBattleEffects?.low?.());
@@ -31,7 +52,7 @@
     for(const timer of Object.values(paintedTimers))clearTimeout(timer);
     paintedTimers={};
   };
-  const keyboard={ArrowUp:'advance',ArrowDown:'retreat',ArrowLeft:'dodge',ArrowRight:'dodge',Space:'strike',KeyX:'burst',KeyT:'swap'};
+  const keyboard={ArrowUp:'advance',ArrowDown:'retreat',ArrowLeft:'dodge',ArrowRight:'dodge',KeyG:'brace',Space:'strike',KeyX:'burst',KeyT:'swap'};
   const moves=Array.from(document.querySelectorAll('[data-rush]'));
   const reducedMotion=window.matchMedia?.('(prefers-reduced-motion: reduce)');
   const petHealth=get('rush-life-text'),foeHealth=get('rush-enemy-life-text');
@@ -76,7 +97,7 @@
       label=open?'Clash · Strike now!':'Clash · Get ready';
       remaining=open?(state.clash.close-clock)/.46:(state.clash.open-clock)/.38;
     }else if(tell&&state.warning){
-      phase=state.next-clock<=DODGE_WINDOW?'impact':'on';
+      phase=state.warning===patterns.brace?'foe-guard':state.next-clock<=DODGE_WINDOW?'impact':'on';
       label=state.warning.name+' · '+(phase==='impact'?'Incoming!':state.warning.hint);
       remaining=(state.next-clock)/state.warning.lead;
     }else if(tell){
@@ -91,15 +112,22 @@
     hud.combo.hidden=!combo;
     if(hud.tellName.textContent!==label)hud.tellName.textContent=label;
     if(tell)hud.tellTime.value=clamp(remaining,0,1);
+    const braced=state.live&&!state.paused&&clock<state.braceUntil;
     for(const button of moves){
       const move=button.dataset.rush;
+      if(move==='brace'){
+        const name=braced?'Braced':'Brace';
+        if(button.textContent!==name)button.textContent=name;
+        button.dataset.active=String(braced);
+      }
       if(move==='burst'){
         const name=state.meter>=100?'Finisher':'Signature';
         if(button.textContent!==name)button.textContent=name;
       }
       const unable=!state.live||state.paused;
       const unavailable=move==='swap'&&(!state.reserve.length||clock<state.swapReady) ||
-        move==='burst'&&state.energy<35&&state.meter<100 || move==='dodge'&&clock<state.evadeReady;
+        move==='burst'&&state.energy<35&&state.meter<100 || move==='dodge'&&clock<state.evadeReady ||
+        move==='brace'&&(clock<state.braceReady||state.energy<BRACE_COST||Boolean(state.pending));
       button.disabled=unable||unavailable||Boolean(state.clash&&move!=='strike');
       if(move==='burst')button.dataset.ready=String(state.meter>=100);
     }
@@ -154,14 +182,14 @@
     cat=ally.cat;state.hp=ally.hp;
     state.swapReady=clock+8;state.safeUntil=clock+.6;state.pending=null;state.buffer=null;state.ready=clock+.18;state.combo=0;
     state.counterUntil=0;
+    state.braceUntil=0;
     scene?.roster(cat,dogs.profile(foe),data.kitFor(cat.breed),{efficient:true});
     portraits();get('rush-pet-name').textContent=cat.breed;pose('pet','guard',480);
     effect('tag');sound('guard','pet');message(cat.breed+' covers!');
   }
   function finishClash(won){
     state.clash=null;
-    state.next=clock+state.cadence;
-    state.turn++;
+    recover(state.cadence);
     if(won){
       damageFoe(18,true,26,false,'clash');
       if(state.live){state.counterUntil=clock+1.25;message('Clash won · Follow up!');}
@@ -181,10 +209,23 @@
       return;
     }
     if(move==='swap'){swap();return;}
+    if(move==='brace'){
+      if(clock<state.braceReady||state.energy<BRACE_COST||state.pending)return;
+      state.energy-=BRACE_COST;
+      state.braceUntil=clock+BRACE_WINDOW;
+      state.braceReady=clock+BRACE_COOLDOWN;
+      state.combo=0;
+      state.ready=Math.max(state.ready,clock+.25);
+      pose('pet','guard',BRACE_WINDOW*1000);
+      sound('guard','pet');
+      message('Braced · Reduces the next hit');
+      return;
+    }
     if(move==='dodge'){
       if(clock<state.evadeReady)return;
       cancelShot('pet');
       state.pending=null;state.buffer=null;state.combo=0;
+      state.braceUntil=0;
       state.ready=clock+.12;state.dodgedAt=clock;
       state.evadeReady=clock+DODGE_COOLDOWN;
       pose('pet',side<0?'slipLeft':'slipRight',360);
@@ -198,6 +239,7 @@
       if(allowBuffer&&state.ready-clock<=INPUT_BUFFER)state.buffer={move,expires:clock+INPUT_BUFFER};
       return;
     }
+    state.braceUntil=0;
     if(ultimate)state.meter=0;
     const band=range(),form=cat.fightingStyle;
     const counter=clock<state.counterUntil;
@@ -205,7 +247,7 @@
     if(burst&&form.footwork==='root'&&!ultimate)state.safeUntil=clock+.48;
     const projectile=!ultimate&&((!burst&&band==='Far')||(burst&&['coil','sway'].includes(form.footwork)));
     const pounce=!projectile&&(band==='Mid'||(burst&&form.footwork==='kick'&&band!=='Close'));
-    if(pounce)shift(-1.65);
+    if(pounce)shift(band==='Far'?-2.38:-1.65);
     if(ultimate||(counter&&!projectile))state.targetGap=1.15;
     state.energy-=cost;
     const comboStep=!burst&&band==='Close'?(clock-state.previous<1.25?state.combo%3+1:1):0;
@@ -240,24 +282,25 @@
     state.meter=Math.min(100,state.meter+meter);
     if(!keepStance)pose('foe',knock?'knockback':'impact',knock?390:245);
     const theme=kit();
-    scene?.hit('foe',theme?.color||cat.color,knock,kind,theme?.type);
+    if(kind!=='block')scene?.hit('foe',theme?.color||cat.color,knock,kind,theme?.type);
     if(!scene?.active()&&['finisher','counter','clash'].includes(kind))effect(kind,'foe');
     contactFeedback('foe',amount,knock||kind==='counter');
-    if(kind==='counter'||kind==='clash')sound('counter','foe');
+    if(kind==='block')sound('block','foe');
+    else if(kind==='counter'||kind==='clash')sound('counter','foe');
     else if(kind==='signature'||kind==='finisher')sound('spellHit','foe',{theme:theme?.type,ultimate:kind==='finisher'});
     else sound('hit','foe',{heavy:knock});
     if(knock)shift(1.45);
     if(!state.enemy)end(true);
   }
-  function damagePet(amount,heavy=false){
+  function damagePet(amount,heavy=false,braced=false){
     cancelShot('pet');
     state.hp=Math.max(0,state.hp-amount);
     state.combo=0;state.pending=null;state.buffer=null;state.ready=clock+.26;
-    pose('pet',heavy?'knockback':'impact',heavy?430:250);
-    scene?.hit('pet','#ffbc73',heavy);
-    contactFeedback('pet',amount,heavy);
-    sound('hit','pet',{heavy});
-    message('Hit · −'+amount+' HP');
+    pose('pet',braced?'guard':heavy?'knockback':'impact',heavy&&!braced?430:250);
+    if(!braced)scene?.hit('pet','#ffbc73',heavy);
+    contactFeedback('pet',amount,heavy&&!braced);
+    sound(braced?'block':'hit','pet',{heavy});
+    message((braced?'Blocked':'Hit')+' · −'+amount+' HP');
     if(state.hp)return;
     if(!state.reserve.length){end(false);return;}
     state.swapReady=clock;
@@ -279,30 +322,45 @@
     if(state.gap>hit.reach){state.combo=0;message('Out of reach');return;}
     state.combo=hit.comboStep;
     state.previous=clock;
-    const damage=hit.damage+(hit.counter?8:0);
-    const armored=warning===patterns.heavy||warning===patterns.boss;
-    const keepStance=Boolean(warning&&!hit.ultimate&&(armored||!hit.knock&&!hit.counter));
+    const guarded=warning===patterns.brace;
+    const guardBreak=guarded&&(hit.burst||hit.ultimate);
+    const damage=guarded&&!guardBreak?Math.max(1,Math.round(hit.damage*.29)):hit.damage+(hit.counter?8:0);
+    const armored=warning===patterns.heavy||warning===patterns.boss||warning===patterns.sweep||guarded;
+    state.pressure=range()==='Close'&&!hit.burst?Math.min(state.pressure+1,3):0;
+    const keepStance=Boolean(warning&&!guardBreak&&!hit.ultimate&&(armored||!hit.knock&&!hit.counter));
     const kind=hit.ultimate?'finisher':hit.counter?'counter':hit.burst?'signature':hit.knock?'heavy':'strike';
-    damageFoe(damage,hit.knock&&!keepStance,hit.counter?22:hit.comboStep===3?15:8,keepStance,kind);
+    damageFoe(damage,hit.knock&&!keepStance,guarded&&!guardBreak?3:hit.counter?22:hit.comboStep===3?15:8,keepStance,guarded&&!guardBreak?'block':kind);
     if(!state.live)return;
-    if(warning&&(hit.ultimate||!armored&&(hit.knock||hit.counter))){
+    if(guarded&&!guardBreak){
+      state.combo=0;
+      message('Guarded · −'+damage+' HP · Try Signature');
+      return;
+    }
+    if(guardBreak||warning&&(hit.ultimate||!armored&&(hit.knock||hit.counter))){
       cancelShot('foe');
       state.warning=null;
-      state.next=clock+state.cadence;
-      state.turn++;
-      message('Interrupted · −'+damage+' HP');
+      recover(state.cadence);
+      if(guardBreak){state.counterUntil=clock+1.25;state.pressure=0;}
+      message((guardBreak?'Guard broken':'Interrupted')+' · −'+damage+' HP');
     }else{
       const label=hit.counter?'Counter':hit.comboStep===3?'Combo finisher':hit.comboStep>1?hit.comboStep+' hit combo':'Hit';
       message(label+' · −'+damage+' HP');
     }
   }
+  function recover(seconds){
+    state.next=clock+seconds;
+    state.planAt=clock+Math.max(.65,seconds-1.13);
+    state.turn++;
+  }
   function enemyTurn(){
     const enraged=foe.isBoss&&state.enemy<=state.enemyMax*.45;
-    const rotation=enraged?rotations.final:state.rotation;
-    const pattern=patterns[rotation[state.turn%rotation.length]];
-    if(!state.warning&&clock>=state.next-pattern.lead){
+    if(!state.warning){
+      if(clock<state.planAt)return;
+      const key=nextPattern(enraged);
+      const pattern=patterns[key];
       state.warning=pattern;
-      state.targetGap=pattern.gap;
+      state.lastPattern=key;
+      if(pattern.gap!==undefined)state.targetGap=pattern.gap;
       state.next=Math.max(state.next,clock+pattern.lead);
       state.shotLaunched=false;
       if(enraged&&!state.bossPhase){
@@ -319,17 +377,32 @@
     if(!state.warning||clock<state.next)return;
     const warning=state.warning, impactAt=state.next;
     state.warning=null;
-    state.turn++;
-    state.next=clock+state.cadence+(enraged?-.26:0)+Math.random()*.25;
-    pose('foe',warning===patterns.shot?'signature':'charge',380);
-    const dodged=impactAt-state.dodgedAt<=DODGE_WINDOW;
+    if(warning===patterns.brace){
+      state.pressure=0;
+      state.counterUntil=clock+.85;
+      recover(state.cadence);
+      pose('foe','idle',1);
+      message('Guard lowered · Strike!');
+      return;
+    }
+    const slowRecovery=warning===patterns.heavy||warning===patterns.boss||warning===patterns.sweep;
+    recover(state.cadence+(slowRecovery?.40:0)-(enraged?.24:0)+Math.random()*.19);
+    pose('foe',warning===patterns.shot?'signature':warning===patterns.sweep?'swipe':'charge',380);
+    const dodgeAge=impactAt-state.dodgedAt;
+    const dodged=dodgeAge>=0&&dodgeAge<=DODGE_WINDOW;
     if(dodged||clock<=state.safeUntil||state.gap>warning.reach){
       state.counterUntil=clock+1.25;
       state.meter=Math.min(100,state.meter+(dodged?14:7));
       message(dodged?'Perfect dodge · Counter!':'Attack avoided · Counter!');
       if(dodged){effect('dodge');sound('evade','pet');}
     }else{
-      damagePet(state.foeDamage+warning.damage,warning.damage>=6);
+      const braced=impactAt<=state.braceUntil;
+      const threat=state.foeDamage+warning.damage;
+      if(braced){
+        state.braceUntil=0;
+        state.meter=Math.min(100,state.meter+6);
+      }
+      damagePet(braced?Math.ceil(threat*.38):threat,warning.damage>=6,braced);
     }
   }
   function tick(time){
@@ -387,11 +460,10 @@
       .map(pet=>({cat:art.getArt(pet.breed),hp:100}));
     // A solo owner can also practice a cover with a guest training partner.
     if(!reserve.length)reserve.push({cat:art.getArt(cat.breed==='Bengal'?'Siamese':'Bengal'),hp:100});
-    const index=data.foes.indexOf(foe);
-    const rotation=foe.isBoss?rotations.boss:foe.rank>=8&&index%3!==0?rotations.heavy:
-      index%3===2?rotations.ranged:rotations.quick;
+    const stance=stanceFor(foe),opening=patterns[repertoires[stance][0]];
     Object.assign(state,{reserve,swapReady:0,gap:2.25,targetGap:2.25,meter:0,clash:null,counterUntil:0,
-      turn:0,rotation,foeDamage:8+Math.floor(foe.rank*.7),cadence:2.35-foe.rank*.065});
+      stance,turn:0,pressure:0,planAt:state.next-opening.lead,braceUntil:0,braceReady:0,
+      foeDamage:8+Math.floor(foe.rank*.7),cadence:2.35-foe.rank*.065});
     clock=0;nextHud=0;last=performance.now();start.textContent='Pause';
     field.dataset.match=foe.isBoss?'boss':'standard';
     get('rush-challenger').disabled=true;

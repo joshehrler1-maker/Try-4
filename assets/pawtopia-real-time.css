@@ -100,7 +100,6 @@
 }
 .rush-dock #rush-start{background:linear-gradient(155deg,#edc17d,#bc8145);color:#191b2d;border-color:#ffe2a3}
 .rush-dock [data-rush="burst"]{background:linear-gradient(155deg,#73558e,#382c55);border-color:#c1a5e6}
-.rush-dock #rush-swap{grid-column:span 2}
 .rush-dock button:enabled:hover{filter:brightness(1.22)}
 .rush-dock button:enabled:active{transform:translateY(1px)}
 .rush-dock button:disabled{opacity:.63}
@@ -137,9 +136,8 @@
 @media(max-height:500px) and (orientation:landscape){
   .rush-play:is(:fullscreen,.game-fullscreen-expanded) #rush-field{height:47dvh;min-height:124px}
   .rush-play:is(:fullscreen,.game-fullscreen-expanded) .rush-dock{
-    grid-template-columns:repeat(7,minmax(0,1fr));
+    grid-template-columns:repeat(8,minmax(0,1fr));
   }
-  .rush-play:is(:fullscreen,.game-fullscreen-expanded) #rush-swap{grid-column:auto}
 }
 @media(prefers-reduced-motion:reduce){
   .rush-dock button:enabled:active{transform:none}
@@ -333,3 +331,8 @@
 [data-battle-effects=low] .rush-echo{display:none}
 [data-battle-effects=low] .rush-damage{animation:none}
 @media(prefers-reduced-motion:reduce){.rush-echo{display:none}}
+
+.rush-dock [data-rush=brace]{background:linear-gradient(150deg,#3b6471,#203b51);border-color:#86cfca}
+.rush-dock [data-rush=brace][data-active=true]{background:#1e554d;color:#caffed;border-color:#a8fce0;opacity:1}
+#rush-field[data-warning=foe-guard] #rush-tell{background:#223653;border-color:#a7bed9;color:#f2f9ff}
+#rush-field[data-warning=foe-guard] #rush-tell progress{accent-color:#a7bed9}

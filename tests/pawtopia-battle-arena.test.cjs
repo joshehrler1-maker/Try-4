@@ -286,3 +286,14 @@ test('tournament scrapbook records each tier once and preserves older milestones
   p.companion.battle={wins:6,bestRank:6,trophies:['Bronze Paw Medal']};
   assert.deepEqual(clone(engine.profile(p.companion).tierStamps),[4,6]);
 });
+
+test('veteran Solo challengers have build-specific cues and Baron attacks sooner at low health',()=>{
+  const {data,engine}=createWorld();
+  const skirmisher=data.foes.find(foe=>foe.rank>=7&&foe.build===3);
+  const bruiser=data.foes.find(foe=>foe.rank>=7&&foe.build===6);
+  assert.equal(engine.foeIntent(skirmisher,{round:4,foeHp:skirmisher.hp}).id,'charge');
+  assert.equal(engine.foeIntent(bruiser,{round:4,foeHp:bruiser.hp}).id,'brace');
+  const baron=data.foes.at(-1);
+  assert.equal(engine.foeIntent(baron,{round:4,foeHp:baron.hp}).id,'strike');
+  assert.equal(engine.foeIntent(baron,{round:4,foeHp:1}).id,'charge');
+});

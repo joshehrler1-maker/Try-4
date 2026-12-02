@@ -23,10 +23,12 @@ function setup(foeIndex=0, owned=false, lowEffects=false){
     }
     return elements.get(id);
   }
-  for(const name of ['strike','dodge','burst','advance','retreat','swap'])node(name).dataset.rush=name;
-  const document={getElementById:node,querySelectorAll:()=>['strike','dodge','burst','advance','retreat','swap'].map(node),
+  for(const name of ['strike','dodge','brace','burst','advance','retreat','swap'])node(name).dataset.rush=name;
+  const document={getElementById:node,querySelectorAll:()=>['strike','dodge','brace','burst','advance','retreat','swap'].map(node),
     addEventListener(type,fn){docEvents[type]=fn;},createElement:()=>node('dynamic'+ ++id)};
-  const ctx={window:{},document,performance:{now:()=>now},requestAnimationFrame(fn){const key=++id;queue.set(key,fn);return key;},
+  const fixedMath=Object.create(Math);
+  fixedMath.random=()=>.5;
+  const ctx={window:{},document,Math:fixedMath,performance:{now:()=>now},requestAnimationFrame(fn){const key=++id;queue.set(key,fn);return key;},
     cancelAnimationFrame(key){queue.delete(key);},setTimeout:()=>++id,clearTimeout(){},encodeURIComponent};
   const run = code => runInNewContext(code, ctx);
   ctx.window.PawtopiaBattleEffects={low:()=>lowEffects};
@@ -164,9 +166,77 @@ test('perfect dodge and counter have distinct contact feedback, with a low-effec
 });
 
 test('a swap shows an arrival cue and the challenger can launch a shot',()=>{
-  const game=setup(2,true);
+  const game=setup(16,true);
   game.move('swap');
   assert.ok(game.effects.some(effect=>effect.dataset.cue==='tag'&&effect.dataset.side==='pet'));
   game.tick(2290);
   assert.ok(game.effects.some(effect=>effect.dataset.cue==='shot'&&effect.dataset.side==='foe'));
+});
+
+test('Brace spends energy, reduces one hit and expires',()=>{
+  const braced=setup(), early=setup(), exposed=setup();
+  early.tick(1450);
+  early.move('brace');
+  early.tick(1000);
+  braced.tick(1940);
+  const energy=braced.node('rush-energy').value;
+  braced.move('brace');
+  assert.equal(braced.node('rush-energy').value,energy-12);
+  assert.equal(braced.node('brace').dataset.active,'true');
+  braced.tick(490);
+  exposed.tick(2430);
+  assert.equal(braced.node('rush-life').value,96);
+  assert.equal(early.node('rush-life').value,exposed.node('rush-life').value);
+  assert.ok(braced.node('rush-life').value>exposed.node('rush-life').value);
+  assert.ok(status(braced).startsWith('Blocked'));
+  assert.equal(braced.node('brace').dataset.active,'false');
+});
+
+test('breed builds have different opening plans',()=>{
+  const quick=setup(), ranged=setup(16), heavy=setup(10), skirmisher=setup(1);
+  for(const [game,label] of [[quick,'Quick pounce'],[ranged,'Ranged shot'],[heavy,'Heavy charge'],[skirmisher,'Delayed lunge']]){
+    game.tick(1580);
+    assert.ok(game.node('rush-tell-name').textContent.startsWith(label),label);
+  }
+});
+
+test('a heavy challenger guards against close pressure and Signature breaks the guard',()=>{
+  const game=setup(10);
+  game.move('advance');
+  game.tick(380);
+  game.move('strike');
+  game.tick(380);
+  game.move('strike');
+  game.tick(1380);
+  game.move('dodge');
+  game.tick(260);
+  for(let i=0;i<20&&phase(game)!=='foe-guard';i++)game.tick(100);
+  assert.equal(phase(game),'foe-guard');
+
+  const hp=game.node('rush-enemy-life').value;
+  game.move('strike');
+  game.tick(350);
+  assert.equal(game.node('rush-enemy-life').value,hp-2);
+  assert.ok(status(game).startsWith('Guarded'));
+  game.move('burst');
+  game.tick(230);
+  assert.equal(game.node('rush-enemy-life').value,hp-22);
+  assert.equal(phase(game),'counter');
+  assert.ok(status(game).startsWith('Guard broken'));
+});
+
+test('Baron introduces Clockwork Sweep below 45 percent health',()=>{
+  const game=setup(-1);
+  game.move('advance');
+  const tell=()=>game.node('rush-tell-name').textContent;
+  for(let i=0;i<420&&!tell().startsWith('Clockwork Sweep');i++){
+    if(phase(game)==='impact'&&!game.node('dodge').disabled)game.move('dodge');
+    else if(i%7===0&&game.node('rush-range').textContent==='Far')game.move('advance');
+    else if(i%7===0&&!game.node('burst').disabled)game.move('burst');
+    else game.move('strike');
+    game.tick(80);
+  }
+  assert.ok(game.node('rush-enemy-life').value<=164*.45);
+  assert.ok(tell().startsWith('Clockwork Sweep'));
+  assert.ok(game.node('rush-life').value>0);
 });

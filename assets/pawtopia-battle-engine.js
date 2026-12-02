@@ -161,11 +161,17 @@
   }
   function foeIntent(foe,match) {
     if (!foe || !match || match.finished) return null;
-    if(foe.rank>=4 && match.round%5===0) return {id:'brace',pose:'guard',
+    const round=match.round;
+    const seasoned=foe.rank>=7&&round>3;
+    const bruiser=seasoned&&[1,6].includes(foe.build);
+    const skirmisher=seasoned&&[3,4,8,10].includes(foe.build);
+    const poweredUp=foe.isBoss&&match.foeHp<=foe.hp*.45;
+    if((foe.rank>=4&&round%5===0)||(bruiser&&round%4===0))return {id:'brace',pose:'guard',
       text:foe.isBoss?'Baron’s armor powers up for Iron Guard.':'The challenger plants its paws to Brace.',
       hint:'Use this opening to attack or let a skill recharge.'};
-    if(match.round%3===0) return {id:'charge',pose:'charge',
-      text:foe.isBoss?'Baron winds up for Gear Fang Charge.':'The challenger crouches for a rushing charge.',
+    if(round%(skirmisher?4:3)===0||(poweredUp&&round%2===0))return {id:'charge',pose:'charge',
+      text:poweredUp?'Baron’s armor overheats as he winds up for Gear Fang Charge.':
+        foe.isBoss?'Baron winds up for Gear Fang Charge.':'The challenger crouches for a rushing charge.',
       hint:'Guard Curl can soften the heavy hit.'};
     return {id:'strike',pose:'idle',text:'The challenger lines up a regular strike.',
       hint:'Attack, guard, or save your stronger move.'};
