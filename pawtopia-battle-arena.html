@@ -41,8 +41,8 @@
 <link rel="stylesheet" href="assets/pawtopia-battle-3d.css?v=dogs-painted">
 
 <link rel="stylesheet" href="assets/super-paw-world-art.css?v=1">
-<link rel="stylesheet" href="assets/pawtopia-real-time.css?v=arena-polish-2">
-<script defer src="assets/pawtopia-real-time.js?v=arena-polish-1"></script>
+<link rel="stylesheet" href="assets/pawtopia-real-time.css?v=sparring-timing-1">
+<script defer src="assets/pawtopia-real-time.js?v=sparring-timing-1"></script>
 </head>
 <body>
 <a class="skip" href="#arena-main">Skip to Battle Arena</a>
@@ -76,7 +76,10 @@
 
 <section id="rush-mode" class="panel" aria-labelledby="rush-title">
 <h2 id="rush-title">3D sparring arena</h2>
-<p class="rush-intro">Practice timing, dodges, and tag-team moves against the challenger you select in the Solo Ladder.</p>
+<p class="rush-intro">Practice against any challenger with your Solo Ladder cat or a guest fighter. Sparring uses a fresh team and awards no ladder progress.</p>
+<label class="rush-matchup" for="rush-challenger">Sparring challenger
+  <select id="rush-challenger"><option value="0">Chihuahua · Tier 1</option></select>
+</label>
 <div class="rush-play" data-fullscreen-game data-fullscreen-modal>
   <div id="rush-field" data-painted="false" role="region" aria-label="Sparring ring" aria-describedby="rush-instructions" tabindex="0">
     <canvas id="rush-canvas" aria-hidden="true"></canvas>
@@ -95,8 +98,9 @@
     </div>
     <div id="rush-tell" hidden>
       <strong id="rush-tell-name" role="status"></strong>
-      <progress id="rush-tell-time" aria-label="Time before incoming attack" value="0" max="1"></progress>
+      <progress id="rush-tell-time" aria-label="Time remaining in the current cue" value="0" max="1"></progress>
     </div>
+    <strong id="rush-combo" hidden></strong>
     <strong id="rush-status" role="status">Ready to spar</strong>
   </div>
   <div class="rush-meters" aria-label="Sparring meters">
@@ -116,7 +120,7 @@
   </div>
   <details class="rush-help">
     <summary>Touch and keyboard controls</summary>
-    <p id="rush-instructions">Tap the ring to attack at the current range. Hold to charge energy. Swipe up to approach, down to retreat, or sideways to dodge. With the ring focused, use Space to strike, arrows to move or dodge, X for Signature, C to charge, and T to tag.</p>
+    <p id="rush-instructions">Tap the ring to strike. Land three close-range strikes in quick succession for a combo finisher. Dodge when the warning flashes, then strike to counter. Hold the ring to charge energy. Swipe up to approach, down to retreat, or sideways to dodge. With the ring focused, use Space to strike, arrows to move or dodge, X for Signature, C to charge, and T to tag.</p>
   </details>
 </div>
 </section>

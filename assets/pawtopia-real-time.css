@@ -149,3 +149,50 @@
   .rush-fx{display:none}
   .rush-dock button:enabled:active{transform:none}
 }
+
+.rush-matchup{
+  display:grid;
+  gap:.35rem;
+  max-width:28rem;
+  margin:0 0 .75rem;
+  font-weight:700;
+}
+.rush-matchup select{
+  width:100%;
+  min-height:44px;
+  padding:.35rem .6rem;
+  border:1px solid #7fa8bf;
+  border-radius:.55rem;
+  background:#13273e;
+  color:#f6f8ff;
+  font:inherit;
+}
+.rush-dock button{touch-action:manipulation}
+.rush-dock [data-ready=true]{
+  background:linear-gradient(155deg,#ffdb8a,#db9d4d);
+  border-color:#ffe2a3;
+  color:#21152b;
+}
+#rush-field[data-warning=impact]{
+  border-color:#ffe0a0;
+  box-shadow:0 0 0 3px #ffce7f;
+}
+#rush-field[data-warning=impact] #rush-tell{color:#26172a;background:#ffce7f}
+#rush-field:is([data-warning=counter],[data-warning=clash-ready]) #rush-tell{
+  border-color:#9ff4dc;
+  color:#e7fff7;
+  background:#15453f;
+}
+#rush-field:is([data-warning=counter],[data-warning=clash-ready]) #rush-tell progress{accent-color:#9ff4dc}
+#rush-combo{
+  position:absolute;
+  z-index:2;
+  inset:auto .65rem 2.65rem auto;
+  padding:.22rem .5rem;
+  border:1px solid #b8a1f5;
+  border-radius:.45rem;
+  color:#f6eaff;
+  background:#261d46e8;
+  font-size:.82rem;
+  pointer-events:none;
+}

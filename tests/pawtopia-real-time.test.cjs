@@ -1,0 +1,133 @@
+const { readFileSync } = require('node:fs');
+const { resolve } = require('node:path');
+const { runInNewContext } = require('node:vm');
+const assert = require('node:assert/strict');
+const test = require('node:test');
+
+const asset = name => readFileSync(resolve(__dirname, '../assets', name), 'utf8');
+const dataSource = asset('pawtopia-battle-data.js');
+const engineSource = asset('pawtopia-battle-engine.js');
+const rushSource = asset('pawtopia-real-time.js');
+
+function setup(foeIndex=0, owned=false){
+  const elements=new Map(), queue=new Map(), paint=[], docEvents={};
+  let now=0,id=0;
+  function node(id){
+    if(!elements.has(id)){
+      elements.set(id,{id,value:'',textContent:'',dataset:{},hidden:false,disabled:false,events:{},
+        style:{setProperty(){}},replaceChildren(...children){this.children=children; if(children.length) this.value=children[0].value;},
+        append(){},remove(){},focus(){},setPointerCapture(){},
+        matches(){return Boolean(this.dataset.rush);},closest(){return node('controls');},
+        addEventListener(type,fn){this.events[type]=fn;}});
+    }
+    return elements.get(id);
+  }
+  for(const name of ['strike','dodge','burst','advance','retreat','swap'])node(name).dataset.rush=name;
+  const document={getElementById:node,querySelectorAll:()=>['strike','dodge','burst','advance','retreat','swap'].map(node),
+    addEventListener(type,fn){docEvents[type]=fn;},createElement:()=>node('dynamic'+ ++id)};
+  const ctx={window:{},document,performance:{now:()=>now},requestAnimationFrame(fn){const key=++id;queue.set(key,fn);return key;},
+    cancelAnimationFrame(key){queue.delete(key);},setTimeout:()=>++id,clearTimeout(){},encodeURIComponent};
+  const run = code => runInNewContext(code, ctx);
+  run(dataSource);
+  ctx.window.PawtopiaBattleCharacterArt={getArt(breed='Maine Coon'){return {breed,uniq:0,color:'#fff',fightingStyle:{footwork:'root',amplitude:8,form:'Root Strike'}};},paintFighter(...args){paint.push(args);}};
+  ctx.window.PawtopiaBattleFoeArt={profile:foe=>({id:foe.id,dog:true}),paint(...args){paint.push(args);}};
+  ctx.window.PawtopiaSave={read:()=>owned?{companion:{breed:'Siamese'},otherCompanions:[{breed:'Bengal'}]}:{}};
+  run(engineSource);
+  run(rushSource);
+  const tick=ms=>{
+    const end=now+ms;
+    while(now<end){
+      now=Math.min(end,now+10);
+      const callbacks=[...queue.values()];
+      queue.clear();
+      for(const cb of callbacks)cb(now);
+    }
+  };
+  const move=name=>node(name).onclick();
+  const click=()=>node('rush-start').onclick();
+  node('rush-challenger').value=String(foeIndex<0?ctx.window.PawtopiaBattleData.foes.length-1:foeIndex);
+  click();
+  return {node,tick,move,click,paint,queue,document,docEvents};
+}
+
+const status=g=>g.node('rush-status').textContent;
+const phase=g=>g.node('rush-field').dataset.warning;
+
+test('208 challengers and adopted fighter selection',()=>{
+  const g=setup(0,true);
+  assert(g.node('rush-challenger').children.length===208,'roster count');
+  assert(g.node('rush-pet-name').textContent==='Siamese','selected cat');
+  g.move('swap');
+  assert(g.node('rush-pet-name').textContent==='Bengal','tag adopted cat');
+  assert(g.node('swap').disabled,'tag cooldown');
+});
+test('Late dodge opens a damaging counter',()=>{
+  const g=setup();
+  g.tick(2140);
+  assert(phase(g)==='impact','impact cue');
+  g.move('dodge');
+  g.tick(260);
+  assert(g.node('rush-life').value===100,'dodge must avoid damage');
+  assert(phase(g)==='counter'&&status(g).includes('Perfect dodge'),'counter cue');
+  const before=g.node('rush-enemy-life').value;
+  g.move('strike');g.tick(400);
+  assert(before-g.node('rush-enemy-life').value>=16,'counter damage');
+});
+test('Early dodge fails when left in range',()=>{
+  const g=setup(); g.tick(1550);g.move('dodge');g.tick(880);
+  assert(g.node('rush-life').value<100,'early dodge expired');
+});
+test('Retreat avoids the pounce',()=>{
+  const g=setup();g.tick(1940);g.move('retreat');g.tick(490);
+  assert(g.node('rush-life').value===100&&status(g).includes('Attack avoided'),'spacing evasion');
+});
+test('Buffered follow-up and three-hit combo land',()=>{
+  const g=setup();g.move('advance');g.tick(380);
+  g.move('strike');g.tick(175);
+  const hp=g.node('rush-enemy-life').value;
+  g.move('strike');g.tick(350);
+  assert(g.node('rush-enemy-life').value===hp-8,'buffered follow-up hit');
+  g.move('strike');g.tick(250);
+  assert(g.node('rush-enemy-life').value===hp-22&&status(g).includes('Combo finisher'),'third strike');
+});
+test('Successful clash has explicit timing and follow-up',()=>{
+  const g=setup();g.tick(1900);g.move('retreat');g.tick(85);
+  g.move('strike');g.tick(310);
+  assert(phase(g)==='clash','clash setup');
+  g.tick(430);
+  assert(phase(g)==='clash-ready','clash window');
+  g.move('strike');g.tick(50);
+  assert(status(g).includes('Clash won')&&g.node('rush-enemy-life').value===67,'clash payoff');
+});
+test('Timeout loses a clash only once',()=>{
+  const g=setup();g.tick(1900);g.move('retreat');g.tick(85);
+  g.move('strike');g.tick(310);g.tick(1000);
+  assert(g.node('rush-life').value===92,'clash timeout');
+});
+test('Switching tabs pauses the clock, and resume restores play',()=>{
+  const g=setup();g.tick(1600);g.document.hidden=true;g.docEvents.visibilitychange();
+  g.tick(5000);
+  assert(g.node('rush-start').textContent==='Resume'&&g.node('rush-life').value===100,'pause');
+  g.document.hidden=false;g.click();g.tick(1000);
+  assert(g.node('rush-start').textContent==='Pause'&&g.node('rush-life').value<100,'resume');
+});
+test('Boss health and opening telegraph',()=>{
+  const g=setup(-1);
+  assert(g.node('rush-enemy-life').value===164,'boss health');
+  g.tick(1400);
+  assert(g.node('rush-tell-name').textContent.startsWith('Heavy charge'),'boss opening');
+});
+test('Victory, restart, forced tag, and team defeat',()=>{
+  const g=setup();
+  g.move('advance');g.tick(400);
+  for(let i=0;i<75&&g.node('rush-start').textContent!=='Fight again';i++){
+    if(phase(g)==='impact'&&!g.node('dodge').disabled)g.move('dodge');
+    else if(i%3===0&&!g.node('burst').disabled)g.move('burst');
+    else g.move('strike');
+    g.tick(120);
+  }
+  assert(status(g)==='Victory!'&&!g.node('rush-challenger').disabled,'victory');
+  g.click();assert(g.node('rush-life').value===100&&g.node('rush-enemy-life').value===85,'restart');
+  g.tick(180000);
+  assert(status(g).startsWith('Defeat')&&g.node('rush-pet-name').textContent==='Bengal','team defeat and auto-tag');
+});
