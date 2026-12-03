@@ -1,9 +1,11 @@
 (() => {
   'use strict';
   const get=id=>document.getElementById(id);
-  const field=get('rush-field'), start=get('rush-start'), status=get('rush-status');
+  const field=get('rush-field'), start=get('rush-start'), stop=get('rush-stop'), status=get('rush-status');
   const art=window.PawtopiaBattleCharacterArt, dogs=window.PawtopiaBattleFoeArt;
   const data=window.PawtopiaBattleData;
+  const fighterSelect=get('rush-fighter'), challenger=get('rush-challenger'), result=get('rush-result');
+  let choices=[];
   let scene,cat,foe,state,clock=0,loop=0,last=0,keyCharge=false,origin=null,nextHud=0;
   const hud={life:get('rush-life'),enemy:get('rush-enemy-life'),energy:get('rush-energy'),
     range:get('rush-range'),evade:get('rush-evade'),meter:get('rush-meter'),swap:get('rush-swap'),combo:get('rush-combo'),
@@ -75,6 +77,7 @@
     const fallback=()=>{portrait.onerror=null;portrait.src='data:image/svg+xml;charset=utf-8,'+encodeURIComponent(dogs.drawing(model));};
     if(model.dog){portrait.onerror=fallback;portrait.src='assets/scenes/pawtopia-dogs/'+model.id+'.png';}else fallback();
   }
+  function enemyHealth(selected){return selected.isBoss?164:80+selected.rank*5;}
   function message(value){if(status.textContent!==value)status.textContent=value;}
   function refresh(){
     hud.life.value=state.hp;
@@ -112,6 +115,12 @@
     hud.combo.hidden=!combo;
     if(hud.tellName.textContent!==label)hud.tellName.textContent=label;
     if(tell)hud.tellTime.value=clamp(remaining,0,1);
+    stop.hidden=!state.live||!state.paused;
+    const charging=state.live&&!state.paused&&Boolean(state.charging);
+    if(field.dataset.charging!==String(charging)){
+      field.dataset.charging=String(charging);
+      get('rush-energy-label').textContent=charging?'Charging':'Energy';
+    }
     const braced=state.live&&!state.paused&&clock<state.braceUntil;
     for(const button of moves){
       const move=button.dataset.rush;
@@ -135,11 +144,29 @@
   function end(won){
     state.live=false;origin=null;keyCharge=false;stopPaintedTimers();
     cancelAnimationFrame(loop);
-    sound(won?'victory':'defeat','pet');
-    pose('pet',won?'victory':'defeat',650,won?'victory':'defeat');
-    pose('foe',won?'defeat':'victory',650,won?'defeat':'victory');
-    message(won?'Victory!':'Defeat · Try another round');
-    start.textContent='Fight again';get('rush-challenger').disabled=false;refresh();
+    if(state.paused){state.paused=false;scene?.setPaused?.(false);}
+    const stopped=won===null;
+    if(stopped){
+      clearEffects();
+      pose('pet','idle',1);pose('foe','idle',1);
+      message('Sparring ended');
+    }else{
+      sound(won?'victory':'defeat','pet');
+      pose('pet',won?'victory':'defeat',650,won?'victory':'defeat');
+      pose('foe',won?'defeat':'victory',650,won?'defeat':'victory');
+      message(won?'Victory!':'Defeat · Try another round');
+    }
+    const seconds=Math.floor(clock);
+    get('rush-result-title').textContent=(stopped?'Practice ended against ':won?'Victory over ':'Defeat against ')+foe.name;
+    get('rush-result-time').textContent=Math.floor(seconds/60)+':'+String(seconds%60).padStart(2,'0');
+    get('rush-result-damage').textContent=String(state.enemyMax-state.enemy);
+    get('rush-result-dodges').textContent=String(state.dodges);
+    get('rush-result-counters').textContent=String(state.counters);
+    result.hidden=false;
+    start.textContent='Fight again';
+    fighterSelect.disabled=false;
+    challenger.disabled=false;
+    refresh();
   }
   const clamp=(v,min,max)=>Math.max(min,Math.min(max,v));
   function range(){
@@ -329,6 +356,7 @@
     state.pressure=range()==='Close'&&!hit.burst?Math.min(state.pressure+1,3):0;
     const keepStance=Boolean(warning&&!guardBreak&&!hit.ultimate&&(armored||!hit.knock&&!hit.counter));
     const kind=hit.ultimate?'finisher':hit.counter?'counter':hit.burst?'signature':hit.knock?'heavy':'strike';
+    if(hit.counter&&(!guarded||guardBreak))state.counters++;
     damageFoe(damage,hit.knock&&!keepStance,guarded&&!guardBreak?3:hit.counter?22:hit.comboStep===3?15:8,keepStance,guarded&&!guardBreak?'block':kind);
     if(!state.live)return;
     if(guarded&&!guardBreak){
@@ -394,7 +422,7 @@
       state.counterUntil=clock+1.25;
       state.meter=Math.min(100,state.meter+(dodged?14:7));
       message(dodged?'Perfect dodge · Counter!':'Attack avoided · Counter!');
-      if(dodged){effect('dodge');sound('evade','pet');}
+      if(dodged){state.dodges++;effect('dodge');sound('evade','pet');}
     }else{
       const braced=impactAt<=state.braceUntil;
       const threat=state.foeDamage+warning.damage;
@@ -412,7 +440,8 @@
     scene?.spacing?.(state.gap);
     field.style.setProperty('--spread',Math.round((state.gap-2)*14)+'px');
     const charging=keyCharge||Boolean(origin&&time-origin.time>=230&&!origin.moved);
-    state.energy=Math.min(100,state.energy+dt*(charging&&!state.pending?30:8));
+    state.charging=charging&&!state.pending&&state.energy<100;
+    state.energy=Math.min(100,state.energy+dt*(state.charging?30:8));
     if(state.clash){
       if(clock>state.clash.close)finishClash(false);
     }else{
@@ -434,6 +463,12 @@
     if(!scene?.active()){pose('pet','idle',0);pose('foe','idle',0);}
     start.textContent='Resume';message('Paused');refresh();
   }
+  stop.onclick=()=>{
+    if(state?.live&&state.paused){
+      end(null);
+      start.focus({preventScroll:true});
+    }
+  };
   start.onclick=()=>{
     if(state?.live){
       if(!state.paused){pause();return;}
@@ -441,11 +476,11 @@
       field.focus({preventScroll:true});
       last=performance.now();refresh();loop=requestAnimationFrame(tick);return;
     }
-    const progress=window.PawtopiaSave?.read();
-    const roster=window.PawtopiaBattleEngine?.fighters(progress)||[];
-    const selectedPet=roster[Number(get('battle-pet-select').value)];
-    cat=art.getArt(selectedPet?.breed);
-    foe=data.foes[Number(get('rush-challenger').value)]||data.foes[0];
+    syncFighters();
+    const selected=choices[Number(fighterSelect.value)]||choices[0];
+    cat=art.getArt(selected.breed);
+    foe=data.foes[Number(challenger.value)]||data.foes[0];
+    result.hidden=true;
     if(scene===undefined)scene=window.PawtopiaBattle3D?.create(get('rush-canvas'),field,{chase:true})||null;
     field.dataset.painted=String(!scene?.active());
     clearEffects();
@@ -453,10 +488,10 @@
     scene?.roster(cat,dogs.profile(foe),data.kitFor(cat.breed),{efficient:true});
     pose('pet','idle',1);pose('foe','idle',1);
     portraits();get('rush-pet-name').textContent=cat.breed;get('rush-foe-name').textContent=foe.name;
-    const enemyMax=foe.isBoss?164:80+foe.rank*5;
-    state={live:true,hp:100,enemy:enemyMax,enemyMax,energy:65,combo:0,previous:-5,
+    const enemyMax=enemyHealth(foe);
+    state={live:true,hp:100,enemy:enemyMax,enemyMax,energy:65,dodges:0,counters:0,combo:0,previous:-5,
       ready:0,safeUntil:-1,dodgedAt:-2,evadeReady:0,next:2.35};
-    const reserve=roster.filter(pet=>pet&&pet!==selectedPet).slice(0,2)
+    const reserve=(selected.guest?[]:choices.filter(pet=>pet!==selected)).slice(0,2)
       .map(pet=>({cat:art.getArt(pet.breed),hp:100}));
     // A solo owner can also practice a cover with a guest training partner.
     if(!reserve.length)reserve.push({cat:art.getArt(cat.breed==='Bengal'?'Siamese':'Bengal'),hp:100});
@@ -466,11 +501,59 @@
       foeDamage:8+Math.floor(foe.rank*.7),cadence:2.35-foe.rank*.065});
     clock=0;nextHud=0;last=performance.now();start.textContent='Pause';
     field.dataset.match=foe.isBoss?'boss':'standard';
-    get('rush-challenger').disabled=true;
+    fighterSelect.disabled=true;
+    challenger.disabled=true;
     field.focus({preventScroll:true});
-    message(selectedPet?'Fight':'Fight · Guest fighter');refresh();loop=requestAnimationFrame(tick);
+    message(selected.guest?'Fight · Guest fighter':'Fight');refresh();loop=requestAnimationFrame(tick);
   };
-  const challenger=get('rush-challenger');
+  function syncFighters(){
+    const old=choices[Number(fighterSelect.value)];
+    const roster=window.PawtopiaBattleEngine?.fighters(window.PawtopiaSave?.read())||[];
+    choices=roster.length?roster:['Maine Coon','Siamese','Bengal'].map(breed=>({breed,guest:true}));
+    const options=choices.map((pet,index)=>{
+      const option=document.createElement('option');
+      option.value=String(index);
+      option.textContent=pet.guest?pet.breed+' · Guest':pet.name&&pet.name!==pet.breed?pet.name+' · '+pet.breed:pet.breed;
+      return option;
+    });
+    const same=choices.findIndex(pet=>old&&((old.battleId&&old.battleId===pet.battleId)||
+      (old.guest===pet.guest&&old.name===pet.name&&old.breed===pet.breed)));
+    const solo=roster.length?Number(get('battle-pet-select').value):0;
+    fighterSelect.replaceChildren(...options);
+    fighterSelect.value=String(same>=0?same:choices[solo]?solo:0);
+  }
+  function previewMatchup(){
+    if(state?.live)return;
+    const selected=choices[Number(fighterSelect.value)]||choices[0];
+    const opponent=data.foes[Number(challenger.value)]||data.foes[0];
+    // Keep the finished match and its fighter positions visible until a new
+    // selection or a rematch replaces the result.
+    if(!result.hidden&&state)return;
+    cat=art.getArt(selected.breed);
+    foe=opponent;
+    portraits();
+    get('rush-pet-name').textContent=cat.breed;
+    get('rush-foe-name').textContent=foe.name;
+    hud.life.value=100;
+    hud.enemy.max=enemyHealth(foe);
+    hud.enemy.value=hud.enemy.max;
+    hud.energy.value=65;
+    hud.evade.value=1;
+    hud.meter.value=0;
+    hud.range.textContent='Mid';
+    petHealth.textContent='100';
+    foeHealth.textContent=String(hud.enemy.max);
+    field.dataset.match=foe.isBoss?'boss':'standard';
+    scene?.roster(cat,dogs.profile(foe),data.kitFor(cat.breed),{efficient:true});
+    if(field.dataset.painted==='true'){pose('pet','idle',1);pose('foe','idle',1);}
+  }
+  function changeMatchup(){
+    if(state?.live)return;
+    result.hidden=true;
+    start.textContent='Start fight';
+    message('Ready to spar');
+    previewMatchup();
+  }
   const challengerOptions=data.foes.map((opponent,index)=>{
     const option=document.createElement('option');
     option.value=String(index);
@@ -478,6 +561,15 @@
     return option;
   });
   challenger.replaceChildren(...challengerOptions);
+  syncFighters();
+  previewMatchup();
+  fighterSelect.addEventListener('change',changeMatchup);
+  challenger.addEventListener('change',changeMatchup);
+  window.addEventListener?.('pawtopia-save-changed',()=>{
+    if(state?.live)return;
+    syncFighters();
+    previewMatchup();
+  });
   for(const button of moves){
     button.onclick=()=>{
       act(button.dataset.rush);

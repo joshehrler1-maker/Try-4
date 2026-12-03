@@ -262,3 +262,50 @@ test('an on-screen card press never starts a ring gesture or double-fires',()=>{
   assert.equal(game.node('brace').dataset.active,'true');
   field.onpointercancel({pointerId:12});
 });
+
+test('adopted cats can be selected directly and lineup is locked only during a fight',()=>{
+  const game=setup(0,true);
+  const fighter=game.node('rush-fighter');
+  assert.equal(fighter.children.length,2);
+  assert.equal(fighter.disabled,true);
+  game.tick(180000);
+  assert.equal(fighter.disabled,false);
+  fighter.value='1';
+  fighter.events.change();
+  assert.equal(game.node('rush-pet-name').textContent,'Bengal');
+  assert.equal(game.node('rush-result').hidden,true);
+  game.click();
+  assert.equal(game.node('rush-pet-name').textContent,'Bengal');
+  assert.equal(fighter.disabled,true);
+});
+
+test('results record completed combat and a rematch clears the recap and timers',()=>{
+  const game=setup();
+  game.tick(2140);
+  game.move('dodge');
+  game.tick(260);
+  game.move('strike');
+  game.tick(400);
+  game.tick(180000);
+  assert.equal(game.node('rush-result').hidden,false);
+  assert.equal(game.node('rush-result-dodges').textContent,'1');
+  assert.equal(game.node('rush-result-counters').textContent,'1');
+  assert.equal(game.node('rush-result-damage').textContent,'16');
+  game.click();
+  assert.equal(game.node('rush-result').hidden,true);
+  assert.equal(game.node('rush-enemy-life').value,85);
+  assert.equal(game.node('rush-life').value,100);
+});
+
+test('ending a paused practice unlocks matchup changes and leaves a result',()=>{
+  const game=setup();
+  game.tick(1400);
+  game.click();
+  assert.equal(game.node('rush-stop').hidden,false);
+  game.node('rush-stop').onclick();
+  assert.equal(game.node('rush-stop').hidden,true);
+  assert.equal(game.node('rush-challenger').disabled,false);
+  assert.equal(game.node('rush-result-title').textContent,'Practice ended against Chihuahua');
+  assert.equal(game.node('rush-result-time').textContent,'0:01');
+  assert.equal(game.queue.size,0);
+});

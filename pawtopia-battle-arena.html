@@ -41,8 +41,8 @@
 <link rel="stylesheet" href="assets/pawtopia-battle-3d.css?v=dogs-painted">
 
 <link rel="stylesheet" href="assets/super-paw-world-art.css?v=1">
-<link rel="stylesheet" href="assets/pawtopia-real-time.css?v=onscreen-controls-1">
-<script defer src="assets/pawtopia-real-time.js?v=onscreen-controls-1"></script>
+<link rel="stylesheet" href="assets/pawtopia-real-time.css?v=match-polish-1">
+<script defer src="assets/pawtopia-real-time.js?v=match-polish-1"></script>
 </head>
 <body>
 <a class="skip" href="#arena-main">Skip to Battle Arena</a>
@@ -76,10 +76,15 @@
 
 <section id="rush-mode" class="panel" aria-labelledby="rush-title">
 <h2 id="rush-title">3D sparring arena</h2>
-<p class="rush-intro">Practice against any challenger with your Solo Ladder cat or a guest fighter. Sparring uses a fresh team and awards no ladder progress.</p>
-<label class="rush-matchup" for="rush-challenger">Sparring challenger
-  <select id="rush-challenger"><option value="0">Chihuahua · Tier 1</option></select>
-</label>
+<p class="rush-intro">Choose your fighter and challenger. Sparring uses a fresh team each match.</p>
+<div class="rush-lineup">
+  <label class="rush-matchup" for="rush-fighter">Your fighter
+    <select id="rush-fighter"><option value="0">Maine Coon · Guest</option></select>
+  </label>
+  <label class="rush-matchup" for="rush-challenger">Challenger
+    <select id="rush-challenger"><option value="0">Chihuahua · Tier 1</option></select>
+  </label>
+</div>
 <div class="rush-play" data-fullscreen-game data-fullscreen-modal>
   <div id="rush-field" data-painted="false" role="region" aria-label="Crystal Temple sparring ring" aria-describedby="rush-instructions" tabindex="0">
     <img class="rush-backdrop" src="assets/scenes/pawtopia-crystal-temple-ring.png" width="1672" height="941" alt="" loading="lazy" decoding="async" fetchpriority="low">
@@ -103,6 +108,7 @@
     </div>
     <strong id="rush-combo" hidden></strong>
     <strong id="rush-status" role="status">Ready to spar</strong>
+    <button type="button" id="rush-stop" hidden>End sparring</button>
     <div class="rush-dock" role="group" aria-label="On-screen sparring controls">
       <div class="rush-footwork" role="group" aria-label="Movement and defense">
         <button type="button" data-rush="advance" disabled>Approach</button>
@@ -125,9 +131,18 @@
   <div class="rush-meters" aria-label="Sparring meters">
     <span>Range <strong id="rush-range">Mid</strong></span>
     <label>Dodge <progress id="rush-evade" value="1" max="1"></progress></label>
-    <label>Energy <progress id="rush-energy" value="70" max="100"></progress></label>
+    <label><span id="rush-energy-label">Energy</span> <progress aria-label="Energy" id="rush-energy" value="70" max="100"></progress></label>
     <label>Finisher <progress id="rush-meter" value="0" max="100"></progress></label>
   </div>
+  <section id="rush-result" class="rush-result" aria-labelledby="rush-result-title" hidden>
+    <h3 id="rush-result-title">Match result</h3>
+    <dl>
+      <div><dt>Time</dt><dd id="rush-result-time"></dd></div>
+      <div><dt>Damage dealt</dt><dd id="rush-result-damage"></dd></div>
+      <div><dt>Perfect dodges</dt><dd id="rush-result-dodges"></dd></div>
+      <div><dt>Counters landed</dt><dd id="rush-result-counters"></dd></div>
+    </dl>
+  </section>
   <div class="rush-prefs">
     <button type="button" data-arena-sound aria-pressed="false">Sound: Off</button>
     <label>Battle effects <select data-battle-effects><option value="standard">Standard</option><option value="low">Low Effects</option></select></label>
