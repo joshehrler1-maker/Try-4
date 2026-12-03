@@ -195,13 +195,16 @@
       option.value='';select.append(option);
     }
     select.value=pet?String(selectedPet):'';
+    const petQuery=pet?'?pet='+selectedPet:'';
     const equipment=el('battle-pet-equipment');
-    if(equipment)equipment.href='pawtopia-pet-equipment.html'+(pet?'?pet='+selectedPet:'');
+    if(equipment)equipment.href='pawtopia-pet-equipment.html'+petQuery;
+    const marketLink=el('battle-item-market');
+    if(marketLink)marketLink.href='pawtopia-items.html'+petQuery;
     select.disabled=busy||Boolean(fighting)||!cats.length;
     const stats=pet?engine.profile(pet):null;
     const gearSummary=el('arena-loadout');
     if (gearSummary) {
-      const gear=['weapon','armor','relic'].map(slot=>window.PawtopiaItems?.worn(progress,pet,slot)?.name).filter(Boolean);
+      const gear=['weapon','armor','relic','wearable'].map(slot=>window.PawtopiaItems?.worn(progress,pet,slot)?.name).filter(Boolean);
       gearSummary.textContent=gear.length?'Gear for next match: '+gear.join(' · '):'Equip gear in Pets Equipment before your next match.';
     }
     renderGear(progress,pet,currentView?.match.finished?null:currentView?.match);

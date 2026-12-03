@@ -225,8 +225,13 @@
     if(!cat)add(petSelect,'option','No adopted pet');
     petSelect.disabled=!cat||busy;
     petSelect.value=cat?String(selected):'';
-    $('equipment-return').href='pawtopia-battle-arena.html'+(cat?'?pet='+selected:'')+
-      (query.get('mode')==='duel'?'#arena-duels':'');
+    const duel=query.get('mode')==='duel';
+    const petQuery=cat?'?pet='+selected:'';
+    $('equipment-return').href='pawtopia-battle-arena.html'+petQuery+(duel?'#arena-duels':'#arena-play-area');
+    const arenaLink=$('equipment-arena-link');
+    if(arenaLink)arenaLink.href=$('equipment-return').href;
+    const marketLink=$('equipment-market');
+    if(marketLink)marketLink.href='pawtopia-items.html'+petQuery+(duel?(petQuery?'&':'?')+'mode=duel':'');
     $('equipment-empty').hidden=Boolean(cat);
     $('equipment-pet-panels').hidden=!cat;
     if(cat){

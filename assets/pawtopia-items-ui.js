@@ -14,6 +14,32 @@
   const staples = document.getElementById('local-stock');
   const shopItems = storefront ? market.items.filter(item => stock.shopFor(item)===storefront) : market.items;
   const query = new URLSearchParams(location.search);
+  const petSelect=$('market-pet');
+  const petsOf=progress=>[progress.companion,...(Array.isArray(progress.otherCompanions)?progress.otherCompanions:[])]
+    .filter(Boolean).slice(0,6);
+  let petIndex=petSelect&&/^[0-5]$/.test(query.get('pet')||'')?Number(query.get('pet')):0;
+  const duel=query.get('mode')==='duel';
+  function resolvePet(progress,expected,slot){
+    if(!expected)return null;
+    if(!petSelect)return progress.companion;
+    const cats=petsOf(progress);
+    const current=expected.battleId?cats.find(pet=>pet.battleId===expected.battleId):cats[slot];
+    return current&&(expected.battleId||(current.name===expected.name&&current.breed===expected.breed))?current:null;
+  }
+  function renderPetSelection(pets,cat){
+    if(!petSelect)return;
+    petSelect.replaceChildren();
+    for(const [index,pet] of pets.entries()){
+      const option=add(petSelect,'option',pet.name+' · '+pet.breed);
+      option.value=String(index);
+    }
+    if(!cat)add(petSelect,'option','No adopted cat');
+    petSelect.value=cat?String(petIndex):'';
+    petSelect.disabled=!cat;
+    const petQuery=cat?'?pet='+petIndex:'';
+    $('market-arena-return').href='pawtopia-battle-arena.html'+petQuery+(duel?'#arena-duels':'#arena-play-area');
+    $('market-equipment-return').href='pawtopia-pet-equipment.html'+petQuery+(duel?(petQuery?'&':'?')+'mode=duel':'');
+  }
   let focusedItem = shopItems.find(item => item.id===query.get('item'))?.id;
   if (storefront) source.value='shop';
   else if (['shop','achievement','ready'].includes(query.get('source'))) source.value = query.get('source');
@@ -39,13 +65,19 @@
     picture(feedback,item,'item-use-portrait');
     add(feedback,'strong',item.name);
   }
-  function control(parent, label, action, item, disabled=false) {
+  function control(parent, label, action, item, disabled=false, cat=null) {
     const button = add(parent,'button',label);
     button.type = 'button';
     button.disabled = disabled;
+    const slot=petIndex;
     button.addEventListener('click',async () => {
       button.disabled=true;
-      status.textContent=await save.update(p => market[action](p,item.id));
+      status.textContent=await save.update(p=>{
+        if(action!=='equip'&&action!=='use')return market[action](p,item.id);
+        const current=resolvePet(p,cat,slot);
+        if(!current)return 'The selected cat changed. Choose your cat again.';
+        return market[action](p,item.id,current);
+      });
       render(item.id);
       showUsed(item,status.textContent);
     });
@@ -77,9 +109,12 @@
     }
   }
   function render(focusItem) {
-    const p = save.read(), cat = p.companion;
+    const p = save.read(),pets=petsOf(p);
+    petIndex=Math.min(petIndex,Math.max(0,pets.length-1));
+    const cat=petSelect?pets[petIndex]:p.companion;
+    renderPetSelection(pets,cat);
     renderStaples(p);
-    $('market-player').textContent = (p.coins || 0) + ' Paw Coins · ' + (cat ? 'Active cat: ' + cat.name : 'Adopt a cat to use and equip items.');
+    $('market-player').textContent = (p.coins || 0) + ' Paw Coins · ' + (cat ? (petSelect?'Selected cat: ':'Active cat: ') + cat.name : 'Adopt a cat to use and equip items.');
     const loadout = $('market-loadout');
     loadout.replaceChildren();
     for (const [slot,name] of Object.entries({weapon:'Weapon',armor:'Armor',relic:'Relic',wearable:'Wearable'})){
@@ -151,8 +186,8 @@
         if (project && !market.stock(p,project.id)) control(actions,'Craft '+project.name,'workshop',item);
       }
       if (item.exhibit && units) control(actions,market.exhibition(p)?.id===item.id?'Remove display':'Display','display',item);
-      if (item.slot && units) control(actions,cat?.catalogGear?.[item.slot]===item.id?'Unequip':'Equip','equip',item,!cat);
-      if ((item.care || item.read) && units) control(actions,item.read?'Read':item.category==='Toy'?'Play':item.category==='Furnishing'?'Use furnishing':'Use','use',item,!cat);
+      if (item.slot && units) control(actions,cat?.catalogGear?.[item.slot]===item.id?'Unequip':'Equip','equip',item,!cat,cat);
+      if ((item.care || item.read) && units) control(actions,item.read?'Read':item.category==='Toy'?'Play':item.category==='Furnishing'?'Use furnishing':'Use','use',item,!cat,cat);
     }
     if (focusItem) {
       const item=$('item-'+focusItem);
@@ -174,6 +209,11 @@
     heading.tabIndex=-1;
     heading.focus();
   }
+  petSelect?.addEventListener('change',()=>{
+    petIndex=Number(petSelect.value)||0;
+    status.textContent='';
+    render();
+  });
   search.addEventListener('input',resetPage);
   for (const filter of [category,tier,source,owned]) filter.addEventListener('change',resetPage);
   previous.addEventListener('click',() => turnPage(-1));

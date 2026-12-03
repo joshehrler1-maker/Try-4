@@ -145,9 +145,10 @@
     progress.catalogDisplay=alreadyOnDisplay?'':id;
     return alreadyOnDisplay?'Removed '+item.name+' from display.':'Displayed '+item.name+'.';
   }
+  const companionsOf=progress=>[progress.companion,...(Array.isArray(progress.otherCompanions)?progress.otherCompanions:[])].filter(Boolean);
   function equip(progress,id,cat=progress.companion) {
     const item = byId.get(id);
-    const cats=[progress.companion,...(Array.isArray(progress.otherCompanions)?progress.otherCompanions:[])].filter(Boolean);
+    const cats=companionsOf(progress);
     if (!cats.includes(cat) || !item?.slot || !stock(progress,id)) return 'Choose an owned item and an active cat.';
     const next = {...cat.catalogGear};
     if (next[item.slot] === id) {
@@ -170,9 +171,9 @@
     progress.itemWishlist = [...saved,id];
     return 'Saved to wishlist.';
   }
-  function use(progress,id) {
-    const item = byId.get(id), cat = progress.companion;
-    if (!cat || !item || !stock(progress,id)) return 'Adopt a cat and obtain this item first.';
+  function use(progress,id,cat=progress.companion) {
+    const item = byId.get(id);
+    if (!companionsOf(progress).includes(cat) || !item || !stock(progress,id)) return 'Adopt a cat and obtain this item first.';
     if (item.read) {
       const books = Array.isArray(cat.catalogBooks) ? cat.catalogBooks : [];
       if (books.includes(id)) return 'This cat already read that book.';

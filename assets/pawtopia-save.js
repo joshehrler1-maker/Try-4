@@ -52,12 +52,31 @@
       claimedDaily:raw.day===day?claimed(raw.claimedDaily,questDefs.daily):[],
       claimedWeekly:raw.week===week?claimed(raw.claimedWeekly,questDefs.weekly):[]};
   }
-  const totalWins=progress=>[progress?.companion,...(Array.isArray(progress?.otherCompanions)?progress.otherCompanions:[])]
-    .reduce((sum,cat)=>sum+count(cat?.battle?.wins),0);
+  const companions=progress=>[progress?.companion,...(Array.isArray(progress?.otherCompanions)?progress.otherCompanions:[])].filter(Boolean);
+  const totalWins=progress=>companions(progress).reduce((sum,cat)=>sum+count(cat.battle?.wins),0);
+  function careMeters(progress) {
+    const totals=new Map();
+    for(const cat of companions(progress)){
+      // Count real improvements even if the active slot changes or two cats
+      // share a name. Adding or removing a cat is not itself a care action.
+      const key=JSON.stringify([cat.name,cat.breed]);
+      const entry=totals.get(key)||{pets:0,fullness:0,happiness:0};
+      entry.pets++;
+      entry.fullness+=count(cat.fullness);
+      entry.happiness+=count(cat.happiness);
+      totals.set(key,entry);
+    }
+    return totals;
+  }
   function trackJournal(before,after) {
-    const changes=counters(),day=utcDay(),a=before?.companion,b=after?.companion;
-    if(a&&b&&a.name===b.name&&a.breed===b.breed&&
-      (count(b.fullness)>count(a.fullness)||count(b.happiness)>count(a.happiness))) changes.care=1;
+    const changes=counters(),day=utcDay(),previousMeters=careMeters(before);
+    for(const [key,entry] of careMeters(after)){
+      const old=previousMeters.get(key);
+      if(old?.pets===entry.pets&&(entry.fullness>old.fullness||entry.happiness>old.happiness)){
+        changes.care=1;
+        break;
+      }
+    }
     changes.battle=Math.min(20,Math.max(0,totalWins(after)-totalWins(before)));
     const previous=new Set(Array.isArray(before?.petUpgrades?.keys)?before.petUpgrades.keys:[]);
     const now=Array.isArray(after?.petUpgrades?.keys)?after.petUpgrades.keys:[];
