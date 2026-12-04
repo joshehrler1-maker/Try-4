@@ -1,0 +1,244 @@
+{
+  "date": "2026-12-03",
+  "source_blob": "35d6d98fba0883964033eef1f2e857f6a0b0a712",
+  "method": "Merge horizontal coverage of authored standing surfaces per room; measure intervals without coverage. Excludes hazards, rails and ceilings. Runtime additions and overrides excluded.",
+  "interpretation": "Review queue only. Width does not establish reachability; gravity ceilings, grapples, swimming, flight, vertical offsets, physics and runtime geometry must be tested separately. Crystal Polarity's 330-unit gap is expected to require gravity navigation, not an automatic defect.",
+  "courses": [
+    {
+      "game": "Ember Foundry",
+      "reference": "Super Mario World",
+      "largestAuthoredHorizontalGap": {
+        "room": "forgeExpansion0",
+        "start": 1260,
+        "end": 1350,
+        "width": 90
+      }
+    },
+    {
+      "game": "Moonlit Library",
+      "reference": "Mega Man X",
+      "largestAuthoredHorizontalGap": {
+        "room": "convoy",
+        "start": 445,
+        "end": 504,
+        "width": 59
+      }
+    },
+    {
+      "game": "Coral Courier",
+      "reference": "Ecco the Dolphin",
+      "largestAuthoredHorizontalGap": null
+    },
+    {
+      "game": "Clocktower Relay",
+      "reference": "Sonic the Hedgehog 2",
+      "largestAuthoredHorizontalGap": {
+        "room": "cavern",
+        "start": 713,
+        "end": 785,
+        "width": 72
+      }
+    },
+    {
+      "game": "Seed Garden",
+      "reference": "Donkey Kong Country 2",
+      "largestAuthoredHorizontalGap": {
+        "room": "seedGalley",
+        "start": 1432,
+        "end": 1490,
+        "width": 58
+      }
+    },
+    {
+      "game": "Waterfall Climb",
+      "reference": "Rayman Legends",
+      "largestAuthoredHorizontalGap": {
+        "room": "course5Stage4",
+        "start": 670,
+        "end": 740,
+        "width": 70
+      }
+    },
+    {
+      "game": "Lantern Festival",
+      "reference": "Kirby Super Star",
+      "largestAuthoredHorizontalGap": {
+        "room": "course6Stage5",
+        "start": 1102,
+        "end": 1180,
+        "width": 78
+      }
+    },
+    {
+      "game": "Crystal Polarity",
+      "reference": "VVVVVV",
+      "largestAuthoredHorizontalGap": {
+        "room": "course7Stage3",
+        "start": 1210,
+        "end": 1540,
+        "width": 330
+      }
+    },
+    {
+      "game": "Stage Beat",
+      "reference": "Geometry Dash",
+      "largestAuthoredHorizontalGap": null
+    },
+    {
+      "game": "Quarry Rescue",
+      "reference": "Bionic Commando",
+      "largestAuthoredHorizontalGap": {
+        "room": "course9Stage3",
+        "start": 1575,
+        "end": 1740,
+        "width": 165
+      }
+    },
+    {
+      "game": "Sunset Wind Sail",
+      "reference": "Klonoa: Door to Phantomile",
+      "largestAuthoredHorizontalGap": {
+        "room": "course10Stage2",
+        "start": 765,
+        "end": 860,
+        "width": 95
+      }
+    },
+    {
+      "game": "Cloud City",
+      "reference": "Celeste",
+      "largestAuthoredHorizontalGap": {
+        "room": "cloudDream",
+        "start": 949,
+        "end": 1045,
+        "width": 96
+      }
+    },
+    {
+      "game": "Thunder Harbor",
+      "reference": "Shovel Knight",
+      "largestAuthoredHorizontalGap": {
+        "room": "course12Stage3",
+        "start": 410,
+        "end": 470,
+        "width": 60
+      }
+    },
+    {
+      "game": "Autumn Trail",
+      "reference": "Yoshi’s Island",
+      "largestAuthoredHorizontalGap": {
+        "room": "eggRavine",
+        "start": 485,
+        "end": 536,
+        "width": 51
+      }
+    },
+    {
+      "game": "Inverted Observatory",
+      "reference": "Super Metroid",
+      "largestAuthoredHorizontalGap": {
+        "room": "observatorySurface",
+        "start": 1600,
+        "end": 1680,
+        "width": 80
+      }
+    },
+    {
+      "game": "Bamboo Village",
+      "reference": "Ori and the Blind Forest",
+      "largestAuthoredHorizontalGap": {
+        "room": "course15Stage1",
+        "start": 1550,
+        "end": 1680,
+        "width": 130
+      }
+    },
+    {
+      "game": "Steamworks",
+      "reference": "Cuphead",
+      "largestAuthoredHorizontalGap": null
+    },
+    {
+      "game": "Snow Village",
+      "reference": "Disney’s Aladdin",
+      "largestAuthoredHorizontalGap": {
+        "room": "course17Stage3",
+        "start": 1510,
+        "end": 1590,
+        "width": 80
+      }
+    },
+    {
+      "game": "Canyon Crossing",
+      "reference": "Prince of Persia",
+      "largestAuthoredHorizontalGap": {
+        "room": "course18Stage3",
+        "start": 1625,
+        "end": 1700,
+        "width": 75
+      }
+    },
+    {
+      "game": "Submarine Dock",
+      "reference": "Contra III: The Alien Wars",
+      "largestAuthoredHorizontalGap": {
+        "room": "course19Stage3",
+        "start": 1820,
+        "end": 1900,
+        "width": 80
+      }
+    },
+    {
+      "game": "Neon Circuit",
+      "reference": "Pizza Tower",
+      "largestAuthoredHorizontalGap": {
+        "room": "course20Stage2",
+        "start": 830,
+        "end": 883,
+        "width": 53
+      }
+    },
+    {
+      "game": "Marble Temple",
+      "reference": "Castlevania: Rondo of Blood",
+      "largestAuthoredHorizontalGap": {
+        "room": "moonChapel",
+        "start": 1890,
+        "end": 1950,
+        "width": 60
+      }
+    },
+    {
+      "game": "Swamp Ferry",
+      "reference": "Disney’s DuckTales",
+      "largestAuthoredHorizontalGap": {
+        "room": "ferryJungle",
+        "start": 1240,
+        "end": 1340,
+        "width": 100
+      }
+    },
+    {
+      "game": "Sunflower Flight",
+      "reference": "Kirby’s Epic Yarn",
+      "largestAuthoredHorizontalGap": {
+        "room": "course23Stage5",
+        "start": 1619,
+        "end": 1700,
+        "width": 81
+      }
+    },
+    {
+      "game": "Starship Cargo",
+      "reference": "Metal Slug",
+      "largestAuthoredHorizontalGap": {
+        "room": "course24Stage2",
+        "start": 1500,
+        "end": 1580,
+        "width": 80
+      }
+    }
+  ],
+  "remaining": "All 25 need actual runtime route tests and visual playthroughs before completion."
+}
