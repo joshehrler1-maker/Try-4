@@ -1,0 +1,80 @@
+{
+  "date": "2026-12-04",
+  "page": "https://joshehrler1-maker.github.io/Try-4/pawcade-side-scroll.html",
+  "method": "Fetch every external script referenced by live HTML; run node --check on each downloaded file.",
+  "results": [
+    {
+      "path": "assets/platform-worlds.js?v=harbor-finale-e803531",
+      "bytes": 65586,
+      "syntax_ok": true,
+      "error": ""
+    },
+    {
+      "path": "assets/pawtopia-save.js",
+      "bytes": 12597,
+      "syntax_ok": true,
+      "error": ""
+    },
+    {
+      "path": "assets/pawtopia-upgrade-points.js",
+      "bytes": 6871,
+      "syntax_ok": true,
+      "error": ""
+    },
+    {
+      "path": "assets/animation/origin-world-enemy-rigs-v1.js?v=material-origin-017babeb",
+      "bytes": 12629,
+      "syntax_ok": true,
+      "error": ""
+    },
+    {
+      "path": "assets/animation/five-world-enemy-rigs-v1.js?v=material-five-9cc2586d",
+      "bytes": 10643,
+      "syntax_ok": true,
+      "error": ""
+    },
+    {
+      "path": "assets/animation/cloud-trail-enemy-rigs-v1.js?v=material-cloud-44c92967",
+      "bytes": 11551,
+      "syntax_ok": true,
+      "error": ""
+    },
+    {
+      "path": "assets/animation/mid-world-enemy-rigs-v1.js?v=material-mid-3af5a101",
+      "bytes": 13576,
+      "syntax_ok": true,
+      "error": ""
+    },
+    {
+      "path": "assets/animation/late-world-enemy-rigs-v1.js?v=material-late-hit-caf0ee32",
+      "bytes": 11925,
+      "syntax_ok": true,
+      "error": ""
+    },
+    {
+      "path": "assets/pawcade-side-scroll-no-badges-v2.js?v=walljump-grace-20261130",
+      "bytes": 467763,
+      "syntax_ok": true,
+      "error": ""
+    },
+    {
+      "path": "assets/touch-joystick.js?v=visibility-reset-20261129",
+      "bytes": 3431,
+      "syntax_ok": true,
+      "error": ""
+    },
+    {
+      "path": "assets/game-fullscreen.js",
+      "bytes": 2295,
+      "syntax_ok": true,
+      "error": ""
+    }
+  ],
+  "totalScriptBytes": 618867,
+  "limits": [
+    "Byte totals are uncompressed downloads, not measured memory or loading performance.",
+    "Syntax success does not establish runtime execution, image correctness, mobile responsiveness, game balance or stage completion.",
+    "Previous wall-jump and visibility-reset version references are now present in live HTML.",
+    "Full redesign and counterpart stage topology coverage remain incomplete."
+  ]
+}
