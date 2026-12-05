@@ -552,19 +552,19 @@
     const reduced=window.matchMedia?.('(prefers-reduced-motion: reduce)');
     const tracks={pet:{name:'idle',time:0,duration:1,end:'idle'},foe:{name:'idle',time:0,duration:1,end:'idle'}};
     let impact=null;
-    const tracks=new Map();
+    const pawPaths=new Map();
     let tracing=false,traceMove='',tracePhase=0,traceTime=0;
     function samplePaw(key,matrix,local){
       if(!tracing)return;
-      const trail=tracks.get(key)||[];
+      const trail=pawPaths.get(key)||[];
       while(trail.length&&traceTime-trail[0].time>95)trail.shift();
       if(trail.length&&traceTime-trail[trail.length-1].time<12)return;
       trail.push({time:traceTime,p:world(matrix,local)});
-      tracks.set(key,trail);
+      pawPaths.set(key,trail);
     }
     function paintTrails(){
       gl.depthMask(false);
-      for(const trail of tracks.values())for(let i=1;i<trail.length;i++){
+      for(const trail of pawPaths.values())for(let i=1;i<trail.length;i++){
         const a=trail[i-1],b=trail[i],d=b.p.map((v,j)=>v-a.p[j]),len=Math.hypot(...d);
         if(len>.95||len<.0035*(b.time-a.time))continue;
         const fade=Math.max(0,1-(traceTime-b.time)/95);
@@ -1118,7 +1118,7 @@
         gl.uniform3fv(uniforms.sparkColor,rgb(impact.kind==='counter'?'#75ffdb':impact.tint));
       }else gl.uniform4f(uniforms.spark,0,0,0,0);
       tracing=chase&&!low&&petAction.startsWith('combo');
-      if(!tracing||traceMove!==petAction||phase<tracePhase)tracks.clear();
+      if(!tracing||traceMove!==petAction||phase<tracePhase)pawPaths.clear();
       traceMove=petAction;tracePhase=phase;traceTime=actorTime;
       draw(identity(),[0,0,0],[5.5,1,4.4],'#596171',
         {shape:'plane',stone:chase?2:1,opacity:chase?.88:1});
