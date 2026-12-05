@@ -1075,7 +1075,7 @@
       lastFrame=now;
       const width=canvas.clientWidth,height=canvas.clientHeight;
       if(width<2||height<2){if(!floorOnly)schedule();return;}
-      const pixel=Math.min(window.devicePixelRatio||1,efficient?1:1.65);
+      const pixel=Math.min(window.devicePixelRatio||1,efficient?(chase&&!effectsLow()?clamp(Math.sqrt(260000/(width*height)),1,1.5):1):1.65);
       const w=Math.round(width*pixel),h=Math.round(height*pixel);
       if(w!==canvas.width||h!==canvas.height){canvas.width=w;canvas.height=h;}
       gl.viewport(0,0,w,h);
@@ -1117,7 +1117,7 @@
         gl.uniform4f(uniforms.spark,...impact.point,flare*(impact.power?.88:.55));
         gl.uniform3fv(uniforms.sparkColor,rgb(impact.kind==='counter'?'#75ffdb':impact.tint));
       }else gl.uniform4f(uniforms.spark,0,0,0,0);
-      tracing=chase&&!low&&!efficient&&petAction.startsWith('combo');
+      tracing=chase&&!low&&petAction.startsWith('combo');
       if(!tracing||traceMove!==petAction||phase<tracePhase)tracks.clear();
       traceMove=petAction;tracePhase=phase;traceTime=actorTime;
       draw(identity(),[0,0,0],[5.5,1,4.4],'#596171',
