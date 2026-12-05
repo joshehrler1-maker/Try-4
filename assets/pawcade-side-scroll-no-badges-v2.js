@@ -9168,8 +9168,7 @@
       foundryStoryImages[scene] = img;
       img.src = path;
     }
-    const img = foundryStoryImages[scene];
-    return img.complete && img.naturalWidth > 0 ? img : null;
+    return foundryStoryImages[scene];
   }
   function drawFoundryStoryImage(img, focusX, focusY, zoom) {
     // Fill the entire 800 x 380 canvas with a landscape crop; pan/zoom around
@@ -9182,14 +9181,14 @@
   function playFoundryShot(scene) {
     const [,focusX,focusY,tint]=foundryShots[scene];
     const started=performance.now();
+    const shotImage=foundryStoryImage(scene);
     function render(now){
       if(!storyDialog.open)return;
       const t=(now-started)/1000;
       const zoom=reducedMotion?1.13:1.10+Math.min(t,8)*.024;
       const w=width*zoom,h=height*zoom;
       draw();
-      const shotImage = foundryStoryImage(scene);
-      if (shotImage) {
+      if (shotImage?.complete && shotImage.naturalWidth > 0) {
         drawFoundryStoryImage(shotImage, focusX, focusY, zoom);
       } else if(backdrop.naturalWidth){
         const tile=backdrop.naturalWidth/5;
@@ -9215,6 +9214,12 @@
       if(!reducedMotion)storyFrame=requestAnimationFrame(render);
     }
     storyFrame=requestAnimationFrame(render);
+    const initialFrame=storyFrame;
+    if(reducedMotion && shotImage && !shotImage.complete){
+      shotImage.addEventListener('load',()=>{
+        if(storyFrame===initialFrame && storyDialog.open)render(performance.now());
+      },{once:true});
+    }
   }
   function showFoundryStory(scene) {
     if(typeof window.HTMLDialogElement?.prototype.showModal!=='function') return false;

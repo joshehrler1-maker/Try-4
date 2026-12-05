@@ -231,6 +231,7 @@ FILES.push('assets/pawtopia-save.js?v=pet-links-1','assets/pawtopia-battle-arena
 FILES.push('assets/pawtopia-entry.js','assets/companion-cottage.js?v=first-adventure-1',
   'assets/pawtopia-items.js?v=first-adventure-1','assets/pawtopia-battle-engine.js?v=first-adventure-1',
   'assets/pawtopia-battle-arena.js?v=first-adventure-1',
+  'assets/pawcade-side-scroll-no-badges-v2.js?v=foundry-story-1',
   'assets/scenes/ember-foundry/08-slag-aqueduct.webp','assets/scenes/ember-foundry/09-ashfall-galleries.webp');
 const allowed = new Set(FILES.map(file => new URL(file, self.registration.scope).href));
 self.addEventListener('install', event => {
