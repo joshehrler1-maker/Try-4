@@ -138,7 +138,13 @@ test('a first Tier 1 win saves equippable starter gear once for the correct cat'
   let saved=save.read();
   assert.equal(market.stock(saved,'paw-spring'),1);
   assert.ok(engine.matchInfo(saved).match.victoryRewards.includes('Paw Spring Bracer'));
-  await save.update(current=>market.equip(current,'paw-spring',current.otherCompanions[0]));
+
+  window.location.search='?pet=1&item=paw-spring';
+  game.load('pawtopia-pet-equipment');
+  assert.equal(game.get('equipment-pet').value,'1');
+  assert.equal(game.get('equipment-compare').hidden,false);
+  await game.click('equipment-compare',/^Equip Paw Spring Bracer$/);
+  assert.equal(market.worn(save.read(),save.read().otherCompanions[0],'weapon').id,'paw-spring');
   await win(0);
   saved=save.read();
   assert.equal(market.stock(saved,'paw-spring'),1);

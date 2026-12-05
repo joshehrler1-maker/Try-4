@@ -334,7 +334,7 @@
     if(victoryEquipment){
       const wonBracer=currentView?.match.victoryRewards?.includes('Paw Spring Bracer');
       victoryEquipment.hidden=!wonBracer;
-      if(wonBracer)victoryEquipment.href='pawtopia-pet-equipment.html'+petQuery+'#equipment-owned';
+      if(wonBracer)victoryEquipment.href='pawtopia-pet-equipment.html'+petQuery+'&item=paw-spring#equipment-compare';
     }
     if(finished){
       const result=currentView.match.result;

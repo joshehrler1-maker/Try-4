@@ -23,7 +23,7 @@
   const status=$('equipment-status');
   const query=new URLSearchParams(window.location.search);
   const pageSize=12;
-  let selected=Number(query.get('pet'))||0,page=0,compared=null,busy=false;
+  let selected=Number(query.get('pet'))||0,page=0,compared=query.get('item'),busy=false;
   selected=Number.isInteger(selected)?Math.max(0,Math.min(5,selected)):0;
   const format=new Intl.NumberFormat(undefined,{maximumFractionDigits:2});
   const number=value=>format.format(value);
