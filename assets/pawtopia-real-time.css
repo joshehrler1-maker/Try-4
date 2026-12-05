@@ -157,7 +157,7 @@
 .rush-dock button:disabled{opacity:.63}
 .rush-meters{
   display:grid;
-  grid-template-columns:.85fr repeat(3,minmax(0,1fr));
+  grid-template-columns:repeat(2,minmax(2.5rem,.65fr)) repeat(3,minmax(0,1fr));
   align-items:start;
   margin-top:.65rem;
   padding:.42rem .6rem;
@@ -405,7 +405,7 @@
 .rush-result h3{margin:0 0 .45rem;font-size:1rem}
 .rush-result dl{
   display:grid;
-  grid-template-columns:repeat(4,minmax(0,1fr));
+  grid-template-columns:repeat(3,minmax(0,1fr));
   gap:.35rem;
   margin:0;
 }
@@ -445,4 +445,8 @@
 #rush-elapsed {
   color:#fff1c9;
   font-variant-numeric:tabular-nums;
+}
+
+@media(max-width:360px) {
+  .rush-meters {column-gap:.4rem}
 }
