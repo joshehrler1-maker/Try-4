@@ -59,8 +59,16 @@ test('Android-sized entry, adoption, first battle, reload and equipment', async 
   await page.locator('#battle-start').tap();
   await page.locator('#battle-moves [data-move=swipe]:enabled').waitFor();
   for(let round=0;round<12;round++){
-    if(await page.locator('#arena-victory-card').isVisible())break;
-    await page.locator('#battle-moves [data-move=swipe]').tap({timeout:7000});
+    await page.waitForFunction(() => {
+      const outcome = document.getElementById('battle-outcome')?.textContent;
+      return Boolean(outcome || document.querySelector('#battle-moves [data-move=swipe]:enabled'));
+    }, null, {timeout:12000});
+    const outcome = await page.locator('#battle-outcome').innerText();
+    if (outcome) {
+      assert.match(outcome, /Victory/i, 'The starter cat should defeat the first challenger');
+      break;
+    }
+    await page.locator('#battle-moves [data-move=swipe]:enabled').tap();
   }
   await page.locator('#arena-victory-card').waitFor();
   assert.match(await page.locator('#arena-victory-rewards').innerText(),/Paw Spring Bracer/);
