@@ -393,6 +393,8 @@
       precision mediump float;
       uniform vec3 base,coatShade,eyePosition;
       uniform float arenaLighting;
+      uniform vec4 spark;
+      uniform vec3 sparkColor;
       uniform vec4 coat;
       uniform float roughness,alpha,glow,stone;
       varying vec3 n,w,p;
@@ -453,6 +455,8 @@
           }
           tint*=.97+bristle*.065;
         }
+        // Roll off bright coats before adding the colored edge lights.
+        light=mix(light,vec3(.47,.49,.65)+band*vec3(.74,.64,.47),arenaLighting);
         vec3 lit=tint*light + vec3(.54,.71,1.0)*max(0.0,dot(v,rim))*edge*.36;
         lit+=vec3(1.0,.85,.66)*highlight*mix(.085,.53,roughness)*(coat.x>.5?.44:1.0);
         // Ink the silhouette and flatten the specular response on fur.
@@ -497,8 +501,30 @@
             lit=mix(lit,lit*.54+vec3(.03,.07,.15),.70);
             lit+=vec3(.10,.20,.38)*exp(-.11*dot(w.xz+vec2(2.6,1.4),w.xz+vec2(2.6,1.4)));
             lit+=vec3(.43,.33,.18)*inlay+vec3(.20,.29,.46)*glyph;
+            // Brass paw set into a dark enamel center disk.
+            vec2 uv=vec2(w.z,w.x);
+            float disk=length(uv);
+            vec2 mirror=vec2(abs(uv.x),uv.y);
+            float pad=length((uv-vec2(0.,-.12))*vec2(.83,1.))-.16;
+            float innerToe=length((mirror-vec2(.10,.18))*vec2(1.2,.85))-.078;
+            float outerToe=length((mirror-vec2(.27,.06))*vec2(1.2,.92))-.071;
+            float crest=1.-smoothstep(-.012,.014,min(pad,min(innerToe,outerToe)));
+            float bezel=1.-smoothstep(.009,.029,abs(disk-.52));
+            lit=mix(lit,vec3(.105,.16,.24),1.-smoothstep(.50,.54,disk));
+            lit=mix(lit,vec3(.84,.59,.31)+.14*cos(uv.y*12.+uv.x*7.),max(crest,bezel));
             coverage*=1.0-smoothstep(.39,1.0,max(abs(p.x),abs(p.z)));
           }
+        }
+        if(arenaLighting>.5 && stone<.5){
+          vec3 kicker=mix(vec3(.99,.61,.29),vec3(.34,.78,1.),smoothstep(-.30,.30,v.z));
+          lit+=kicker*smoothstep(.07,.46,edge)*(1.-smoothstep(.53,.96,edge))*.27;
+          lit*=mix(.79,1.,smoothstep(.0,.62,w.y));
+        }
+        if(spark.w>.001){
+          vec3 ray=spark.xyz-w;
+          float d2=dot(ray,ray);
+          float facing=max(0.,dot(v,ray)*inversesqrt(.02+d2));
+          lit+=sparkColor*spark.w*(.32+.68*facing)/(1.+.85*d2);
         }
         gl_FragColor=vec4(clamp(mix(lit,base,glow),0.0,1.0),coverage);
       }`;
@@ -511,7 +537,7 @@
       if(!gl.getProgramParameter(program,gl.LINK_STATUS))return null;
     }catch{return null;}
     gl.useProgram(program);
-    const uniforms=Object.fromEntries(['model','view','orientation','base','roughness','alpha','glow','stone','coat','coatShade','eyePosition','arenaLighting'].map(key=>[key,gl.getUniformLocation(program,key)]));
+    const uniforms=Object.fromEntries(['model','view','orientation','base','roughness','alpha','glow','stone','coat','coatShade','eyePosition','arenaLighting','spark','sparkColor'].map(key=>[key,gl.getUniformLocation(program,key)]));
     const locPoint=gl.getAttribLocation(program,'point'),locNormal=gl.getAttribLocation(program,'normal');
     const meshes={};
     for(const [name,values] of Object.entries({round:sphere(12,19),detail:sphere(8,12),almond:sphere(9,16,true),cone:cone(),plane:plane()})){
@@ -526,6 +552,28 @@
     const reduced=window.matchMedia?.('(prefers-reduced-motion: reduce)');
     const tracks={pet:{name:'idle',time:0,duration:1,end:'idle'},foe:{name:'idle',time:0,duration:1,end:'idle'}};
     let impact=null;
+    const pawPaths=new Map();
+    let tracing=false,traceMove='',tracePhase=0,traceTime=0;
+    function samplePaw(key,matrix,local){
+      if(!tracing)return;
+      const trail=pawPaths.get(key)||[];
+      while(trail.length&&traceTime-trail[0].time>95)trail.shift();
+      if(trail.length&&traceTime-trail[trail.length-1].time<12)return;
+      trail.push({time:traceTime,p:world(matrix,local)});
+      pawPaths.set(key,trail);
+    }
+    function paintTrails(){
+      gl.depthMask(false);
+      for(const trail of pawPaths.values())for(let i=1;i<trail.length;i++){
+        const a=trail[i-1],b=trail[i],d=b.p.map((v,j)=>v-a.p[j]),len=Math.hypot(...d);
+        if(len>.95||len<.0035*(b.time-a.time))continue;
+        const fade=Math.max(0,1-(traceTime-b.time)/95);
+        const rotate=multiply(turnY(Math.atan2(d[0],d[2])),turnX(Math.acos(clamp(d[1]/len,-1,1))));
+        draw(identity(),a.p.map((v,j)=>v+d[j]*.5),[.054*fade+.004,len*.65,.031*fade+.003],
+          i===trail.length-1?'#fff1cf':pet.color,{rotate,shape:'detail',emit:1,opacity:.62*fade});
+      }
+      gl.depthMask(true);
+    }
 
     function draw(parent,at,scale,tint,options={}) {
       const {shape='round',rotate=identity(),metal=.12,opacity=1,emit=0,stone=0,coat=null}=options;
@@ -725,6 +773,7 @@
         const toe=[side*p.stance.spread,.100+Math.max(0,step)*.31,.20+(lead?1:-1)*p.stance.depth+step*.42];
         if(kicking){toe[0]+=side*p.arcKick;toe[1]+=p.knee;toe[2]+=p.kick;}
         leg(root,feet,hip,toe,.116*limbWidth,pawColor,.05,neutralCoat);
+        samplePaw('toe'+side,feet,toe);
         catPaw(feet,toe,pawColor,neutralCoat);
 
         const reach=lead?p.paw:p.offhand, stanceGuard=p.stance.depth*(lead?1:.46), lift=p.overhead*(lead?1:.36);
@@ -736,6 +785,7 @@
           limb(root,shoulder,elbow,.109*limbWidth,fur,.05,neutralCoat);
           limb(root,elbow,hand,.094*limbWidth,pawColor,.05,neutralCoat);
         }
+        samplePaw('hand'+side,root,hand);
         catPaw(root,hand,pawColor,neutralCoat,true);
       }
       if(a.tail!=='none'){
@@ -1025,7 +1075,7 @@
       lastFrame=now;
       const width=canvas.clientWidth,height=canvas.clientHeight;
       if(width<2||height<2){if(!floorOnly)schedule();return;}
-      const pixel=Math.min(window.devicePixelRatio||1,efficient?1:1.65);
+      const pixel=Math.min(window.devicePixelRatio||1,efficient?(chase&&!effectsLow()?clamp(Math.sqrt(260000/(width*height)),1,1.5):1):1.65);
       const w=Math.round(width*pixel),h=Math.round(height*pixel);
       if(w!==canvas.width||h!==canvas.height){canvas.width=w;canvas.height=h;}
       gl.viewport(0,0,w,h);
@@ -1053,7 +1103,7 @@
       const distance=showcase?Math.max(4.65,3.10/Math.max(.45,ratio)):
         chase?Math.max(5.25+Math.max(0,fighterGap-2.0)*.27,4.95/Math.max(.55,ratio)):Math.max(6.4,8.3/ratio);
       const baseView=multiply(position(-kick*.25,showcase?-1.18:chase?-1.29:-1.42,-distance+kick),turnX(showcase?.08:chase?.10:.18));
-      const angle=chase?.99-portrait*.22+(steady?0:kick*.16):0;
+      const angle=chase?.91-portrait*.18-.19*clamp((2.6-fighterGap)/1.5,0,1)+(steady?0:kick*.16):0;
       const view=chase?multiply(multiply(baseView,turnY(angle)),position(-cameraX-.54+portrait*.30,0,-cameraZ-.13)):baseView;
       const projection=multiply(perspective(ratio),view);
       gl.uniformMatrix4fv(uniforms.view,false,projection);
@@ -1062,6 +1112,14 @@
       }):[0,2.4,8];
       gl.uniform3fv(uniforms.eyePosition,eye);
       gl.uniform1f(uniforms.arenaLighting,chase?1:0);
+      const flare=chase&&!low&&impact?Math.max(0,1-age/210)**2:0;
+      if(flare){
+        gl.uniform4f(uniforms.spark,...impact.point,flare*(impact.power?.88:.55));
+        gl.uniform3fv(uniforms.sparkColor,rgb(impact.kind==='counter'?'#75ffdb':impact.tint));
+      }else gl.uniform4f(uniforms.spark,0,0,0,0);
+      tracing=chase&&!low&&petAction.startsWith('combo');
+      if(!tracing||traceMove!==petAction||phase<tracePhase)pawPaths.clear();
+      traceMove=petAction;tracePhase=phase;traceTime=actorTime;
       draw(identity(),[0,0,0],[5.5,1,4.4],'#596171',
         {shape:'plane',stone:chase?2:1,opacity:chase?.88:1});
       if(chase)templePillars(now,steady);
@@ -1097,6 +1155,7 @@
           draw(identity(),[cameraX-.32-phase*.38,1.10+lane,body.z+lane*.7],[.35*pulse+.012,.013,.018],pet.color,{shape:'detail',emit:.85,opacity:.60*pulse});
         }
       }
+      if(tracing)paintTrails();
       if(chase&&!low)renderCues(now);
       if(after<1 && impact){
         const count=efficient?7:14;
