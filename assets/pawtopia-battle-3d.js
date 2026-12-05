@@ -467,7 +467,14 @@
         }else lit*=1.0-.46*smoothstep(.62,.96,edge);
         lit+=tint*fiber*.020*(1.0-roughness);
         lit+=tint*edge*max(0.0,bristle)*.12;
-        if(stone>2.5){
+        if(stone>4.5){
+          float hem=-p.y+.36*p.x*p.x;
+          float seam=1.-smoothstep(.009,.021,abs(hem-.59));
+          float diamond=abs(p.x)+.67*abs(p.y+.28);
+          float badge=(1.-smoothstep(.008,.017,abs(diamond-.091)))+
+            (1.-smoothstep(.019,.035,diamond));
+          lit=mix(lit,vec3(.98,.75,.38)*(.79+.28*diffuse),max(seam,badge));
+        }else if(stone>2.5){
           float radius=length(p.xz);
           float halo=1.0-smoothstep(.025,.14,abs(radius-.72));
           if(stone>3.5){
@@ -539,8 +546,19 @@
     gl.useProgram(program);
     const uniforms=Object.fromEntries(['model','view','orientation','base','roughness','alpha','glow','stone','coat','coatShade','eyePosition','arenaLighting','spark','sparkColor'].map(key=>[key,gl.getUniformLocation(program,key)]));
     const locPoint=gl.getAttribLocation(program,'point'),locNormal=gl.getAttribLocation(program,'normal');
+    // Curved shoulder mantle with flared pleats. Build once per context.
+    const mantle=[];
+    function fabric(u,v){
+      const width=.26+.14*v, fold=.018+.024*v;
+      return [u*width,-.65*v+.055*u*u*v,-.27*v+.12*u*u+fold*Math.cos(u*9),
+        (.24*u-9*fold*Math.sin(u*9))/width,.42,-1];
+    }
+    for(let j=0;j<6;j++)for(let i=0;i<24;i++){
+      const u=i/12-1,v=j/6,a=fabric(u,v),b=fabric(u+1/12,v),c=fabric(u+1/12,v+1/6),d=fabric(u,v+1/6);
+      mantle.push(...a,...b,...c,...a,...c,...d);
+    }
     const meshes={};
-    for(const [name,values] of Object.entries({round:sphere(12,19),detail:sphere(8,12),almond:sphere(9,16,true),cone:cone(),plane:plane()})){
+    for(const [name,values] of Object.entries({mantle,portrait:sphere(14,22),round:sphere(12,19),detail:sphere(8,12),almond:sphere(9,16,true),cone:cone(),plane:plane()})){
       const buffer=gl.createBuffer();
       gl.bindBuffer(gl.ARRAY_BUFFER,buffer);
       gl.bufferData(gl.ARRAY_BUFFER,new Float32Array(values),gl.STATIC_DRAW);
@@ -704,10 +722,14 @@
           draw(root,[side*(.30+.035*i),1.46+i*.09,.18],[.095,.19,.11],i===1?marks:fur,
             {shape:'cone',rotate:tilt(PI+side*(.41+i*.15)),coat:neutralCoat});
       }
+      if(chase){
+        const flare=.16+.065*Math.sin(t*3.1)+Math.min(.48,Math.abs(p.turn)*.17+Math.abs(p.paw)*.22);
+        draw(root,[0,1.41,-.16],[1,1,1],a.cape||a.color,{shape:'mantle',rotate:turnX(flare),stone:5});
+      }
       draw(root,[0,1.40,.11],[.356,.066,.299],a.cape,{metal:.28});
       draw(root,[0,1.343,.405],[.063,.074,.035],jewel,{metal:.65});
 
-      draw(root,[0,1.934,.116],[.505*shape,slim?.437:.417,.388],fur,{coat:faceCoat});
+      draw(root,[0,1.934,.116],[.505*shape,slim?.437:.417,.388],fur,{coat:faceCoat,shape:chase?'portrait':'round'});
       draw(root,[0,1.72,.307],[.331*shape,.225,.218*projection],a.pattern==='point'?trim:fur,{coat:faceCoat});
       const muzzleZ=.31+.215*projection;
       draw(root,[0,1.685,muzzleZ-.076],[.186*shape,.097,.112*projection],cheekColor,{coat:neutralCoat});
@@ -752,8 +774,8 @@
         draw(root,[side*.102,1.738,muzzleZ],[.126,.083,.088],cheekColor,{coat:neutralCoat});
         draw(root,[side*.087,1.696,muzzleZ+.061],[.047,.010,.009],'#6d5354',
           {shape:'detail',rotate:tilt(side*.29)});
-        if(!efficient){
-          for(let whisker=0;whisker<3;whisker++){
+        if(!efficient||chase){
+          for(let whisker=0;whisker<(efficient?2:3);whisker++){
             const origin=[side*(.108+whisker*.029),1.746-whisker*.019,muzzleZ+.076];
             draw(root,origin,[.008,.009,.006],trim,{shape:'detail'});
             const middle=[side*(.279+whisker*.024),origin[1]+.008+whisker*.015,muzzleZ+.039];
@@ -788,7 +810,12 @@
         samplePaw('hand'+side,root,hand);
         catPaw(root,hand,pawColor,neutralCoat,true);
       }
-      if(a.tail!=='none'){
+      if(chase&&a.tail!=='none'&&a.tail!=='bob'){
+        const thick=a.tail==='plume'?.134:a.tail==='thick'?.095:.065;
+        const tip=[-.82+.08*Math.sin(t*2.4),1.18+.10*Math.cos(t*2.4),-.54-.08*Math.sin(p.turn)];
+        skinLimb(root,[-.16,.72,-.15],[-.87,.42,-.50],tip,thick,fur,coat);
+        draw(root,tip,[thick*.66,thick*.72,thick*.66],fur,{coat:neutralCoat});
+      }else if(a.tail!=='none'){
         const count=a.tail==='bob'?2:6,thick=a.tail==='plume'?.131:a.tail==='thick'?.094:.061;
         let last=[-.218,.675,-.226];
         for(let i=1;i<=count;i++){
@@ -836,15 +863,21 @@
         }
       }
 
-      const skull=multiply(root,position(0,headY,headZ));
-      draw(skull,[0,0,0],[head,head*.83,head*.78],d.base,{coat:faceCoat});
+      const liftHead=chase?-.18-.035*Math.sin(t*2.2)+Math.min(.15,Math.abs(p.paw)*.11):0;
+      const skull=multiply(multiply(root,position(0,headY,headZ)),turnX(liftHead));
+      const snout=multiply(skull,position(0,-headY,-headZ));
+      draw(skull,[0,0,0],[head,head*.83,head*.78],d.base,{coat:faceCoat,shape:chase?'portrait':'round'});
       if(d.coat==='mask'){
         draw(skull,[0,-head*.095,head*.63],[head*.70,head*.56,head*.28],d.shade,{coat:fur});
       }
       const muzzleY=headY-head*.29, muzzleZ=noseZ-muzzleLength*.57;
-      draw(root,[0,muzzleY-.024,muzzleZ],[head*.52,head*.28,muzzleLength*.91],muzzle,{coat:coat(5,d.shade)});
-      draw(root,[0,muzzleY-head*.19,muzzleZ-.025],[head*.49,head*.12,muzzleLength*.78],'#49313a',{shape:'detail'});
-      draw(root,[0,muzzleY+.040,noseZ],[head*.35,head*.194,.048],'#272432',{metal:.43});
+      draw(snout,[0,muzzleY-.024,muzzleZ],[head*.52,head*.28,muzzleLength*.91],muzzle,{coat:coat(5,d.shade)});
+      draw(snout,[0,muzzleY-head*.19,muzzleZ-.025],[head*.49,head*.12,muzzleLength*.78],'#49313a',{shape:'detail'});
+      draw(snout,[0,muzzleY+.040,noseZ],[head*.35,head*.194,.048],'#272432',{metal:.43});
+      if(chase)for(const side of [-1,1]){
+        draw(snout,[side*head*.235,muzzleY-.023,muzzleZ+.018],[head*.33,head*.25,muzzleLength*.67],muzzle,{coat:fur});
+        draw(snout,[side*head*.15,muzzleY+.044,noseZ+.042],[head*.069,head*.051,.008],'#110e16',{shape:'detail'});
+      }
       if(['poodle','curly','crest'].includes(d.coat)){
         for(let i=-1;i<=1;i++)draw(skull,[i*head*.35,head*.65+(.06-Math.abs(i)*.045),.02],
           [head*.48,head*.44,head*.46],d.cream,{coat:bodyCoat});
