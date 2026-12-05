@@ -550,7 +550,7 @@
     const mantle=[];
     function fabric(u,v){
       const width=.26+.14*v, fold=.018+.024*v;
-      return [u*width,-.65*v+.055*u*u*v,-.27*v+.12*u*u+fold*Math.cos(u*9),
+      return [u*width,-.65*v+.055*u*u*v,-.42*v-.115*Math.sin(Math.PI*v)+.08*u*u+fold*Math.cos(u*9),
         (.24*u-9*fold*Math.sin(u*9))/width,.42,-1];
     }
     for(let j=0;j<6;j++)for(let i=0;i<24;i++){
@@ -724,7 +724,7 @@
       }
       if(chase){
         const flare=.16+.065*Math.sin(t*3.1)+Math.min(.48,Math.abs(p.turn)*.17+Math.abs(p.paw)*.22);
-        draw(root,[0,1.41,-.16],[1,1,1],a.cape||a.color,{shape:'mantle',rotate:turnX(flare),stone:5});
+        draw(root,[0,1.40,-.19],[1.12,1,1],a.cape||a.color,{shape:'mantle',rotate:turnX(flare),stone:5});
       }
       draw(root,[0,1.40,.11],[.356,.066,.299],a.cape,{metal:.28});
       draw(root,[0,1.343,.405],[.063,.074,.035],jewel,{metal:.65});
@@ -812,8 +812,8 @@
       }
       if(chase&&a.tail!=='none'&&a.tail!=='bob'){
         const thick=a.tail==='plume'?.134:a.tail==='thick'?.095:.065;
-        const tip=[-.82+.08*Math.sin(t*2.4),1.18+.10*Math.cos(t*2.4),-.54-.08*Math.sin(p.turn)];
-        skinLimb(root,[-.16,.72,-.15],[-.87,.42,-.50],tip,thick,fur,coat);
+        const tip=[-.51+.08*Math.sin(t*2.4),1.18+.10*Math.cos(t*2.4),-.99-.08*Math.sin(p.turn)];
+        skinLimb(root,[-.16,.72,-.15],[-.54,.39,-.94],tip,thick,fur,coat);
         draw(root,tip,[thick*.66,thick*.72,thick*.66],fur,{coat:neutralCoat});
       }else if(a.tail!=='none'){
         const count=a.tail==='bob'?2:6,thick=a.tail==='plume'?.131:a.tail==='thick'?.094:.061;
@@ -1164,7 +1164,7 @@
         const x=showcase?direction*p.shift*.22:fighterCenter+direction*(-fighterGap*.5+Math.min(p.shift,Math.max(.08,fighterGap-.83)));
         shadow(x,p.z,p.lift);
         const scale=side==='foe'?
-          (showcase&&profile.dog?1.12:(profile.dog?Math.max(.70,profile.size):profile.size)*(profile.rank>=9?1.10:1)):
+          (showcase&&profile.dog?1.12:(profile.dog?Math.max(chase?.96:.70,profile.size):profile.size)*(profile.rank>=9?1.10:1)):
           .96+(profile.uniq%5)*.018;
         const {root,feet}=actorMatrices(x,p,direction,scale);
         if(chase&&side==='pet'&&action.startsWith('combo')){
