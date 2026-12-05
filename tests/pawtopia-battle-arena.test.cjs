@@ -297,3 +297,58 @@ test('veteran Solo challengers have build-specific cues and Baron attacks sooner
   assert.equal(engine.foeIntent(baron,{round:4,foeHp:baron.hp}).id,'strike');
   assert.equal(engine.foeIntent(baron,{round:4,foeHp:1}).id,'charge');
 });
+
+test('the forecast matches guarded and unguarded heavy hits including critical damage',()=>{
+  const {engine}=createWorld(), progress=fresh();
+  progress.companion=cat('Mochi','Maine Coon',4);
+  assert.ok(engine.start(progress,0,0).ok);
+  Object.assign(progress.battleMatch,{round:3,foeSlow:1,gear:{firstBlock:1,marketHeavy:1,guardHeal:1}});
+  const saved=JSON.stringify(progress);
+  const forecast=engine.roundForecast(engine.matchInfo(progress));
+  assert.equal(JSON.stringify(progress),saved,'forecast is read-only');
+  for(const [move,range] of [['guard',forecast.guarded],['swipe',forecast.incoming]]){
+    for(const [rng,damage] of [[guaranteed,range.min],[()=>0,range.max]]){
+      const turn=engine.takeTurn(clone(progress),move,rng);
+      const hit=turn.events.find(event=>event.who==='foe');
+      assert.equal(hit.damage,damage);
+      assert.equal(hit.blocked,range.blocked);
+    }
+  }
+});
+
+test('guarding a charge grants one saved counter swipe on the next turn',()=>{
+  const {engine}=createWorld(), progress=fresh();
+  progress.companion=cat('Mochi','Maine Coon',4);
+  assert.ok(engine.start(progress,0,0).ok);
+  progress.battleMatch.round=3;
+  assert.equal(engine.roundForecast(engine.matchInfo(progress)).counter,0);
+  const guarded=engine.takeTurn(progress,'guard',guaranteed);
+  assert.match(guarded.events.find(event=>event.who==='foe').detail,/Counter ready/);
+  assert.equal(progress.battleMatch.counterRound,4);
+  const reloaded=clone(progress);
+  const plain=clone(progress);
+  delete plain.battleMatch.counterRound;
+  const swipe=p=>engine.takeTurn(p,'swipe',guaranteed).events.find(event=>event.who==='pet');
+  assert.equal(engine.roundForecast(engine.matchInfo(reloaded)).counter,3);
+  const counter=swipe(reloaded);
+  assert.equal(counter.damage,swipe(plain).damage+3);
+  assert.match(counter.detail,/Counter swipe/);
+  assert.equal(engine.roundForecast(engine.matchInfo(reloaded)).counter,0);
+  const skipped=clone(progress);
+  engine.takeTurn(skipped,'guard',guaranteed);
+  assert.equal(engine.roundForecast(engine.matchInfo(skipped)).counter,0);
+});
+
+test('evasion avoids a charge without granting a guard counter',()=>{
+  const {engine}=createWorld(), progress=fresh();
+  progress.companion=cat('Mochi','Maine Coon',4);
+  assert.ok(engine.start(progress,0,0).ok);
+  Object.assign(progress.battleMatch,{round:3,dodge:1});
+  const view=engine.matchInfo(progress);
+  assert.equal(engine.roundForecast(view).guarded.max,0);
+  assert.equal(engine.roundForecast(view).canCounter,false);
+  const hit=engine.takeTurn(progress,'guard',guaranteed).events.find(event=>event.who==='foe');
+  assert.equal(hit.blocked,0);
+  assert.equal(hit.reaction,'dodge');
+  assert.equal(engine.roundForecast(engine.matchInfo(progress)).counter,0);
+});

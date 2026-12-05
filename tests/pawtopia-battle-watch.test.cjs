@@ -192,3 +192,14 @@ test('watch controls and offline script are present, but user data and network c
   assert.doesNotMatch(watchScript,/\bfetch\s*\(|XMLHttpRequest|WebSocket|sendBeacon|localStorage|Cash\s*App/);
   assert.doesNotMatch(ui,/\bfetch\s*\(|XMLHttpRequest|WebSocket|sendBeacon/);
 });
+
+test('watch mode braces against a possible knockout when Curl makes it survivable',()=>{
+  const window={};
+  vm.runInNewContext(sources[4],{window});
+  const view={petHp:4,petMaxHp:30,match:{round:3}};
+  const moves=['swipe','guard'].map(id=>({id,ready:true,unlocked:true}));
+  const forecast={incoming:{max:5},guarded:{max:2}};
+  assert.equal(window.PawtopiaBattleWatch.chooseMove(view,moves,forecast),'guard');
+  view.match.lastMove='guard';
+  assert.equal(window.PawtopiaBattleWatch.chooseMove(view,moves,forecast),'swipe');
+});
