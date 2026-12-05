@@ -178,6 +178,42 @@
     return {id:'strike',pose:'idle',text:'The challenger lines up a regular strike.',
       hint:'Attack, guard, or save your stronger move.'};
   }
+  function curlRecovery(match,gear){
+    return safe(gear.guardHeal)+(match.marketCurlUsed?0:safe(gear.marketMend));
+  }
+  function counterPower(cat,match){
+    return safe(match.counterRound)>0&&match.counterRound===match.round?Math.min(12,2+Math.floor(level(cat)/4)):0;
+  }
+  function incomingDamage(view,stats,gear,heavy,guard,hp,critical){
+    const {foe,match,petMaxHp}=view;
+    if(match.dodge)return {damage:0,blocked:0,evaded:true,spentFirstBlock:false};
+    let base=foe.attack+(heavy?2+Math.floor(foe.rank/4):0)-Math.floor(stats.defence/2);
+    base=Math.max(1,base-(match.foeSlow?2:0));
+    const blocked=Math.min(base,safe(guard));
+    let damage=base-blocked+(critical?Math.max(0,2-safe(gear.critBlock)):0);
+    if(heavy)damage=Math.max(0,damage-safe(gear.heavyBlock)-safe(gear.marketHeavy));
+    const spentFirstBlock=damage>0&&!match.firstBlocked;
+    if(spentFirstBlock)damage=Math.max(0,damage-safe(gear.firstBlock)-safe(gear.styleGuard));
+    if(match.round<=2)damage=Math.max(0,damage-safe(gear.armoryOpening));
+    if(hp*2<petMaxHp)damage=Math.max(0,damage-safe(gear.armoryRepeat));
+    return {damage,blocked,evaded:false,spentFirstBlock};
+  }
+  function roundForecast(view){
+    const intent=foeIntent(view?.foe,view?.match);
+    if(!intent)return null;
+    const {cat,match,petHp,petMaxHp}=view;
+    const counter=counterPower(cat,match);
+    if(intent.id==='brace')return {round:match.round,incoming:null,guarded:null,counter};
+    const gear=match.gear||{},stats=training(cat),heavy=intent.id==='charge';
+    const range=(guard,hp)=>{
+      const normal=incomingDamage(view,stats,gear,heavy,guard,hp,false);
+      const crit=incomingDamage(view,stats,gear,heavy,guard,hp,true);
+      return {min:normal.damage,max:crit.damage,blocked:normal.blocked};
+    };
+    const incoming=range(match.guard,petHp);
+    const guarded=level(cat)>=3?range(guardBlock(stats,gear),Math.min(petMaxHp,petHp+curlRecovery(match,gear))):null;
+    return {round:match.round,incoming,guarded,counter,canCounter:heavy&&guarded?.blocked>0};
+  }
   function takeTurn(progress,moveId,random=Math.random) {
     const view=matchInfo(progress);
     if (!view || view.match.finished)return {ok:false,message:'Choose a cat and challenger to begin.',events:[]};
@@ -188,17 +224,17 @@
     const rng=typeof random==='function'?random:Math.random;
     const rand=()=>clamp(Number(rng())||0,0,0.999999);
     const s=training(cat),kit=data.kitFor(cat.breed),events=[];
-    const makeEvent=(who,name,target,damage,remaining,fx,detail,reaction,restored=0,guarded=false)=>events.push({
-      who,name,target,damage:Math.max(0,damage),remaining,fx,detail:detail||'',reaction,restored,guarded,
+    const makeEvent=(who,name,target,damage,remaining,fx,detail,reaction,restored=0,guarded=false,blocked=0)=>events.push({
+      who,name,target,damage:Math.max(0,damage),remaining,fx,detail:detail||'',reaction,restored,guarded,blocked,
       petHp:match.hp, effects:{guard:match.guard, dodge:match.dodge, foeGuard:match.foeGuard, foeSlow:match.foeSlow}
     });
     const petAttack=()=>{
       if (moveId==='guard') {
         match.guard=guardBlock(s,gear);
-        const firstCurl = !match.marketCurlUsed ? safe(gear.marketMend) : 0;
+        const recovery=curlRecovery(match,gear);
         match.marketCurlUsed=true;
         match.armoryCounterReady=!match.armoryCounterUsed && Boolean(gear.armoryRiposte);
-        const restored=Math.min(petMaxHp-match.hp,safe(gear.guardHeal)+firstCurl);
+        const restored=Math.min(petMaxHp-match.hp,recovery);
         match.hp+=restored;
         makeEvent('pet','Guard Curl','pet',0,match.hp,'guard',restored?'Blocks the next blow · restored '+restored+' HP':'Blocks the next blow',undefined,restored);
         return;
@@ -221,7 +257,9 @@
       if(moveId==='swipe' && match.lastMove==='guard')damage+=safe(gear.armoryFollowup);
       if(match.foeGuard)damage+=safe(gear.armoryBreak);
       match.foeGuard=0;
-      let detail='';
+      const counter=moveId==='swipe'?counterPower(cat,match):0;
+      damage+=counter;
+      let detail=counter?'Counter swipe · +'+counter+' damage':'';
       if(moveId==='signature'||moveId==='ultimate'){
         const bonus=kit.theme.bonus;
         if(bonus==='crit'){damage+=Math.max(2,Math.floor(damage/3));detail='Spark critical!';}
@@ -260,28 +298,22 @@
         makeEvent('foe',foe.isBoss?'Iron Guard':'Brace','foe',0,match.foeHp,'guard',foe.isBoss?'Armor powered up':'Braced for the next hit');
         return;
       }
-      let damage=foe.attack+(isHeavy?2+Math.floor(foe.rank/4):0)-Math.floor(s.defence/2);
-      damage=Math.max(1,damage);
-      if(match.foeSlow){damage=Math.max(1,damage-2);match.foeSlow=0;}
-      const evaded=Boolean(match.dodge);
-      if(evaded){match.dodge=0;damage=0;}
-      const guarded=match.guard>0 && damage>0;
-      const blockedByCurl=match.armoryCounterReady && guarded;
-      if(match.guard){damage=Math.max(0,damage-match.guard);match.guard=0;}
-      match.armoryCounterReady=false;
       const critical=rand()<Math.min(.12,.03+foe.rank/180);
-      if(critical && !evaded)damage+=Math.max(0,2-safe(gear.critBlock));
-      if(isHeavy)damage=Math.max(0,damage-safe(gear.heavyBlock)-safe(gear.marketHeavy));
-      if(damage>0 && !match.firstBlocked){
-        damage=Math.max(0,damage-safe(gear.firstBlock)-safe(gear.styleGuard));
-        match.firstBlocked=true;
-      }
-      if(match.round<=2)damage=Math.max(0,damage-safe(gear.armoryOpening));
-      if(match.hp*2<petMaxHp)damage=Math.max(0,damage-safe(gear.armoryRepeat));
+      const {damage,blocked,evaded,spentFirstBlock}=incomingDamage(view,s,gear,isHeavy,match.guard,match.hp,critical);
+      const blockedByCurl=match.armoryCounterReady && blocked>0;
+      match.foeSlow=0;
+      match.dodge=0;
+      match.guard=0;
+      match.armoryCounterReady=false;
+      if(spentFirstBlock)match.firstBlocked=true;
       match.hp=Math.max(0,match.hp-damage);
+      const opening=isHeavy&&moveId==='guard'&&blocked>0&&match.hp>0;
+      if(opening)match.counterRound=match.round+1;
+      const detail=evaded?'Dodged!':blocked>0?
+        (damage===0?'Blocked! ':'')+'Guard absorbed '+blocked+' damage'+(opening?' · Counter ready':''):
+        damage===0?'Blocked!':'';
       makeEvent('foe',isHeavy?(foe.isBoss?'Gear Fang Charge':'Rushing Charge'):(foe.isBoss?'Metal Paw Strike':'Paw Strike'),'pet',damage,match.hp,
-        isHeavy?'impact':'swipe',damage===0?(evaded?'Dodged!':'Blocked!'):'',
-        damage>0?'hit':evaded?'dodge':'block',0,guarded);
+        isHeavy?'impact':'swipe',detail,damage>0?'hit':evaded?'dodge':'block',0,blocked>0,blocked);
       if(damage>0 && !match.armoryRecovered){
         match.armoryRecovered=true;
         const amount=match.hp>0 ? Math.min(petMaxHp-match.hp,safe(gear.armoryRecovery)) : 0;
@@ -323,6 +355,6 @@
       :cat.name+' used '+move.name+'. Round '+match.round+'.',events,rewards};
   }
   window.PawtopiaBattleEngine=Object.freeze({
-    fighters,level,training,maxHp,loadoutProfile,profile,unlocked,matchInfo,foeIntent,moveList,start,takeTurn,forfeit
+    fighters,level,training,maxHp,loadoutProfile,profile,unlocked,matchInfo,foeIntent,roundForecast,moveList,start,takeTurn,forfeit
   });
 })();

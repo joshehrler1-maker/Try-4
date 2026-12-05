@@ -544,3 +544,26 @@ footer{padding:16px 0 28px;text-align:center}
 .battle-impact-ring[data-strength=strong]::before{border-style:dashed}
 .battle-impact-ring[data-strength=ultimate]::before{inset:7%;border-style:dashed;border-width:3px}
 .battle-impact-ring[data-strength=ultimate]::after{inset:24%;border-color:#fff0bd}
+
+.arena-turn-forecast {
+  margin:0 0 .65rem;
+  padding:.55rem .65rem;
+  border:1px solid #8aadd982;
+  border-radius:.65rem;
+  color:#eef7ff;
+  background:#112039;
+}
+.arena-turn-forecast[data-resolving=true] {opacity:.58}
+.arena-turn-forecast[hidden], .arena-turn-forecast [hidden] {display:none}
+.arena-turn-forecast > strong {font-size:.85rem;color:#ffe0a0}
+.arena-turn-forecast dl {
+  display:grid;
+  grid-template-columns:repeat(auto-fit,minmax(min(100%,8rem),1fr));
+  gap:.3rem .65rem;
+  margin:.2rem 0 0;
+}
+.arena-turn-forecast dl div {display:flex;flex-wrap:wrap;gap:.25rem .45rem;align-items:baseline}
+.arena-turn-forecast dt {font-size:.78rem;color:#c9daf5}
+.arena-turn-forecast dd {margin:0;font-weight:800;font-variant-numeric:tabular-nums;color:#ffcf9c}
+#arena-forecast-guard, #arena-forecast-counter {color:#a4f1d9}
+#arena-forecast-counter {margin:.35rem 0 0;font-size:.82rem}

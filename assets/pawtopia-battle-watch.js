@@ -3,7 +3,7 @@
    Never starts another match, accesses payments, or modifies saved data. */
 (() => {
   'use strict';
-  function chooseMove(view,moves) {
+  function chooseMove(view,moves,forecast) {
     if(!view || !Array.isArray(moves) || view.match?.finished)return null;
     const available=new Map(moves.filter(move=>
       move && move.unlocked && move.ready &&
@@ -13,6 +13,9 @@
     const round=Number.isSafeInteger(view.match?.round)?view.match.round:1;
     const hp=Number.isFinite(view.petHp)?view.petHp:0;
     const max=Number.isFinite(view.petMaxHp)&&view.petMaxHp>0?view.petMaxHp:1;
+    // Block lethal damage when curling changes the outcome.
+    if(forecast?.guarded&&forecast.incoming.max>=hp&&forecast.guarded.max<hp&&available.has('guard')&&view.match?.lastMove!=='guard')
+      return 'guard';
     // Guard sparingly so the fight still advances and cannot get stuck.
     if(hp/max<=.35 && round%4===0 && available.has('guard') && !view.match?.guard)
       return 'guard';

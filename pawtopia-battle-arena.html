@@ -10,7 +10,7 @@
 <meta property="og:description" content="Watch your adopted cat face 207 dog challengers and Baron Brasswhirl, unlock special moves and earn free rewards.">
 <title>Pawtopia Battle Arena | Super Paw Heroes</title>
 <link rel="stylesheet" href="assets/game-fullscreen.css">
-<link rel="stylesheet" href="assets/pawtopia-battle-arena.css?v=crystal-combat-fx-1">
+<link rel="stylesheet" href="assets/pawtopia-battle-arena.css?v=solo-counter-1">
 <link rel="stylesheet" href="assets/pawtopia-item-art.css?v=painted-1">
 <link rel="stylesheet" href="assets/pawtopia-pet-equipment.css?v=1">
 <link rel="stylesheet" href="assets/pawtopia-cat-flow.css">
@@ -20,11 +20,11 @@
 <script defer src="assets/pawtopia-battle-data.js?v=martial-forms-1"></script>
 <script defer src="assets/pawtopia-item-tiers.js?v=shop-prices-3"></script>
 <script defer src="assets/pawtopia-items.js?v=first-adventure-1"></script>
-<script defer src="assets/pawtopia-battle-engine.js?v=first-adventure-1"></script>
+<script defer src="assets/pawtopia-battle-engine.js?v=solo-counter-1"></script>
 <script defer src="assets/pawtopia-battle-puppet.js?v=martial-forms-1"></script>
 <script defer src="assets/pawtopia-battle-character-art.js?v=arena-polish-1"></script>
 <script defer src="assets/pawtopia-battle-foe-art.js?v=grounded-1"></script>
-<script defer src="assets/pawtopia-battle-watch.js"></script>
+<script defer src="assets/pawtopia-battle-watch.js?v=solo-counter-1"></script>
 <script defer src="assets/pawtopia-battle-cinematics.js?v=duel-flow-1"></script>
 <script defer src="assets/pawtopia-battle-3d.js?v=arena-footwork-1"></script>
 <script defer src="assets/pawtopia-battle-sound.js?v=crystal-combat-fx-1"></script>
@@ -34,7 +34,7 @@
 <script defer src="assets/pawtopia-battle-effects.js?v=arena-fx-1"></script>
 <link rel="stylesheet" href="assets/pawtopia-arena-tournament.css?v=arena-tournament-1">
 <script defer src="assets/pawtopia-arena-tournament.js?v=arena-tournament-1"></script>
-<script defer src="assets/pawtopia-battle-arena.js?v=first-adventure-1"></script>
+<script defer src="assets/pawtopia-battle-arena.js?v=solo-counter-1"></script>
 <script defer src="assets/pawtopia-online-config.js?v=production-1"></script>
 <script defer src="assets/pawtopia-cloud-save.js"></script>
 <script defer src="assets/pawtopia-arena-duels.js?v=arena-tournament-1"></script>
@@ -304,6 +304,14 @@
 </div>
 <div class="arena-control-dock">
 <p class="mini" id="arena-starter-tip">First fight? Tap Enter Arena, then use Paw Swipe to attack. Guard Curl unlocks at level 3. <a href="pawtopia-companions.html#starter-guide">Adopt a cat</a> if you’re just getting started.</p>
+<section class="arena-turn-forecast" id="arena-turn-forecast" aria-label="Current round forecast" hidden>
+  <strong id="arena-forecast-round"></strong>
+  <dl>
+    <div><dt>Incoming damage</dt><dd id="arena-forecast-incoming"></dd></div>
+    <div id="arena-forecast-guard-row" hidden><dt>With Guard Curl</dt><dd id="arena-forecast-guard"></dd></div>
+  </dl>
+  <p id="arena-forecast-counter" hidden></p>
+</section>
 <div id="battle-moves" class="move-grid" role="group" aria-label="Your cat's battle moves"></div>
 <div class="setup-actions" role="group" aria-label="Battle controls">
 <button id="battle-start" type="button" class="primary">Enter Arena</button>

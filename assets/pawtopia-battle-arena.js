@@ -313,6 +313,24 @@
     el('stage-pet-hp-text').textContent=petHP+'/'+petMax+' HP';
     el('stage-foe-hp').max=foeMax;el('stage-foe-hp').value=foeHP;
     el('stage-foe-hp-text').textContent=foeHP+'/'+foeMax+' HP';
+    const forecast=engine.roundForecast?.(currentView);
+    const forecastPanel=el('arena-turn-forecast');
+    if(forecastPanel){
+      forecastPanel.hidden=!forecast;
+      forecastPanel.dataset.resolving=String(busy);
+      forecastPanel.setAttribute('aria-busy',String(busy));
+      if(forecast){
+        const format=range=>range.min===range.max?range.min+' HP':range.min+'–'+range.max+' HP';
+        el('arena-forecast-round').textContent='Round '+forecast.round;
+        el('arena-forecast-incoming').textContent=forecast.incoming?format(forecast.incoming):'Challenger braces';
+        el('arena-forecast-guard-row').hidden=!forecast.guarded;
+        if(forecast.guarded)el('arena-forecast-guard').textContent=format(forecast.guarded);
+        const counter=el('arena-forecast-counter');
+        counter.textContent=forecast.counter?'Paw Swipe gains +'+forecast.counter+' counter damage this turn.':
+          forecast.canCounter?'Guard Curl readies a counter for next turn.':'';
+        counter.hidden=!counter.textContent;
+      }
+    }
     const moves=activeCat?engine.moveList(activeCat,currentView?.match):data.movesFor({breed:'Maine Coon'});
     el('battle-moves').replaceChildren(...moves.map(move=>{
       const button=document.createElement('button');
@@ -321,7 +339,8 @@
       button.disabled=!fighting||busy||watchMode||!move.ready;
       addText(button,'strong',move.name);
       addText(button,'small',move.description,'move-description');
-      addText(button,'small',move.note||(move.unlocked?'Ready':'Level '+move.level+' required'));
+      const counter=move.id==='swipe'&&forecast?.counter;
+      addText(button,'small',counter?'+'+counter+' counter damage':move.note||(move.unlocked?'Ready':'Level '+move.level+' required'));
       return button;
     }));
     const history=currentView?.match.history;
@@ -446,7 +465,7 @@
       label.style.setProperty('--hit-x',target);
       label.style.setProperty('--hit-y',point.y);
       const health=el(evt.target==='pet'?'stage-pet-hp':'stage-foe-hp').parentElement;
-      if(label.dataset.result==='shield')label.textContent='🛡 '+label.textContent;
+      if(label.dataset.result==='shield')label.textContent=evt.blocked>0?'🛡 '+evt.blocked+' BLOCKED':'🛡 '+label.textContent;
       health.append(label);
       setTimeout(()=>label.remove(),900);
     }
@@ -780,6 +799,13 @@
     busy=true;
     const progress=save.read(),view=engine.matchInfo(progress);
     const cat=view?.cat;
+    const forecastPanel=el('arena-turn-forecast');
+    if(forecastPanel){
+      forecastPanel.dataset.resolving='true';
+      forecastPanel.setAttribute('aria-busy','true');
+    }
+    const oldTell=el('battle-foe-intent');
+    if(oldTell)oldTell.hidden=true;
     el('battle-moves').querySelectorAll('button').forEach(button=>button.disabled=true);
     try {
       const result=await saveAction(progress=>engine.takeTurn(progress,moveId));
@@ -825,7 +851,7 @@
         }
         const view=engine.matchInfo(save.read());
         if(!view||view.match.finished)break;
-        const move=watcher.chooseMove(view,engine.moveList(view.cat,view.match));
+        const move=watcher.chooseMove(view,engine.moveList(view.cat,view.match),engine.roundForecast?.(view));
         if(!move){status('No ready move. Stop watching and choose an available attack.');break;}
         const success=await performTurn(move,true);
         if(!success)break;
