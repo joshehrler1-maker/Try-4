@@ -77,6 +77,8 @@ test('Android-sized entry, adoption, first battle, reload and equipment', async 
   await page.locator('#arena-victory-equipment').tap();
   await page.waitForURL('**/pawtopia-pet-equipment.html?pet=0&item=paw-spring#equipment-compare');
   await page.getByRole('button',{name:'Equip Paw Spring Bracer',exact:true}).tap();
+  await page.waitForFunction(() => document.getElementById('equipment-status')?.textContent?.trim());
+  assert.equal(await page.locator('#equipment-status').innerText(), 'Equipped Paw Spring Bracer.');
   const gear = await page.evaluate(() => {
     const progress = window.PawtopiaSave.read();
     return window.PawtopiaItems.worn(progress,progress.companion,'weapon')?.id;

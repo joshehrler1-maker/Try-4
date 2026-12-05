@@ -59,6 +59,7 @@ jobs:
           npm install --no-save --package-lock=false --ignore-scripts playwright@1.57.0
           node scripts/try4-mobile-qa.cjs
       - name: Check public book destinations
+        if: always()
         continue-on-error: true
         run: |
           node - <<'NODE'
