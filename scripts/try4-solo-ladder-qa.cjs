@@ -28,6 +28,7 @@ test('Solo Ladder forecast, partial block and saved counter work with Android-si
       return 'Local browser test cat';
     });
   });
+  await page.reload();
   const panel=page.locator('#arena-turn-forecast');
   const step=async round=>{
     await page.waitForFunction(round=>document.getElementById('arena-forecast-round').textContent==='Round '+round,round);
