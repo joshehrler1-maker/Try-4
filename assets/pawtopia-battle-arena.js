@@ -202,6 +202,8 @@
     if(marketLink)marketLink.href='pawtopia-items.html'+petQuery;
     select.disabled=busy||Boolean(fighting)||!cats.length;
     const stats=pet?engine.profile(pet):null;
+    const starterTip=el('arena-starter-tip');
+    if(starterTip)starterTip.hidden=Boolean(stats?.wins);
     const gearSummary=el('arena-loadout');
     if (gearSummary) {
       const gear=['weapon','armor','relic','wearable'].map(slot=>window.PawtopiaItems?.worn(progress,pet,slot)?.name).filter(Boolean);
@@ -328,6 +330,12 @@
     }));
     const finished=currentView?.match.finished;
     tournament?.victoryCard(activeCat,activeFoe,currentView?.match);
+    const victoryEquipment=el('arena-victory-equipment');
+    if(victoryEquipment){
+      const wonBracer=currentView?.match.victoryRewards?.includes('Paw Spring Bracer');
+      victoryEquipment.hidden=!wonBracer;
+      if(wonBracer)victoryEquipment.href='pawtopia-pet-equipment.html'+petQuery+'#equipment-owned';
+    }
     if(finished){
       const result=currentView.match.result;
       if(characterArt&&activeCat){

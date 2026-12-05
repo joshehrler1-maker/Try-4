@@ -253,11 +253,19 @@
     return ' Found ' + amount + ' × ' + material.name + '.' +
       (relic?.scoutBond?' Bonus friendship +1.':'') + (relic?.scoutCoins?' Bonus Paw Coin +1.':'')+(prize?' The displayed collectible granted its daily trail bonus.':'');
   }
+  function starterBattleReward(progress,rank) {
+    const bracer = byId.get('paw-spring');
+    if (rank !== 1 || progress.starterBattleBracer || !bracer) return null;
+    progress.starterBattleBracer = true;
+    if (stock(progress,bracer.id)) return null;
+    add(progress,bracer.id,1);
+    return bracer.name;
+  }
   function arenaReward(progress,rank) {
     const collectible = items.find(item => item.rank===rank);
     if (!collectible || stock(progress,collectible.id)) return null;
     add(progress,collectible.id,1);
     return collectible.name;
   }
-  window.PawtopiaItems = Object.freeze({items,byId,stock,buy,craft,equip,use,wishlist,worn,arena,scoutReward,arenaReward,claim,hasClaimed,achievementProgress,refine,workshop,exhibition,display,stackable});
+  window.PawtopiaItems = Object.freeze({items,byId,stock,buy,craft,equip,use,wishlist,worn,arena,scoutReward,arenaReward,starterBattleReward,claim,hasClaimed,achievementProgress,refine,workshop,exhibition,display,stackable});
 })();

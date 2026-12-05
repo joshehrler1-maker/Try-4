@@ -1,6 +1,6 @@
 /* Static public content only. Never cache accounts, money, or private operations. */
 'use strict';
-const CACHE = 'try4-public-v162-pet-links';
+const CACHE = 'try4-public-first-adventure-20261205';
 const FILES = ['crystal-professional.js','crystal-professional.css','face-review.js','assets/super-paw-rig.js','assets/whisker-luna-master.webp','assets/heroes-master.json','hero-models.html','approved-voices.js','voice-test.html','index.html','studio.html','studio.css','studio.js?v=creative-workspace-1','core.js','3d-games.html','super-paw-3d.html','cross-platform.css','cross-platform.js','app.js','manifest.webmanifest','app-icon.svg','offline.html','readiness.html','readiness.js','release-policy.json','super-paw-heroes.png','super-paw-wallpaper.png'];
 FILES.push("pawtopia-battle-art-gallery.html","assets/pawtopia-battle-art-gallery.css","assets/pawtopia-battle-art-gallery.css?v=fighter-designs-1",
   "assets/pawtopia-battle-art-gallery.js","assets/pawtopia-fighter-showcase.js?v=1");
@@ -228,6 +228,10 @@ FILES.push('assets/pawtopia-battle-3d.js?v=crystal-combat-fx-1',
   'assets/pawtopia-arena-duels.css?v=crystal-combat-fx-1');
 const gamePage = new URL('pawcade-side-scroll.html', self.registration.scope);
 FILES.push('assets/pawtopia-save.js?v=pet-links-1','assets/pawtopia-battle-arena.js?v=pet-links-1','assets/pawtopia-pet-equipment.js?v=pet-links-1','assets/pawtopia-items.js?v=pet-links-1','assets/pawtopia-items-ui.js?v=pet-links-1');
+FILES.push('assets/pawtopia-entry.js','assets/companion-cottage.js?v=first-adventure-1',
+  'assets/pawtopia-items.js?v=first-adventure-1','assets/pawtopia-battle-engine.js?v=first-adventure-1',
+  'assets/pawtopia-battle-arena.js?v=first-adventure-1',
+  'assets/scenes/ember-foundry/08-slag-aqueduct.webp','assets/scenes/ember-foundry/09-ashfall-galleries.webp');
 const allowed = new Set(FILES.map(file => new URL(file, self.registration.scope).href));
 self.addEventListener('install', event => {
   event.waitUntil(caches.open(CACHE).then(cache => cache.addAll([...allowed])));

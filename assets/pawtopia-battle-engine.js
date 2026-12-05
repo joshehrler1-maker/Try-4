@@ -148,6 +148,8 @@
     }
     const collectible=window.PawtopiaItems?.arenaReward(progress,foe.rank);
     if (collectible) rewards.push(collectible);
+    const starterGear=window.PawtopiaItems?.starterBattleReward?.(progress,foe.rank);
+    if (starterGear) rewards.push(starterGear);
     if (cat.stats.level>previousLevel) rewards.push('Level up! '+previousLevel+' → '+cat.stats.level);
     return rewards;
   }
