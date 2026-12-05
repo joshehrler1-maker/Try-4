@@ -101,6 +101,11 @@
     const progress=save.read();
     const { companion, coins, food, toy, townCollection, capeEquipped, bedPlaced, lastBedRest, otherCompanions } = progress;
     const wearable = window.PawtopiaItems?.worn(progress,companion,'wearable');
+    const starterNext = byId('starter-next');
+    if (starterNext) {
+      starterNext.href = companion ? 'pawtopia-battle-arena.html#arena-play-area' : '#adopt';
+      starterNext.textContent = companion ? 'Go to the Solo Arena' : 'Choose your first cat';
+    }
     const marketWearable = byId('market-wearable');
     if (marketWearable) {
       marketWearable.hidden = !wearable;
@@ -243,7 +248,7 @@
     if (typeof message === 'string') byId('feedback').textContent = message;
   }
   async function act(change) { render(await save.update(change)); }
-  byId('adopt').addEventListener('submit', event => {
+  byId('adopt').addEventListener('submit', async event => {
     event.preventDefault();
     const field = byId('cat-name');
     const name = field.value.trim().slice(0, 24);
@@ -254,13 +259,15 @@
     }
     const breed = new FormData(event.currentTarget).get('breed');
     if (!breeds.includes(breed)) return;
-    act(progress => {
+    const firstAdoption = !save.read().companion;
+    await act(progress => {
       if (progress.companion && progress.otherCompanions.length >= save.cottageCapacity(progress) - 1) return 'The cottage is full.';
       const cat = { name, breed, fullness: 65, happiness: 65, updatedAt: Date.now() };
       if (progress.companion) progress.otherCompanions.push(cat);
       else progress.companion = cat;
       return name + ' has moved into the cottage!';
     });
+    if (firstAdoption && save.read().companion) byId('starter-next')?.focus();
   });
   active.addEventListener('change', () => {
     const index = Number(active.value) - 1;

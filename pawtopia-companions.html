@@ -12,7 +12,7 @@
 <script defer src="assets/pawtopia-scout.js"></script>
 <script defer src="assets/pawtopia-item-tiers.js?v=shop-prices-3"></script>
 <script defer src="assets/pawtopia-items.js?v=balance-1"></script>
-<script defer src="assets/companion-cottage.js?v=catalog-2569"></script>
+<script defer src="assets/companion-cottage.js?v=first-adventure-1"></script>
 <link rel="stylesheet" href="assets/pawtopia-scenes.css">
 <link rel="stylesheet" href="assets/pawtopia-explore.css">
 <link rel="stylesheet" href="assets/pawtopia-world-shell.css">
@@ -34,6 +34,15 @@
     <div><p class="location">Pawtopia</p><h1 id="title">Companion Cottage</h1><p>Give a cat a home, then head to the Games Room to earn coins for food and toys.</p><a class="button" href="pawtopia-arcade.html">Play arcade games</a></div>
     <img src="assets/scenes/cottage.webp" alt="Pawtopia cottage with a fireplace, cat tree and sunset window" width="836" height="470">
   </section>
+  <section class="panel" id="starter-guide" aria-labelledby="starter-guide-title">
+    <h2 id="starter-guide-title">Your First Pawtopia Adventure</h2>
+    <ol>
+      <li>Adopt a cat at Companion Cottage.</li>
+      <li>Win a Tier 1 solo battle to earn your first Paw Spring Bracer.</li>
+      <li>Equip the bracer on your cat from the victory screen.</li>
+    </ol>
+    <a class="button" id="starter-next" href="#adopt">Choose your first cat</a>
+  </section>
   <nav class="paw-map" aria-label="Illustrated Companion Cottage map"><img src="assets/scenes/cottage-world-map.webp" width="1024" height="1024" alt="" decoding="async"><a class="paw-sign" href="#companion-title" style="--x:25%;--y:39%">Companion Bed</a><a class="paw-sign" href="#companion-care" style="--x:75%;--y:39%">Snack Kitchen</a><a class="paw-sign" href="#companion-care" style="--x:25%;--y:87%">Play Corner</a><a class="paw-sign" href="#shop-title" style="--x:75%;--y:87%">Cottage Shop</a></nav>
   <section class="panel" aria-labelledby="cottage-life-link-title">
     <h2 id="cottage-life-link-title">Cottage Life</h2>
@@ -48,20 +57,11 @@
     <a href="pawtopia-arcade.html">Play games to earn points</a>
   </section>
   <div class="panels">
-    <section class="panel" id="starter-guide" aria-labelledby="starter-guide-title">
-  <h2 id="starter-guide-title">Your First Pawtopia Adventure</h2>
-  <ol>
-    <li><a href="#adopt">Adopt a cat</a>. Pick a breed and give your companion a name.</li>
-    <li><a href="pawtopia-arcade.html#featured-games">Play a Festival Arcade game</a> to earn Paw Coins and Pet Upgrade Points. Spend a point at the <a href="#training-title">Companion Training School</a> to improve a stat.</li>
-    <li>Save 8 Paw Coins for a <strong>Paw Spring Bracer</strong>. Search for it in the <a href="pawtopia-items.html#catalog-title">Item Market</a>, then equip it on your cat in <a href="pawtopia-pet-equipment.html">Pets Equipment</a>.</li>
-    <li>Enter the <a href="pawtopia-battle-arena.html">Battle Arena</a> and choose the first challenger. Use Paw Swipe in your opening fight.</li>
-  </ol>
-</section>
 <section class="panel" id="companion-care" aria-labelledby="companion-title">
       <h2 id="companion-title">Your companion</h2>
       <label id="active-cat-label" for="active-cat" hidden>Active companion</label>
       <select id="active-cat" hidden></select>
-      <form id="adopt">
+      <form id="adopt" tabindex="-1">
         <fieldset><legend>Choose a breed</legend>
         <label for="breed-search">Find a breed</label>
         <input type="search" id="breed-search" autocomplete="off">

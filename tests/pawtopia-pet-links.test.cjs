@@ -114,3 +114,41 @@ test('feeding a secondary cat earns the same care quest credit',async()=>{
   });
   assert.equal(save.questJournal().daily.care,1);
 });
+
+test('a first Tier 1 win saves equippable starter gear once for the correct cat',async()=>{
+  const game=fixture();
+  const {progress,window,market,engine}=game;
+  let record=JSON.stringify(progress);
+  const localStorage={getItem:()=>record,setItem:(_key,value)=>{record=value;}};
+  vm.runInNewContext(read('assets/pawtopia-save.js'),{window,localStorage,navigator:{}});
+  const save=window.PawtopiaSave;
+
+  const win=async pet=>{
+    const message=await save.update(current=>{
+      assert.ok(engine.start(current,pet,0).ok);
+      for(let round=0;round<12&&!engine.matchInfo(current).match.finished;round++){
+        assert.ok(engine.takeTurn(current,'swipe').ok);
+      }
+      assert.equal(engine.matchInfo(current).match.result,'win');
+      return 'Battle complete';
+    });
+    assert.equal(message,'Battle complete');
+  };
+  await win(1);
+  let saved=save.read();
+  assert.equal(market.stock(saved,'paw-spring'),1);
+  assert.ok(engine.matchInfo(saved).match.victoryRewards.includes('Paw Spring Bracer'));
+
+  window.location.search='?pet=1&item=paw-spring';
+  game.load('pawtopia-pet-equipment');
+  assert.equal(game.get('equipment-pet').value,'1');
+  assert.equal(game.get('equipment-compare').hidden,false);
+  await game.click('equipment-compare',/^Equip Paw Spring Bracer$/);
+  assert.equal(market.worn(save.read(),save.read().otherCompanions[0],'weapon').id,'paw-spring');
+  await win(0);
+  saved=save.read();
+  assert.equal(market.stock(saved,'paw-spring'),1);
+  assert.equal(market.worn(saved,saved.companion,'weapon'),null);
+  assert.equal(market.worn(saved,saved.otherCompanions[0],'weapon').id,'paw-spring');
+  assert.ok(!engine.matchInfo(saved).match.victoryRewards.includes('Paw Spring Bracer'));
+});
