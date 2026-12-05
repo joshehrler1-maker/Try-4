@@ -9,6 +9,8 @@ function circuit(id,bowl){
  path.forEach((p,i)=>p.h=angle(path[(i+N-1)%N],path[(i+1)%N]));
  boxes=bowl?Array.from({length:17},(_,i)=>({x:cos(i*TAU/8)*(i===16?0:i<8?48:23),z:sin(i*TAU/8)*(i===16?0:i<8?48:23)})):path.flatMap((p,i)=>i%15===9?[-7,0,7].map(d=>offset(p,d)):[]);
 }
+function feature(i){let n=(i+W.id*3)%30;return n===16?'pad':n===24?'gate':''}
+function featurePos(i){return offset(path[i],feature(i)==='pad'?((i+W.id)%3-1)*6:7*sin(W.time*(.7+.04*W.id)+i))}
 function offset(p,d){return {x:p.x+cos(p.h)*d,z:p.z-sin(p.h)*d}}
 function begin(id,bowl,difficulty){
  circuit(id,bowl);W={id,bowl,difficulty,time:-3,shots:[],cool:boxes.map(()=>0),done:false,finish:null,round,k:Array.from({length:12},(_,i)=>{
@@ -48,6 +50,7 @@ function step(dt,inputs){
  if((k.x-next.x)*dx+(k.z-next.z)*dz>=0&&dist(k,next)<24){k.q++;k.stall=0}
  else if(dist(k,p)>50||k.stall>7){Object.assign(k,{x:p.x,z:p.z,h:angle(p,next),v:4,stall:0})}
  if(k.q>=3*N){k.end=W.time;W.finish??=W.time}}
+ if(!W.bowl)for(let i of [q,(q+1)%N]){let kind=feature(i);if(kind&&dist(k,featurePos(i))<3){if(kind==='pad')k.boost=Math.max(k.boost,.85);else if(!k.immune&&!k.shield){k.v*=.57;k.immune=1;k.stun=.28}}}
  if(k.item<0)boxes.forEach((b,i)=>{if(k.item<0&&W.cool[i]<=W.time&&dist(b,k)<(k.mag?12:4)){k.item=W.bowl?[2,3,3,4,5,6,9][Math.floor(Math.random()*7)]:Math.floor(Math.random()*10);W.cool[i]=W.time+1.6}});
  }
  for(let k of W.k)for(let j=k.slot+1;j<12;j++){let b=W.k[j],d=dist(k,b);if(d>0&&d<2.8){let v=(2.8-d)*.5/d,x=(k.x-b.x)*v,z=(k.z-b.z)*v;k.x+=x;k.z+=z;b.x-=x;b.z-=z}}
@@ -57,6 +60,7 @@ function step(dt,inputs){
 }
 const $=id=>document.getElementById(id),cv=$('view'),ctx=cv.getContext('2d'),bg=new Image(),sheet=new Image(),sprites=document.createElement('canvas');let ready=false;
 bg.src='assets/gp-world.jpg';sheet.onload=()=>{sprites.width=768;sprites.height=384;let c=sprites.getContext('2d');c.drawImage(sheet,0,0,768,384);let im=c.getImageData(0,0,768,384),d=im.data;for(let i=0;i<d.length;i+=4){let excess=d[i+1]-Math.max(d[i],d[i+2]);if(excess>15){d[i+3]=lim(255-(excess-15)*5,0,255);d[i+1]-=excess}}c.putImageData(im,0,0);ready=true;garage()};sheet.src='assets/gp-karts.jpg';
+const props=document.createElement('canvas'),landmark=new Image();landmark.onload=()=>{props.width=props.height=512;let c=props.getContext('2d');c.drawImage(landmark,0,0,512,512);let im=c.getImageData(0,0,512,512),d=im.data;for(let i=0;i<d.length;i+=4){if(d[i]>148&&d[i+2]>133&&d[i+1]<85)d[i+3]=0}c.putImageData(im,0,0)};landmark.src='assets/gp-props.jpg';
 function sprite(c,d,ch,x,y,w){if(!ready)return;let sx=d%4*192,sy=Math.floor(d/4)*192;let ht=w*.93;let cut=98,part=ht*cut/192;c.drawImage(sprites,sx,sy,192,cut,x-w/2,y-ht,w,part);c.drawImage(sprites,ch%4*192,Math.floor(ch/4)*192+cut,192,192-cut,x-w/2,y-ht+part-.2,w,ht-part+.2)}
 function draw(){
  let w=cv.clientWidth,h=cv.clientHeight;if(cv.width!==w||cv.height!==h){cv.width=w;cv.height=h}
@@ -69,9 +73,14 @@ function draw(){
  let objects=[];function add(a,type,o){let v=local(a);if(v.z>3&&v.z<250)objects.push({v,type,o})}
  for(let i=0;i<N;i++){let a=path[i],b=path[(i+1)%N],v=local(a);if(v.z< -28||v.z>260)continue;if(!W.bowl){strip(a,b,-13,13,i%2?'#fbebca':'#ee586a');strip(a,b,-12,12,i%2?'#46465e':'#494961');if(i%2)strip(a,b,-.09,.09,'#b0abc0');if(i===0){let t={...a,x:a.x+(b.x-a.x)*.16,z:a.z+(b.z-a.z)*.16};for(let j=-12;j<12;j+=2)strip(a,t,j,j+2,j%4?'white':'#191925')}}
  else strip(a,b,-2,2,i%2?'#ffda65':'#ec7560');
+ if(!W.bowl&&feature(i))add(featurePos(i),feature(i),i);
+ if(i%4===1)for(let side of W.bowl?[1]:[-1,1])add(offset(a,side*(19+i%9)),'prop',i);
  if(i%3===0)for(let side of W.bowl?[1]:[-1,1])add(offset(a,W.bowl?0:side*16),'flag',i)}
  boxes.forEach((b,i)=>{if(W.cool[i]<=W.time)add(b,'box',i)});W.shots.forEach(s=>add(s,'shot',s));W.k.forEach(a=>add(a,'kart',a));
  for(let {v,type,o} of objects.sort((a,b)=>b.v.z-a.v.z)){let [x,y,s]=project(v);if(x< -s*4||x>w+s*4)continue;ctx.save();ctx.translate(x,y);ctx.scale(s,s);
+ if(type==='prop'&&props.width===512){let ht=11+(o%7)*1.4;ctx.drawImage(props,(id%4)*128,Math.floor(id/4)*170,128,170,-ht*.38,-ht,ht*.76,ht)}
+ if(type==='pad'){ctx.fillStyle='#22cfcc';ctx.fillRect(-2.6,-.26,5.2,.52);ctx.fillStyle='#ffef88';ctx.fillRect(-1.6,-.12,3.2,.18)}
+ if(type==='gate'){ctx.fillStyle='#e65c43';ctx.beginPath();ctx.moveTo(-1.3,0);ctx.lineTo(0,-2.7);ctx.lineTo(1.3,0);ctx.fill();ctx.fillStyle='#fff3c6';ctx.fillRect(-.65,-1.3,1.3,.37)}
  if(type==='flag'){ctx.fillStyle='#333451';ctx.fillRect(-.07,-6,.14,6);ctx.fillStyle=o%2?theme:'#ffcd59';ctx.beginPath();ctx.moveTo(0,-6);ctx.lineTo(2,-5.4);ctx.lineTo(0,-4.6);ctx.fill()}
  if(type==='box'){ctx.translate(0,-1.65-.18*sin(W.time*3+o));ctx.rotate(.785);ctx.fillStyle='#76ffed';ctx.fillRect(-.86,-.86,1.72,1.72);ctx.fillStyle='#533bac';ctx.fillRect(-.70,-.70,1.4,1.4);ctx.rotate(-.785);ctx.fillStyle='white';ctx.font='bold 1.3px system-ui';ctx.fillText('?',-.33,.48)}
  if(type==='shot'){ctx.fillStyle=o.i===4?'#15122b':'#ff9044';ctx.beginPath();ctx.arc(0,-.6,.78,0,TAU);ctx.fill()}
@@ -124,3 +133,9 @@ function frame(now){requestAnimationFrame(frame);let dt=lim((now-prev)/1000,0,.1
  if(guest&&now-lastSnap>12000){exit('Host stopped responding');return}
  if(guest&&old){let next=W,u=lim((now-lastSnap)/54,0,1);W={...next,k:next.k.map((a,i)=>{let b=old.k[i];return {...a,x:b.x+(a.x-b.x)*u,z:b.z+(a.z-b.z)*u,h:b.h+wrap(a.h-b.h)*u}})};draw();W=next}else draw()}
 requestAnimationFrame(frame);
+
+let audio,motor,gain,enabled=false;
+$('sound').onclick=()=>{try{if(!audio){audio=new AudioContext();motor=audio.createOscillator();gain=audio.createGain();gain.gain.value=0;motor.type='triangle';motor.connect(gain).connect(audio.destination);motor.start()}audio.resume();enabled=!enabled;$('sound').textContent=enabled?'Sound on':'Sound off'}catch{}};
+let lastItem=-1,lastBoost=false,lastStun=false;
+function tone(f,end){let o=audio.createOscillator(),g=audio.createGain(),t=audio.currentTime;o.frequency.setValueAtTime(f,t);o.frequency.exponentialRampToValueAtTime(end,t+.17);g.gain.setValueAtTime(.08,t);g.gain.exponentialRampToValueAtTime(.001,t+.2);o.connect(g).connect(audio.destination);o.start();o.stop(t+.21)}
+setInterval(()=>{if(!audio)return;let on=active&&enabled&&!document.hidden;gain.gain.setTargetAtTime(on?.042:0,audio.currentTime,.05);if(!on)return;let k=W.k[me];motor.frequency.setTargetAtTime(46+Math.abs(k.v)*2.1,audio.currentTime,.06);if(k.item>=0&&lastItem<0)tone(490,980);if(k.boost&&!lastBoost)tone(180,630);if(k.stun&&!lastStun)tone(210,48);lastItem=k.item;lastBoost=k.boost;lastStun=k.stun},70);
