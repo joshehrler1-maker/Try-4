@@ -15,7 +15,7 @@ function setup(foeIndex=0, owned=false, lowEffects=false){
   function node(id){
     if(!elements.has(id)){
       elements.set(id,{id,value:'',textContent:'',dataset:{},hidden:false,disabled:false,events:{},
-        style:{setProperty(){}},replaceChildren(...children){this.children=children; if(children.length) this.value=children[0].value;},
+        style:{values:{},setProperty(key,value){this.values[key]=value;}},replaceChildren(...children){this.children=children; if(children.length) this.value=children[0].value;},
         append(element){if(this.id==='rush-field')effects.push(element);},
         setAttribute(){},remove(){},focus(){},setPointerCapture(){},
         matches(){return Boolean(this.dataset.rush);},closest(){return node('controls');},
@@ -308,4 +308,49 @@ test('ending a paused practice unlocks matchup changes and leaves a result',()=>
   assert.equal(game.node('rush-result-title').textContent,'Practice ended against Chihuahua');
   assert.equal(game.node('rush-result-time').textContent,'0:01');
   assert.equal(game.queue.size,0);
+});
+
+test('a last-moment brace deflects damage and allows an immediate counter',()=>{
+  const game=setup();
+  game.tick(2230);
+  assert.equal(game.node('brace').dataset.perfectReady,'true');
+  assert.match(game.node('rush-tell-name').textContent,/Brace now/);
+  game.move('brace');
+  game.tick(140);
+  assert.equal(game.node('rush-life').value,100);
+  assert.match(status(game),/Perfect brace/);
+  assert.equal(phase(game),'counter');
+  assert.ok(game.effects.some(effect=>effect.dataset.cue==='parry'));
+  game.move('strike');
+  game.tick(400);
+  assert.equal(game.node('rush-enemy-life').value,69);
+  game.click();
+  game.node('rush-stop').onclick();
+  assert.equal(game.node('rush-result-perfect-braces').textContent,'1');
+  assert.equal(game.node('rush-result-counters').textContent,'1');
+  assert.equal(game.node('rush-elapsed').textContent,'0:02');
+});
+
+test('manual retreat leaves the rival planted until their own attack begins',()=>{
+  const game=setup();
+  const field=game.node('rush-field');
+  game.move('retreat');
+  game.tick(430);
+  const spread=parseFloat(field.style.values['--spread']);
+  const center=parseFloat(field.style.values['--rush-center']);
+  assert.ok(spread>=23);
+  assert.ok(Math.abs(center+spread-4)<=1,'opponent position stays at its starting distance');
+  assert.ok(center-spread<-42,'retreat carries the player backwards');
+});
+
+test('warning progress uses the full scheduled wind-up',()=>{
+  const game=setup();
+  game.tick(2450);
+  assert.notEqual(phase(game),'on');
+  for(let tick=0;tick<245&&!game.node('rush-tell-name').textContent.startsWith('Ranged shot');tick++)game.tick(10);
+  assert.match(game.node('rush-tell-name').textContent,/^Ranged shot/);
+  const initial=game.node('rush-tell-time').value;
+  assert.ok(initial>.94 && initial<=1);
+  game.tick(300);
+  assert.ok(game.node('rush-tell-time').value>0&&game.node('rush-tell-time').value<initial);
 });
