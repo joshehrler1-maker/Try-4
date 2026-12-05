@@ -326,6 +326,12 @@
       const direction=state==='slipLeft'?-1:1;
       const slip=t<.23?smooth(t/.23):1-smooth((t-.23)/.77);
       p.z=direction*.91*slip;p.turn=direction*.41*slip;p.curl=.48*slip;p.step=.38*slip;
+    }else if(state==='stepIn'||state==='stepOut'){
+      const direction=state==='stepIn'?1:-1;
+      p.step=direction*Math.sin(t*TAU*1.5)*peak*.32;
+      p.bend=(.18*direction+style.weight)*peak;
+      p.curl=.25*peak;
+      p.lift=.035*peak;
     }else if(state==='walk'||state==='run'||state==='approach'){
       p.shift=peak*(state==='run'?.87:.52)*style.reach;
       p.step=Math.sin(t*TAU*(1+n%3*.5))*peak*(state==='walk'?.2:.36);
@@ -908,7 +914,7 @@
       shadow:{edge:'#e2cdff',kind:'eclipse',speed:.66}
     };
     const looks=theme=>Object.hasOwn(skillLooks,theme)?skillLooks[theme]:skillLooks.spark;
-    const cueDuration={shot:280,dodge:390,clash:480,tag:530,boss:880};
+    const cueDuration={shot:280,dodge:390,parry:420,clash:480,tag:530,boss:880};
     const cues=[];
     const effectsLow=()=>Boolean(window.PawtopiaBattleEffects?.low?.());
     function seal(point,radius,tint,opacity,etched=false,heading=0){
@@ -966,7 +972,7 @@
               {shape:'detail',rotate:turnY(angle),opacity:(1-j/(count+.5))*(j>0?.79:1),emit:1});
           }
         }else{
-          const limit=kind==='boss'?1.86:kind==='clash'?1.40:1.12;
+          const limit=kind==='boss'?1.86:kind==='clash'||kind==='parry'?1.40:1.12;
           seal(point,.25+t*limit,tint,fade*.76,kind!=='dodge',t*2);
           const count=efficient?6:11;
           for(let j=0;j<count;j++){
@@ -987,7 +993,7 @@
       if(dt>=tr.duration)return tr.end==='idle'?['idle',now*.001]:[tr.end,1];
       return [tr.name,clamp(dt/tr.duration,0,1)];
     }
-    let fighterGap=3.18;
+    let fighterGap=3.18,fighterCenter=0;
     const pillars=[{x:2.3,z:-1.6},{x:2.7,z:1.8},{x:-1.4,z:-2.2},{x:3.4,z:-.3}];
     const breaks=new Map();
     const contact={};
@@ -1032,11 +1038,16 @@
       const low=steady||effectsLow();
       const after=impact&&!low?clamp((now-impact.time)/impact.duration,0,1):1;
       const kick=Math.sin(after*PI)*.12*(impact?.kind==='finisher'?1.86:impact?.power?1.38:1);
-      const [petAction,phase]=current('pet',now);
+      // Preserve the contact pose briefly without delaying input, attacks or the warning clock.
+      const age=impact?Math.max(0,now-impact.time):0;
+      const hold=chase&&!low&&(impact?.power||impact?.kind==='counter')?(impact.kind==='finisher'?72:42):0;
+      const lag=Math.min(age,hold)*clamp(1-Math.max(0,age-hold)/105,0,1);
+      const actorTime=now-lag;
+      const [petAction,phase]=current('pet',actorTime);
       const body=pet?motion(petAction,phase,petStance,steady):{shift:0,z:0};
       const follow=1-Math.exp(-clamp((now-cameraTime)/1000,0,.12)*9);
       cameraTime=now;
-      cameraX+=(-fighterGap*.32+body.shift*.40-cameraX)*follow;
+      cameraX+=(fighterCenter-fighterGap*.32+body.shift*.40-cameraX)*follow;
       cameraZ+=(body.z*.43-cameraZ)*follow;
       const portrait=clamp((1.3-ratio)/.75,0,1);
       const distance=showcase?Math.max(4.65,3.10/Math.max(.45,ratio)):
@@ -1054,12 +1065,12 @@
       draw(identity(),[0,0,0],[5.5,1,4.4],'#596171',
         {shape:'plane',stone:chase?2:1,opacity:chase?.88:1});
       if(chase)templePillars(now,steady);
-      const elapsed=steady?0:now*.001;
+      const elapsed=steady?0:actorTime*.001;
       for(const [side,profile,stance,direction] of [['pet',pet,petStance,1],['foe',foe,foeStance,-1]]){
         if(!profile)continue;
-        const [action,t]=current(side,now);
+        const [action,t]=current(side,actorTime);
         const p=motion(action,t,stance,steady);
-        const x=showcase?direction*p.shift*.22:direction*(-fighterGap*.5+Math.min(p.shift,Math.max(.08,fighterGap-.83)));
+        const x=showcase?direction*p.shift*.22:fighterCenter+direction*(-fighterGap*.5+Math.min(p.shift,Math.max(.08,fighterGap-.83)));
         shadow(x,p.z,p.lift);
         const scale=side==='foe'?
           (showcase&&profile.dog?1.12:(profile.dog?Math.max(.70,profile.size):profile.size)*(profile.rank>=9?1.10:1)):
@@ -1067,7 +1078,7 @@
         const {root,feet}=actorMatrices(x,p,direction,scale);
         if(chase&&side==='pet'&&action.startsWith('combo')){
           // Anchor the foot frame to the starting stance while the hips transfer weight.
-          feet[12]=direction*(-fighterGap*.5);
+          feet[12]=fighterCenter+direction*(-fighterGap*.5);
           feet[14]=0;
         }
         if(chase){
@@ -1147,7 +1158,7 @@
     reduced?.addEventListener?.('change',schedule);
     stage.classList.add(floorOnly?'battle-has-floor':'battle-has-3d');
     schedule();
-    return {roster,pose,spacing(value){fighterGap=value;},
+    return {roster,pose,spacing(gap,center=0){fighterGap=gap;fighterCenter=center;},
       setView(degrees){showcaseAngle=degrees*PI/180;schedule();},
       setPaused(value){
         const now=window.performance.now();
@@ -1174,8 +1185,8 @@
       cue(kind,side,tint,theme,duration){
         if(!chase||lost||effectsLow()||reduced?.matches||!Object.hasOwn(cueDuration,kind))return;
         const other=side==='pet'?'foe':'pet';
-        const from=contact[side]?.world||[(side==='pet'?-1:1)*fighterGap*.5,1.12,.35];
-        const to=contact[other]?.world||[(side==='pet'?1:-1)*fighterGap*.5,1.12,.35];
+        const from=contact[side]?.world||[fighterCenter+(side==='pet'?-1:1)*fighterGap*.5,1.12,.35];
+        const to=contact[other]?.world||[fighterCenter+(side==='pet'?1:-1)*fighterGap*.5,1.12,.35];
         const point=kind==='clash'?from.map((v,i)=>(v+to[i])*.5):from;
         if(cues.length>=4)cues.shift();
         cues.push({kind,side,point,to,tint,theme,duration:duration||cueDuration[kind],time:window.performance.now()});
@@ -1188,11 +1199,11 @@
       },
       hit(who,tint,power,kind='strike',theme='spark'){
         if(chase&&power){
-          const targetX=(who==='pet'?-1:1)*fighterGap*.5;
+          const targetX=fighterCenter+(who==='pet'?-1:1)*fighterGap*.5;
           const nearest=pillars.filter(p=>!breaks.has(p)).sort((a,b)=>Math.hypot(a.x-targetX,a.z)-Math.hypot(b.x-targetX,b.z))[0];
           if(nearest)breaks.set(nearest,window.performance.now());
         }
-        const point=contact[who]?.world||[(who==='pet'?-1:1)*fighterGap*.5,1.25,.42];
+        const point=contact[who]?.world||[fighterCenter+(who==='pet'?-1:1)*fighterGap*.5,1.25,.42];
         impact={time:window.performance.now(),point,tint,power,kind,theme,
           duration:kind==='finisher'?640:kind==='counter'||kind==='clash'?485:385};
         schedule();

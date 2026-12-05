@@ -26,7 +26,7 @@
 <script defer src="assets/pawtopia-battle-foe-art.js?v=grounded-1"></script>
 <script defer src="assets/pawtopia-battle-watch.js"></script>
 <script defer src="assets/pawtopia-battle-cinematics.js?v=duel-flow-1"></script>
-<script defer src="assets/pawtopia-battle-3d.js?v=crystal-combat-fx-1"></script>
+<script defer src="assets/pawtopia-battle-3d.js?v=arena-footwork-1"></script>
 <script defer src="assets/pawtopia-battle-sound.js?v=crystal-combat-fx-1"></script>
 <script defer src="assets/pawtopia-item-art.js?v=painted-1"></script>
 <script defer src="assets/pawtopia-battle-motion.js?v=martial-forms-1"></script>
@@ -41,8 +41,8 @@
 <link rel="stylesheet" href="assets/pawtopia-battle-3d.css?v=dogs-painted">
 
 <link rel="stylesheet" href="assets/super-paw-world-art.css?v=1">
-<link rel="stylesheet" href="assets/pawtopia-real-time.css?v=match-polish-1">
-<script defer src="assets/pawtopia-real-time.js?v=match-polish-1"></script>
+<link rel="stylesheet" href="assets/pawtopia-real-time.css?v=arena-footwork-1">
+<script defer src="assets/pawtopia-real-time.js?v=arena-footwork-1"></script>
 
 <link rel="stylesheet" href="assets/page-motion.css?v=1">
 <script defer src="assets/page-motion.js?v=1" data-motion-page="pawtopia-battle-arena.html"></script>
@@ -133,6 +133,7 @@
   </div>
   <div class="rush-meters" aria-label="Sparring meters">
     <span>Range <strong id="rush-range">Mid</strong></span>
+    <span>Time <strong id="rush-elapsed">0:00</strong></span>
     <label>Dodge <progress id="rush-evade" value="1" max="1"></progress></label>
     <label><span id="rush-energy-label">Energy</span> <progress aria-label="Energy" id="rush-energy" value="70" max="100"></progress></label>
     <label>Finisher <progress id="rush-meter" value="0" max="100"></progress></label>
@@ -144,6 +145,8 @@
       <div><dt>Damage dealt</dt><dd id="rush-result-damage"></dd></div>
       <div><dt>Perfect dodges</dt><dd id="rush-result-dodges"></dd></div>
       <div><dt>Counters landed</dt><dd id="rush-result-counters"></dd></div>
+      <div><dt>Perfect braces</dt><dd id="rush-result-perfect-braces"></dd></div>
+      <div><dt>Best combo</dt><dd id="rush-result-best-combo"></dd></div>
     </dl>
   </section>
   <div class="rush-prefs">
@@ -152,7 +155,7 @@
   </div>
   <details class="rush-help">
     <summary>Touch and keyboard controls</summary>
-    <p id="rush-instructions">Tap the on-screen cards to attack or use the open part of the ring to strike and swipe. Land three close-range strikes in quick succession for a combo finisher. Dodge when the warning flashes, then strike to counter. Brace before a hit to reduce the damage for 12 energy. Break an enemy guard with Signature or strike as it lowers. Hold the ring to charge energy. Swipe up to approach, down to retreat, or sideways to dodge. With the ring focused, use Space to strike, arrows to move or dodge, X for Signature, G to brace, C to charge, and T to tag.</p>
+    <p id="rush-instructions">Tap the on-screen cards to attack or use the open part of the ring to strike and swipe. Land three close-range strikes in quick succession for a combo finisher. Dodge when the warning flashes, then strike to counter. Brace before a hit to reduce damage for 12 energy. Brace on the final cue to deflect the hit and open a counter. Break an enemy guard with Signature or strike as it lowers. Hold the ring to charge energy. Swipe up to approach, down to retreat, or sideways to dodge. With the ring focused, use Space to strike, arrows to move or dodge, X for Signature, G to brace, C to charge, and T to tag.</p>
   </details>
 </div>
 </section>
