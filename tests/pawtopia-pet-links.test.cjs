@@ -124,13 +124,15 @@ test('a first Tier 1 win saves equippable starter gear once for the correct cat'
   const save=window.PawtopiaSave;
 
   const win=async pet=>{
-    await save.update(current=>{
+    const message=await save.update(current=>{
       assert.ok(engine.start(current,pet,0).ok);
       for(let round=0;round<12&&!engine.matchInfo(current).match.finished;round++){
         assert.ok(engine.takeTurn(current,'swipe').ok);
       }
       assert.equal(engine.matchInfo(current).match.result,'win');
+      return 'Battle complete';
     });
+    assert.equal(message,'Battle complete');
   };
   await win(1);
   let saved=save.read();
