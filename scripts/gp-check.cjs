@@ -35,3 +35,4 @@ for(let id=0;id<12;id++)for(let level=0;level<3;level++){begin(id,false,level);w
 begin(0,true,1);while(!W.done)step(1/60,[]);assert(order()[0].score>0);
 begin(0,false,1);W.time=0;let k=W.k[0];k.bot=false;k.v=30;for(let i=0;i<36;i++)step(1/60,[{s:1,d:true}]);step(1/60,[{}]);assert(k.boost>0);
 `)(assert)
+{let s=fs.readFileSync('assets/gp.js','utf8'),bank=new Function(s.slice(s.indexOf('const pitSounds='),s.indexOf('const pitMixer='))+'return pitSounds')(),hashes=new Set();assert.equal(bank.keys.length,32);for(let key of bank.keys){let a=bank.pcm(key),peak=0,sum=0;for(let v of a){assert(Number.isFinite(v));peak=Math.max(peak,Math.abs(v));sum+=v*v}assert(peak<.8&&peak>.7&&sum/a.length>.0001&&a[0]===0&&a.at(-1)===0,key);hashes.add(require('crypto').createHash('sha256').update(Buffer.from(a.buffer)).digest('hex'))}assert.equal(hashes.size,32)}
