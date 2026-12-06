@@ -22,6 +22,14 @@ for(let id=0;id<12;id++){
  if(pad)assert(!fell&&high>=347&&k.q===N+i+96,'charged '+id);
  else assert(fell&&!k.fall&&k.q===N+i-8&&!k.assist,'retry '+id);
  }}
+for(let bowl of [true,false])for(let i=0;i<10;i++){
+ begin(0,bowl,1);W.time=1;for(let a of W.k){a.bot=false;a.item=-1;if(a.slot>1)a.end=0}
+ let [a,b]=W.k;Object.assign(b,{x:a.x,z:a.z,q:a.q});a.item=i;fire(a);assert(W.fx.some(e=>e[2]==='use'&&e[3]===i));step(1/120,[]);
+ let attack=[2,3,4,5,6,9].includes(i);assert.equal(W.fx.some(e=>e[2]==='hit'&&e[3]===i&&e[4]===1&&e[5]===0),attack);
+ W.fx=[];b.immune=0;b.shield=1;let score=a.score;hit(b,0,i);hit(b,0,i);assert.equal(a.score,score);assert.equal(W.fx.length,1);assert.equal(W.fx[0][2],'block');
+ W.fx=[];b.x+=400;b.immune=0;W.shots=[];a.item=i;fire(a);step(1/120,[]);assert(!W.fx.some(e=>e[2]==='hit'));
+ for(let n=0;n<80;n++)emitFX('pickup',10,b);assert.equal(W.fx.length,32);W.time+=2;step(1/60,[]);assert(!W.fx.some(e=>e[1]<2));
+}
 let seed=42;Math.random=()=>((seed=(Math.imul(seed,1664525)+1013904223)>>>0)/4294967296);
 for(let id=0;id<12;id++)for(let level=0;level<3;level++){begin(id,false,level);while(!W.done)step(1/30,[]);assert(W.finish && W.finish<405,'course '+id+' tier '+level);assert(W.k.filter(k=>k.q>1.5*N).length>=9,'bot progress '+id)}
 begin(0,true,1);while(!W.done)step(1/60,[]);assert(order()[0].score>0);
