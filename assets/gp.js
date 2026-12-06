@@ -60,7 +60,7 @@ function routePoints(id,bowl){const N=bowl?120:360;
   let a=base[start],end=start+1,need=type==='loop'?32:type==='hairpin'?159:type==='bridge'?195+id%4*20:type==='jump'?52:96;
   while(dist(a,base[end])<need&&end<district*72+60)end++;
   let b=base[end],D=dist(a,b),h=angle(a,b),emit=(s,l,y,extra={})=>out.push({x:a.x+sin(h)*s+cos(h)*l,z:a.z+cos(h)*s-sin(h)*l,y,type,...extra});
-  if(type==='loop'){let R=34+id%5*3,shift=id%2?38:-38;for(let j=0;j<16;j++){let t=j/16,d=shift*(1-t*t*(3-2*t));base[end+j].x+=cos(h)*d;base[end+j].z-=sin(h)*d}for(let j=0;j<48;j++){let t=j/48,theta=TAU*t;emit(D*t+R*sin(theta),shift*t*t*(3-2*t),R*(1-cos(theta)),{rail:h,pitch:Math.atan2(R*sin(theta),R*cos(theta)+D/TAU),phase:t})}}
+  if(type==='loop'){let R=174+id*2,shift=id%2?38:-38;for(let j=0;j<16;j++){let t=j/16,d=shift*(1-t*t*(3-2*t));base[end+j].x+=cos(h)*d;base[end+j].z-=sin(h)*d}for(let j=0;j<96;j++){let t=j/96,theta=TAU*t;emit(D*t+R*sin(theta),shift*t*t*(3-2*t),R*(1-cos(theta)),{radius:R,rail:h,pitch:Math.atan2(R*sin(theta),R*cos(theta)+D/TAU),phase:t})}}
   else if(type==='hairpin'){
    let r=37+id%4*2,R=D/2-r,L=56+id%5*11;
    for(let j=0;j<8;j++){let t=j*Math.PI/16;emit(R*sin(t),R*(1-cos(t)),0)}
@@ -72,21 +72,41 @@ function routePoints(id,bowl){const N=bowl?120:360;
   else{let H=type==='jump'?7+id%3:23+id%4*2;for(let j=0;j<=12;j++)emit(D*j/12,0,H*(j/12)**1.55,{lip:j===12,pad:j>=10});end++}
   out.push(...base.slice(end,(district+1)*72));
  }
+ let entry=out.findIndex(p=>p.type==='loop');
+ for(let n=1;n<=9;n++){let a=out[entry-n];a.runway=n;if(n===5||n===1)a.turbo=true}
  return out;
 }
 const labels={loop:'Sky loop',jump:'Hop ramp',bridge:'Sky bridge',hairpin:'Hairpin · brake',glider:'Wing launch'};
 function segment(k){let i=((k.q??0)+N)%N,a=path[i],b=path[(i+1)%N],dx=b.x-a.x,dz=b.z-a.z;
  let t=a.type==='loop'?(k.railT||0):lim(((k.x-a.x)*dx+(k.z-a.z)*dz)/(dx*dx+dz*dz||1),0,1);
  return {a,b,t}}
-function poseRoad(k){let {a,b,t}=segment(k),y=a.lip?0:a.y||0,Y=b.y||0;
+function poseRoad(k){if(k.fall)return {y:k.dropY,pitch:k.dropPitch};let {a,b,t}=segment(k),y=a.lip?0:a.y||0,Y=b.y||0;
  return {y:k.air?k.airY:y+(Y-y)*t,pitch:k.air?Math.atan2(k.vy,Math.max(35,k.v))*.45:a.type==='loop'?a.pitch+wrap((b.pitch||0)-a.pitch)*t:Math.atan2(Y-y,dist(a,b))}}
 function specials(k,dt){
  if(k.air){k.vy-=(k.air===2?18:38)*dt;k.airY+=k.vy*dt;if(k.airY<=0){k.air=0;k.airY=k.vy=0}}
 }
 function loopDrive(k,dt,a){
- let {a:p,b}=segment(k);if(p.type!=='loop')return false;
- if(k.railT==null){k.railT=0;k.lane=lim((k.x-p.x)*cos(p.h)-(k.z-p.z)*sin(p.h),-9,9)}
- k.v=lim(k.v+15*dt,64,MAX);k.lane=lim(k.lane+(a.s||0)*11*dt,-9,9);let travel=k.v*dt;
+ if(k.fall){
+  k.fall+=dt;k.dropV-=35*dt;k.dropY+=k.dropV*dt;k.x+=sin(k.h)*k.dropF*dt;k.z+=cos(k.h)*k.dropF*dt;
+  k.dropPitch+=wrap(-.62-k.dropPitch)*(1-Math.exp(-dt*2));
+  if(k.fall>=1.8||k.dropY< -5){let p=path[k.retry%N];Object.assign(k,{q:k.retry,x:p.x,z:p.z,h:p.h,v:48,turn:0,slide:0,charge:0,railT:null,fall:0,assist:0,boost:0,stun:0,immune:1.3,stall:0})}
+  return true;
+ }
+
+ let {a:p,b}=segment(k);if(p.type!=='loop'){
+  if(!p.runway)k.assist=0;
+  if(p.turbo&&!k.air&&!a.b&&k.v>0&&Math.abs((k.x-p.x)*cos(p.h)-(k.z-p.z)*sin(p.h))<=5.5){k.assist=1;k.boost=1.25;k.v=MAX}
+  return false;
+ }
+ if(k.railT==null){k.retry=k.q-8;k.railT=0;k.lane=lim((k.x-p.x)*cos(p.h)-(k.z-p.z)*sin(p.h),-9,9)}
+ let pose=poseRoad(k),theta=pose.pitch;
+ // Gravity along the tangent, plus rolling drag. Runway charge offsets drag on the climb.
+ let drag=p.phase<.50?(k.assist?0:3.2):.25;
+ k.v=lim(k.v-(9.81*sin(theta)+drag+(a.b?24:0))*dt,0,MAX);
+ if(k.v<2||k.v*k.v/p.radius+9.81*cos(theta)<0){
+  k.fall=.001;k.dropY=pose.y;k.dropPitch=theta;k.dropV=k.v*sin(theta);k.dropF=k.v*cos(theta);k.assist=0;k.boost=0;return true
+ }
+ k.lane=lim(k.lane+(a.s||0)*11*dt,-9,9);let travel=k.v*dt;
  while(travel>0){let len=Math.hypot(dist(p,b),(b.y||0)-p.y),part=Math.min(travel,len*(1-k.railT));k.railT+=part/len;travel-=part;
  k.x=p.x+(b.x-p.x)*k.railT+cos(p.h)*k.lane;k.z=p.z+(b.z-p.z)*k.railT-sin(p.h)*k.lane;k.h=p.h;k.slide=k.turn=k.stall=0;
  if(k.railT>=.999999){k.q++;k.railT=0;p=b;b=path[(k.q+1)%N];if(p.type!=='loop'){k.railT=null;break}}}
@@ -98,7 +118,7 @@ function circuit(id,bowl){path=routePoints(id,bowl);N=path.length;
  boxes=bowl?Array.from({length:17},(_,i)=>({x:cos(i*TAU/8)*(i===16?0:i<8?48:23),z:sin(i*TAU/8)*(i===16?0:i<8?48:23)})):path.flatMap((p,i)=>!p.type&&i%30===15?[-7,0,7].map(d=>offset(p,d)):[]);
 }
 const islands=Array.from({length:4},(_,i)=>({x:32*cos(i*Math.PI/2+.38),z:32*sin(i*Math.PI/2+.38)}));
-function feature(i){if(path[i].type)return "";let n=(i+W.id*3)%45;return n===16?'pad':n===24?'gate':''}
+function feature(i){if(path[i].type||path[i].runway)return "";let n=(i+W.id*3)%45;return n===16?'pad':n===24?'gate':''}
 function featurePos(i){return offset(path[i],feature(i)==='pad'?((i+W.id)%3-1)*6:7*sin(W.time*(.7+.04*W.id)+i))}
 function offset(p,d){return {x:p.x+cos(p.h)*d,z:p.z-sin(p.h)*d}}
 function begin(id,bowl,difficulty){
@@ -107,7 +127,7 @@ function begin(id,bowl,difficulty){
  return {...pos,h:bowl?angle(pos,{x:0,z:0}):p.h,v:0,slide:0,turn:0,q,score:0,boost:0,shield:0,stun:0,immune:0,charge:0,item:bowl?3:-1,mag:0,slot:i,d:grid[i]?.d??i%8,c:grid[i]?.c??(i*3)%8,bot:!grid[i],end:null,stall:0}})};
 }
 function target(k){let best=null,s=Infinity;for(let a of W.k)if(a!==k&&a.end==null){let n=dist(k,a)*(W.bowl||Math.abs(wrap(angle(k,a)-k.h))<1.5?1:4);if(n<s){best=a;s=n}}return best}
-function hit(k,owner){if(k.immune>0||k.end!=null)return;if(k.shield>0){k.shield=0;k.immune=.7;return}k.stun=.61;k.v*=.46;k.immune=2;W.k[owner].score++}
+function hit(k,owner){if(k.fall||k.immune>0||k.end!=null)return;if(k.shield>0){k.shield=0;k.immune=.7;return}k.stun=.61;k.v*=.46;k.immune=2;W.k[owner].score++}
 function fire(k){
  let i=k.item;if(i<0)return;k.item=-1;
  if(i===0||i===8){k.boost=i===0?1.5:2.6;return}
@@ -146,10 +166,10 @@ function step(dt,inputs){
  if(!W.bowl&&!k.air)for(let i of [q,(q+1)%N]){let kind=feature(i);if(kind&&dist(k,featurePos(i))<3){if(kind==='pad')k.boost=Math.max(k.boost,.85);else if(!k.immune&&!k.shield){k.v*=.57;k.immune=1;k.stun=.28}}}
  if(!k.air&&k.item<0)boxes.forEach((b,i)=>{if(k.item<0&&W.cool[i]<=W.time&&dist(b,k)<(k.mag?12:4)){k.item=W.bowl?[2,3,3,4,5,6,9][Math.floor(Math.random()*7)]:Math.floor(Math.random()*10);W.cool[i]=W.time+1.6}});
  }
- for(let k of W.k)for(let j=k.slot+1;j<12;j++){let b=W.k[j],d=dist(k,b);if(d>0&&d<2.8&&Math.abs(poseRoad(k).y-poseRoad(b).y)<2.5){let v=(2.8-d)*.5/d,x=(k.x-b.x)*v,z=(k.z-b.z)*v;k.x+=x;k.z+=z;b.x-=x;b.z-=z}}
+ for(let k of W.k)for(let j=k.slot+1;j<12;j++){let b=W.k[j],d=dist(k,b);if(!k.fall&&!b.fall&&d>0&&d<2.8&&Math.abs(poseRoad(k).y-poseRoad(b).y)<2.5){let v=(2.8-d)*.5/d,x=(k.x-b.x)*v,z=(k.z-b.z)*v;k.x+=x;k.z+=z;b.x-=x;b.z-=z}}
  for(let s of W.shots){s.life-=dt;if(s.i===3){let a=W.k.filter(k=>k.slot!==s.owner&&k.end==null).sort((a,b)=>dist(a,s)-dist(b,s))[0];if(a)s.h+=lim(wrap(angle(s,a)-s.h),-3*dt,3*dt)}if(s.i!==4){s.x+=sin(s.h)*(W.bowl?68:148)*dt;s.z+=cos(s.h)*(W.bowl?68:148)*dt}if(W.bowl&&islands.some(a=>dist(a,s)<5))s.life=0;for(let k of W.k)if(s.life>0&&k.slot!==s.owner&&dist(k,s)<3.2&&poseRoad(k).y<3){hit(k,s.owner);s.life=0}}
  W.shots=W.shots.filter(s=>s.life>0);
- W.done=W.bowl?W.time>=90:W.k.every(k=>k.bot||k.end!=null)&&W.finish!=null||W.time>360||W.finish!=null&&W.time-W.finish>60;
+ W.done=W.bowl?W.time>=90:W.k.every(k=>k.bot||k.end!=null)&&W.finish!=null||W.time>480||W.finish!=null&&W.time-W.finish>60;
 }
 const $=id=>document.getElementById(id),cv=$('view'),ctx=cv.getContext('2d'),bg=new Image(),sheet=new Image(),sprites=document.createElement('canvas');let ready=false;
 bg.src='assets/gp-world.jpg';sheet.onload=()=>{sprites.width=768;sprites.height=384;let c=sprites.getContext('2d');c.drawImage(sheet,0,0,768,384);let im=c.getImageData(0,0,768,384),d=im.data;for(let i=0;i<d.length;i+=4){let excess=d[i+1]-Math.max(d[i],d[i+2]);if(excess>15){d[i+3]=lim(255-(excess-15)*5,0,255);d[i+1]-=excess}}c.putImageData(im,0,0);ready=true;garage()};sheet.src='assets/gp-karts.jpg';
@@ -176,7 +196,7 @@ function init(){
  attribute vec3 pos,norm,col;uniform vec3 eye,origin;uniform vec4 rot,cam;uniform vec2 lens;uniform float roll;
  varying vec3 shade;varying float depth;varying vec3 tex;
  vec3 turn(vec3 v){v.xy=vec2(v.x-roll*v.y,v.y+roll*v.x);vec2 yz=vec2(rot.z*v.y+rot.w*v.z,-rot.w*v.y+rot.z*v.z);return vec3(v.x*rot.x+yz.y*rot.y,yz.x,-v.x*rot.y+yz.y*rot.x);}
- void main(){tex=col;vec3 p=origin+turn(pos)-eye;if(col.b== -1.||col.b== -3.)p+=vec3(cam.x*norm.x,norm.y,-cam.y*norm.x);float fw=p.z*cam.x+p.x*cam.y;float z=fw*cam.w+p.y*cam.z;depth=z;gl_Position=vec4((p.x*cam.x-p.z*cam.y)*lens.x,(p.y*cam.w-cam.z*fw)*lens.y+.19*z,1.002*z-.55,z);
+ void main(){tex=col;vec3 p=origin+turn(pos)-eye;if(col.b== -1.||col.b== -3.)p+=vec3(cam.x*norm.x,norm.y,-cam.y*norm.x);float fw=p.z*cam.x+p.x*cam.y;float z=fw*cam.w+p.y*cam.z;depth=z;gl_Position=vec4((p.x*cam.x-p.z*cam.y)*lens.x,(p.y*cam.w-cam.z*fw)*lens.y+.19*z,1.00085*z-.55,z);
  vec3 n=normalize(turn(norm)),sun=normalize(vec3(-.45,.85,-.3)),sight=normalize(-p);
  float light=max(dot(n,sun),0.);float edge=pow(1.-abs(dot(n,sight)),3.);
  shade=col*(vec3(.64,.66,.81)+vec3(.52,.46,.33)*light)+.11*edge*vec3(.54,.78,1.)+.19*pow(max(dot(n,normalize(sun+sight)),0.),22.);if(length(origin)<.01){float pool=.5+.5*sin(pos.x*.051+pos.z*.036+sin(pos.z*.084));shade*=mix(vec3(.82,.87,.98),vec3(1.12,1.055,.98),pool);}}`],[gl.FRAGMENT_SHADER,`precision mediump float;uniform sampler2D hall;uniform sampler2D art;uniform sampler2D livery;varying vec3 shade;varying float depth;varying vec3 tex;void main(){float fog=smoothstep(48.,225.,depth);vec3 color=shade;if(tex.b< -2.5){vec4 t=texture2D(hall,tex.xy);if(t.a<.5)discard;color=t.rgb;}else if(tex.b< -1.5){color=texture2D(livery,tex.xy).rgb;}else if(tex.b<-.5){vec4 tile=texture2D(art,tex.xy);if(tile.a<.52)discard;color=tile.rgb;}gl_FragColor=vec4(mix(color,vec3(.78,.81,.91),fog*.74),1.);}`]]){
@@ -245,6 +265,7 @@ let [ground,accent,deep]=gardens[W.id],theme=colors[W.id],pt=(p,d,y)=>{let a=off
  for(let i=0;i<N;i++){let a=path[i],b=path[(i+1)%N];let strip=(a,b,l,r,y,t,c)=>quad(pt(a,l,y),pt(a,r,t),pt(b,r,t),pt(b,l,y),c);
  let cuts=W.bowl?3:1;for(let j=0;j<cuts;j++){let mix=u=>({y:(a.lip?0:a.y||0)*(1-u)+(b.y||0)*u,pitch:(a.pitch||0)+wrap((b.pitch||0)-(a.pitch||0))*u,x:a.x+(b.x-a.x)*u,z:a.z+(b.z-a.z)*u,h:a.h+wrap(b.h-a.h)*u}),p=mix(j/cuts),q=mix((j+1)/cuts);
  if(!W.bowl){for(let v=-12;v<12;v+=4)strip(p,q,v,v+4,0,0,a.pad&&!a.lip?(a.type==='glider'?aqua:gold):a.type==='loop'?'#504076':a.type==='bridge'?'#765467':(v===-12||v===8)?'#414455':'#515365');
+ if(a.turbo){strip(p,q,-5.5,5.5,.09,.09,'#ff7835');for(let n=0;n<3;n++)for(let s of [-1,1]){let t=n/3;quad(pt(mix(t),s*4.8,.14),pt(mix(t+.09),s*4.8,.14),pt(mix(t+.31),0,.14),pt(mix(t+.22),0,.14),gold)}}
  if(a.pad&&!a.lip)for(let l of [-7,0,7])for(let s of [-1,1])quad(pt(mix(.18),l+s*2.6,.10),pt(mix(.42),l+s*2.6,.10),pt(mix(.87),l,.10),pt(mix(.63),l,.10),deep);
  if(a.type==='bridge'){let start=i;while(path[start-1]?.type==='bridge')start--;let cable=n=>2.3+10*Math.cos((n-4)*Math.PI/16)**2;
  for(let s of [-1,1]){let d=s*14,n=i-start;quad(pt(p,d,cable(n)),pt(p,d,cable(n)+.32),pt(q,d,cable(n+1)+.32),pt(q,d,cable(n+1)),accent);if(n%2===0)block(...pt(p,d,cable(n)*.5),.105,cable(n)*.5,.105,gold);if(n===4||n===20){block(...pt(p,d,6),1,7,1,deep,.72);block(...pt(p,d,14),.8,1,.8,accent,.035)}}}
@@ -291,7 +312,7 @@ return render})();
 function draw(){
  let w=cv.clientWidth,h=cv.clientHeight;if(cv.width!==w||cv.height!==h){cv.width=w;cv.height=h}
  let k=W.k[me],id=W.bowl?8:W.id,theme=colors[id],F=Math.min(w*.86,h*.91),H=h*.42,head=k.h+k.slide*.52,cs=cos(head),sn=sin(head),back=9,high=(h*.77-H)*back/F;
- let district=districts[W.bowl?12:W.id][W.bowl?Math.floor((Math.atan2(k.z,k.x)+TAU)%TAU/TAU*5):Math.floor(Math.max(0,k.q)%N/(N/5))];if(!W.bowl){let here=segment(k).a,upcoming=Array.from({length:10},(_,j)=>path[(k.q+N+j)%N]).find(a=>a.type);district=k.air===2?'Wings out · glide':k.air?'Airborne':here.type?labels[here.type]:upcoming?labels[upcoming.type]+' ahead':district}if($('district').textContent!==district)$('district').textContent=district;artwork(W.bowl?12:W.id);
+ let district=districts[W.bowl?12:W.id][W.bowl?Math.floor((Math.atan2(k.z,k.x)+TAU)%TAU/TAU*5):Math.floor(Math.max(0,k.q)%N/(N/5))];if(!W.bowl){let here=segment(k).a,upcoming=Array.from({length:10},(_,j)=>path[(k.q+N+j)%N]).find(a=>a.type);district=k.fall?'Lost grip · rescue incoming':here.runway?(k.assist?'Loop charged · hold speed':'Line up · orange boost'):here.type==='loop'?(k.assist?'Sky loop · charged':'Sky loop · losing speed'):k.air===2?'Wings out · glide':k.air?'Airborne':here.type?labels[here.type]:upcoming?labels[upcoming.type]+' ahead':district}if($('district').textContent!==district)$('district').textContent=district;artwork(W.bowl?12:W.id);
  if(race3D(k,w,h)){ctx.clearRect(0,0,w,h)}else{ctx.fillStyle='#7186ab';ctx.fillRect(0,0,w,h);if(bg.naturalWidth){let bw=bg.naturalWidth/3,bh=bg.naturalHeight/4;ctx.drawImage(bg,bw*(id%3)+5,bh*Math.floor(id/3)+5,bw-10,bh-10,-w*(.12+.10*sn),0,w*1.24,H+5)}
  ctx.fillStyle=W.bowl?'#505778':theme;ctx.fillRect(0,H,w,h);
  function local(p){let x=p.x-k.x,z=p.z-k.z;return {x:x*cs-z*sn,z:x*sn+z*cs+back}}
@@ -300,7 +321,7 @@ function draw(){
  let objects=[];function add(a,type,o){let v=local(a);if(v.z>3&&v.z<250)objects.push({v,type,o})}
  for(let i=0;i<N;i++){let a=path[i],b=path[(i+1)%N],v=local(a);if(v.z< -28||v.z>260)continue;if(!W.bowl){strip(a,b,-13,13,i%2?'#fbebca':'#ee586a');strip(a,b,-12,12,i%2?'#46465e':'#494961');if(i%2)strip(a,b,-.09,.09,'#b0abc0');if(i===0){let t={...a,x:a.x+(b.x-a.x)*.16,z:a.z+(b.z-a.z)*.16};for(let j=-12;j<12;j+=2)strip(a,t,j,j+2,j%4?'white':'#191925')}}
  else strip(a,b,-2,2,i%2?'#ffda65':'#ec7560');
- if(!W.bowl&&feature(i))add(featurePos(i),feature(i),i);
+ if(a.turbo)add(a,"turbo",i);if(!W.bowl&&feature(i))add(featurePos(i),feature(i),i);
 
  if(i%3===0)for(let side of W.bowl?[1]:[-1,1])add(offset(a,W.bowl?0:side*16),'flag',i)}
  for(let a of scenery)add(a,'prop',a);for(let a of exhibits)if(a.kind==='hall')add(a,'hall',a);
@@ -311,7 +332,7 @@ function draw(){
  if(type==='island'){ctx.fillStyle='#183558';ctx.fillRect(-5,-2,10,2);ctx.fillStyle='#6bfde2';ctx.fillRect(-5,-2,10,.25);if(props.width===512)ctx.drawImage(props,0,340,128,170,-3,-10,6,8)}
  if(type==='hall'&&halls.naturalWidth){let w=halls.naturalWidth/3,h=halls.naturalHeight/4;ctx.drawImage(halls,id%3*w,Math.floor(id/3)*h,w,h,-o.size*.5,-o.size*.52,o.size,o.size*.52)}
  if(type==='prop'&&artCanvas){ctx.drawImage(artCanvas,o.tile%6*128,Math.floor(o.tile/6)*128,128,128,-o.ht*.5,-o.ht*.96,o.ht,o.ht)}
- if(type==='pad'){ctx.fillStyle='#22cfcc';ctx.fillRect(-2.6,-.26,5.2,.52);ctx.fillStyle='#ffef88';ctx.fillRect(-1.6,-.12,3.2,.18)}
+ if(type==='turbo'){ctx.fillStyle='#ff7835';ctx.fillRect(-5.5,-.38,11,.76);ctx.fillStyle='#ffe280';ctx.fillRect(-4,-.12,8,.2)}if(type==='pad'){ctx.fillStyle='#22cfcc';ctx.fillRect(-2.6,-.26,5.2,.52);ctx.fillStyle='#ffef88';ctx.fillRect(-1.6,-.12,3.2,.18)}
  if(type==='gate'){ctx.fillStyle='#e65c43';ctx.beginPath();ctx.moveTo(-1.3,0);ctx.lineTo(0,-2.7);ctx.lineTo(1.3,0);ctx.fill();ctx.fillStyle='#fff3c6';ctx.fillRect(-.65,-1.3,1.3,.37)}
  if(type==='flag'){ctx.fillStyle='#333451';ctx.fillRect(-.07,-6,.14,6);ctx.fillStyle=o%2?theme:'#ffcd59';ctx.beginPath();ctx.moveTo(0,-6);ctx.lineTo(2,-5.4);ctx.lineTo(0,-4.6);ctx.fill()}
  if(type==='box'){ctx.translate(0,-1.65-.18*sin(W.time*3+o));ctx.rotate(.785);ctx.fillStyle='#76ffed';ctx.fillRect(-.86,-.86,1.72,1.72);ctx.fillStyle='#533bac';ctx.fillRect(-.70,-.70,1.4,1.4);ctx.rotate(-.785);ctx.fillStyle='white';ctx.font='bold 1.3px system-ui';ctx.fillText('?',-.33,.48)}
@@ -365,7 +386,7 @@ async function network(join){
  room=join?$('code').value.trim().toLowerCase():crypto.randomUUID().slice(0,8);if(!/^[0-9a-f]{8}$/.test(room)){say('Enter the eight-character host code');return}
  let token=++seq,live=()=>token===seq,fail=()=>{if(live())exit('Room unavailable or disconnected. Retry or play solo.')};pending=true;say('Connecting…');$('start').disabled=true;setTimeout(()=>{if(live()&&pending)fail()},18000);
  try{if(!window.Peer)await new Promise((res,rej)=>{let s=document.createElement('script');s.src='https://cdn.jsdelivr.net/npm/peerjs@1.5.5/dist/peerjs.min.js';s.onload=res;s.onerror=rej;document.head.append(s)});if(!live())return;
- let id='pawtopia-gp-v3-'+room;peer=new Peer(join?undefined:id,{config:{iceServers:[{urls:'stun:stun.l.google.com:19302'}]}});guest=join;peer.on('error',fail);peer.on('disconnected',fail);
+ let id='pawtopia-gp-v4-'+room;peer=new Peer(join?undefined:id,{config:{iceServers:[{urls:'stun:stun.l.google.com:19302'}]}});guest=join;peer.on('error',fail);peer.on('disconnected',fail);
  peer.on('connection',c=>{if(!live()||join||active||clients.size>=11){c.close();return}
  let i=1;while([...clients.values()].includes(i))i++;clients.set(c,i);
  function remove(){if(!live()||!clients.has(c))return;clients.delete(c);grid[i]=null;inputs[i]=null;if(active)W.k[i].bot=true;lobby()}

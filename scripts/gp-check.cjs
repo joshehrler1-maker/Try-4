@@ -6,14 +6,24 @@ for(let id=0;id<12;id++){
  begin(id,false,1);assert.equal(new Set(path.map(p=>p.type).filter(Boolean)).size,5);
  for(let type of ['jump','glider','loop','bridge','hairpin']){
  begin(id,false,1);W.time=0;for(let k of W.k.slice(1)){k.end=0;k.x=6000+k.slot*5}
- let i=path.findIndex(p=>p.type===type),k=W.k[0];Object.assign(k,{x:path[i].x,z:path[i].z,h:path[i].h,q:i,v:type==='hairpin'?46:85});
+ let i=path.findIndex(p=>p.type===type),k=W.k[0];Object.assign(k,{x:path[i].x,z:path[i].z,h:path[i].h,q:i,assist:type==='loop'?1:0,v:type==='loop'?MAX:type==='hairpin'?46:85});
  let high=0,frames=0,inverted=false,land=false;
- for(let j=0;j<1200;j++){let prev=k.air;step(1/60,[]);let p=poseRoad(k);high=Math.max(high,p.y);if(cos(p.pitch)<-.95)inverted=true;if(k.air){frames++;assert.equal(k.air,type==='glider'?2:1);if(!prev)assert(path[k.q].lip)}if(prev&&!k.air){land=true;assert(k.v>4)}if(path[k.q].type!==type&&!k.air)break}
+ for(let j=0;j<2100;j++){let prev=k.air;step(1/60,[]);let p=poseRoad(k);high=Math.max(high,p.y);if(cos(p.pitch)<-.95)inverted=true;if(k.air){frames++;assert.equal(k.air,type==='glider'?2:1);if(!prev)assert(path[k.q].lip)}if(prev&&!k.air){land=true;assert(k.v>4)}if(path[k.q].type!==type&&!k.air)break}
  assert(path[k.q].type!==type,'stuck '+id+type);if(type==='loop')assert(inverted&&high>=67);if(type==='bridge')assert(high>15);
  if(type==='glider'||type==='jump')assert(land&&frames>(type==='glider'?130:38),'landing '+id+type+frames);
  }}
+for(let id=0;id<12;id++){
+ begin(id,false,1);let i=path.findIndex(p=>p.type==='loop');assert.equal(path.filter(p=>p.turbo).length,2);
+ for(let pad of [1,5,0]){
+ let k=W.k[0],q=N+i-pad,p=path[q%N];Object.assign(k,{q,x:p.x,z:p.z,h:p.h,v:pad?58:MAX,railT:null,assist:0,fall:0});
+ if(pad){Object.assign(k,offset(p,8));loopDrive(k,1/60,{});assert(!k.assist);Object.assign(k,offset(p,0));loopDrive(k,1/60,{});assert(k.assist&&k.v===MAX)}
+ k.q=N+i;k.x=path[i].x;k.z=path[i].z;let fell=false,high=0;
+ for(let j=0;j<2400;j++){loopDrive(k,1/60,{});if(k.fall)fell=true;high=Math.max(high,poseRoad(k).y);if(path[k.q%N].type!=='loop')break}
+ if(pad)assert(!fell&&high>=347&&k.q===N+i+96,'charged '+id);
+ else assert(fell&&!k.fall&&k.q===N+i-8&&!k.assist,'retry '+id);
+ }}
 let seed=42;Math.random=()=>((seed=(Math.imul(seed,1664525)+1013904223)>>>0)/4294967296);
-for(let id=0;id<12;id++)for(let level=0;level<3;level++){begin(id,false,level);while(!W.done)step(1/30,[]);assert(W.finish && W.finish<310,'course '+id+' tier '+level);assert(W.k.filter(k=>k.q>1.5*N).length>=9,'bot progress '+id)}
+for(let id=0;id<12;id++)for(let level=0;level<3;level++){begin(id,false,level);while(!W.done)step(1/30,[]);assert(W.finish && W.finish<405,'course '+id+' tier '+level);assert(W.k.filter(k=>k.q>1.5*N).length>=9,'bot progress '+id)}
 begin(0,true,1);while(!W.done)step(1/60,[]);assert(order()[0].score>0);
 begin(0,false,1);W.time=0;let k=W.k[0];k.bot=false;k.v=30;for(let i=0;i<36;i++)step(1/60,[{s:1,d:true}]);step(1/60,[{}]);assert(k.boost>0);
 `)(assert)
