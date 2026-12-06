@@ -49,6 +49,16 @@ function decorate(id,bowl){
   }
  }
 }
+// Lateral control points in metres, roof profile, and launch sweep per venue.
+const profiles=[
+ [[0,13,-12,6,0],.62,3],[[0,-19,-12,14,0],1.15,-4],[[0,9,22,-6,0],.44,2],
+ [[0,-12,16,-9,0],1.65,-2],[[0,16,16,-14,0],.36,4],[[0,5,-22,-12,0],1.4,-3],
+ [[0,-19,4,17,0],1.85,2.5],[[0,16,-6,-19,0],.82,-4.5],[[0,-8,-18,18,0],.54,3.5],
+ [[0,15,-16,12,0],.30,-1.5],[[0,-6,21,13,0],1.25,4.5],[[0,-16,17,5,0],.97,-3.5]];
+function sweep(id,t){
+ let pts=profiles[id][0],j=Math.min(3,Math.floor(t*4)),u=t*4-j,a=pts[j],b=pts[j+1],m=j?(b-pts[j-1])*.5:0,n=j<3?(pts[j+2]-a)*.5:0;
+ return a+(m+(3*(b-a)-2*m-n+(2*(a-b)+m+n)*u)*u)*u;
+}
 function routePoints(id,bowl){const N=bowl?120:360;
  const specs=[[240,190,2,.14,3],[195,255,4,.19,2],[290,165,3,.22,4],[215,220,5,.14,2],[270,200,3,.29,5],[285,185,2,.25,4],[190,280,4,.20,3],[220,220,3,.32,6],[310,170,2,.23,5],[235,245,4,.18,6],[260,230,5,.16,3],[245,270,3,.28,5]][id];
  const [rx,rz,n,amp,m]=specs;
@@ -61,7 +71,7 @@ function routePoints(id,bowl){const N=bowl?120:360;
   let a=base[start],end=start+1,need=type==='loop'?32:type==='hairpin'?159:type==='bridge'?195+id%4*20:type==='jump'?52:96;
   while(dist(a,base[end])<need&&end<district*72+60)end++;
   let b=base[end],D=dist(a,b),h=angle(a,b),emit=(s,l,y,extra={})=>out.push({x:a.x+sin(h)*s+cos(h)*l,z:a.z+cos(h)*s-sin(h)*l,y,type,...extra});
-  if(type==='loop'){let R=174+id*2,shift=id%2?38:-38;for(let j=0;j<16;j++){let t=j/16,d=shift*(1-t*t*(3-2*t));base[end+j].x+=cos(h)*d;base[end+j].z-=sin(h)*d}for(let j=0;j<96;j++){let t=j/96,theta=TAU*t;emit(D*t+R*sin(theta),shift*t*t*(3-2*t),R*(1-cos(theta)),{radius:R,rail:h,pitch:Math.atan2(R*sin(theta),R*cos(theta)+D/TAU),phase:t})}}
+  if(type==='loop'){let R=174+id*2,shift=(id%2?1:-1)*(38+id*1.7);for(let j=0;j<16;j++){let t=j/16,d=shift*(1-t*t*(3-2*t));base[end+j].x+=cos(h)*d;base[end+j].z-=sin(h)*d}for(let j=0;j<96;j++){let t=j/96,theta=TAU*t;emit(D*t+R*sin(theta),shift*t*t*(3-2*t),R*(1-cos(theta)),{radius:R,rail:h,pitch:Math.atan2(R*sin(theta),R*cos(theta)+D/TAU),phase:t})}}
   else if(type==='hairpin'){
    let r=37+id%4*2,R=D/2-r,L=56+id%5*11;
    for(let j=0;j<8;j++){let t=j*Math.PI/16;emit(R*sin(t),R*(1-cos(t)),0)}
@@ -70,13 +80,13 @@ function routePoints(id,bowl){const N=bowl?120:360;
    for(let j=0;j<8;j++)emit(D-R,R+L*(1-j/8),0);
    for(let j=0;j<8;j++){let t=j*Math.PI/16;emit(D-R*cos(t),R*(1-sin(t)),0)}
   }else if(type==='bridge'){for(let j=0;j<24;j++)emit(D*j/24,0,(16+id%4*3)*sin(Math.PI*j/24)**2)}
-  else{let H=type==='jump'?7+id*.38:23+id*.77;for(let j=0;j<=12;j++)emit(D*j/12,0,H*(j/12)**(1.28+.04*id),{lip:j===12,pad:j>=10});end++}
+  else{let H=type==='jump'?7+id*.38:23+id*.77;for(let j=0;j<=12;j++)emit(D*j/12,profiles[id][2]*sin(Math.PI*j/12)**2,H*(j/12)**(1.28+.04*id),{lip:j===12,pad:j>=10});end++}
  // Shape the unused tail of two districts into signature sections.
  if(type==='bridge'||type==='hairpin'){
  let first=end+2,last=(district+1)*72-3,dir=id%2?-1:1;
  for(let j=first;j<=last;j++){
  let t=(j-first)/(last-first),e=sin(Math.PI*t)**2,v=base[j],heading=angle(base[j],base[j+1]),roll=TAU*t*t*(3-2*t);
- let screw=type==='bridge',wave=dir*(screw?(13+id)*sin(roll):(19+id)*sin(TAU*t*(.74+id*.036)))*e;
+ let screw=type==='bridge',wave=screw?dir*(13+id)*sin(roll)*e:sweep(id,t)*Math.min(1,dist(base[first],base[last])/350);
  base[j]={...v,x:v.x+cos(heading)*wave,z:v.z-sin(heading)*wave,y:screw?(15+id*.9)*(1-cos(roll)):(7+id*.65)*e,bank:screw?dir*roll:dir*.34*sin(TAU*t)*e,type:screw?'screw':'tunnel'};
  }}
  out.push(...base.slice(end,(district+1)*72));
@@ -301,7 +311,7 @@ let [ground,accent,deep]=gardens[W.id],theme=colors[W.id],pt=(p,d,y)=>{let roll=
  for(let i=0;i<N;i++){let a=path[i],b=path[(i+1)%N];let strip=(a,b,l,r,y,t,c)=>quad(pt(a,l,y),pt(a,r,t),pt(b,r,t),pt(b,l,y),c);
  let cuts=W.bowl?3:1;for(let j=0;j<cuts;j++){let mix=u=>({bank:(a.bank||0)+wrap((b.bank||0)-(a.bank||0))*u,y:(a.lip?0:a.y||0)*(1-u)+(b.y||0)*u,pitch:(a.pitch||0)+wrap((b.pitch||0)-(a.pitch||0))*u,x:a.x+(b.x-a.x)*u,z:a.z+(b.z-a.z)*u,h:a.h+wrap(b.h-a.h)*u}),p=mix(j/cuts),q=mix((j+1)/cuts);
  if(!W.bowl){for(let v=-12;v<12;v+=4)strip(p,q,v,v+4,0,0,a.pad&&!a.lip?(a.type==='glider'?aqua:gold):a.type==='loop'?'#504076':a.type==='bridge'?'#765467':(v===-12||v===8)?'#414455':'#515365');
- if(a.type==='tunnel'){let top=11+W.id%4*1.4;for(let j=0;j<10;j++){let A=j*Math.PI/10,B=(j+1)*Math.PI/10;strip(p,q,15*cos(A),15*cos(B),top*sin(A),top*sin(B),j===2||j===7?deep:dark);strip(p,mix(.06),14.85*cos(A),14.85*cos(B),top*.99*sin(A),top*.99*sin(B),i%3?deep:accent)}}
+ if(a.type==='tunnel'){let top=12+W.id%4*1.4,roof=t=>Math.max(0,sin(t))**profiles[W.id][1];for(let j=0;j<10;j++){let A=j*Math.PI/10,B=(j+1)*Math.PI/10;strip(p,q,15*cos(A),15*cos(B),top*roof(A),top*roof(B),j===2||j===7?deep:dark);strip(p,mix(.06),14.85*cos(A),14.85*cos(B),top*.99*roof(A),top*.99*roof(B),i%3?deep:accent)}}
  if(a.turbo){strip(p,q,-5.5,5.5,.09,.09,'#ff7835');for(let n=0;n<3;n++)for(let s of [-1,1]){let t=n/3;quad(pt(mix(t),s*4.8,.14),pt(mix(t+.09),s*4.8,.14),pt(mix(t+.31),0,.14),pt(mix(t+.22),0,.14),gold)}}
  if(a.pad&&!a.lip)for(let l of [-7,0,7])for(let s of [-1,1])quad(pt(mix(.18),l+s*2.6,.10),pt(mix(.42),l+s*2.6,.10),pt(mix(.87),l,.10),pt(mix(.63),l,.10),deep);
  if(a.type==='bridge'){let start=i;while(path[start-1]?.type==='bridge')start--;let cable=n=>2.3+10*Math.cos((n-4)*Math.PI/16)**2;
