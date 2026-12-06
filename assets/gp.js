@@ -796,7 +796,7 @@ const pitMixer=(()=>{
  smooth(tyres.f.frequency,740+speed*650+Math.abs(k.turn)*280);smooth(tyres.g.gain,(!k.air&&!k.fall&&k.charge?Math.min(.32,Math.abs(k.slide)*.85):0)*duck);
  }
  setInterval(tick,33);
- return {state,finish:()=>{if(enabled)unlock('finish')},status:()=>({enabled,voices:voices.size,context:ac?.state,loaded:buffers.size})}
+ return {state,finish:()=>{if(enabled)unlock('finish')},status:()=>({enabled,magneticGain:field?.gain.value||0,voices:voices.size,context:ac?.state,loaded:buffers.size})}
 })();
 const cups=['Pawprint Cup','Wildlight Cup','Starlight Cup'],meters=courses.map((_,i)=>{let ps=routePoints(i,false);return ps.reduce((v,p,j)=>v+Math.hypot(dist(p,ps[(j+1)%ps.length]),(ps[(j+1)%ps.length].y||0)-(p.lip?0:p.y||0)),0)});
 function preview(){garage();let mode=val('eventMode'),id=mode===2?8:val('track'),cup=id>>2;gallery(mode===2?12:id);document.querySelector('header').style.backgroundPosition='center,'+(id%3*50)+'% '+(Math.floor(id/3)*100/3)+'%';$('route').textContent=mode===2?'Beacon Bowl · 90 seconds · use lighthouse islands for cover':mode===1?cups[cup]+' · '+courses.slice(cup*4,cup*4+4).join(' → '):cups[cup]+' · '+(meters[id]/1609.344).toFixed(2)+' mi × 3 laps · 230 mph boost'}
