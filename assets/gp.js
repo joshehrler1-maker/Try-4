@@ -232,36 +232,70 @@ function artwork(id){
  img.src=artPath(id);
 }
 const heroes=new Image();heroes.src='assets/gp-decor/heroes.jpg';const halls=new Image();halls.src='assets/gp-decor/halls.webp';
-// Two independently scrolling painted planes behind the 3D course.
+// World-locked spherical environment behind the 3D course.
 const horizonCanvas=document.createElement('canvas');horizonCanvas.id='panorama';horizonCanvas.setAttribute('aria-hidden','true');horizonCanvas.style.cssText='position:absolute;inset:0;width:100%;height:100%;pointer-events:none';
 const horizonCtx=horizonCanvas.getContext('2d',{alpha:false}),still=window.matchMedia('(prefers-reduced-motion: reduce)');
-let panorama=null,venue=-1,sceneRoute=null,lastYaw=0,pan=0,travel=0,lastX=0,lastZ=0,lift=0,lastPaint=0,paintKey='';
-function loadVista(id){if(id===venue)return;venue=id;panorama=new Image();panorama.src='assets/gp-vistas/'+id+'.webp';paintKey=''}
+// A direction-only environment map. Camera position is deliberately absent.
+let panorama=null,venue=-1,paintKey='',baked=null,mapPixels=null,lookup=null,frame=null,lookupKey='';
+const globe=document.createElement('canvas');globe.width=2048;globe.height=1024;
+function loadVista(id){if(id===venue)return;venue=id;panorama=new Image();panorama.src='assets/gp-vistas/'+id+'.webp';paintKey='';baked=mapPixels=null}
+function environment(){
+ loadVista(W.bowl?12:W.id);if(!panorama.naturalWidth)return false;if(baked===panorama)return true;
+ let c=globe.getContext('2d'),floor=gradients[venue],zenith=['#5383b6','#9988c2','#429bd0','#29184e','#622841','#dc8777','#5382b8','#243460','#374460','#171634','#686bb2','#110d39','#8575a9'][venue];
+ let g=c.createLinearGradient(0,0,0,1024);g.addColorStop(0,zenith);g.addColorStop(.33,zenith);g.addColorStop(.53,floor);g.addColorStop(1,'#34344c');c.fillStyle=g;c.fillRect(0,0,2048,1024);
+ // Mirror adjacent edges; offset the skyline from the far ridge. The combined
+ // arrangement repeats only after a full revolution (two vs four panels).
+ function layer(row,count,y,h,phase){let w=2048/count;for(let n=-1;n<=count;n++){c.save();c.translate((n+phase+(n%2?1:0))*w,y);if(n%2)c.scale(-1,1);c.drawImage(panorama,1,row*160+1,766,158,0,0,w,h);c.restore()}}
+ layer(0,2,301,245,.25);layer(1,4,405,140,.125);
+ for(let [y,h,a,b] of [[300,65,zenith,zenith+'00'],[513,34,floor+'00',floor]]){let g=c.createLinearGradient(0,y,0,y+h);g.addColorStop(0,a);g.addColorStop(1,b);c.fillStyle=g;c.fillRect(0,y,2048,h)}
+ baked=panorama;mapPixels=null;return true
+}
+// The illustrated renderer uses the same spherical projection. Cache the
+// pixel directions, so a flat camera turn only changes the longitude offset.
 function vista(k,w,h,cam){
- let id=W.bowl?12:W.id;loadVista(id);let yaw=Math.atan2(cam.sn,cam.cs),now=performance.now(),dt=lim((now-lastPaint)/1000,0,.08);lastPaint=now;
- if(sceneRoute!==path){sceneRoute=path;pan=travel=lift=0;lastYaw=yaw;lastX=k.x;lastZ=k.z;paintKey=''}
- let dx=k.x-lastX,dz=k.z-lastZ,delta=wrap(yaw-lastYaw);
- if(!still.matches&&Math.hypot(dx,dz)<32&&Math.abs(delta)<1.2){pan+=delta;travel+=dx*.7+dz*.3}
- lastYaw=yaw;lastX=k.x;lastZ=k.z;
- let target=still.matches?0:lim(cam.si*.13+poseRoad(k).y*.00065,-.06,.105);lift+=(target-lift)*(1-Math.exp(-dt*5));
- let ratio=Math.min(1,900/w,520/h),X=Math.max(1,Math.round(w*ratio)),Y=Math.max(1,Math.round(h*ratio)),c=horizonCtx;
- if(horizonCanvas.width!==X||horizonCanvas.height!==Y){horizonCanvas.width=X;horizonCanvas.height=Y;paintKey=''}
- let far=still.matches?0:pan*.082+travel*.000065,mid=still.matches?0:pan*.25+travel*.00031;
- let key=[id,panorama.naturalWidth,bg.naturalWidth,Math.round(far*X*2),Math.round(mid*X*2),Math.round(lift*Y*2)].join('/');
- if(key===paintKey)return;paintKey=key;
- let floor=gradients[id];let g=c.createLinearGradient(0,Y*.38,0,Y);g.addColorStop(0,floor);g.addColorStop(1,gardens[id%12][0]);c.fillStyle=g;c.fillRect(0,0,X,Y);
- if(!panorama.naturalWidth){if(bg.naturalWidth){let i=W.bowl?8:id,bw=bg.naturalWidth/3,bh=bg.naturalHeight/4;c.drawImage(bg,i%3*bw,Math.floor(i/3)*bh,bw,bh,0,0,X,Y*.54)}return}
- function ribbon(row,shift,top,bottom,width){let tile=Math.max(X*width,Y*(bottom-top)*3.6),origin=(X-tile)*.5-shift*tile,first=Math.floor(-origin/tile),sh=panorama.naturalHeight/2;
- for(let n=first;n<=first+2;n++){let x=origin+n*tile;if(x>X)break;c.save();c.translate(x+(n%2?tile:0),Y*top);if(n%2)c.scale(-1,1);c.drawImage(panorama,1,row*sh+1,panorama.naturalWidth-2,sh-2,0,0,tile+.6,Y*(bottom-top));c.restore()}}
- ribbon(0,far,-.055,.52+lift*.4,1.18);ribbon(1,mid,.105+lift*.55,.51+lift,1.04);
- let bottom=Y*(.52+Math.max(lift,lift*.4)),mist=c.createLinearGradient(0,bottom-Y*.12,0,bottom);mist.addColorStop(0,floor+'00');mist.addColorStop(1,floor);c.fillStyle=mist;c.fillRect(0,bottom-Y*.12,X,Y*.121);
+ if(!environment()){horizonCtx.fillStyle=gradients[venue];horizonCtx.fillRect(0,0,horizonCanvas.width,horizonCanvas.height);paintKey='';return}
+ let ratio=Math.min(1,480/w,280/h),X=Math.max(1,Math.round(w*ratio)),Y=Math.max(1,Math.round(h*ratio)),F=cam.F||h*.84,stillView=still.matches;
+ let yaw=stillView?0:Math.atan2(cam.sn,cam.cs),si=stillView?0:cam.si||0,co=stillView?1:cam.co??1,roll=stillView?0:cam.roll||0,offset=Math.round(yaw*2048/TAU),center=cam.flat?.42:.405;
+ let key=[X,Y,w/F,h/F,si,co,roll,center].join('/');
+ if(lookupKey!==key){lookupKey=key;horizonCanvas.width=X;horizonCanvas.height=Y;frame=horizonCtx.createImageData(X,Y);lookup=new Int32Array(X*Y);let cr=cos(roll),sr=sin(roll);
+ for(let j=0;j<Y;j++)for(let i=0;i<X;i++){let a=((i+.5)/X-.5)*w/F,b=(center-(j+.5)/Y)*h/F,right=a*cr-b*sr,up=a*sr+b*cr,fw=co-up*si,vert=si+up*co;
+ let u=Math.floor(1024+Math.atan2(right,fw)*2048/TAU)&2047,v=lim(Math.floor(512-Math.atan2(vert,Math.hypot(right,fw))*1024/Math.PI),0,1023);lookup[j*X+i]=v*2048+u}}
+ key+='/'+offset+'/'+venue;if(key===paintKey)return;paintKey=key;
+ if(!mapPixels)mapPixels=new Uint32Array(globe.getContext('2d').getImageData(0,0,2048,1024).data.buffer);
+ let dst=new Uint32Array(frame.data.buffer);for(let j=0;j<lookup.length;j++){let v=lookup[j];dst[j]=mapPixels[(v&~2047)|((v+offset)&2047)]}horizonCtx.putImageData(frame,0,0)
+}
+function createSkyPass(gl){
+ let prog=gl.createProgram();
+ for(let [type,src] of [[gl.VERTEX_SHADER,'attribute vec2 a;varying vec2 clip;void main(){clip=a;gl_Position=vec4(a,0.,1.);}'],[gl.FRAGMENT_SHADER,`
+ #ifdef GL_FRAGMENT_PRECISION_HIGH
+ precision highp float;
+ #else
+ precision mediump float;
+ #endif
+ varying vec2 clip;uniform vec4 cam;uniform vec2 roll,lens;uniform sampler2D globe;
+ void main(){vec2 xy=(clip-vec2(0.,.19))*lens;
+ float right=xy.x*roll.x-xy.y*roll.y,up=xy.x*roll.y+xy.y*roll.x;
+ float f=cam.w-up*cam.z;vec3 ray=vec3(right*cam.x+f*cam.y,cam.z+up*cam.w,f*cam.x-right*cam.y);
+ float lng=length(ray.xz)<.00001?0.:atan(ray.x,ray.z);
+ vec2 uv=vec2(.5+lng*.159154943,.5-atan(ray.y,length(ray.xz))*.318309886);
+ gl_FragColor=vec4(texture2D(globe,uv).rgb,1.);}`]]){
+ let s=gl.createShader(type);gl.shaderSource(s,src);gl.compileShader(s);if(!gl.getShaderParameter(s,gl.COMPILE_STATUS))throw Error(gl.getShaderInfoLog(s));gl.attachShader(prog,s);gl.deleteShader(s)}
+ gl.bindAttribLocation(prog,0,'a');gl.linkProgram(prog);if(!gl.getProgramParameter(prog,gl.LINK_STATUS))throw Error('sky link');
+ let loc=Object.fromEntries(['cam','roll','lens','globe'].map(k=>[k,gl.getUniformLocation(prog,k)])),buf=gl.createBuffer(),tex=gl.createTexture(),last=null;
+ gl.bindBuffer(gl.ARRAY_BUFFER,buf);gl.bufferData(gl.ARRAY_BUFFER,new Float32Array([-1,-1,3,-1,-1,3]),gl.STATIC_DRAW);
+ return (cam,w,h,restore)=>{
+ if(!environment())return false;
+ gl.useProgram(prog);gl.activeTexture(gl.TEXTURE3);gl.bindTexture(gl.TEXTURE_2D,tex);
+ if(last!==baked){gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,gl.RGBA,gl.UNSIGNED_BYTE,globe);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,gl.LINEAR);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_T,gl.CLAMP_TO_EDGE);last=baked}
+ gl.uniform1i(loc.globe,3);gl.uniform2f(loc.lens,w/(2*cam.F),h/(2*cam.F));let freeze=still.matches,r=freeze?0:cam.roll;gl.uniform2f(loc.roll,cos(r),sin(r));gl.uniform4f(loc.cam,freeze?1:cam.cs,freeze?0:cam.sn,freeze?0:cam.si,freeze?1:cam.co);
+ gl.disable(gl.DEPTH_TEST);gl.bindBuffer(gl.ARRAY_BUFFER,buf);gl.enableVertexAttribArray(0);gl.vertexAttribPointer(0,2,gl.FLOAT,false,0,0);gl.drawArrays(gl.TRIANGLES,0,3);gl.enable(gl.DEPTH_TEST);gl.activeTexture(gl.TEXTURE0);gl.useProgram(restore);return true}
 }
 const gradients=['#d4ad84','#efbac7','#74c8c3','#7963a7','#bf795e','#edca89','#c4e1f4','#789d81','#89a9bb','#72509c','#e3cbae','#7969ac','#e7a784'];
 
-const race3D=(()=>{
+const race3D=(()=>{let skyPass=null;
 let texture,uploaded=false;let canvas=document.createElement('canvas'),gl,program,u={},buffers=[],road,models=new Map(),lastPath,heading,camPitch=0,time=0,scale=1,avg=16,dead=false,mesh=[],frameCount=0;
 canvas.style.cssText='position:absolute;inset:0;width:100%;height:100%;pointer-events:none';canvas.id='gp-depth';cv.before(canvas);cv.style.position='relative';
-canvas.onwebglcontextlost=e=>{e.preventDefault();dead=true;canvas.hidden=true};canvas.onwebglcontextrestored=()=>{gl=null;dead=false;lastPath=null;buffers=[];models.clear()};
+canvas.onwebglcontextlost=e=>{e.preventDefault();dead=true;canvas.hidden=true};canvas.onwebglcontextrestored=()=>{skyPass=null;gl=null;dead=false;lastPath=null;buffers=[];models.clear()};
 const paints=['#de2945','#8653ed','#19cade','#ffac27','#4489ed','#f45b98','#c75e2e','#555179'],fur=['#f99b43','#eeeafa','#453d54','#f6cd95','#9aaabd','#dfc19a','#efab55','#343449'],gold='#ffe193',dark='#252339',silver='#bee1f3',white='#fff4df',aqua='#52fff4';
 function init(){
  gl=canvas.getContext('webgl',{antialias:true,alpha:true,powerPreference:'high-performance'});if(!gl)throw Error('WebGL unavailable');
@@ -376,6 +410,7 @@ function render(k,w,h){if(dead)return false;try{
  let sn=sin(heading),cs=cos(heading),g=grade(k.x,k.z,heading),back=7.3,F=Math.min(h*.84,w*.93),high=h*.34*back/F;
  let own=poseRoad(k),desired=(k.air?-.105:own.pitch)+g*cos(own.pitch);camPitch+=wrap(desired-camPitch)*(1-Math.exp(-dt*(segment(k).a.type==="loop"?29:11)));let pitch=wrap(camPitch),co=cos(pitch),si=sin(pitch),roll=bankOf(k),side=-high*sin(roll);high*=cos(roll);let behind=back*co+high*si;gl.uniform2f(u.horizon,cos(roll),sin(roll));
  fxCamera={x:k.x-sn*behind+cs*side,y:height(k.x,k.z)+own.y+high*co-back*si,z:k.z-cs*behind-sn*side,sn,cs,si,co,F,roll};gl.uniform3f(u.eye,k.x-sn*behind+cs*side,height(k.x,k.z)+own.y+high*co-back*si,k.z-cs*behind-sn*side);gl.uniform4f(u.cam,cs,sn,si,co);gl.uniform2f(u.lens,2*F/w,2*F/h);
+ if(!skyPass)skyPass=createSkyPass(gl);if(!skyPass(fxCamera,w,h,program))vista(k,w,h,fxCamera);
  place(road);for(let p of patches)if(dist(p.center,k)<p.radius+240)place(p.m);function model(key,fn){if(!models.has(key))models.set(key,make(fn));return models.get(key)}
  function visible(a){let dx=a.x-k.x,dz=a.z-k.z;return (Math.abs(pitch)>.6||dx*sn+dz*cs> -5)&&dx*dx+dz*dz<170*170}
  function prop(a,type,h=0,dy=0){if(visible(a))place(model(type,()=>object(type)),a.x,height(a.x,a.z)+dy,a.z,h,grade(a.x,a.z,h),grade(a.x,a.z,h+Math.PI/2))}
@@ -439,7 +474,7 @@ function draw(){
  let w=cv.clientWidth,h=cv.clientHeight;if(cv.width!==w||cv.height!==h){cv.width=w;cv.height=h}
  let k=W.k[me],id=W.bowl?8:W.id,theme=colors[id],F=Math.min(w*.86,h*.91),H=h*.42,head=k.h+k.slide*.52,cs=cos(head),sn=sin(head),back=9,high=(h*.77-H)*back/F;
  let district=districts[W.bowl?12:W.id][W.bowl?Math.floor((Math.atan2(k.z,k.x)+TAU)%TAU/TAU*5):Math.floor(Math.max(0,k.q)%N/(N/5))];if(!W.bowl){let here=segment(k).a,upcoming=Array.from({length:10},(_,j)=>path[(k.q+N+j)%N]).find(a=>a.type);district=k.cutT!=null?'Secret passage':here.type==='screw'?signatures[id]:k.fall?'Lost grip · rescue incoming':here.runway?(k.assist?'Loop charged · hold speed':'Line up · orange boost'):here.type==='loop'?(k.assist?'Sky loop · charged':'Sky loop · losing speed'):k.air===2?'Wings out · glide':k.air?'Airborne':here.type?labels[here.type]:upcoming?labels[upcoming.type]+' ahead':district}if($('district').textContent!==district)$('district').textContent=district;artwork(W.bowl?12:W.id);
- if(race3D(k,w,h)){vista(k,w,h,fxCamera);ctx.clearRect(0,0,w,h)}else{fxCamera={x:k.x-sn*back,y:high,z:k.z-cs*back,sn,cs,si:0,co:1,F,flat:true};vista(k,w,h,fxCamera);ctx.clearRect(0,0,w,h);
+ if(race3D(k,w,h)){ctx.clearRect(0,0,w,h)}else{fxCamera={x:k.x-sn*back,y:high,z:k.z-cs*back,sn,cs,si:0,co:1,F,flat:true};vista(k,w,h,fxCamera);ctx.clearRect(0,0,w,h);
  ctx.fillStyle=W.bowl?'#505778':theme;ctx.fillRect(0,H,w,h);
  function local(p){let x=p.x-k.x,z=p.z-k.z;return {x:x*cs-z*sn,z:x*sn+z*cs+back}}
  function project(p){return [w/2+F*p.x/p.z,H+high*F/p.z,F/p.z]}
