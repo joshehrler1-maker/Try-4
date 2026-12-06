@@ -42,3 +42,20 @@ begin(0,true,1);while(!W.done)step(1/60,[]);assert(order()[0].score>0);
 begin(0,false,1);W.time=0;let k=W.k[0];k.bot=false;k.v=30;for(let i=0;i<36;i++)step(1/60,[{s:1,d:true}]);step(1/60,[{}]);assert(k.boost>0);
 `)(assert)
 {let s=fs.readFileSync('assets/gp.js','utf8'),bank=new Function(s.slice(s.indexOf('const pitSounds='),s.indexOf('const pitMixer='))+'return pitSounds')(),hashes=new Set();assert.equal(bank.keys.length,32);for(let key of bank.keys){let a=bank.pcm(key),peak=0,sum=0;for(let v of a){assert(Number.isFinite(v));peak=Math.max(peak,Math.abs(v));sum+=v*v}assert(peak<.8&&peak>.7&&sum/a.length>.0001&&a[0]===0&&a.at(-1)===0,key);hashes.add(require('crypto').createHash('sha256').update(Buffer.from(a.buffer)).digest('hex'))}assert.equal(hashes.size,32)}
+
+;new Function('assert',fs.readFileSync('assets/gp.js','utf8').split('const $=')[0]+`
+let ordinary=0,loops=0,screws=0;
+for(let id=0;id<12;id++){begin(id,false,1);
+ for(let i=0;i<N;i++){
+ let a=path[i],b=path[(i+1)%N],h=angle(a,b),nx=cos(h),nz=-sin(h);
+ for(let side of [-1,1]){
+ let k={x:(a.x+b.x)/2+side*21*nx,z:(a.z+b.z)/2+side*21*nz,h:h+side*.9,v:95,slot:0};
+ let before=JSON.stringify(k);roadEdge(k,i);
+ if(a.type==='loop'||a.type==='screw'){assert(before===JSON.stringify(k));a.type==='loop'?loops++:screws++;continue}
+ let lane=(k.x-a.x)*nx+(k.z-a.z)*nz;
+ assert(Math.abs(lane-side*(13.25*cos(((a.bank||0)+(b.bank||0))/2)-1.4))<.001);assert(k.v>0&&k.v<95);ordinary++;
+ for(let flag of ['air','fall','cutT']){let free={...JSON.parse(before),[flag]:1},old=JSON.stringify(free);roadEdge(free,i);assert(old===JSON.stringify(free))}
+ }
+ }
+}
+assert(ordinary&&loops&&screws);return {ordinary,loops,screws}`)(assert);

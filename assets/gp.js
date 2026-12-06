@@ -208,14 +208,26 @@ function railPlan(){
  for(let {i,bend} of groups.slice(0,[16,10,5][W.id>>2]))rails.fill(-Math.sign(bend),i,i+4);
  return rails
 }
-function brushRail(k,i){
- let side=railPlan()[i];if(!side||k.air||k.fall||k.cutT!=null)return;
- let a=path[i],b=path[(i+1)%N],dx=b.x-a.x,dz=b.z-a.z,t=((k.x-a.x)*dx+(k.z-a.z)*dz)/(dx*dx+dz*dz||1);
- if(t<-.07||t>1.07)return;
- let dir=angle(a,b),x=cos(dir),z=-sin(dir),lane=(k.x-a.x)*x+(k.z-a.z)*z;
- if(side===2)side=Math.sign(lane);
- let penetration=side*lane-(13.25*cos(a.bank||0)-1.05);
- if(penetration>0&&penetration<5){k.x-=side*x*penetration;k.z-=side*z*penetration;let error=wrap(k.h-dir);if(side*sin(error)>0&&Math.abs(error)<1.55){k.h-=error*.65;k.v*=1-.17*Math.abs(sin(error))}}
+// Physical edges follow the active road segment, independent of decorative rails.
+// Never search by world position: inverted sections can cross grounded road.
+function roadEdge(k,i){
+ if(W.bowl||k.air||k.fall||k.cutT!=null||k.end!=null)return;
+ let a=path[i],b=path[(i+1)%N];
+ if(a.type==='loop'||a.type==='screw')return;
+ let dx=b.x-a.x,dz=b.z-a.z,len=Math.hypot(dx,dz);if(len<.001)return;
+ let nx=dz/len,nz=-dx/len,lane=(k.x-a.x)*nx+(k.z-a.z)*nz;
+ let t=lim(((k.x-a.x)*dx+(k.z-a.z)*dz)/(len*len),0,1);
+ let bank=(a.bank||0)*(1-t)+(b.bank||0)*t,edge=13.25*cos(bank)-1.4;
+ let side=Math.sign(lane),over=Math.abs(lane)-edge;
+ if(over<=1e-7)return;
+ k.x-=side*nx*over;k.z-=side*nz*over;
+ // Deflect outward travel along the edge. Leave inward steering untouched.
+ let dir=angle(a,b),err=wrap(k.h+(k.slide||0)-dir),out=side*sin(err)*Math.sign(k.v);
+ if(out>0){
+  let tangent=Math.abs(err)>Math.PI*.56?dir+Math.PI:dir;
+  k.h=tangent-(k.slide||0);k.v*=1-.24*out*out;
+  if(out*Math.abs(k.v)>9&&W.time>=(k.edgeCue||0)){emitFX('bump',13,k);k.edgeCue=W.time+.45}
+ }
 }
 function step(dt,inputs){
  if(W.done)return;W.time+=dt;while(W.fx?.length&&W.time-W.fx[0][1]>1.06)W.fx.shift();if(W.time<0)return;
@@ -243,7 +255,7 @@ function step(dt,inputs){
  k.slide+=((drift?-.42:-.06)*k.turn-k.slide)*(1-Math.exp(-dt*(drift?4:8)));
  k.x+=sin(k.h+k.slide)*k.v*dt;k.z+=cos(k.h+k.slide)*k.v*dt;
  if(W.bowl){for(let a of islands){let d=dist(k,a);if(d<6&&d>.001){k.x=a.x+(k.x-a.x)*6.1/d;k.z=a.z+(k.z-a.z)*6.1/d;k.h+=.13;k.v*=.91}}let r=Math.hypot(k.x,k.z);if(r>70){k.x*=69/r;k.z*=69/r;k.h=angle(k,{x:0,z:0})+.4;k.v*=.65}}
- else{brushRail(k,q);let dx=next.x-p.x,dz=next.z-p.z;k.stall=throttle?k.stall+dt:0;
+ else{roadEdge(k,q);let dx=next.x-p.x,dz=next.z-p.z;k.stall=throttle?k.stall+dt:0;
  if((k.x-next.x)*dx+(k.z-next.z)*dz>=0&&dist(k,next)<24){k.q++;k.stall=0;if(next.lip){emitFX("launch",11,k);k.air=next.type==='glider'?2:1;k.airY=next.y;k.vy=k.air===2?19:12;if(k.air===2)k.boost=1.1}}
  else if(dist(k,p)>50||k.stall>7){Object.assign(k,{x:p.x,z:p.z,h:angle(p,next),v:4,stall:0,air:0,airY:0})}
  if(k.q>=3*N){k.end=W.time;W.finish??=W.time}}
@@ -251,6 +263,8 @@ function step(dt,inputs){
  if(!k.air&&k.item<0)boxes.forEach((b,i)=>{if(k.item<0&&W.cool[i]<=W.time&&dist(b,k)<(k.mag?12:4)){k.item=W.bowl?[2,3,3,4,5,6,9][Math.floor(Math.random()*7)]:Math.floor(Math.random()*10);emitFX("pickup",k.item,k);W.cool[i]=W.time+1.6}});
  }
  for(let k of W.k)for(let j=k.slot+1;j<12;j++){let b=W.k[j],d=dist(k,b);if(!k.fall&&!b.fall&&d>0&&d<2.8&&Math.abs(poseRoad(k).y-poseRoad(b).y)<2.5){let v=(2.8-d)*.5/d,x=(k.x-b.x)*v,z=(k.z-b.z)*v;k.x+=x;k.z+=z;b.x-=x;b.z-=z}}
+ // Resolve kart-to-kart pushes and segment changes before the next snapshot.
+ if(!W.bowl)for(let k of W.k)roadEdge(k,(k.q+N)%N);
  for(let s of W.shots){s.life-=dt;if(s.i===3){let a=W.k.filter(k=>k.slot!==s.owner&&k.end==null).sort((a,b)=>dist(a,s)-dist(b,s))[0];if(a)s.h+=lim(wrap(angle(s,a)-s.h),-3*dt,3*dt)}if(s.i!==4){s.x+=sin(s.h)*(W.bowl?68:148)*dt;s.z+=cos(s.h)*(W.bowl?68:148)*dt}if(W.bowl&&islands.some(a=>dist(a,s)<5))s.life=0;for(let k of W.k)if(s.life>0&&k.slot!==s.owner&&dist(k,s)<3.2&&poseRoad(k).y<3){hit(k,s.owner,s.i);s.life=0}}
  W.shots=W.shots.filter(s=>s.life>0);
  W.done=W.bowl?W.time>=90:W.k.every(k=>k.bot||k.end!=null)&&W.finish!=null||W.time>480||W.finish!=null&&W.time-W.finish>60;
