@@ -585,7 +585,7 @@ function bloom(i,kind,r,t){
  if(t<.25){ctx.globalAlpha*=.65*(1-t*4);halo(i,0,0,r*.92)}ctx.restore();
  ctx.save();
  if(block||i===1){for(let j=0;j<6;j++){let a=j*Math.PI/3,pt=d=>[rad*cos(d),rad*sin(d)*.84];filament([pt(a-.44),pt(a),pt(a+.44)],c,r*.075)}}
- else if(i===9||hit&&i!==4){for(let j=0;j<10;j++){let a=j*TAU/10+.17,reach=rad*(.56+.18*(j%3));shard(cos(a)*reach,sin(a)*reach*.65,a,r*(i===9?.55:.38)*(1-t*.6),r*(i===9?.095:.055),c)}}
+ else if(i===9&&kind==="use"){ctx.translate(0,r*.43);for(let j=0;j<12;j++){let a=j*TAU/12;shard(cos(a)*rad*1.44,sin(a)*rad*.30,Math.atan2(sin(a)*.31,cos(a)),r*.28,r*.05,c)}}else if(i===9||hit&&i!==4){for(let j=0;j<10;j++){let a=j*TAU/10+.17,reach=rad*(.56+.18*(j%3));shard(cos(a)*reach,sin(a)*reach*.65,a,r*(i===9?.55:.38)*(1-t*.6),r*(i===9?.095:.055),c)}}
  else if(flat||i===2){let squash=flat?.29:.67;for(let wave=0;wave<2;wave++){let size=rad*(wave?.82:1.44);ctx.beginPath();ctx.ellipse(0,flat?r*.32:0,size,size*squash,0,0,TAU);for(let [tone,l] of [['#1a254b99',.084],[c,.061],['#fffcea',.018]]){ctx.strokeStyle=tone;ctx.lineWidth=r*l;ctx.stroke()}}}
  else if(kind==='pickup'||kind==='launch'){for(let j=-2;j<=2;j++)shard(j*rad*.44,-rad*(.2+.23*(j&1)),-1.57+j*.13,r*.38,r*.048,c)}
  ctx.restore()
@@ -621,8 +621,8 @@ function effects(k,w,h){
  let p=proj(a,kind==='land'?.16:1.22);if(!p||!local&&remote<=0)continue;if(!local)remote--;budget--;let u=1-(1-t)**3,r=lim(p.s*(hit?3.55:2.85),small?8:local?19:12,limit)*(local?1:.71)*(small?.60:1),wave=r*(.28+u*.94);
  ctx.save();ctx.translate(p.x,p.y);ctx.globalAlpha=Math.min(1,(1-t)*1.75);ctx.strokeStyle=palette[i];ctx.fillStyle=palette[i];ctx.lineWidth=Math.max(1.3,r*.055);
  if(!small){bloom(i,kind,r,t);let flat=kind==='land'||use&&[4,6,7,9].includes(i);ctx.beginPath();ctx.ellipse(0,flat?r*.39:0,wave*(flat?1.55:1),wave*(flat?.31:.76),0,0,TAU);ctx.stroke();
- let rays=hit?11:8;for(let j=0;j<rays;j++){let angle=TAU*j/rays+.18*i,range=wave*(.78+(j*7%5)*.12);if(i===7)range=r*(1.4-u);let x=cos(angle)*range,y=sin(angle)*range*.75,sz=r*(.06+.05*(j%3))*(1-t*.53);ctx.save();ctx.translate(x,y);ctx.rotate(angle);halo(i,0,0,sz*2.65);ctx.fillStyle=j%3?palette[i]:'#fffbea';if(i===9){ctx.beginPath();ctx.moveTo(-sz*1.7,0);ctx.lineTo(-sz*.35,-sz*.65);ctx.lineTo(sz*2.35,0);ctx.lineTo(-sz*.35,sz*.65);ctx.fill();ctx.fillStyle='white';ctx.beginPath();ctx.moveTo(-sz*.35,-sz*.65);ctx.lineTo(sz*2.35,0);ctx.lineTo(-sz*.7,0);ctx.fill()}else if(i===6&&j%3===0){ctx.rotate(-angle);sigil(6,Math.max(3,sz*1.45))}else if(i===4){ctx.beginPath();ctx.ellipse(0,0,sz,sz*.65,0,0,TAU);ctx.fill()}else{ctx.scale(i===9||hit?2.3:1.3,1);jewel(0,0,sz,block?6:4,block?.84:.37)}ctx.restore()}}
- if(hit||block||use){ctx.translate(-r*.85,-r*(.43+.52*u));let sz=Math.max(6,r*.33);halo(i,0,0,sz*2.45);ctx.fillStyle='#192035';jewel(0,0,sz*1.1,6,.88);sigil(i,sz*.79)}
+ let rays=hit?11:8;for(let j=0;j<rays;j++){let angle=TAU*j/rays+.18*i,range=wave*(.78+(j*7%5)*.12);if(i===7)range=r*(1.4-u);let x=cos(angle)*range,y=flat?r*.39+sin(angle)*range*.29:sin(angle)*range*.75,sz=r*(.06+.05*(j%3))*(1-t*.53);ctx.save();ctx.translate(x,y);ctx.rotate(angle);halo(i,0,0,sz*2.65);ctx.fillStyle=j%3?palette[i]:'#fffbea';if(i===9){ctx.beginPath();ctx.moveTo(-sz*1.7,0);ctx.lineTo(-sz*.35,-sz*.65);ctx.lineTo(sz*2.35,0);ctx.lineTo(-sz*.35,sz*.65);ctx.fill();ctx.fillStyle='white';ctx.beginPath();ctx.moveTo(-sz*.35,-sz*.65);ctx.lineTo(sz*2.35,0);ctx.lineTo(-sz*.7,0);ctx.fill()}else if(i===6&&j%3===0){ctx.rotate(-angle);sigil(6,Math.max(3,sz*1.45))}else if(i===4){ctx.beginPath();ctx.ellipse(0,0,sz,sz*.65,0,0,TAU);ctx.fill()}else{ctx.scale(i===9||hit?2.3:1.3,1);jewel(0,0,sz,block?6:4,block?.84:.37)}ctx.restore()}}
+ if(hit||block||use){ctx.translate(-r*.85,-r*(.43+.52*u));let sz=Math.max(6,r*.24);halo(i,0,0,sz*2.45);ctx.fillStyle='#192035';jewel(0,0,sz*1.1,6,.88);sigil(i,sz*.79)}
  ctx.restore()}
  fxLast=Math.max(fxLast,W.fxId||0);if($('feedback').textContent!==badge)$('feedback').textContent=badge;ctx.restore()
 }
