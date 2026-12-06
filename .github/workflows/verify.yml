@@ -57,6 +57,10 @@ jobs:
       - uses: actions/checkout@v6
         with:
           persist-credentials: false
+      - name: Multiplayer browser test
+        run: |
+          npm install --no-save --package-lock=false --ignore-scripts playwright@1.57.0 peer@1.0.2 peerjs@1.5.5
+          node scripts/gp-browser-check.cjs
       - name: Grand Prix simulation checks
         run: node scripts/gp-check.cjs
       - name: Source and functional checks
