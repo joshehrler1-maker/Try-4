@@ -193,6 +193,30 @@ function fire(k){
 function order(){return [...W.k].sort((a,b)=>W.bowl?b.score-a.score:(a.end??1e6)-(b.end??1e6)||b.q-a.q||dist(a,path[(a.q+1+N)%N])-dist(b,path[(b.q+1+N)%N]))}
 function height(x,z){if(W.bowl)return 0;x/=2;z/=2;let i=W.id;return (10+i%4)*sin(x*.015+i)*cos(z*.011)+3.5*sin(z*.022+i*.7)}
 function grade(x,z,h){return (height(x+sin(h),z+cos(h))-height(x-sin(h),z-cos(h)))*.5}
+let railPath,rails;
+function railPlan(){
+ if(railPath===path)return rails;
+ railPath=path;rails=new Int8Array(N);if(W.bowl)return rails;
+ const groups=[];
+ for(let i=0;i<N;i++)if(path[i].type==='bridge')rails[i]=2;
+ for(let i=4;i<N-4;i+=4){
+ let bend=0,ok=true;
+ for(let j=i;j<i+5;j++){let a=path[j];if((a.type&&!['hairpin','carousel'].includes(a.type))||a.runway||a.lip||a.pad||cut&&cut.pts.some(p=>dist(p,a)<32))ok=false;bend+=wrap(a.h-path[j-1].h)}
+ if(ok&&Math.abs(bend)>.035)groups.push({i,bend});
+ }
+ groups.sort((a,b)=>Math.abs(b.bend)-Math.abs(a.bend));
+ for(let {i,bend} of groups.slice(0,[16,10,5][W.id>>2]))rails.fill(-Math.sign(bend),i,i+4);
+ return rails
+}
+function brushRail(k,i){
+ let side=railPlan()[i];if(!side||k.air||k.fall||k.cutT!=null)return;
+ let a=path[i],b=path[(i+1)%N],dx=b.x-a.x,dz=b.z-a.z,t=((k.x-a.x)*dx+(k.z-a.z)*dz)/(dx*dx+dz*dz||1);
+ if(t<-.07||t>1.07)return;
+ let dir=angle(a,b),x=cos(dir),z=-sin(dir),lane=(k.x-a.x)*x+(k.z-a.z)*z;
+ if(side===2)side=Math.sign(lane);
+ let penetration=side*lane-(13.25*cos(a.bank||0)-1.05);
+ if(penetration>0&&penetration<5){k.x-=side*x*penetration;k.z-=side*z*penetration;let error=wrap(k.h-dir);if(side*sin(error)>0&&Math.abs(error)<1.55){k.h-=error*.65;k.v*=1-.17*Math.abs(sin(error))}}
+}
 function step(dt,inputs){
  if(W.done)return;W.time+=dt;while(W.fx?.length&&W.time-W.fx[0][1]>1.06)W.fx.shift();if(W.time<0)return;
  for(let k of W.k){
@@ -219,7 +243,7 @@ function step(dt,inputs){
  k.slide+=((drift?-.42:-.06)*k.turn-k.slide)*(1-Math.exp(-dt*(drift?4:8)));
  k.x+=sin(k.h+k.slide)*k.v*dt;k.z+=cos(k.h+k.slide)*k.v*dt;
  if(W.bowl){for(let a of islands){let d=dist(k,a);if(d<6&&d>.001){k.x=a.x+(k.x-a.x)*6.1/d;k.z=a.z+(k.z-a.z)*6.1/d;k.h+=.13;k.v*=.91}}let r=Math.hypot(k.x,k.z);if(r>70){k.x*=69/r;k.z*=69/r;k.h=angle(k,{x:0,z:0})+.4;k.v*=.65}}
- else{let dx=next.x-p.x,dz=next.z-p.z;k.stall=throttle?k.stall+dt:0;
+ else{brushRail(k,q);let dx=next.x-p.x,dz=next.z-p.z;k.stall=throttle?k.stall+dt:0;
  if((k.x-next.x)*dx+(k.z-next.z)*dz>=0&&dist(k,next)<24){k.q++;k.stall=0;if(next.lip){emitFX("launch",11,k);k.air=next.type==='glider'?2:1;k.airY=next.y;k.vy=k.air===2?19:12;if(k.air===2)k.boost=1.1}}
  else if(dist(k,p)>50||k.stall>7){Object.assign(k,{x:p.x,z:p.z,h:angle(p,next),v:4,stall:0,air:0,airY:0})}
  if(k.q>=3*N){k.end=W.time;W.finish??=W.time}}
@@ -319,9 +343,9 @@ function init(){
  void main(){facade=vec3(abs(norm.x)>3.?pos.z:pos.x,pos.y,(col.b>=0.&&max(abs(norm.x),abs(norm.z))>3.)?1.:0.);tex=col;vec3 p=origin+turn(pos)-eye;if(col.b== -1.||col.b== -3.)p+=vec3(cam.x*norm.x,norm.y,-cam.y*norm.x);float fw=p.z*cam.x+p.x*cam.y;float z=fw*cam.w+p.y*cam.z;depth=z;vec2 v=vec2(p.x*cam.x-p.z*cam.y,p.y*cam.w-cam.z*fw);gl_Position=vec4(dot(v,horizon)*lens.x,(v.y*horizon.x-v.x*horizon.y)*lens.y+.19*z,1.00085*z-.55,z);
  vec3 n=normalize(turn(norm)),sun=normalize(vec3(-.45,.85,-.3)),sight=normalize(-p);
  float light=max(dot(n,sun),0.);float edge=pow(1.-abs(dot(n,sight)),3.);
- shade=col*(vec3(.64,.66,.81)+vec3(.52,.46,.33)*light)+.11*edge*vec3(.54,.78,1.)+.19*pow(max(dot(n,normalize(sun+sight)),0.),22.);if(length(origin)<.01){float pool=.5+.5*sin(pos.x*.051+pos.z*.036+sin(pos.z*.084));shade*=mix(vec3(.82,.87,.98),vec3(1.12,1.055,.98),pool);}}`],[gl.FRAGMENT_SHADER,`precision mediump float;uniform sampler2D hall;uniform sampler2D art;uniform sampler2D livery;varying mediump vec3 facade;varying vec3 shade;varying float depth;varying vec3 tex;void main(){float fog=smoothstep(48.,225.,depth);vec3 color=shade;if(facade.z>.5){vec2 grid=facade.xy/vec2(4.,5.);vec2 a=abs(fract(grid)-.5);float win=(1.-smoothstep(.19,.29,a.x))*(1.-smoothstep(.21,.32,a.y));vec3 pane=mod(floor(grid.x)*3.+floor(grid.y)*7.,5.)<1.?vec3(1.,.83,.51):vec3(.19,.24,.36)+.18*fract(grid.y);color=mix(color,pane,win*(1.-smoothstep(105.,220.,depth)));}if(tex.b< -2.5){vec4 t=texture2D(hall,tex.xy);if(t.a<.5)discard;color=t.rgb;}else if(tex.b< -1.5){color=texture2D(livery,tex.xy).rgb;}else if(tex.b<-.5){vec4 tile=texture2D(art,tex.xy);if(tile.a<.52)discard;color=tile.rgb;}gl_FragColor=vec4(mix(color,vec3(.78,.81,.91),fog*.74),1.);}`]]){
+ shade=col*(vec3(.64,.66,.81)+vec3(.52,.46,.33)*light)+.11*edge*vec3(.54,.78,1.)+.19*pow(max(dot(n,normalize(sun+sight)),0.),22.);if(length(origin)<.01){float pool=.5+.5*sin(pos.x*.051+pos.z*.036+sin(pos.z*.084));shade*=mix(vec3(.82,.87,.98),vec3(1.12,1.055,.98),pool);}}`],[gl.FRAGMENT_SHADER,`precision mediump float;uniform float airlight;uniform sampler2D hall;uniform sampler2D art;uniform sampler2D livery;varying mediump vec3 facade;varying vec3 shade;varying float depth;varying vec3 tex;void main(){float fog=smoothstep(48.,225.,depth);vec3 color=shade;if(facade.z>.5){vec2 grid=facade.xy/vec2(4.,5.);vec2 a=abs(fract(grid)-.5);float win=(1.-smoothstep(.19,.29,a.x))*(1.-smoothstep(.21,.32,a.y));vec3 pane=mod(floor(grid.x)*3.+floor(grid.y)*7.,5.)<1.?vec3(1.,.83,.51):vec3(.19,.24,.36)+.18*fract(grid.y);color=mix(color,pane,win*(1.-smoothstep(105.,220.,depth)));}if(tex.b< -2.5){vec4 t=texture2D(hall,tex.xy);if(t.a<.5)discard;color=t.rgb;}else if(tex.b< -1.5){color=texture2D(livery,tex.xy).rgb;}else if(tex.b<-.5){vec4 tile=texture2D(art,tex.xy);if(tile.a<.52)discard;color=tile.rgb;}gl_FragColor=vec4(mix(color,vec3(.78,.81,.91),fog*(.74-.61*airlight)),1.);}`]]){
  let s=gl.createShader(type);gl.shaderSource(s,src);gl.compileShader(s);if(!gl.getShaderParameter(s,gl.COMPILE_STATUS))throw Error(gl.getShaderInfoLog(s));gl.attachShader(program,s);gl.deleteShader(s)}
- ['pos','norm','col'].forEach((k,i)=>gl.bindAttribLocation(program,i,k));gl.linkProgram(program);if(!gl.getProgramParameter(program,gl.LINK_STATUS))throw Error('shader link');gl.useProgram(program);for(let k of ['eye','origin','rot','cam','lens','roll','horizon'])u[k]=gl.getUniformLocation(program,k);
+ ['pos','norm','col'].forEach((k,i)=>gl.bindAttribLocation(program,i,k));gl.linkProgram(program);if(!gl.getProgramParameter(program,gl.LINK_STATUS))throw Error('shader link');gl.useProgram(program);for(let k of ['eye','origin','rot','cam','lens','roll','horizon','airlight'])u[k]=gl.getUniformLocation(program,k);
  hallReady=false;hallTex=gl.createTexture();gl.activeTexture(gl.TEXTURE2);gl.bindTexture(gl.TEXTURE_2D,hallTex);gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,1,1,0,gl.RGBA,gl.UNSIGNED_BYTE,new Uint8Array(4));gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,gl.LINEAR);gl.uniform1i(gl.getUniformLocation(program,'hall'),2);
  gl.activeTexture(gl.TEXTURE1);gl.bindTexture(gl.TEXTURE_2D,gl.createTexture());gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,gl.RGBA,gl.UNSIGNED_BYTE,sprites);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_S,gl.CLAMP_TO_EDGE);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_T,gl.CLAMP_TO_EDGE);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,gl.LINEAR);gl.uniform1i(gl.getUniformLocation(program,'livery'),1);gl.activeTexture(gl.TEXTURE0);
  uploaded=false;texture=gl.createTexture();gl.bindTexture(gl.TEXTURE_2D,texture);gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,1,1,0,gl.RGBA,gl.UNSIGNED_BYTE,new Uint8Array(4));gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,gl.LINEAR);gl.enable(gl.DEPTH_TEST);for(let i=0;i<3;i++)gl.enableVertexAttribArray(i);
@@ -374,6 +398,36 @@ let patches=[],hallTex,hallReady=false;
 let lots=[];
 const districts=[
  ['#d49265','#763960','#ffd57a'],['#f1bba7','#733853','#ff7799'],['#6dbebe','#285673','#ff805a'],['#887bc4','#493867','#62f9ff'],['#ac6553','#563649','#ff993a'],['#efbd76','#ac6045','#31bbb9'],['#ae8075','#405879','#effaff'],['#cfad79','#548276','#ed6259'],['#cedad7','#385479','#e45a42'],['#625183','#282d54','#ff5ad2'],['#f4dec3','#647bc2','#ffc763'],['#8279ac','#343363','#60eace'],['#7194b9','#364675','#ffc44f']];
+function flyer(){
+ let id=W.bowl?12:W.id,[wall,roof,c]=districts[id],cream='#fff1c3',B=(x,y,w,h,col,t=1)=>block(x,y,0,w,h,Math.min(4,w),col,t),O=(x,y,w,h,col)=>orb(x,y,0,w,h,Math.min(8,w),col,10,6),fin=(x,y,w,h,col)=>B(x,y,w,h,col,.05);
+ switch(id){
+ case 0:O(0,6,13,17,'#ff695e');O(0,6,6,17.5,cream);for(let x of [-3,3])B(x,-12,.5,5,roof);B(0,-18,5,3,c);break;
+ case 1:fin(0,5,12,8,c);B(0,-8,1,6,cream,11);for(let j=0;j<6;j++)O(-j*2,-16-j*2,1.6,1.5,j%2?cream:c);break;
+ case 2:O(0,-5,21,5,roof);B(0,7,.7,15,cream);fin(8,8,7,10,c);fin(-6,5,5,8,cream);break;
+ case 3:for(let x of [-8,0,8]){let h=x?7:14;fin(x,h,5,h,x?wall:c);B(x,-6,1,6,c,5)}break;
+ case 4:O(0,4,24,9,'#dc8948');for(let x of [-9,9])O(x,4,2,9,cream);B(0,-8,9,3,roof);fin(-20,10,4,5,c);break;
+ case 5:B(0,0,9,10,'#ffbe50',.76);fin(0,13,10,4,c);B(0,-11,9,1,roof);B(0,-16,1,4,c);break;
+ case 6:for(let x of [-1,1]){O(11*x,4,13,3,cream);O(22*x,8,7,2,roof)}O(0,1,5,4,wall);break;
+ case 7:for(let x of [-1,1]){O(9*x,7,9,12,c);O(7*x,-6,6,7,'#ffce59')}O(0,0,2,10,roof);break;
+ case 8:O(0,0,13,6,c);B(-17,2,9,1,cream);B(0,7,.7,3,roof);B(0,10,24,.65,roof);B(0,-8,10,.7,roof);break;
+ case 9:B(0,0,8,3,roof);for(let x of [-14,14]){O(x,1,8,2,c);O(x,-2,3,2,'#54ffff')}break;
+ case 10:B(0,-8,2,9,wall,7);for(let x of [-8,0,8]){let h=x?6:10;B(x,h,4,h,cream);fin(x,2*h+6,5,6,roof)}break;
+ case 11:O(0,0,12,12,'#e88ad7');orb(0,0,0,25,1.2,17,c,16,4);O(25,11,3,3,cream);break;
+ case 12:O(0,3,24,10,wall);fin(-11,13,4,5,c);fin(10,13,4,5,c);B(0,-9,8,2,c);
+ }}
+function meteor(){for(let j=0;j<14;j++){let t=j/14;orb(-j*3,j*.85,0,4,1.7*(1-t),1, j<3?'#fffadc':j<8?'#93eaff':'#9381db',6,3)}orb(0,0,0,2.7,2.7,2.7,'#fffdef',8,4)}
+function skyTraffic(model){
+ if(still.matches)return;
+ let t=Math.max(0,W.time),id=W.bowl?12:W.id,eye=fxCamera;
+ let put=(name,fn,a,e,roll=0)=>place(model(name,fn),eye.x+370*sin(a),eye.y+370*e,eye.z+370*cos(a),a,0,roll);
+ gl.uniform1f(u.airlight,1);
+ for(let j=0;j<9;j++){let a=j*TAU/9+id*.21+.014*t;put('flyer',flyer,a,.22+(j*7%5)*.075+.018*sin(t*.54+j),.13*sin(j+t*.35))}
+ let u0=t%5.8/1.35;
+ if(u0<1){gl.enable(gl.BLEND);gl.blendColor(0,0,0,Math.min(1,u0*7,(1-u0)*5));gl.blendFunc(gl.CONSTANT_ALPHA,gl.ONE);gl.depthMask(false);
+ for(let j=0;j<3;j++)put('meteor',meteor,j*TAU/3+Math.floor(t/5.8)*2.4+id+u0*.94,.46-.26*u0);
+ gl.depthMask(true);gl.disable(gl.BLEND)}
+ gl.uniform1f(u.airlight,0);gl.clear(gl.DEPTH_BUFFER_BIT)
+}
 function house(t){
  let id=W.bowl?12:W.id,[wall,roof,trim]=districts[id],h=(id===9?40:17)+t%5*6,w=10+t%4,l=11+t%3;
  let B=(y,a,b,c,col,taper=1,x=0)=>block(x,y,0,a,b,c,col,taper);
@@ -424,7 +478,12 @@ let [ground,accent,deep]=gardens[W.id],theme=colors[W.id],pt=(p,d,y)=>{let roll=
  if(a.type==='loop')for(let s of [-1,1])strip(p,q,s*10.7,s*11.2,.065,.065,accent);
  if(j===0)strip(p,mix(.32),-.085,.085,.03,.03,'#c7c4cd');
  if(i===0&&j===0)for(let v=-12;v<12;v+=2)strip(p,mix(.16),v,v+2,.04,.04,v%4?white:dark);
- for(let s of [-1,1]){strip(p,q,s*11.6,s*11.8,.026,.026,white);strip(p,q,s*12,s*13.4,0,.16,(i+j)%2?white:'#ef5365');if(a.type){strip(p,q,s*13.4,s*13.4,-.7,.12,theme);if(a.type==='bridge'){strip(p,q,s*13,s*13,1.2,1.6,gold);if(i%3===0){let v=pt(a,s*13,-a.y*.5);block(...v,.52,a.y*.5+1.6,.52,theme)}}continue}strip(p,q,s*13.4,s*16,.14,-.1,deep);strip(p,q,s*16,s*48,-.1,-1,ground);strip(p,q,s*24,s*24,.45,.92,dark);strip(p,q,s*24,s*24,.93,1.02,gold)}}
+ for(let s of [-1,1]){strip(p,q,s*11.6,s*11.8,.026,.026,white);let paint=districts[W.id][2],n=Math.max(2,Math.min(6,2*Math.round(dist(p,q)/9)));
+ for(let m=0;m<n;m++){let u=mix(m/n),v=mix((m+1)/n),c=m%2?white:paint;strip(u,v,s*11.92,s*12.25,.035,.24,c);strip(u,v,s*12.25,s*13.4,.24,.21,c);strip(u,v,s*13.4,s*13.4,.21,-.08,deep)}
+ if(railPlan()[i]===s||rails[i]===2){let d=s*13.25;
+ strip(p,q,d,d,.52,1.14,'#68798d');strip(p,q,d,d-s*.09,.79,.92,'#cedfe7');strip(p,q,d,d+s*.27,1.14,1.14,white);
+ for(let m=0;m<n;m++){let u=mix(m/n);block(...pt(u,d+s*.19,.57),.105,.65,.105,deep);strip(u,mix((m+.18)/n),d-s*.11,d-s*.11,.86,1.09,'#ffac41')}}
+if(a.type){strip(p,q,s*13.4,s*13.4,-.7,.12,theme);if(a.type==='bridge'){strip(p,q,s*13,s*13,1.2,1.6,gold);if(i%3===0){let v=pt(a,s*13,-a.y*.5);block(...v,.52,a.y*.5+1.6,.52,theme)}}continue}strip(p,q,s*13.4,s*16,.14,-.1,deep);strip(p,q,s*16,s*48,-.1,-1,ground);}}
  else strip(p,q,0,0,0,1.35,i%2?gold:dark)}
  if(!W.bowl&&i===0){for(let s of [-1,1]){let v=pt(a,14*s,4);block(...v,.56,5,.56,dark)}strip(a,{...a,x:a.x+.02,z:a.z+.02},-14,14,9,9,gold);quad(pt(a,-14,8),pt(a,14,8),pt(a,14,9.5),pt(a,-14,9.5),theme);for(let n=-12;n<12;n+=2)quad(pt(a,n,9.5),pt(a,n+2,9.5),pt(a,n+2,10.2),pt(a,n,10.2),n%4?dark:white)}
 
@@ -453,7 +512,7 @@ function render(k,w,h){if(dead)return false;try{
  let own=poseRoad(k),desired=(k.air?-.105:own.pitch)+g*cos(own.pitch);camPitch+=wrap(desired-camPitch)*(1-Math.exp(-dt*(segment(k).a.type==="loop"?29:11)));let pitch=wrap(camPitch),co=cos(pitch),si=sin(pitch),roll=bankOf(k),side=-high*sin(roll);high*=cos(roll);let behind=back*co+high*si;gl.uniform2f(u.horizon,cos(roll),sin(roll));
  fxCamera={x:k.x-sn*behind+cs*side,y:height(k.x,k.z)+own.y+high*co-back*si,z:k.z-cs*behind-sn*side,sn,cs,si,co,F,roll};gl.uniform3f(u.eye,k.x-sn*behind+cs*side,height(k.x,k.z)+own.y+high*co-back*si,k.z-cs*behind-sn*side);gl.uniform4f(u.cam,cs,sn,si,co);gl.uniform2f(u.lens,2*F/w,2*F/h);
  if(!skyPass)skyPass=createSkyPass(gl);if(!skyPass(fxCamera,w,h,program))vista(k,w,h,fxCamera);
- place(road);for(let o of lots){let d=dist(o,k);if(d<340){let t=lim((d-260)/80,0,1);place(model("city"+o.t,()=>house(o.t)),o.x,height(o.x,o.z)-110*t*t*(3-2*t),o.z,o.angle)}}for(let p of patches)if(dist(p.center,k)<p.radius+240)place(p.m);function model(key,fn){if(!models.has(key))models.set(key,make(fn));return models.get(key)}
+ skyTraffic(model);place(road);for(let o of lots){let d=dist(o,k);if(d<340){let t=lim((d-260)/80,0,1);place(model("city"+o.t,()=>house(o.t)),o.x,height(o.x,o.z)-110*t*t*(3-2*t),o.z,o.angle)}}for(let p of patches)if(dist(p.center,k)<p.radius+240)place(p.m);function model(key,fn){if(!models.has(key))models.set(key,make(fn));return models.get(key)}
  function visible(a){let dx=a.x-k.x,dz=a.z-k.z;return (Math.abs(pitch)>.6||dx*sn+dz*cs> -5)&&dx*dx+dz*dz<170*170}
  function prop(a,type,h=0,dy=0){if(visible(a))place(model(type,()=>object(type)),a.x,height(a.x,a.z)+dy,a.z,h,grade(a.x,a.z,h),grade(a.x,a.z,h+Math.PI/2))}
  for(let a of W.k)if(visible(a)){let far=dist(a,k)>46,pose=poseRoad(a),py=height(a.x,a.z)+pose.y+.05,tilt=pose.pitch+grade(a.x,a.z,a.h)*cos(pose.pitch);if(a.air===2)place(model('wings'+a.c,()=>wings(a.c)),a.x,py,a.z,a.h,tilt,-a.turn*.13);place(model(a.d+'-'+a.c+far,()=>kart(a.d,a.c,far)),a.x,py,a.z,a.h,tilt,bankOf(a)+grade(a.x,a.z,a.h+Math.PI/2)+a.turn*.043);if(pose.y<1&&(a.boost||a.charge))prop(a,a.boost?'jet':'drift',a.h);if(a.shield)prop(a,'shield',W.time)}
