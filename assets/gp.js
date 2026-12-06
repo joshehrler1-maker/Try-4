@@ -236,7 +236,7 @@ const heroes=new Image();heroes.src='assets/gp-decor/heroes.jpg';const halls=new
 const horizonCanvas=document.createElement('canvas');horizonCanvas.id='panorama';horizonCanvas.setAttribute('aria-hidden','true');horizonCanvas.style.cssText='position:absolute;inset:0;width:100%;height:100%;pointer-events:none';
 const horizonCtx=horizonCanvas.getContext('2d',{alpha:false}),still=window.matchMedia('(prefers-reduced-motion: reduce)');
 // A direction-only environment map. Camera position is deliberately absent.
-let panorama=null,venue=-1,paintKey='',baked=null,mapPixels=null,lookup=null,frame=null,lookupKey='';
+let panorama=null,venue=-1,paintKey='',baked=null,mapPixels=null,lookup=null,skyPixels=null,lookupKey='';
 const globe=document.createElement('canvas');globe.width=2048;globe.height=1024;
 function loadVista(id){if(id===venue)return;venue=id;panorama=new Image();panorama.src='assets/gp-vistas/'+id+'.webp';paintKey='';baked=mapPixels=null}
 function environment(){
@@ -257,12 +257,12 @@ function vista(k,w,h,cam){
  let ratio=Math.min(1,480/w,280/h),X=Math.max(1,Math.round(w*ratio)),Y=Math.max(1,Math.round(h*ratio)),F=cam.F||h*.84,stillView=still.matches;
  let yaw=stillView?0:Math.atan2(cam.sn,cam.cs),si=stillView?0:cam.si||0,co=stillView?1:cam.co??1,roll=stillView?0:cam.roll||0,offset=Math.round(yaw*2048/TAU),center=cam.flat?.42:.405;
  let key=[X,Y,w/F,h/F,si,co,roll,center].join('/');
- if(lookupKey!==key){lookupKey=key;horizonCanvas.width=X;horizonCanvas.height=Y;frame=horizonCtx.createImageData(X,Y);lookup=new Int32Array(X*Y);let cr=cos(roll),sr=sin(roll);
+ if(lookupKey!==key){lookupKey=key;horizonCanvas.width=X;horizonCanvas.height=Y;skyPixels=horizonCtx.createImageData(X,Y);lookup=new Int32Array(X*Y);let cr=cos(roll),sr=sin(roll);
  for(let j=0;j<Y;j++)for(let i=0;i<X;i++){let a=((i+.5)/X-.5)*w/F,b=(center-(j+.5)/Y)*h/F,right=a*cr-b*sr,up=a*sr+b*cr,fw=co-up*si,vert=si+up*co;
  let u=Math.floor(1024+Math.atan2(right,fw)*2048/TAU)&2047,v=lim(Math.floor(512-Math.atan2(vert,Math.hypot(right,fw))*1024/Math.PI),0,1023);lookup[j*X+i]=v*2048+u}}
  key+='/'+offset+'/'+venue;if(key===paintKey)return;paintKey=key;
  if(!mapPixels)mapPixels=new Uint32Array(globe.getContext('2d').getImageData(0,0,2048,1024).data.buffer);
- let dst=new Uint32Array(frame.data.buffer);for(let j=0;j<lookup.length;j++){let v=lookup[j];dst[j]=mapPixels[(v&~2047)|((v+offset)&2047)]}horizonCtx.putImageData(frame,0,0)
+ let dst=new Uint32Array(skyPixels.data.buffer);for(let j=0;j<lookup.length;j++){let v=lookup[j];dst[j]=mapPixels[(v&~2047)|((v+offset)&2047)]}horizonCtx.putImageData(skyPixels,0,0)
 }
 function createSkyPass(gl){
  let prog=gl.createProgram();
