@@ -1,6 +1,9 @@
 const fs=require('fs'),assert=require('assert');new Function('assert',fs.readFileSync('assets/gp.js','utf8').split('const $=')[0]+`
-for(let i=0;i<13;i++){begin(i%12,i===12,1);assert.equal(new Set(scenery.map(a=>a.tile)).size,30);for(let s of scenery){assert.equal(Math.floor(s.index/24),Math.floor(s.tile/6));assert(dist(s,path[s.index])>=(i===12?8:16))}}let seed=42;Math.random=()=>((seed=(Math.imul(seed,1664525)+1013904223)>>>0)/4294967296);
-for(let id=0;id<12;id++)for(let level=0;level<3;level++){begin(id,false,level);while(!W.done)step(1/30,[]);assert(W.finish && W.finish<310,'course '+id+' tier '+level);assert(W.k.filter(k=>k.q>200).length>=9,'bot progress '+id)}
+for(let i=0;i<13;i++){begin(i%12,i===12,1);assert.equal(new Set(scenery.map(a=>a.tile)).size,30);for(let s of scenery){assert.equal(Math.floor(s.index/(N/5)),Math.floor(s.tile/6));assert(dist(s,path[s.index])>=(i===12?8:16))}}for(let id=0;id<12;id++){begin(id,false,1);let length=path.reduce((v,p,i)=>v+dist(p,path[(i+1)%N]),0);assert(length>=3*[1427,1616,1633,1526,1744,1633,1721,1690,1652,1737,1785,1909][id]-2)}
+for(let ch=0;ch<8;ch++){begin(0,false,1);W.time=0;W.k.length=1;let car=W.k[0];car.bot=false;car.c=ch;let sustained=0;
+ for(let i=0;i<600;i++){if(i===300&&ch!==7){car.item=8;fire(car)}let goal=path[(car.q+3)%N],s=lim(wrap(angle(car,goal)-car.h)*3,-1,1),prev={...car};step(1/60,[{s}]);assert(car.v<=230*.44704+1e-8);if(Math.abs(dist(car,prev)*60/.44704-230)<.001)sustained++;}assert(sustained>=60,'230 mph displacement chassis '+ch+' frames '+sustained)}
+let seed=42;Math.random=()=>((seed=(Math.imul(seed,1664525)+1013904223)>>>0)/4294967296);
+for(let id=0;id<12;id++)for(let level=0;level<3;level++){begin(id,false,level);while(!W.done)step(1/30,[]);assert(W.finish && W.finish<310,'course '+id+' tier '+level);assert(W.k.filter(k=>k.q>1.5*N).length>=9,'bot progress '+id)}
 begin(0,true,1);while(!W.done)step(1/60,[]);assert(order()[0].score>0);
 begin(0,false,1);W.time=0;let k=W.k[0];k.bot=false;k.v=30;for(let i=0;i<36;i++)step(1/60,[{s:1,d:true}]);step(1/60,[{}]);assert(k.boost>0);
 `)(assert)
