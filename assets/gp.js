@@ -36,7 +36,7 @@ function routePoints(id,bowl){const N=bowl?120:360;
   let a=base[start],end=start+1,need=type==='loop'?32:type==='hairpin'?159:type==='bridge'?195+id%4*20:type==='jump'?52:96;
   while(dist(a,base[end])<need&&end<district*72+60)end++;
   let b=base[end],D=dist(a,b),h=angle(a,b),emit=(s,l,y,extra={})=>out.push({x:a.x+sin(h)*s+cos(h)*l,z:a.z+cos(h)*s-sin(h)*l,y,type,...extra});
-  if(type==='loop'){let R=34+id%5*3;for(let j=0;j<48;j++){let t=j/48,theta=TAU*t;emit(D*t+R*sin(theta),0,R*(1-cos(theta)),{rail:h,pitch:Math.atan2(R*sin(theta),R*cos(theta)+D/TAU),phase:t})}}
+  if(type==='loop'){let R=34+id%5*3,shift=id%2?38:-38;for(let j=0;j<16;j++){let t=j/16,d=shift*(1-t*t*(3-2*t));base[end+j].x+=cos(h)*d;base[end+j].z-=sin(h)*d}for(let j=0;j<48;j++){let t=j/48,theta=TAU*t;emit(D*t+R*sin(theta),shift*t*t*(3-2*t),R*(1-cos(theta)),{rail:h,pitch:Math.atan2(R*sin(theta),R*cos(theta)+D/TAU),phase:t})}}
   else if(type==='hairpin'){
    let r=37+id%4*2,R=D/2-r,L=56+id%5*11;
    for(let j=0;j<8;j++){let t=j*Math.PI/16;emit(R*sin(t),R*(1-cos(t)),0)}
@@ -140,7 +140,7 @@ function artwork(id){
  img.src=artPath(id);
 }
 const race3D=(()=>{
-let texture,uploaded=false;let canvas=document.createElement('canvas'),gl,program,u={},buffers=[],road,models=new Map(),lastPath,heading,time=0,scale=1,avg=16,dead=false,mesh=[],frameCount=0;
+let texture,uploaded=false;let canvas=document.createElement('canvas'),gl,program,u={},buffers=[],road,models=new Map(),lastPath,heading,camPitch=0,time=0,scale=1,avg=16,dead=false,mesh=[],frameCount=0;
 canvas.style.cssText='position:absolute;inset:0;width:100%;height:100%;pointer-events:none';canvas.id='gp-depth';cv.before(canvas);cv.style.position='relative';
 canvas.onwebglcontextlost=e=>{e.preventDefault();dead=true;canvas.hidden=true};canvas.onwebglcontextrestored=()=>{gl=null;dead=false;lastPath=null;buffers=[];models.clear()};
 const paints=['#de2945','#8653ed','#19cade','#ffac27','#4489ed','#f45b98','#c75e2e','#555179'],fur=['#f99b43','#eeeafa','#453d54','#f6cd95','#9aaabd','#dfc19a','#efab55','#343449'],gold='#ffe193',dark='#252339',silver='#bee1f3',white='#fff4df',aqua='#52fff4';
@@ -212,12 +212,12 @@ const sky=document.createElement('div');sky.style.cssText='position:absolute;ins
 function render(k,w,h){if(dead)return false;try{
  if(!gl)init();if(uploaded!==artCanvas){if(artCanvas)gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,gl.RGBA,gl.UNSIGNED_BYTE,artCanvas);else gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,1,1,0,gl.RGBA,gl.UNSIGNED_BYTE,new Uint8Array(4));gl.generateMipmap(gl.TEXTURE_2D);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,gl.LINEAR_MIPMAP_LINEAR);uploaded=artCanvas}if(gl.isContextLost())return false;canvas.hidden=false;
  let now=performance.now(),dt=lim((now-time)/1000,.001,.08);time=now;
- if(lastPath!==path){for(let b of buffers)gl.deleteBuffer(b);buffers=[];models.clear();road=make(build);lastPath=path;heading=k.h;let id=W.bowl?8:W.id;sky.style.backgroundPosition=(id%3*50)+'% '+Math.floor(id/3)*100/3+'%';$('play').style.background=colors[id];}
+ if(lastPath!==path){for(let b of buffers)gl.deleteBuffer(b);buffers=[];models.clear();road=make(build);lastPath=path;camPitch=0;heading=k.h;let id=W.bowl?8:W.id;sky.style.backgroundPosition=(id%3*50)+'% '+Math.floor(id/3)*100/3+'%';$('play').style.background=colors[id];}
  avg+=(dt*1000-avg)*.04;if(++frameCount%120===0)scale=lim(scale+(avg>23?-.12:avg<17.8?.06:0),.72,1);
  let ratio=Math.min(devicePixelRatio||1,1.6,Math.sqrt(850000/(w*h)))*scale,X=Math.round(w*ratio),Y=Math.round(h*ratio);if(canvas.width!==X||canvas.height!==Y){canvas.width=X;canvas.height=Y}gl.viewport(0,0,X,Y);gl.clearColor(0,0,0,0);gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT);
  let follow=1-Math.exp(-dt*10);heading+=wrap(k.h+k.slide*.47-heading)*follow;
  let sn=sin(heading),cs=cos(heading),g=grade(k.x,k.z,heading),back=7.3,F=Math.min(h*.84,w*.93),high=h*.34*back/F;
- let own=poseRoad(k),pitch=own.pitch+g*cos(own.pitch),co=cos(pitch),si=sin(pitch),behind=back*co+high*si;
+ let own=poseRoad(k),desired=(k.air?-.105:own.pitch)+g*cos(own.pitch);camPitch+=wrap(desired-camPitch)*(1-Math.exp(-dt*(segment(k).a.type==="loop"?29:11)));let pitch=wrap(camPitch),co=cos(pitch),si=sin(pitch),behind=back*co+high*si;
  gl.uniform3f(u.eye,k.x-sn*behind,height(k.x,k.z)+own.y+high*co-back*si,k.z-cs*behind);gl.uniform4f(u.cam,cs,sn,si,co);gl.uniform2f(u.lens,2*F/w,2*F/h);
  place(road);function model(key,fn){if(!models.has(key))models.set(key,make(fn));return models.get(key)}
  function visible(a){let dx=a.x-k.x,dz=a.z-k.z;return (Math.abs(pitch)>.6||dx*sn+dz*cs> -5)&&dx*dx+dz*dz<170*170}
