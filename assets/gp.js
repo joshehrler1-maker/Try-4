@@ -197,14 +197,17 @@ function step(dt,inputs){
  let drift=!k.air&&a.d&&k.v>16&&Math.abs(a.s)>.1;
  if(drift)k.charge=Math.min(2,k.charge+dt);else{if(k.charge>.55)emitFX("drift",13,k);if(k.charge>.55)k.boost=Math.max(k.boost,k.charge*.6);k.charge=0}
  let off=!W.bowl&&Math.abs((k.x-p.x)*cos(p.h)-(k.z-p.z)*sin(p.h))>12;
- let cap=k.stun?6:a.b?-10:k.boost?(W.bowl?56:MAX):off?32:Math.min(MAX,top-12*grade(k.x,k.z,k.h));
- k.v+=lim(cap-k.v,-(W.bowl?38:66)*dt,(W.bowl?(k.boost?44:19-k.c*.8):(k.boost?68:31-k.c*1.1))*dt);
+ let throttle=k.bot?1:lim(Number(a.g)||0,0,1),coast=!throttle&&!a.b&&!k.boost;
+ let cap=a.b?-10:k.stun?Math.min(6,Math.max(0,k.v)):coast?0:k.boost?(W.bowl?56:MAX):off?32:Math.min(MAX,top-12*grade(k.x,k.z,k.h));
+ if(throttle&&!k.boost&&!a.b&&!k.stun)cap*=throttle;
+ if(coast&&!k.stun){let drag=(off?22:4)+Math.abs(k.v)*.075;k.v+=lim(-k.v,-drag*dt,drag*dt)}
+ else k.v+=lim(cap-k.v,-(W.bowl?38:66)*dt,(W.bowl?(k.boost?44:19-k.c*.8):(k.boost?68:31-k.c*1.1))*dt);
  k.turn+=((a.s||0)-k.turn)*(1-Math.exp(-dt*(k.bot?10:!a.s||k.turn*a.s<0?22:15)));
  k.h+=(k.air?.63:1)*k.turn*(2.02-.045*k.c)*(drift?1.32:1)*(W.bowl?1:1-.23*lim((k.v-45)/58,0,1))*lim(k.v/9,-1,1)*dt;
  k.slide+=((drift?-.42:-.06)*k.turn-k.slide)*(1-Math.exp(-dt*(drift?4:8)));
  k.x+=sin(k.h+k.slide)*k.v*dt;k.z+=cos(k.h+k.slide)*k.v*dt;
  if(W.bowl){for(let a of islands){let d=dist(k,a);if(d<6&&d>.001){k.x=a.x+(k.x-a.x)*6.1/d;k.z=a.z+(k.z-a.z)*6.1/d;k.h+=.13;k.v*=.91}}let r=Math.hypot(k.x,k.z);if(r>70){k.x*=69/r;k.z*=69/r;k.h=angle(k,{x:0,z:0})+.4;k.v*=.65}}
- else{let dx=next.x-p.x,dz=next.z-p.z;k.stall+=dt;
+ else{let dx=next.x-p.x,dz=next.z-p.z;k.stall=throttle?k.stall+dt:0;
  if((k.x-next.x)*dx+(k.z-next.z)*dz>=0&&dist(k,next)<24){k.q++;k.stall=0;if(next.lip){emitFX("launch",11,k);k.air=next.type==='glider'?2:1;k.airY=next.y;k.vy=k.air===2?19:12;if(k.air===2)k.boost=1.1}}
  else if(dist(k,p)>50||k.stall>7){Object.assign(k,{x:p.x,z:p.z,h:angle(p,next),v:4,stall:0,air:0,airY:0})}
  if(k.q>=3*N){k.end=W.time;W.finish??=W.time}}
@@ -453,7 +456,7 @@ function pulse(){if(active&&W.time>=0)queued=performance.now()+240}
 function clear(){keys.clear();touch.clear();pointer=null;analog=queued=0;displayed=null;padHeld=true;buttons.forEach(b=>b.classList.remove('down'));$('hub').style.transform='';wheel.setAttribute('aria-valuenow','0')}
 window.onblur=()=>{pausedInput=true;clear()};window.onfocus=()=>pausedInput=false;
 document.addEventListener('visibilitychange',()=>{if(document.hidden)clear()});window.addEventListener('resize',clear);window.addEventListener('pagehide',clear);
-for(let id of ['steering','hand','response']){let el=$(id);try{el.selectedIndex=lim(parseInt(localStorage.getItem('gp.control.'+id))||0,0,el.options.length-1)}catch{}el.onchange=()=>{layout();try{localStorage.setItem('gp.control.'+id,el.selectedIndex)}catch{}}}
+for(let id of ['steering','hand','response','throttle']){let el=$(id);try{el.selectedIndex=lim(parseInt(localStorage.getItem('gp.control.'+id))||0,0,el.options.length-1)}catch{}el.onchange=()=>{layout();try{localStorage.setItem('gp.control.'+id,el.selectedIndex)}catch{}}}
 function layout(){clear();wheel.hidden=val('steering')===1;$('arrows').hidden=!wheel.hidden;$('deck').classList.toggle('mirror',val('hand')===1)}layout();
 function curve(v,dz){if(!Number.isFinite(v))return 0;return Math.sign(v)*lim((Math.abs(v)-dz)/(1-dz),0,1)**[1.18,1.68,.84][val('response')]}
 wheel.onpointerdown=e=>{if(pointer!==null||e.button!==0)return;let rect=wheel.getBoundingClientRect();mid=rect.left+rect.width*.5;reach=rect.width*.5-22;pointer=e.pointerId;wheel.setPointerCapture(pointer);wheel.onpointermove(e)};
@@ -461,15 +464,19 @@ wheel.onpointermove=e=>{if(pointer===e.pointerId)analog=curve((e.clientX-mid)/re
 wheel.onpointerup=wheel.onpointercancel=wheel.onlostpointercapture=e=>{if(pointer===e.pointerId){analog=0;pointer=null}};
 $('deck').oncontextmenu=e=>e.preventDefault();
 for(let btn of buttons){btn.onpointerdown=e=>{if(e.button!==0)return;btn.setPointerCapture(e.pointerId);touch.set(e.pointerId,btn.dataset.k);if(btn.dataset.k===' ')pulse()};btn.onlostpointercapture=btn.onpointercancel=btn.onpointerup=e=>touch.delete(e.pointerId)}
-const binds={KeyA:'ArrowLeft',KeyD:'ArrowRight',KeyS:'ArrowDown',ShiftLeft:'Shift',ShiftRight:'Shift',Space:' '};
-window.onkeydown=e=>{let k=binds[e.code]||e.key;if(active&&['ArrowLeft','ArrowRight','ArrowDown',' ','Shift'].includes(k)){keys.add(e.code||k);if(k===' '&&!e.repeat)pulse();e.preventDefault()}};window.onkeyup=e=>keys.delete(e.code||e.key);
+$('gas').onpointermove=e=>{if(!touch.has(e.pointerId)||!$('gas').hasPointerCapture(e.pointerId))return;let r=$('drift').getBoundingClientRect();touch.set(e.pointerId,e.clientX>=r.left-2&&e.clientX<=r.right+2&&e.clientY>=r.top-6&&e.clientY<=r.bottom+6?'gasDrift':'ArrowUp')};
+const binds={KeyW:'ArrowUp',KeyA:'ArrowLeft',KeyD:'ArrowRight',KeyS:'ArrowDown',ShiftLeft:'Shift',ShiftRight:'Shift',Space:' '};
+window.onkeydown=e=>{let k=binds[e.code]||e.key;if(active&&['ArrowUp','ArrowLeft','ArrowRight','ArrowDown',' ','Shift'].includes(k)){keys.add(e.code||k);if(k===' '&&!e.repeat)pulse();e.preventDefault()}};window.onkeyup=e=>keys.delete(e.code||e.key);
 function input(){let held=new Set([...keys].map(k=>binds[k]||k));touch.forEach(k=>held.add(k));let pad=null;try{if(!pausedInput&&!document.hidden)pad=Array.from(navigator.getGamepads?.()||[]).find(p=>p?.connected&&p.mapping==='standard')}catch{}
  let press=i=>Boolean(pad?.buttons[i]?.pressed);if(press(0)&&!padHeld)pulse();padHeld=press(0);
  if(press(14))held.add('ArrowLeft');if(press(15))held.add('ArrowRight');if(press(5))held.add('Shift');if(press(6)||pad?.buttons[6]?.value>.2)held.add('ArrowDown');
+ if(held.has('gasDrift')){held.add('ArrowUp');held.add('Shift')}
+ let g=held.has('ArrowUp')||val('throttle')===1||press(12)?1:lim(((pad?.buttons[7]?.value||0)-.04)/.96,0,1);
+ if(held.has('ArrowDown')||document.hidden)g=0;if(g)held.add('ArrowUp');else held.delete('ArrowUp');
  let digital=+held.has('ArrowRight')-held.has('ArrowLeft'),s=pointer!==null?analog:held.has('ArrowLeft')||held.has('ArrowRight')?digital:curve(pad?.axes[0]||0,.13),u=queued>performance.now();
  let n=Math.round(s*100);if(n!==displayed){displayed=n;$('hub').style.transform='translateX('+s*(wheel.clientWidth*.5-22)+'px)';wheel.setAttribute('aria-valuenow',n)}
  buttons.forEach(b=>b.classList.toggle('down',held.has(b.dataset.k)));$('drift').classList.toggle('charged',W.k[me].charge>.55);
- return {s,d:held.has('Shift'),b:held.has('ArrowDown'),u}}
+ return {s,g,d:held.has('Shift'),b:held.has('ArrowDown'),u}}
 function show(v){if(active!==v){clear();active=v;pitMixer.state(v);if(!v)musicStop()}$('play').hidden=!v;$('menu').hidden=v}
 const say=s=>$('status').textContent=s,send=(c,m)=>{if(c?.open&&(c.dataChannel?.bufferedAmount||0)<64000)c.send(m)},all=m=>clients.forEach((i,c)=>send(c,m));
 function lobby(){say('Room '+room+' · '+grid.filter(Boolean).length+' drivers · remaining seats use bots')}
@@ -485,12 +492,12 @@ async function network(join){
  room=join?$('code').value.trim().toLowerCase():crypto.randomUUID().slice(0,8);if(!/^[0-9a-f]{8}$/.test(room)){say('Enter the eight-character host code');return}
  let token=++seq,live=()=>token===seq,fail=()=>{if(live())exit('Room unavailable or disconnected. Retry or play solo.')};pending=true;say('Connecting…');$('start').disabled=true;setTimeout(()=>{if(live()&&pending)fail()},18000);
  try{if(!window.Peer)await new Promise((res,rej)=>{let s=document.createElement('script');s.src='https://cdn.jsdelivr.net/npm/peerjs@1.5.5/dist/peerjs.min.js';s.onload=res;s.onerror=rej;document.head.append(s)});if(!live())return;
- let id='pawtopia-gp-v5-'+room;peer=new Peer(join?undefined:id,{config:{iceServers:[{urls:'stun:stun.l.google.com:19302'}]}});guest=join;peer.on('error',fail);peer.on('disconnected',fail);
+ let id='pawtopia-gp-v6-'+room;peer=new Peer(join?undefined:id,{config:{iceServers:[{urls:'stun:stun.l.google.com:19302'}]}});guest=join;peer.on('error',fail);peer.on('disconnected',fail);
  peer.on('connection',c=>{if(!live()||join||active||clients.size>=11){c.close();return}
  let i=1;while([...clients.values()].includes(i))i++;clients.set(c,i);
  function remove(){if(!live()||!clients.has(c))return;clients.delete(c);grid[i]=null;inputs[i]=null;if(active)W.k[i].bot=true;lobby()}
  c.on('close',remove);c.on('error',remove);setTimeout(()=>{if(live()&&clients.has(c)&&!grid[i]){remove();c.close()}},12000);
- c.on('data',m=>{if(!live()||!clients.has(c)||!m)return;if(!grid[i]){if(active||![m.d,m.c].every(n=>Number.isInteger(n)&&n>=0&&n<8)){remove();c.close();return}grid[i]={d:m.d,c:m.c};send(c,{slot:i});lobby()}else if(Number.isFinite(m.s)&&Math.abs(m.s)<=1){inputs[i]={s:m.s,d:m.d===true,b:m.b===true,u:active&&W.time>=0&&(m.u===true||inputs[i]?.u===true)};stamp[i]=performance.now()}})});
+ c.on('data',m=>{if(!live()||!clients.has(c)||!m)return;if(!grid[i]){if(active||![m.d,m.c].every(n=>Number.isInteger(n)&&n>=0&&n<8)){remove();c.close();return}grid[i]={d:m.d,c:m.c};send(c,{slot:i});lobby()}else if(Number.isFinite(m.s)&&Math.abs(m.s)<=1){inputs[i]={s:m.s,g:Number.isFinite(m.g)?lim(m.g,0,1):0,d:m.d===true,b:m.b===true,u:active&&W.time>=0&&(m.u===true||inputs[i]?.u===true)};stamp[i]=performance.now()}})});
  peer.on('open',()=>{if(!live())return;if(!join){pending=false;grid[0]=choice();$('start').disabled=false;lobby();return}
  up=peer.connect(id,{reliable:true,serialization:'json'});up.on('open',()=>send(up,choice()));up.on('error',fail);up.on('close',fail);up.on('data',m=>{if(!live()||!m)return;if(Number.isInteger(m.slot)&&m.slot>0&&m.slot<12){me=m.slot;pending=false;connected=true;$('driver').disabled=$('car').disabled=true;say('Seat #'+(me+1)+' · waiting for host');return}
  if(!connected)return;if(typeof m.result==='string'){result(m.result.slice(0,800));return}
