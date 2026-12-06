@@ -16,7 +16,7 @@ jobs:
           mkdir -p assets/gp-music
           python3 - <<'PY'
           import subprocess as sp,urllib.parse,os
-          songs=["The Show Must Be Go","In Your Arms","Beachfront Celebration","Cipher","Mechanolith","Desert City","Hyperfun","Monkeys Spinning Monkeys","The Pyre","EDM Detection Mode","Call to Adventure","Galactic Rap","Five Armies"]
+          songs=["The Show Must Be Go","In Your Arms","Beachfront Celebration","The Complex","Mechanolith","Desert City","Hyperfun","Monkeys Spinning Monkeys","The Pyre","EDM Detection Mode","Call to Adventure","Galactic Rap","Five Armies"]
           for i,name in enumerate(songs):
             path=f'assets/gp-music/{i}.mp3'
             if os.path.isfile(path):continue
@@ -32,6 +32,7 @@ jobs:
           PY
           git config user.name 'github-actions[bot]'
           git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
-          git add assets/gp-music
+          ffmpeg -v error -i mural-source.png -vf scale=1536:1024 -q:v 3 assets/gp-decor/heroes.jpg
+          git add assets/gp-music assets/gp-decor/heroes.jpg
           git commit -m 'Pack credited music loops from Incompetech'
           git push origin HEAD:codex/gp-recorded-music
