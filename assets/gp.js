@@ -60,13 +60,13 @@ function step(dt,inputs){
  if(k.bot){let goal=W.bowl?(k.item>=0?target(k):boxes.reduce((a,b,i)=>W.cool[i]<=W.time&&dist(k,b)<dist(k,a)?b:a,{x:999,z:999})):offset(path[(q+2)%N],(k.slot%3-1)*2);
  let err=wrap(angle(k,goal||next)-k.h);a={s:lim(err*2.8,-1,1),u:!W.bowl||dist(k,target(k)||k)<42};top*=[.69,.85,1][W.difficulty]*(1-.17*Math.min(1,Math.abs(err)))}
  for(let key of ['boost','shield','stun','immune','mag'])k[key]=Math.max(0,k[key]-dt);
- if(a.u)fire(k);
+ if(a.u){fire(k);if(!k.bot)a.u=false}
  let drift=a.d&&k.v>16&&Math.abs(a.s)>.1;
  if(drift)k.charge=Math.min(2,k.charge+dt);else{if(k.charge>.55)k.boost=Math.max(k.boost,k.charge*.6);k.charge=0}
  let off=!W.bowl&&Math.abs((k.x-p.x)*cos(p.h)-(k.z-p.z)*sin(p.h))>12;
  let cap=k.stun?6:a.b?-10:k.boost?56:off?16:top-12*grade(k.x,k.z,k.h);
  k.v+=lim(cap-k.v,-38*dt,(k.boost?44:19-k.c*.8)*dt);
- k.turn+=((a.s||0)-k.turn)*(1-Math.exp(-dt*10));
+ k.turn+=((a.s||0)-k.turn)*(1-Math.exp(-dt*(k.bot?10:!a.s||k.turn*a.s<0?22:15)));
  k.h+=k.turn*(2.02-.045*k.c)*(drift?1.32:1)*lim(k.v/9,-1,1)*dt;
  k.slide+=((drift?-.42:-.06)*k.turn-k.slide)*(1-Math.exp(-dt*(drift?4:8)));
  k.x+=sin(k.h+k.slide)*k.v*dt;k.z+=cos(k.h+k.slide)*k.v*dt;
@@ -213,10 +213,29 @@ const val=id=>$(id).selectedIndex,choice=()=>({d:val('driver'),c:val('car')});
 function garage(){let c=$('garage').getContext('2d');c.clearRect(0,0,160,140);sprite(c,val('driver'),val('car'),80,138,145);$('info').textContent=(133+Math.round(val('car')*2.34))+' km/h · Grip '+(8-val('car'));$('track').disabled=val('eventMode')===2}
 $('driver').onchange=()=>{$('car').selectedIndex=val('driver');garage()};$('car').onchange=$('eventMode').onchange=garage;garage();
 let active=false,keys=new Set(),touch=new Map(),peer=null,up=null,clients=new Map(),inputs=[],stamp=[],guest=false,room='',seq=0,lastNet=0,pending=false,connected=false,lastSnap=0,old=null;
-function clear(){keys.clear();touch.clear()}window.onblur=clear;
-for(let btn of document.querySelectorAll('[data-k]')){btn.onpointerdown=e=>{btn.setPointerCapture(e.pointerId);touch.set(e.pointerId,btn.dataset.k)};btn.onlostpointercapture=btn.onpointercancel=btn.onpointerup=e=>touch.delete(e.pointerId)}
-window.onkeydown=e=>{if(active&&['ArrowLeft','ArrowRight','ArrowDown',' ','Shift'].includes(e.key)){keys.add(e.key);e.preventDefault()}};window.onkeyup=e=>keys.delete(e.key);
-function input(){let has=k=>keys.has(k)||[...touch.values()].includes(k);return {s:+has('ArrowRight')-has('ArrowLeft'),d:has('Shift'),b:has('ArrowDown'),u:has(' ')}}
+const wheel=$('wheel'),buttons=[...document.querySelectorAll('[data-k]')];
+let pointer=null,analog=0,reach=40,mid=0,displayed=null,queued=0,padHeld=false,pausedInput=false;
+function pulse(){if(active&&W.time>=0)queued=performance.now()+240}
+function clear(){keys.clear();touch.clear();pointer=null;analog=queued=0;displayed=null;padHeld=true;buttons.forEach(b=>b.classList.remove('down'));$('hub').style.transform='';wheel.setAttribute('aria-valuenow','0')}
+window.onblur=()=>{pausedInput=true;clear()};window.onfocus=()=>pausedInput=false;
+document.addEventListener('visibilitychange',()=>{if(document.hidden)clear()});window.addEventListener('resize',clear);window.addEventListener('pagehide',clear);
+for(let id of ['steering','hand','response']){let el=$(id);try{el.selectedIndex=lim(parseInt(localStorage.getItem('gp.control.'+id))||0,0,el.options.length-1)}catch{}el.onchange=()=>{layout();try{localStorage.setItem('gp.control.'+id,el.selectedIndex)}catch{}}}
+function layout(){clear();wheel.hidden=val('steering')===1;$('arrows').hidden=!wheel.hidden;$('deck').classList.toggle('mirror',val('hand')===1)}layout();
+function curve(v,dz){if(!Number.isFinite(v))return 0;return Math.sign(v)*lim((Math.abs(v)-dz)/(1-dz),0,1)**[1.18,1.68,.84][val('response')]}
+wheel.onpointerdown=e=>{if(pointer!==null||e.button!==0)return;let rect=wheel.getBoundingClientRect();mid=rect.left+rect.width*.5;reach=rect.width*.5-22;pointer=e.pointerId;wheel.setPointerCapture(pointer);wheel.onpointermove(e)};
+wheel.onpointermove=e=>{if(pointer===e.pointerId)analog=curve((e.clientX-mid)/reach,.055)};
+wheel.onpointerup=wheel.onpointercancel=wheel.onlostpointercapture=e=>{if(pointer===e.pointerId){analog=0;pointer=null}};
+$('deck').oncontextmenu=e=>e.preventDefault();
+for(let btn of buttons){btn.onpointerdown=e=>{if(e.button!==0)return;btn.setPointerCapture(e.pointerId);touch.set(e.pointerId,btn.dataset.k);if(btn.dataset.k===' ')pulse()};btn.onlostpointercapture=btn.onpointercancel=btn.onpointerup=e=>touch.delete(e.pointerId)}
+const binds={KeyA:'ArrowLeft',KeyD:'ArrowRight',KeyS:'ArrowDown',ShiftLeft:'Shift',ShiftRight:'Shift',Space:' '};
+window.onkeydown=e=>{let k=binds[e.code]||e.key;if(active&&['ArrowLeft','ArrowRight','ArrowDown',' ','Shift'].includes(k)){keys.add(e.code||k);if(k===' '&&!e.repeat)pulse();e.preventDefault()}};window.onkeyup=e=>keys.delete(e.code||e.key);
+function input(){let held=new Set([...keys].map(k=>binds[k]||k));touch.forEach(k=>held.add(k));let pad=null;try{if(!pausedInput&&!document.hidden)pad=Array.from(navigator.getGamepads?.()||[]).find(p=>p?.connected&&p.mapping==='standard')}catch{}
+ let press=i=>Boolean(pad?.buttons[i]?.pressed);if(press(0)&&!padHeld)pulse();padHeld=press(0);
+ if(press(14))held.add('ArrowLeft');if(press(15))held.add('ArrowRight');if(press(5))held.add('Shift');if(press(6)||pad?.buttons[6]?.value>.2)held.add('ArrowDown');
+ let digital=+held.has('ArrowRight')-held.has('ArrowLeft'),s=pointer!==null?analog:held.has('ArrowLeft')||held.has('ArrowRight')?digital:curve(pad?.axes[0]||0,.13),u=queued>performance.now();
+ let n=Math.round(s*100);if(n!==displayed){displayed=n;$('hub').style.transform='translateX('+s*(wheel.clientWidth*.5-22)+'px)';wheel.setAttribute('aria-valuenow',n)}
+ buttons.forEach(b=>b.classList.toggle('down',held.has(b.dataset.k)));$('drift').classList.toggle('charged',W.k[me].charge>.55);
+ return {s,d:held.has('Shift'),b:held.has('ArrowDown'),u}}
 function show(v){if(active!==v)clear();active=v;$('play').hidden=!v;$('menu').hidden=v}
 const say=s=>$('status').textContent=s,send=(c,m)=>{if(c?.open&&(c.dataChannel?.bufferedAmount||0)<64000)c.send(m)},all=m=>clients.forEach((i,c)=>send(c,m));
 function lobby(){say('Room '+room+' · '+grid.filter(Boolean).length+' drivers · remaining seats use bots')}
@@ -237,7 +256,7 @@ async function network(join){
  let i=1;while([...clients.values()].includes(i))i++;clients.set(c,i);
  function remove(){if(!live()||!clients.has(c))return;clients.delete(c);grid[i]=null;inputs[i]=null;if(active)W.k[i].bot=true;lobby()}
  c.on('close',remove);c.on('error',remove);setTimeout(()=>{if(live()&&clients.has(c)&&!grid[i]){remove();c.close()}},12000);
- c.on('data',m=>{if(!live()||!clients.has(c)||!m)return;if(!grid[i]){if(active||![m.d,m.c].every(n=>Number.isInteger(n)&&n>=0&&n<8)){remove();c.close();return}grid[i]={d:m.d,c:m.c};send(c,{slot:i});lobby()}else if([-1,0,1].includes(m.s)){inputs[i]={s:m.s,d:m.d===true,b:m.b===true,u:m.u===true};stamp[i]=performance.now()}})});
+ c.on('data',m=>{if(!live()||!clients.has(c)||!m)return;if(!grid[i]){if(active||![m.d,m.c].every(n=>Number.isInteger(n)&&n>=0&&n<8)){remove();c.close();return}grid[i]={d:m.d,c:m.c};send(c,{slot:i});lobby()}else if(Number.isFinite(m.s)&&Math.abs(m.s)<=1){inputs[i]={s:m.s,d:m.d===true,b:m.b===true,u:active&&W.time>=0&&(m.u===true||inputs[i]?.u===true)};stamp[i]=performance.now()}})});
  peer.on('open',()=>{if(!live())return;if(!join){pending=false;grid[0]=choice();$('start').disabled=false;lobby();return}
  up=peer.connect(id,{reliable:true,serialization:'json'});up.on('open',()=>send(up,choice()));up.on('error',fail);up.on('close',fail);up.on('data',m=>{if(!live()||!m)return;if(Number.isInteger(m.slot)&&m.slot>0&&m.slot<12){me=m.slot;pending=false;connected=true;$('driver').disabled=$('car').disabled=true;say('Seat #'+(me+1)+' · waiting for host');return}
  if(!connected)return;if(typeof m.result==='string'){result(m.result.slice(0,800));return}
@@ -247,8 +266,8 @@ async function network(join){
 $('host').onclick=()=>network(false);$('join').onclick=()=>network(true);
 let prior=null;let prev=performance.now(),acc=0;
 function frame(now){requestAnimationFrame(frame);let dt=lim((now-prev)/1000,0,.12);prev=now;if(!active)return;
- if(!guest){inputs[0]=input();clients.forEach(i=>{if(now-stamp[i]>600)inputs[i]=null});acc+=dt;while(acc>=1/60){prior={path,k:W.k.map(a=>({x:a.x,z:a.z,h:a.h}))};step(1/60,inputs);acc-=1/60}if(W.done){finish();return}}
- if(now-lastNet>=48){lastNet=now;if(guest)send(up,input());else if(clients.size)all(JSON.parse(JSON.stringify(W,(k,v)=>typeof v==='number'?Math.round(v*1000)/1000:v)))}
+ const drive=input();if(!guest){inputs[0]=drive;clients.forEach(i=>{if(now-stamp[i]>600)inputs[i]=null});acc+=dt;while(acc>=1/60){prior={path,k:W.k.map(a=>({x:a.x,z:a.z,h:a.h}))};step(1/60,inputs);queued=0;acc-=1/60}if(W.done){finish();return}}
+ if(now-lastNet>=(guest?30:48)){lastNet=now;if(guest){if(up?.open&&(up.dataChannel?.bufferedAmount||0)<64000){send(up,drive);queued=0}}else if(clients.size)all(JSON.parse(JSON.stringify(W,(k,v)=>typeof v==='number'?Math.round(v*1000)/1000:v)))}
  if(guest&&now-lastSnap>12000){exit('Host stopped responding');return}
  let from=guest?old:prior?.path===path?prior:null;if(from){let next=W,u=guest?lim((now-lastSnap)/54,0,1):acc*60;W={...next,k:next.k.map((a,i)=>{let b=from.k[i];if(dist(a,b)>15)return a;return {...a,x:b.x+(a.x-b.x)*u,z:b.z+(a.z-b.z)*u,h:b.h+wrap(a.h-b.h)*u}})};draw();W=next}else draw()}
 requestAnimationFrame(frame);
