@@ -2367,6 +2367,9 @@
     p.vx=p.vy=0;
     p.on=true;
     p.jumps=0;
+    p.jumpBuffer=0;
+    p.coyote=0;
+    p.jumpCut=false;
     p.ledgeGrip=null;
   }
   function hostileShotTouchesPlayer(fromX,toX,y,p) {
