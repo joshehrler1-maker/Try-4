@@ -1159,12 +1159,14 @@ for(let btn of buttons){btn.onpointerdown=e=>{if(e.button!==0)return;btn.setPoin
 $('gas').onpointermove=e=>{if(!touch.has(e.pointerId)||!$('gas').hasPointerCapture(e.pointerId))return;let r=$('drift').getBoundingClientRect();touch.set(e.pointerId,e.clientX>=r.left-2&&e.clientX<=r.right+2&&e.clientY>=r.top-6&&e.clientY<=r.bottom+6?'gasDrift':'ArrowUp')};
 const binds={KeyW:'ArrowUp',KeyA:'ArrowLeft',KeyD:'ArrowRight',KeyS:'ArrowDown',ShiftLeft:'Shift',ShiftRight:'Shift',Space:' '};
 window.onkeydown=e=>{let k=binds[e.code]||e.key;if(active&&['ArrowUp','ArrowLeft','ArrowRight','ArrowDown',' ','Shift'].includes(k)){keys.add(e.code||k);if(k===' '&&!e.repeat)pulse();e.preventDefault()}};window.onkeyup=e=>keys.delete(e.code||e.key);
-function input(){let held=new Set([...keys].map(k=>binds[k]||k));touch.forEach(k=>held.add(k));let pad=null;try{if(!pausedInput&&!document.hidden)pad=Array.from(navigator.getGamepads?.()||[]).find(p=>p?.connected&&p.mapping==='standard')}catch{}
+function input(){
+ if(pausedInput||document.hidden)return {s:0,g:0,d:false,b:false,u:false};
+ let held=new Set([...keys].map(k=>binds[k]||k));touch.forEach(k=>held.add(k));let pad=null;try{pad=Array.from(navigator.getGamepads?.()||[]).find(p=>p?.connected&&p.mapping==='standard')}catch{}
  let press=i=>Boolean(pad?.buttons[i]?.pressed);if(press(0)&&!padHeld)pulse();padHeld=press(0);
  if(press(14))held.add('ArrowLeft');if(press(15))held.add('ArrowRight');if(press(5))held.add('Shift');if(press(6)||pad?.buttons[6]?.value>.2)held.add('ArrowDown');
  if(held.has('gasDrift')){held.add('ArrowUp');held.add('Shift')}
  let g=held.has('ArrowUp')||val('throttle')===1||press(12)?1:lim(((pad?.buttons[7]?.value||0)-.04)/.96,0,1);
- if(held.has('ArrowDown')||document.hidden)g=0;if(g)held.add('ArrowUp');else held.delete('ArrowUp');
+ if(held.has('ArrowDown'))g=0;if(g)held.add('ArrowUp');else held.delete('ArrowUp');
  let digital=+held.has('ArrowRight')-held.has('ArrowLeft'),s=pointer!==null?analog:held.has('ArrowLeft')||held.has('ArrowRight')?digital:curve(pad?.axes[0]||0,.13),u=queued>performance.now();
  let n=Math.round(s*100);if(n!==displayed){displayed=n;$('hub').style.transform='translateX('+s*(wheel.clientWidth*.5-22)+'px)';wheel.setAttribute('aria-valuenow',n)}
  buttons.forEach(b=>b.classList.toggle('down',held.has(b.dataset.k)));$('drift').classList.toggle('charged',W.k[me].charge>.55);
@@ -1321,7 +1323,8 @@ function score(){let i=active?(W.bowl?12:W.id):val('eventMode')===2?12:val('even
 $('musicRace').onclick=$('musicGarage').onclick=()=>{if(musicOn)musicStop();else musicOn=true;score()};
 document.addEventListener('visibilitychange',()=>{if(document.hidden){playing=-1;token++;music.pause()}else score()});window.addEventListener('pagehide',musicStop);setInterval(score,120);score();
 
-let panel='title',mode=0,trail=[],raceFormat=0;
+let panel='title',mode=0,trail=[],menuIndex=0,raceFormat=0;
+history.replaceState({...history.state,gpMenu:panel,gpIndex:0},'');
 const modes=['Solo race','Solo battle','Multiplayer race','Multiplayer battle'];
 function roomButtons(){
  let multi=mode>=2,hosting=multi&&peer&&!guest&&!pending;
@@ -1353,13 +1356,22 @@ $('podium').onpointerdown=e=>{if(e.isPrimary){down=[e.pointerId,e.clientX,e.clie
 $('spin').onclick=()=>{spinOn=!spinOn;$('spin').textContent=spinOn?'Pause rotation':'Rotate vehicle';redrawStudio()};still.addEventListener('change',()=>{spinOn=!still.matches;if(panel==='fleet')pick(highlight)});document.addEventListener('visibilitychange',redrawStudio);window.addEventListener('resize',redrawStudio);
 $('take').onclick=()=>{$('car').selectedIndex=highlight;garage();openPanel('setup')};
 function openPanel(to,push=true,restore=null){
- if(push&&to!==panel){trail.push({panel,el:document.activeElement,y:scrollY});history.pushState({gpMenu:to},'','#'+to)}
+ if(push&&to!==panel){
+  trail.length=menuIndex;
+  trail[menuIndex]={panel,el:document.activeElement,y:scrollY};
+  history.pushState({gpMenu:to,gpIndex:++menuIndex},'','#'+to)
+ }
  panel=to;for(let id of ['title','events','fleet','setup','options'])$(id+'Panel').hidden=id!==to;
  if(to==='fleet')pick(val('car'));let target=to==='options'?$('botPref'):$('fields');if($('difficulty').parentElement!==target)target.append($('difficulty'));
  roomButtons();if(!active){let focus=restore?.el||$(to+'Panel').querySelector('h1,h2');if(focus){if(/^H[12]$/.test(focus.tagName))focus.tabIndex=-1;focus.focus({preventScroll:true})}window.scrollTo(0,restore?.y||0)}
 }
-function back(){if(trail.length)history.back();else openPanel('title',false)}
-window.addEventListener('popstate',()=>{if(active||panel==='setup'&&(peer||pending))exit('Room closed');let prev=trail.pop();openPanel(prev?.panel||'title',false,prev)});
+function back(){if(menuIndex>0)history.back();else openPanel('title',false)}
+window.addEventListener('popstate',e=>{
+ if(active||panel==='setup'&&(peer||pending))exit('Room closed');
+ trail[menuIndex]={panel,el:document.activeElement,y:scrollY};
+ menuIndex=e.state?.gpIndex??0;
+ openPanel(e.state?.gpMenu||'title',false,trail[menuIndex])
+});
 window.addEventListener('keydown',e=>{if(e.key==='Escape'&&!active&&panel!=='title'){e.preventDefault();back()}});
 $('enter').onclick=()=>openPanel('events');$('opt').onclick=()=>openPanel('options');
 document.querySelectorAll('[data-options]').forEach(b=>b.onclick=()=>openPanel('options'));document.querySelectorAll('[data-back]').forEach(b=>b.onclick=back);
