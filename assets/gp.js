@@ -81,11 +81,78 @@ const turnPlans=[
  [1.05,[0,92,32,0],[0,-84,38,0]], [1.27,[0,-77,43,0],[0,37,-91,0]],
  [1.12,[0,45,88,0],[0,-63,-96,0]], [1.32,[0,-88,58,0],[0,104,-37,0]]
 ];
+// Each circuit has its own pavement, shoulder, curb paint and inlaid markings.
+const roadFinishes=[
+ ['#735249','#583d38','#e0ad65','brick'], ['#685866','#544753','#ed9db6','petal'],
+ ['#69777a','#485762','#f0c988','plank'], ['#52476a','#413858','#c3a0f0','diamond'],
+ ['#565964','#3e414c','#ed9862','plate'], ['#aa8055','#8b6644','#f9d38a','sand'],
+ ['#70869b','#536b82','#d9f4ff','ice'], ['#625e49','#444a38','#a7cb78','leaf'],
+ ['#565e70','#3e495a','#f4af79','beacon'], ['#383752','#2c2a46','#88edf0','neon'],
+ ['#777592','#5f5b77','#eddaab','tile'], ['#4c526e','#363d58','#b4c6f2','orbit']
+];
+function roadDetails(id,i,segment,mark){
+ const [,edge,ink,style]=roadFinishes[id];
+ if(segment.gridSlot!=null){
+   const lane=gridLane(segment.gridSlot);
+   mark(0,.08,lane-1.25,lane+1.25,'#f9f3db');
+   for(const d of [-1.25,1.1])mark(0,.46,lane+d,lane+d+.15,'#f9f3db');
+ }
+ if(segment.type||segment.gridZone)return;
+ for(const side of [-1,1]){
+   const band=(from,to,left,right,color)=>mark(from,to,side*left,side*right,color);
+   if(style==='brick'||style==='tile'||style==='plank'||style==='plate'){
+     band(.04,.07,0,11.5,edge);
+     if(style!=='plank')band(.07,.95,i%2?4:7,(i%2?4:7)+.10,edge);
+     if(style==='plate')band(.16,.25,10,10.4,ink);
+   }else if(style==='neon'||style==='orbit'||style==='beacon'){
+     band(.06,style==='neon'?.92:.52,10.4,10.58,ink);
+     if(i%3===0)band(.08,.2,style==='orbit'?8.8:9.6,10.4,ink);
+   }else if(i%3===0){
+     const center=style==='sand'?10.6:9.8;
+     const sizes=style==='ice'?[.12,.75,.12]:style==='leaf'?[.18,.44,.29]:style==='petal'?[.35,.48,.18]:style==='sand'?[.55,.34,.18]:[.18,.52,.18];
+     sizes.forEach((w,j)=>band(.18+j*.10,.28+j*.10,center-w,center+w,ink));
+   }
+ }
+}
+// Lateral coordinates are in road units so the painted bays follow the grid width.
+function gridLane(slot){return slot%2?4:-4}
+function buildStartingGrid(points){
+ const end=12,a=points[0],b=points[end],straight=[];
+ for(let j=0;j<32;j++){
+   const t=j/32,p={x:a.x+(b.x-a.x)*t,z:a.z+(b.z-a.z)*t,gridZone:true};
+   if(j>=2&&j<14)p.gridSlot=13-j;
+   straight.push(p);
+ }
+ return [...straight.slice(14),...points.slice(end),...straight.slice(0,14)];
+}
+function addCircuitRamp(points,id){
+ const total=points.length;
+ let best=null;
+ for(let i=Math.floor(total*.22);i<total-12;i++){
+   let length=0,j=i;
+   for(;j<total-1&&length<240;j++){
+     const p=points[j];
+     if(p.type||p.runway||p.gridZone||p.magnet)break;
+     length+=dist(p,points[j+1]);
+   }
+   if(length<180)continue;
+   const score=dist(points[i],points[j])/length;
+   if(!best||score>best.score)best={i,score};
+ }
+ if(!best)return;
+ const start=best.i,run=43+id%4*5;
+ let length=0;
+ for(let j=start;length<run;j++){
+   const p=points[j];p.type='jump';p.y=(4.5+id%4*.7)*(length/run)**1.4;
+   length+=dist(p,points[j+1]);
+   if(length>=run){const lip=points[j+1];Object.assign(lip,{type:'jump',lip:true,y:4.5+id%4*.7});p.pad=true}
+ }
+}
 function shapeGroundTurns(points,id){
  const runs=[];let first=0;
  for(let i=0;i<=points.length;i++){
    const p=points[i];
-   if(p&&!p.type&&!p.runway&&!p.magnet&&i>2&&i<points.length-3)continue;
+   if(p&&!p.gridZone&&!p.type&&!p.runway&&!p.magnet&&i>2&&i<points.length-3)continue;
    if(i-first>=15)runs.push({first:first+2,last:i-3});
    first=i+1;
  }
@@ -100,7 +167,18 @@ function shapeGroundTurns(points,id){
    }
    points[start].detour=end;
  }
- points.forEach((p,i)=>{p.width=p.type==='loop'||p.type==='screw'?1:plan[0]*(1+.09*sin(TAU*i/points.length*3+id))});
+ let length=0;
+ const distance=points.map((p,i)=>{const at=length;length+=dist(p,points[(i+1)%points.length]);return at});
+ const lastGrid=distance[points.findIndex(p=>!p.gridZone)-1];
+ const firstGrid=distance[points.length-14];
+ points.forEach((p,i)=>{
+   if(p.type==='loop'||p.type==='screw'){p.width=1;return}
+   const t=distance[i]/length;
+   const base=plan[0]*lim(1+.23*sin(TAU*t*(2+id%3)+id)+.13*cos(TAU*t*(5+id%2)-id),.72,1.42);
+   const gap=Math.max(0,Math.min(distance[i]-lastGrid,firstGrid-distance[i]));
+   const blend=lim(gap/85,0,1);
+   p.width=2*plan[0]+(base-2*plan[0])*blend*blend*(3-2*blend);
+ });
 }
 function routePoints(id,bowl){const N=bowl?120:360;
  const specs=[[240,190,2,.14,3],[195,255,4,.19,2],[290,165,3,.22,4],[215,220,5,.14,2],[270,200,3,.29,5],[285,185,2,.25,4],[190,280,4,.20,3],[220,220,3,.32,6],[310,170,2,.23,5],[235,245,4,.18,6],[260,230,5,.16,3],[245,270,3,.28,5]][id];
@@ -109,7 +187,7 @@ function routePoints(id,bowl){const N=bowl?120:360;
  if(bowl)return base;
  const types=['loop','jump','bridge','hairpin','glider'],out=[];
  for(let district=0;district<5;district++){
-  let type=types[(id+district*(1+Math.floor(id/5)))%5],start=district*72+13+(id*7+district*3)%10;
+  let type=types[(id+district*(1+Math.floor(id/5)))%5],start=district*72+(district===0?24:13)+(id*7+district*3)%10;
   out.push(...base.slice(district*72,start));
   let a=base[start],end=start+1,need=type==='loop'?32:type==='hairpin'?159:type==='bridge'?195+id%4*20:type==='jump'?52:96;
   while(dist(a,base[end])<need&&end<district*72+60)end++;
@@ -138,8 +216,10 @@ function routePoints(id,bowl){const N=bowl?120:360;
  let entry=out.findIndex(p=>p.type==='loop');
  for(let n=1;n<=9;n++){let a=out[entry-n];a.runway=n;}
  for(let j=1;j<out.length;j++)if(['loop','screw'].includes(out[j].type)&&out[j-1].type!==out[j].type){out[j-1].magnet=out[j].type;out[j-1].runway=1}
- shapeGroundTurns(out,id);
- return out;
+ const circuitPoints=buildStartingGrid(out);
+ addCircuitRamp(circuitPoints,id);
+ shapeGroundTurns(circuitPoints,id);
+ return circuitPoints;
 }
 const signatures=["Pendulum Spiral","Petal Ribbon","Regatta Wake","Prism Helix","Piston Twist","Scarab Ascent","Avalanche Curl","Fiddlehead Spin","Gale Roll","Voltage Coil","Crown Gyre","Orbital Transfer"];
 let shortcuts=[];
@@ -429,15 +509,15 @@ function circuit(id,bowl){path=routePoints(id,bowl);N=path.length;
  makeCut(id,bowl);venueScene=bowl?{pieces:[],rail:[]}:GPScenery.layout(id,path,shortcuts);decorate(bowl?12:id,bowl);landscape(id,bowl);
  if(!bowl){for(let a of scenery){let p=path[a.index],r=a.ht*.51;for(let n=0;!clearSite(a,r)&&n<100;n++)Object.assign(a,offset(p,(n%2?-1:1)*(18+r+Math.floor(n/2)*4)))}
  for(let z=0;z<5;z++){for(let i=Math.ceil(N*z/5)+4;i<N*(z+1)/5;i++){let p=path[i];if(p.type)continue;let a=offset(p,z%2?-29:29);if(clearSite(a,13)){exhibits.push({...a,kind:'mural',size:24,r:13,i});break}}}}
- boxes=bowl?Array.from({length:17},(_,i)=>({x:cos(i*TAU/8)*(i===16?0:i<8?48:23),z:sin(i*TAU/8)*(i===16?0:i<8?48:23)})):path.flatMap((p,i)=>!p.type&&i%30===15?[-7,0,7].map(d=>offset(p,d)):[]);
+ boxes=bowl?Array.from({length:17},(_,i)=>({x:cos(i*TAU/8)*(i===16?0:i<8?48:23),z:sin(i*TAU/8)*(i===16?0:i<8?48:23)})):path.flatMap((p,i)=>!p.gridZone&&!p.type&&i%30===15?[-7,0,7].map(d=>offset(p,d)):[]);
 }
 const islands=Array.from({length:4},(_,i)=>({x:32*cos(i*Math.PI/2+.38),z:32*sin(i*Math.PI/2+.38)}));
-function feature(i){if(path[i].type||path[i].runway)return "";let n=(i+W.id*3)%45;return n===16?'pad':n===24?'gate':''}
+function feature(i){if(path[i].gridZone||path[i].type||path[i].runway)return "";let n=(i+W.id*3)%45;return n===16?'pad':n===24?'gate':''}
 function featurePos(i){return offset(path[i],feature(i)==='pad'?((i+W.id)%3-1)*6:7*sin(W.time*(.7+.04*W.id)+i))}
 function offset(p,d){return {x:p.x+cos(p.h)*d,z:p.z-sin(p.h)*d}}
 function begin(id,bowl,difficulty){
  circuit(id,bowl);W={id,bowl,difficulty,time:-3,shots:[],cool:boxes.map(()=>0),done:false,finish:null,round,k:Array.from({length:12},(_,i)=>{
- let q=bowl?i*10:-Math.floor(i/3),p=path[(N+q)%N],pos=bowl?{x:p.x*.72,z:p.z*.72}:offset(p,(i%3-1)*5);
+ let q=bowl?i*10:-1-i,p=path[(N+q)%N],pos=bowl?{x:p.x*.72,z:p.z*.72}:offset(p,gridLane(i)*p.width);
  return {...pos,h:bowl?angle(pos,{x:0,z:0}):p.h,v:0,slide:0,turn:0,q,score:0,boost:0,shield:0,stun:0,immune:0,charge:0,item:bowl?3:-1,mag:0,slot:i,d:grid[i]?.d??i%8,c:grid[i]?.c??(i*3)%8,bot:!grid[i],end:null,stall:0}})};
 }
 function target(k){let best=null,s=Infinity;for(let a of W.k)if(a!==k&&a.end==null){let n=dist(k,a)*(W.bowl||Math.abs(wrap(angle(k,a)-k.h))<1.5?1:4);if(n<s){best=a;s=n}}return best}
@@ -883,7 +963,8 @@ let [ground,accent,deep]=gardens[W.id],theme=colors[W.id],pt=(p,d,y)=>{d*=p.widt
  if(W.bowl){block(0,-.24,0,76,.20,76,'#666981');for(let a of islands){block(a.x,1,a.z,4,1,4,dark,.94);block(a.x,5,a.z,2,4,2,white,.65);block(a.x,9,a.z,1.65,.8,1.65,gold);block(a.x,10.4,a.z,2,.65,2,'#dd475b',.1)}}
  for(let i=0;i<N;i++){let a=path[i],b=path[(i+1)%N];let strip=(a,b,l,r,y,t,c)=>quad(pt(a,l,y),pt(a,r,t),pt(b,r,t),pt(b,l,y),c);
  let cuts=W.bowl?3:1;for(let j=0;j<cuts;j++){let mix=u=>({width:(a.width||1)+((b.width||1)-(a.width||1))*u,bank:(a.bank||0)+wrap((b.bank||0)-(a.bank||0))*u,y:(a.lip?0:a.y||0)*(1-u)+(b.y||0)*u,pitch:(a.pitch||0)+wrap((b.pitch||0)-(a.pitch||0))*u,x:a.x+(b.x-a.x)*u,z:a.z+(b.z-a.z)*u,h:a.h+wrap(b.h-a.h)*u}),p=mix(j/cuts),q=mix((j+1)/cuts);
- if(!W.bowl){for(let v=-12;v<12;v+=4)strip(p,q,v,v+4,0,0,a.pad&&!a.lip?(a.type==='glider'?aqua:gold):a.type==='loop'?'#504076':a.type==='bridge'?'#765467':(v===-12||v===8)?'#414455':'#515365');
+ if(!W.bowl){for(let v=-12;v<12;v+=4)strip(p,q,v,v+4,0,0,a.pad&&!a.lip?(a.type==='glider'?aqua:gold):a.type==='loop'?'#504076':a.type==='bridge'?'#765467':roadFinishes[W.id][v===-12||v===8?1:0]);
+ roadDetails(W.id,i,a,(u,v,l,r,color)=>strip(mix(u),mix(v),l,r,.045,.045,color));
  if(a.type==='tunnel'){let top=12+W.id%4*1.4,roof=t=>Math.max(0,sin(t))**profiles[W.id][1];for(let j=0;j<10;j++){let A=j*Math.PI/10,B=(j+1)*Math.PI/10;strip(p,q,15*cos(A),15*cos(B),top*roof(A),top*roof(B),j===2||j===7?deep:dark);strip(p,mix(.06),14.85*cos(A),14.85*cos(B),top*.99*roof(A),top*.99*roof(B),i%3?deep:accent)}}
  if(a.magnet){
  strip(p,q,-12,12,.07,.07,'#242443');
@@ -896,7 +977,7 @@ let [ground,accent,deep]=gardens[W.id],theme=colors[W.id],pt=(p,d,y)=>{d*=p.widt
  if(a.type==='loop')for(let s of [-1,1])strip(p,q,s*10.7,s*11.2,.065,.065,accent);
  if(j===0)strip(p,mix(.32),-.085,.085,.03,.03,'#c7c4cd');
  if(i===0&&j===0)for(let v=-12;v<12;v+=2)strip(p,mix(.16),v,v+2,.04,.04,v%4?white:dark);
- for(let s of [-1,1]){strip(p,q,s*11.6,s*11.8,.026,.026,white);let paint=districts[W.id][2],n=Math.max(2,Math.min(6,2*Math.round(dist(p,q)/9)));
+ for(let s of [-1,1]){strip(p,q,s*11.6,s*11.8,.026,.026,white);let paint=roadFinishes[W.id][2],n=Math.max(2,Math.min(6,2*Math.round(dist(p,q)/9)));
  for(let m=0;m<n;m++){let u=mix(m/n),v=mix((m+1)/n),c=m%2?white:paint;strip(u,v,s*11.92,s*12.25,.035,.24,c);strip(u,v,s*12.25,s*13.4,.24,.21,c);strip(u,v,s*13.4,s*13.4,.21,-.08,deep)}
  if(railPlan()[i]===s||rails[i]===2){let d=s*13.25;
  strip(p,q,d,d,.52,1.14,'#68798d');strip(p,q,d,d-s*.09,.79,.92,'#cedfe7');strip(p,q,d,d+s*.27,1.14,1.14,white);
@@ -1101,11 +1182,13 @@ function draw(){
  function project(p){return [w/2+F*p.x/p.z,H+high*F/p.z,F/p.z]}
  function strip(a,b,l,r,col){let ps=[offset(a,l*(a.width||1)),offset(a,r*(a.width||1)),offset(b,r*(b.width||1)),offset(b,l*(b.width||1))].map(local),ls=[];ps.forEach((v,i)=>{let u=ps[(i+3)%4];if((v.z>1)!==(u.z>1))ls.push({x:u.x+(v.x-u.x)*(1-u.z)/(v.z-u.z),z:1});if(v.z>1)ls.push(v)});if(ls.length<3)return;ctx.beginPath();ls.forEach(v=>{let [x,y]=project(v);ctx.lineTo(x,y)});ctx.closePath();ctx.fillStyle=col;ctx.fill()}
  for(const cut of shortcuts)for(let j=1;j<cut.pts.length;j++)strip(cut.pts[j-1],cut.pts[j],-4,4,gardens[id][2]);let objects=[];function add(a,type,o){let v=local(a);if(v.z>3&&v.z<250)objects.push({v,type,o})}
- for(let i=0;i<N;i++){let a=path[i],b=path[(i+1)%N],v=local(a);if(v.z< -28||v.z>260)continue;if(!W.bowl){strip(a,b,-13,13,i%2?'#fbebca':'#ee586a');strip(a,b,-12,12,i%2?'#46465e':'#494961');if(i%2)strip(a,b,-.09,.09,'#b0abc0');if(i===0){let t={...a,x:a.x+(b.x-a.x)*.16,z:a.z+(b.z-a.z)*.16};for(let j=-12;j<12;j+=2)strip(a,t,j,j+2,j%4?'white':'#191925')}}
+ for(let i=0;i<N;i++){let a=path[i],b=path[(i+1)%N],v=local(a);if(v.z< -28||v.z>260)continue;if(!W.bowl){const [surface,shoulder,curb]=roadFinishes[id];strip(a,b,-13.4,13.4,i%2?'#fbebca':curb);strip(a,b,-12,12,shoulder);strip(a,b,-8,8,a.pad&&!a.lip?'#f8c554':surface);
+ const sample=t=>({...a,x:a.x+(b.x-a.x)*t,z:a.z+(b.z-a.z)*t,width:a.width+(b.width-a.width)*t,h:a.h+wrap(b.h-a.h)*t});
+ roadDetails(id,i,a,(u,v,l,r,color)=>strip(sample(u),sample(v),l,r,color));if(i%2)strip(a,b,-.09,.09,'#b0abc0');if(i===0){let t={...a,x:a.x+(b.x-a.x)*.16,z:a.z+(b.z-a.z)*.16};for(let j=-12;j<12;j+=2)strip(a,t,j,j+2,j%4?'white':'#191925')}}
  else strip(a,b,-2,2,i%2?'#ffda65':'#ec7560');
  if(a.magnet)add(a,"magnet",i);if(!W.bowl&&feature(i))add(featurePos(i),feature(i),i);
 
- if(i%3===0)for(let side of W.bowl?[1]:[-1,1])add(offset(a,W.bowl?0:side*16),'flag',i)}
+ if(i%3===0)for(let side of W.bowl?[1]:[-1,1])add(offset(a,W.bowl?0:side*16*(a.width||1)),'flag',i)}
  GPScenery.animated(venueScene,still.matches||$('subtle').checked?0:Math.max(0,W.time),height,(kind,x,y,z,h,roll)=>{
    const v=local({x,z});if(v.z>4&&v.z<280)objects.push({v,type:'landmark',o:{kind,h:h-head,roll,y:y-height(x,z)}});
  });
