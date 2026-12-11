@@ -70,7 +70,7 @@
     buster:'Tap Fire to shoot, or hold and release to charge. Jump again while sliding against a wall to kick off.', roll:'Roll through enemies with Action. Press Jump during a roll to leap after leaving a ledge.',
     float:index===6?'Hold Float (X on keyboard) to rise. Release it to descend.':'Hold Action to float.', beat:'You run automatically. Jump over the beat barriers and press Pulse (X on keyboard) when the beat meter reads PULSE NOW.',
     airdash:'Press Dash in midair. Steer up or down to aim it, and jump against walls to kick off. Collect a mint crystal or exit a dream prism to chain another dash.',
-    pogo:'Hold Jump while stomping to bounce higher.',
+    pogo:index===12?'Press Down in midair or use Shovel Drop to attack downward. Hold Jump on impact for a higher bounce.':'Hold Jump while stomping to bounce higher.',
     precision:'Jump from ledge edges to clear wider gaps.',
     whip:'Press Action to strike nearby enemies with your whip.',
     momentum:index===3?'Hold down and tap Jump to charge a spin dash. Release down to roll.':'Hold a direction to build speed. Press Action to burst forward.'
@@ -618,7 +618,7 @@
   byId('side-player').hidden = false;
   if (power==='swim') byId('touch-stick').setAttribute('aria-label','Drag in four directions to swim');
   byId('side-title').textContent = hero + ' · ' + name;
-  const fourWayStick = power==='swim' || movement==='airdash' || [3,9,13,15,18,19].includes(index);
+  const fourWayStick = power==='swim' || movement==='airdash' || [3,9,12,13,15,18,19].includes(index);
   if(index===19) byId('touch-stick').setAttribute('aria-label','Move left or right. Hold up while firing to aim diagonally.');
   if(index===9) byId('touch-stick').setAttribute('aria-label','Move left or right. While attached, drag up to reel in or down to extend the cable.');
   const controlsGuide = [
@@ -2427,6 +2427,9 @@
       p.jumpCut=false;
     }
     p.techCooldown=Math.max(0,(p.techCooldown||0)-dt);
+    if(index===12 && technique==='drop' && held('down') && !p.on && !p.pogo && p.techCooldown<=0){
+      useTechnique();
+    }
     p.sonar=Math.max(0,(p.sonar||0)-dt);
     p.grace = Math.max(0,p.grace-dt);
     p.power = Math.max(0,p.power-dt);
