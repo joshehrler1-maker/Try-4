@@ -326,6 +326,7 @@ function addCircuitRamp(points,id){
    if(length>=run){const lip=points[j+1];Object.assign(lip,{type:'jump',lip:true,y:4.5+id%4*.7});p.pad=true}
  }
 }
+const screwWidth=1.7;
 function shapeGroundTurns(points,id){
  const runs=[];let first=0;
  for(let i=0;i<=points.length;i++){
@@ -360,7 +361,7 @@ function shapeGroundTurns(points,id){
  const lastGrid=distance[points.findIndex(p=>!p.gridZone)-1];
  const firstGrid=distance[points.length-14];
  points.forEach((p,i)=>{
-   if(p.type==='loop'||p.type==='screw'){p.width=1;return}
+   if(p.type==='loop'||p.type==='screw'){p.width=p.type==='screw'?screwWidth:1;return}
    const t=distance[i]/length;
    const base=plan[0]*lim(1+.23*sin(TAU*t*(2+id%3)+id)+.13*cos(TAU*t*(5+id%2)-id),.72,1.42);
    const gap=Math.max(0,Math.min(distance[i]-lastGrid,firstGrid-distance[i]));
@@ -373,6 +374,18 @@ function shapeGroundTurns(points,id){
      p.width+=lim((curvature-.002)/.012,0,1)*Math.max(0,1.95-p.width);
    }
  });
+ const firstScrew=points.findIndex(p=>p.type==='screw'),lastScrew=points.findLastIndex(p=>p.type==='screw');
+ for(const [anchor,step] of [[firstScrew,-1],[lastScrew,1]]){
+   let distance=0,i=anchor;
+   while(distance<100){
+     const next=(i+step+points.length)%points.length,p=points[next];
+     if(p.gridZone||p.glideZone||p.type==='loop')break;
+     distance+=dist(points[i],p);i=next;
+     // Keep the first segment outside the twist flush with its full-width end.
+     const t=lim((distance-25)/75,0,1),blend=t*t*(3-2*t);
+     p.width+=Math.max(0,screwWidth-p.width)*(1-blend);
+   }
+ }
 }
 function routePoints(id,bowl){const N=bowl?120:360;
  const specs=[[240,190,2,.14,3],[195,255,4,.19,2],[290,165,3,.22,4],[215,220,5,.14,2],[270,200,3,.29,5],[285,185,2,.25,4],[190,280,4,.20,3],[220,220,3,.32,6],[310,170,2,.23,5],[235,245,4,.18,6],[260,230,5,.16,3],[245,270,3,.28,5]][id];
@@ -414,11 +427,29 @@ function routePoints(id,bowl){const N=bowl?120:360;
  // Shape the unused tail of two districts into signature sections.
  if(type==='bridge'||type==='hairpin'){
  let first=end+2,last=(district+1)*72-3,dir=id%2?-1:1;
- for(let j=first;j<=last;j++){
- let t=(j-first)/(last-first),e=sin(Math.PI*t)**2,v=base[j],heading=angle(base[j],base[j+1]),roll=TAU*t*t*(3-2*t);
- let screw=type==='bridge',wave=screw?dir*(4+id*.28)*sin(roll)*e:sweep(id,t)*Math.min(1,dist(base[first],base[last])/350);
- base[j]={...v,x:v.x+cos(heading)*wave,z:v.z-sin(heading)*wave,y:screw?(15+id*.9)*(1-cos(roll)):(7+id*.65)*e,bank:screw?dir*roll:dir*.34*sin(TAU*t)*e,type:screw?'screw':'tunnel'};
- }}
+ if(type==='bridge'){
+   // A single smooth bend joins the two approach tangents. Spread the rotation by metres,
+   // so the densest track samples do not produce a sudden roll at racing speed.
+   const entry=base[first],exit=base[last],h0=angle(base[first-1],entry),h1=angle(exit,base[last+1]);
+   const chord=dist(entry,exit),handle=chord*.29,arc=[0];
+   for(let j=first;j<=last;j++){
+     const t=(j-first)/(last-first),u=1-t;
+     const axis=(a,b,f,g)=>u*u*u*a+3*u*u*t*(a+handle*f)+3*u*t*t*(b-handle*g)+t*t*t*b;
+     base[j]={x:axis(entry.x,exit.x,sin(h0),sin(h1)),z:axis(entry.z,exit.z,cos(h0),cos(h1)),type:'screw'};
+     if(j>first)arc.push(arc[j-first-1]+dist(base[j-1],base[j]));
+   }
+   for(let j=first;j<=last;j++){
+     const t=arc[j-first]/arc[arc.length-1],ease=.16;
+     const phase=t<ease?t*t/(2*ease):t>1-ease?1-ease-(1-t)**2/(2*ease):t-ease/2;
+     const roll=TAU*phase/(1-ease);
+     base[j].bank=dir*roll;base[j].y=(15+id*.9)*(1-cos(roll));
+   }
+ }else for(let j=first;j<=last;j++){
+   const t=(j-first)/(last-first),e=sin(Math.PI*t)**2,v=base[j],heading=angle(v,base[j+1]);
+   const wave=sweep(id,t)*Math.min(1,dist(base[first],base[last])/350);
+   base[j]={...v,x:v.x+cos(heading)*wave,z:v.z-sin(heading)*wave,y:(7+id*.65)*e,bank:dir*.34*sin(TAU*t)*e,type:'tunnel'};
+ }
+ }
  out.push(...base.slice(end,(district+1)*72));
  }
  let hs=out.findIndex(a=>a.type==='hairpin');for(let j=0;j<48;j++){let t=j/48;out[hs+j].bank=(.32+.022*id)*sin(Math.PI*t)**4;out[hs+j].y=(8+id)*sin(Math.PI*t)**2}
@@ -562,7 +593,7 @@ function stuntDrive(k,dt){
  t=k.railT;const h=a.h+wrap(b.h-a.h)*t,roll=(a.bank||0)+wrap((b.bank||0)-(a.bank||0))*t;
  k.x=a.x+(b.x-a.x)*t+cos(h)*k.lane*cos(roll);
  k.z=a.z+(b.z-a.z)*t-sin(h)*k.lane*cos(roll);k.stall=0;
- if(Math.abs(k.lane)>13.4||(!k.assist&&cos(poseRoad(k).pitch)*cos(roll)<0)){
+ if(Math.abs(k.lane)>13.4*(a.width+(b.width-a.width)*t)||(!k.assist&&cos(poseRoad(k).pitch)*cos(roll)<0)){
    const pose=poseRoad(k);k.fall=.001;k.dropY=pose.y;k.dropPitch=pose.pitch;
    k.dropV=k.v*sin(pose.pitch);k.dropF=k.v*cos(pose.pitch);k.assist=0;k.boost=0;
  }
@@ -1038,14 +1069,14 @@ function step(dt,inputs){
  if(!k.boost)k.jet=0;if(a.u){fire(k);if(!k.bot)a.u=false}
  if(k.fall){recoverFall(k,dt);continue}
  const onStunt=stunt(p);
- if(!onStunt)k.assist=p.magnet&&!k.air&&Math.abs((k.x-p.x)*cos(p.h)-(k.z-p.z)*sin(p.h))<=12?1:0;
+ if(!onStunt)k.assist=p.magnet&&!k.air&&Math.abs((k.x-p.x)*cos(p.h)-(k.z-p.z)*sin(p.h))<=12*(p.magnet==='screw'?p.width:1)?1:0;
  if(k.bot&&onStunt){
    const targetHeading=p.h+wrap(path[(q+2)%N].h-p.h)*.7;
    a.s=lim(2.8*wrap(targetHeading-k.h)-.14*(k.railT==null?0:k.lane),-1,1);
  }
  specials(k,dt);const drift=driftInput(k,a,dt,k.air||k.cutT!=null);if(bypass(k,dt,a))continue;
  if(k.bot&&[0,3,6].some(j=>path[(q+j)%N].type==="hairpin")){top=Math.min(top,92+5*W.difficulty)}
- let off=onStunt?Math.abs(k.lane||0)>12:!W.bowl&&Math.abs((k.x-p.x)*cos(p.h)-(k.z-p.z)*sin(p.h))>12*(p.width||1);
+ let off=onStunt?Math.abs(k.lane||0)>12*p.width:!W.bowl&&Math.abs((k.x-p.x)*cos(p.h)-(k.z-p.z)*sin(p.h))>12*(p.width||1);
  let throttle=k.bot?1:lim(Number(a.g)||0,0,1),coast=!throttle&&!a.b&&!k.boost;
  let cap=a.b?-10:k.stun?Math.min(6,Math.max(0,k.v)):coast?0:k.boost?(W.bowl?56:MAX):off?32:Math.min(MAX,top-12*grade(k.x,k.z,k.h));
  if(throttle&&!k.boost&&!a.b&&!k.stun)cap*=throttle;
@@ -1482,6 +1513,10 @@ let [ground,accent,deep]=gardens[W.id],theme=colors[W.id],pt=(p,d,y)=>{d*=p.widt
  if(a.pad&&!a.lip)for(let l of [-7,0,7])for(let s of [-1,1])quad(pt(mix(.18),l+s*2.6,.10),pt(mix(.42),l+s*2.6,.10),pt(mix(.87),l,.10),pt(mix(.63),l,.10),deep);
  if(a.type==='bridge'){let start=i;while(path[start-1]?.type==='bridge')start--;let cable=n=>2.3+10*Math.cos((n-4)*Math.PI/16)**2;
  for(let s of [-1,1]){let d=s*14,n=i-start;quad(pt(p,d,cable(n)),pt(p,d,cable(n)+.32),pt(q,d,cable(n+1)+.32),pt(q,d,cable(n+1)),accent);if(n%2===0)block(...pt(p,d,cable(n)*.5),.105,cable(n)*.5,.105,gold);if(n===4||n===20){block(...pt(p,d,6),1,7,1,deep,.72);block(...pt(p,d,14),.8,1,.8,accent,.035)}}}
+ if(a.type==='screw')for(const side of [-1,1]){
+   strip(p,q,side*10.8,side*11.15,.065,.065,'#b3fff1');
+   if(i%2===0)strip(p,mix(.42),side*9.8,side*10.45,.07,.07,accent);
+ }
  if(a.type==='loop')for(let s of [-1,1])strip(p,q,s*10.7,s*11.2,.065,.065,accent);
  if(j===0)strip(p,mix(.32),-.085,.085,.03,.03,'#c7c4cd');
  if(i===0&&j===0)for(let v=-12;v<12;v+=2)strip(p,mix(.16),v,v+2,.04,.04,v%4?white:dark);
@@ -1750,7 +1785,7 @@ function draw(){
  for(let i=0;i<N;i++){let a=path[i],b=path[(i+1)%N],v=local(a);if(v.z< -28||v.z>260)continue;if(!W.bowl){const [surface,shoulder,curb]=roadFinishes[id];if(!a.type)for(const side of [-1,1])strip(a,b,side*13.4,side*15.8,surroundings[id][3]);strip(a,b,-13.4,13.4,i%2?'#fbebca':curb);strip(a,b,-12,12,shoulder);strip(a,b,-8,8,a.pad&&!a.lip?'#f8c554':surface);
  if(!a.pad||a.lip)floorStrip(a,b,-12,12,false);
  const sample=t=>({...a,x:a.x+(b.x-a.x)*t,z:a.z+(b.z-a.z)*t,width:a.width+(b.width-a.width)*t,h:a.h+wrap(b.h-a.h)*t});
- roadDetails(id,i,a,(u,v,l,r,color)=>strip(sample(u),sample(v),l,r,color));if(i%2)strip(a,b,-.09,.09,'#b0abc0');if(i===0){let t={...a,x:a.x+(b.x-a.x)*.16,z:a.z+(b.z-a.z)*.16};for(let j=-12;j<12;j+=2)strip(a,t,j,j+2,j%4?'white':'#191925')}}
+ roadDetails(id,i,a,(u,v,l,r,color)=>strip(sample(u),sample(v),l,r,color));if(a.type==='screw')for(const side of [-1,1])strip(a,b,side*10.8,side*11.15,'#b3fff1');if(i%2)strip(a,b,-.09,.09,'#b0abc0');if(i===0){let t={...a,x:a.x+(b.x-a.x)*.16,z:a.z+(b.z-a.z)*.16};for(let j=-12;j<12;j+=2)strip(a,t,j,j+2,j%4?'white':'#191925')}}
  else strip(a,b,-2,2,i%2?'#ffda65':'#ec7560');
  if(a.magnet)add(a,"magnet",i);if(!W.bowl&&feature(i))add(featurePos(i),feature(i),i);
 
