@@ -386,6 +386,18 @@ function shapeGroundTurns(points,id){
      p.width+=Math.max(0,screwWidth-p.width)*(1-blend);
    }
  }
+ // Spread abrupt width changes over the neighbouring pavement, including stunt approaches.
+ const widths=points.map(p=>p.width);
+ for(let i=0;i<points.length;i++){
+   let expanded=Math.max(1,widths[i]);
+   if(!points[i].gridZone&&!stunt(points[i]))for(const sign of [-1,1]){
+     let n=i,metres=0;
+     while(metres<65){const j=(n+sign+points.length)%points.length;
+       metres+=dist(points[n],points[j]);expanded=Math.max(expanded,widths[j]-.017*metres);n=j;
+     }
+   }
+   points[i].width=1.22*expanded;
+ }
 }
 function routePoints(id,bowl){const N=bowl?120:360;
  const specs=[[240,190,2,.14,3],[195,255,4,.19,2],[290,165,3,.22,4],[215,220,5,.14,2],[270,200,3,.29,5],[285,185,2,.25,4],[190,280,4,.20,3],[220,220,3,.32,6],[310,170,2,.23,5],[235,245,4,.18,6],[260,230,5,.16,3],[245,270,3,.28,5]][id];
@@ -529,27 +541,75 @@ function makeCut(id,bowl){
  function branch(start,end,index,outer){
    const [name,...shape]=alternatePlans[id][index],a=path[start],b=path[end],h=angle(a,b),mid=path[(start+end)>>1];
    const inner=-Math.sign((mid.x-a.x)*cos(h)-(mid.z-a.z)*sin(h))||1,side=outer?-inner:inner;
-   const entry=offset(a,side*Math.max(6,12*a.width-4.5)),pts=[],span=dist(entry,b),knots=[0,...shape.slice(0,4),0];
+   const joinHalf=p=>Math.min(12*p.width*.48,shape[5]*1.65),entry=offset(a,side*(12*a.width-joinHalf(a))),exit=offset(b,side*(12*b.width-joinHalf(b))),pts=[],span=dist(entry,exit),knots=[0,...shape.slice(0,4),0];
    for(let j=0;j<=24;j++){
      const t=j/24,u=1-t,pos=t*5,n=Math.min(4,Math.floor(pos)),f=pos-n,smooth=f*f*(3-2*f);
-     const amp=(knots[n]*(1-smooth)+knots[n+1]*smooth)*Math.min(1,span/250);
+     const amp=(knots[n]*(1-smooth)+knots[n+1]*smooth)*Math.min(.8,(span/540)**2)+sin(Math.PI*t)**2*19;
      let x,z;
      if(outer){
        const at=start+(end-start)*t,k=Math.min(end-1,Math.floor(at)),v=at-k,p=path[k],q=path[k+1],heading=p.h+wrap(q.h-p.h)*v;
-       const lateral=side*(Math.abs((entry.x-a.x)*cos(a.h)-(entry.z-a.z)*sin(a.h))*u+amp);
+       const lateral=side*((12*a.width-joinHalf(a))*u+(12*b.width-joinHalf(b))*t+amp);
        x=p.x+(q.x-p.x)*v+cos(heading)*lateral;z=p.z+(q.z-p.z)*v-sin(heading)*lateral;
      }else{
        const handle=Math.min(span*.23,48),axis=(v,w,l,r)=>u*u*u*v+3*u*u*t*(v+handle*l)+3*u*t*t*(w-handle*r)+t*t*t*w;
-       x=axis(entry.x,b.x,sin(a.h),sin(b.h))+side*cos(h)*amp;z=axis(entry.z,b.z,cos(a.h),cos(b.h))-side*sin(h)*amp;
+       x=axis(entry.x,exit.x,sin(a.h),sin(b.h))+side*cos(h)*amp;z=axis(entry.z,exit.z,cos(a.h),cos(b.h))-side*sin(h)*amp;
      }
      const hill=sin(Math.PI*t)**2*(.8+.2*cos(TAU*t+index));
      pts.push({x,z,y:(a.y||0)*u+(b.y||0)*t+shape[4]*hill,roadHalf:shape[5]+1.3*sin(Math.PI*t+index)**2+1.8*(1-4*t*u)**3});
    }
-   pts.forEach((p,i)=>p.h=angle(pts[Math.max(0,i-1)],pts[Math.min(24,i+1)]));
-   shortcuts.push({start,end,pts,name,side,design:index});
+   // Blend the mouth and merge onto the main-road tangent before subdividing the curve.
+   const count=pts.length-1;
+   for(let i=0;i<=count;i++){
+     const k=i/count,inlet=k<.5,anchor=inlet?entry:exit,road=inlet?a:b;
+     const along=(pts[i].x-anchor.x)*sin(road.h)+(pts[i].z-anchor.z)*cos(road.h);
+     let f=lim(Math.min(k,1-k)/.20,0,1);f=f*f*(3-2*f);
+     pts[i].x=anchor.x+along*sin(road.h)+(pts[i].x-anchor.x-along*sin(road.h))*f;
+     pts[i].z=anchor.z+along*cos(road.h)+(pts[i].z-anchor.z-along*cos(road.h))*f;
+     pts[i].roadHalf=joinHalf(road)*(1-f)+(pts[i].roadHalf*1.65)*f;
+   }
+   for(let pass=0;pass<4;pass++){
+     const copy=pts.map(p=>({...p}));
+     for(let j=2;j<count-1;j++){
+       const p=copy[j],a=copy[j-1],b=copy[j+1],t=dist(a,p)/Math.max(.001,dist(a,p)+dist(p,b));
+       pts[j].x=.5*(p.x+a.x+(b.x-a.x)*t);pts[j].z=.5*(p.z+a.z+(b.z-a.z)*t);
+     }
+   }
+   const refined=[];
+   for(let j=0;j<count;j++){
+     const p=pts[j],q=pts[j+1],prev=pts[Math.max(0,j-1)],next=pts[Math.min(count,j+2)],len=dist(p,q);
+     const hp=j?angle(prev,q):a.h,hq=j+1===count?b.h:angle(p,next);
+     for(let part=0;part<3;part++){
+       const t=part/3,u=1-t,mix=(x,X,f,g)=>u*u*(1+2*t)*x+t*t*(3-2*t)*X+len*t*u*(u*f-t*g);
+       refined.push({x:mix(p.x,q.x,sin(hp),sin(hq)),z:mix(p.z,q.z,cos(hp),cos(hq)),y:p.y*u+q.y*t,roadHalf:p.roadHalf*u+q.roadHalf*t});
+     }
+   }
+   refined.push(pts[count]);refined.forEach((p,i)=>p.h=i===0?a.h:i===refined.length-1?b.h:angle(refined[i-1],refined[i+1]));
+   shortcuts.push({start,end,pts:refined,name,side,design:index});
  }
  sites.forEach(([a,b],i)=>branch(a,b,i,false));
  branch(hair,hair+48,4,true);
+ // Open only the edges where the two paved surfaces meet at a junction.
+ const bit=side=>side<0?1:2;
+ function contains(pos,a,b,wa,wb){
+   const dx=b.x-a.x,dz=b.z-a.z,t=lim(((pos.x-a.x)*dx+(pos.z-a.z)*dz)/(dx*dx+dz*dz||1),0,1);
+   return Math.hypot(pos.x-a.x-t*dx,pos.z-a.z-t*dz)<wa+(wb-wa)*t+1;
+ }
+ for(const c of shortcuts){
+   const last=c.pts.length-1;
+   for(const entrance of [true,false]){
+     const center=entrance?c.start:c.end,lo=entrance?0:last-15,hi=entrance?15:last;
+     for(let n=center-4;n<=center+4;n++){
+       const i=trackIndex(n),p=path[i],q=path[(i+1)%N];if(stunt(p))continue;
+       for(let j=lo;j<hi;j++){
+         const a=c.pts[j],b=c.pts[j+1];for(const side of [-1,1]){
+           const startEdge=offset(p,side*12.4*p.width),endEdge=offset(q,side*12.4*q.width);
+           if([startEdge,endEdge,{x:(startEdge.x+endEdge.x)/2,z:(startEdge.z+endEdge.z)/2}].some(pos=>contains(pos,a,b,a.roadHalf,b.roadHalf)))p.junction=(p.junction||0)|bit(side);
+           if(contains(offset(a,side*a.roadHalf),p,q,12*p.width,12*q.width))a.junction=(a.junction||0)|bit(side);
+         }
+       }
+     }
+   }
+ }
 }
 function steerKart(k,a,dt,drift){
  k.turn+=((a.s||0)-k.turn)*(1-Math.exp(-dt*(k.bot?10:!a.s||k.turn*a.s<0?22:15)));
@@ -558,33 +618,54 @@ function steerKart(k,a,dt,drift){
  
  k.slide+=((drift?-.45*k.driftSide:-.06*k.turn)-k.slide)*(1-Math.exp(-dt*(drift?4:8)));
 }
-function bypass(k,dt,input){
+function driveSpeed(k,a,dt,top,off){
+ let throttle=k.bot?1:lim(Number(a.g)||0,0,1),coast=!throttle&&!a.b&&!k.boost;
+ let cap=a.b?-10:k.stun?Math.min(6,Math.max(0,k.v)):coast?0:k.boost?(W.bowl?56:MAX):off?32:Math.min(MAX,top-12*grade(k.x,k.z,k.h));
+ if(throttle&&!k.boost&&!a.b&&!k.stun)cap*=throttle;
+ if(k.spinUntil)cap=Math.min(cap,38);
+ if(coast&&!k.stun){let drag=(off?22:4)+Math.abs(k.v)*.075;k.v+=lim(-k.v,-drag*dt,drag*dt)}
+ else k.v+=lim(cap-k.v,-(W.bowl?38:66)*dt,(W.bowl?(k.boost?44:19-k.c*.8):(k.boost?68:31-k.c*1.1))*dt);
+ return throttle;
+}
+function bypass(k,dt,input,drift=false){
  if(!shortcuts.length||k.air||k.fall)return false;
  if(k.cutT==null){
    const i=trackIndex(k.q);
-   const index=shortcuts.findIndex(({start,pts})=>(i===start||i===start-1)&&dist(k,pts[0])<Math.min(pts[0].roadHalf,Math.abs(12*path[start].width-4.5)*.75)&&Math.abs(wrap(k.h-pts[0].h))<.85);
-   if(index<0||k.v<12)return false;
-   k.cutIndex=index;k.cutT=0;k.cutBase=k.q+shortcuts[index].start-i;k.cutLane=0;
-   k.driftSide=k.hop=k.charge=0;
+   if(k.v<1)return false;
+   let best=Infinity,index=-1,progress=0;
+   for(let n=0;n<shortcuts.length;n++){
+     const c=shortcuts[n],delta=i-c.start;if(delta< -1||delta>3)continue;
+     const road=path[i],lane=(k.x-road.x)*cos(road.h)-(k.z-road.z)*sin(road.h);
+     if(lane*c.side<Math.min(4,dist(path[c.start],c.pts[0])*.40))continue;
+     for(let j=0;j<12;j++){
+       const p=c.pts[j],q=c.pts[j+1],dx=q.x-p.x,dz=q.z-p.z,len=Math.hypot(dx,dz)||1;
+       const t=((k.x-p.x)*dx+(k.z-p.z)*dz)/(len*len);
+       if(t<0||t>1||Math.abs(wrap(k.h-p.h))>.9)continue;
+       const d=Math.hypot(k.x-p.x-t*dx,k.z-p.z-t*dz);
+       if(d<best&&d<p.roadHalf*.79){index=n;progress=j+t;best=d}
+     }
+   }
+   if(index<0)return false;
+   k.cutIndex=index;k.cutT=progress;k.cutBase=k.q+shortcuts[index].start-i;k.cutLane=0;
  }
  const {start,end,pts}=shortcuts[k.cutIndex];
- let j=Math.min(23,Math.floor(k.cutT));
+ const last=pts.length-1;let j=Math.min(last-1,Math.floor(k.cutT));
  if(k.bot){
-   const target=pts[Math.min(24,j+3)];
+   const target=pts[Math.min(last,j+8)];
    input={...input,g:1,s:lim(2.8*wrap(angle(k,target)-k.h),-1,1)};
  }
- steerKart(k,input,dt,false);
- const throttle=lim(input.g||0,0,1);
- const cap=k.spinUntil?38:k.boost?MAX:cruise(k.c);
- k.v=lim(k.v+(input.b?-42:throttle||k.boost?Math.min(cap-k.v,31)*Math.max(throttle,k.boost?1:0):-8)*dt,0,MAX);
+ driveSpeed(k,input,dt,cruise(k.c),false);
+ steerKart(k,input,dt,drift);
  k.x+=sin(k.h+k.slide)*k.v*dt;k.z+=cos(k.h+k.slide)*k.v*dt;
  let along,d,len,dir,a;
  for(;;){
    a=pts[j];const b=pts[j+1];len=dist(a,b);dir=angle(a,b);
    along=(k.x-a.x)*sin(dir)+(k.z-a.z)*cos(dir);
-   if(along<len||j===23)break;
+   if(along<0&&j>0){j--;break}
+   if(along<len||j===last-1)break;
    j++;
  }
+ a=pts[j];const following=pts[j+1];dir=angle(a,following);len=dist(a,following);along=(k.x-a.x)*sin(dir)+(k.z-a.z)*cos(dir);
  const u=lim(along/Math.max(.001,len),0,1),t=j+u;
  d=(k.x-a.x)*cos(dir)-(k.z-a.z)*sin(dir);
  const edge=a.roadHalf+(pts[j+1].roadHalf-a.roadHalf)*u-1.1,over=Math.abs(d)-edge,side=Math.sign(d);
@@ -594,8 +675,8 @@ function bypass(k,dt,input){
    const outward=side*sin(k.h+k.slide-dir);
    if(outward>0){if(outward*k.v>1)wallStrike(k,side,dir);k.h=dir-k.slide;k.v*=1-.24*outward*outward}
  }
- if(along<0&&j===0){k.x-=sin(dir)*along;k.z-=cos(dir)*along}
- k.q=k.cutBase+Math.floor((end-start)*t/24);k.cutT=t>=24?null:t;k.stall=0;return true;
+ if(along<-.15&&j===0&&k.v<0){k.q=k.cutBase-1;k.cutT=null;return true}
+ k.q=k.cutBase+Math.floor((end-start)*t/last);k.cutT=t>=last?null:t;k.stall=0;return true;
 }
 function bankOf(k){if(k.cutT!=null||k.air||k.fall)return 0;let {a,b,t}=segment(k);return (a.bank||0)+wrap((b.bank||0)-(a.bank||0))*t}
 const labels={screw:'Corkscrew',tunnel:'Gallery tunnel',loop:'Sky loop',jump:'Hop ramp',bridge:'Sky bridge',hairpin:'Carousel · brake',glider:'Wing launch'};
@@ -604,7 +685,7 @@ function trackIndex(checkpoint){return (checkpoint%N+N)%N}
 function segment(k){let i=trackIndex(k.q??0),a=path[i],b=path[(i+1)%N],dx=b.x-a.x,dz=b.z-a.z;
  let t=stunt(a)&&k.railT!=null?k.railT:lim(((k.x-a.x)*dx+(k.z-a.z)*dz)/(dx*dx+dz*dz||1),0,1);
  return {a,b,t}}
-function poseRoad(k){if(k.cutT!=null){const pts=shortcuts[k.cutIndex].pts,j=Math.min(23,Math.floor(k.cutT)),a=pts[j],b=pts[j+1];return {y:a.y+(b.y-a.y)*(k.cutT-j),pitch:Math.atan2(b.y-a.y,dist(a,b))}}if(k.fall)return {y:k.dropY,pitch:k.dropPitch};let {a,b,t}=segment(k),y=a.lip?0:a.y||0,Y=b.y||0;
+function poseRoad(k){if(k.cutT!=null){const pts=shortcuts[k.cutIndex].pts,j=Math.min(pts.length-2,Math.floor(k.cutT)),a=pts[j],b=pts[j+1];return {y:a.y+(b.y-a.y)*(k.cutT-j),pitch:Math.atan2(b.y-a.y,dist(a,b))}}if(k.fall)return {y:k.dropY,pitch:k.dropPitch};let {a,b,t}=segment(k),y=a.lip?0:a.y||0,Y=b.y||0;
  if(stunt(a)&&k.railT!=null){
    const roll=(a.bank||0)+wrap((b.bank||0)-(a.bank||0))*t;
    return {y:y+(Y-y)*t+k.lane*sin(roll),pitch:a.type==='loop'?a.pitch+wrap((b.pitch||0)-a.pitch)*t:Math.atan2(Y-y,dist(a,b))};
@@ -1109,14 +1190,14 @@ function roadEdge(k,i){
  if(a.type==='loop'||a.type==='screw')return;
  let dx=b.x-a.x,dz=b.z-a.z,len=Math.hypot(dx,dz);if(len<.001)return;
  let nx=dz/len,nz=-dx/len,lane=(k.x-a.x)*nx+(k.z-a.z)*nz;
- let t=lim(((k.x-a.x)*dx+(k.z-a.z)*dz)/(len*len),0,1);
- let bank=(a.bank||0)*(1-t)+(b.bank||0)*t,edge=13.25*(a.width+(b.width-a.width)*t)*cos(bank)-1.4;
- let side=Math.sign(lane),over=Math.abs(lane)-edge;
+ const side=Math.sign(lane),start=offset(a,side*(13.25*a.width*cos(a.bank||0)-1.4)),end=offset(b,side*(13.25*b.width*cos(b.bank||0)-1.4));
+ const edgeHeading=angle(start,end);nx=cos(edgeHeading);nz=-sin(edgeHeading);
+ const over=side*((k.x-start.x)*nx+(k.z-start.z)*nz);
  if(over<-.75)k.wallSide=0;
  if(over<=1e-7)return;
  k.x-=side*nx*over;k.z-=side*nz*over;
  // Deflect outward travel along the edge. Leave inward steering untouched.
- let dir=angle(a,b),err=wrap(k.h+(k.slide||0)-dir),out=side*sin(err)*Math.sign(k.v);
+ let dir=edgeHeading,err=wrap(k.h+(k.slide||0)-dir),out=side*sin(err)*Math.sign(k.v);
  if(out>0){
   let tangent=Math.abs(err)>Math.PI*.56?dir+Math.PI:dir;
   k.h=tangent-(k.slide||0);k.v*=1-.24*out*out;
@@ -1165,20 +1246,15 @@ function step(dt,inputs){
  if(!k.boost)k.jet=0;if(a.u){fire(k);if(!k.bot)a.u=false}
  if(k.fall){recoverFall(k,dt);continue}
  const onStunt=stunt(p);
- if(!onStunt)k.assist=p.magnet&&!k.air&&Math.abs((k.x-p.x)*cos(p.h)-(k.z-p.z)*sin(p.h))<=12*(p.magnet==='screw'?p.width:1)?1:0;
+ if(!onStunt)k.assist=p.magnet&&!k.air&&Math.abs((k.x-p.x)*cos(p.h)-(k.z-p.z)*sin(p.h))<=12*p.width?1:0;
  if(k.bot&&onStunt){
    const targetHeading=p.h+wrap(path[(q+2)%N].h-p.h)*.7;
    a.s=lim(2.8*wrap(targetHeading-k.h)-.14*(k.railT==null?0:k.lane),-1,1);
  }
- specials(k,dt);const drift=driftInput(k,a,dt,k.air||k.cutT!=null);if(bypass(k,dt,a))continue;
+ specials(k,dt);const drift=driftInput(k,a,dt,k.air);if(bypass(k,dt,a,drift))continue;
  if(k.bot&&[0,3,6].some(j=>path[(q+j)%N].type==="hairpin")){top=Math.min(top,92+5*W.difficulty)}
  let off=onStunt?Math.abs(k.lane||0)>12*p.width:!W.bowl&&Math.abs((k.x-p.x)*cos(p.h)-(k.z-p.z)*sin(p.h))>12*(p.width||1);
- let throttle=k.bot?1:lim(Number(a.g)||0,0,1),coast=!throttle&&!a.b&&!k.boost;
- let cap=a.b?-10:k.stun?Math.min(6,Math.max(0,k.v)):coast?0:k.boost?(W.bowl?56:MAX):off?32:Math.min(MAX,top-12*grade(k.x,k.z,k.h));
- if(throttle&&!k.boost&&!a.b&&!k.stun)cap*=throttle;
- if(k.spinUntil)cap=Math.min(cap,38);
- if(coast&&!k.stun){let drag=(off?22:4)+Math.abs(k.v)*.075;k.v+=lim(-k.v,-drag*dt,drag*dt)}
- else k.v+=lim(cap-k.v,-(W.bowl?38:66)*dt,(W.bowl?(k.boost?44:19-k.c*.8):(k.boost?68:31-k.c*1.1))*dt);
+ let throttle=driveSpeed(k,a,dt,top,off);
  steerKart(k,a,dt,drift);
  if(onStunt){stuntDrive(k,dt);continue}
  const previousX=k.x,previousZ=k.z;
@@ -1569,17 +1645,27 @@ let [ground,accent,deep]=gardens[W.id],theme=colors[W.id],pt=(p,d,y)=>{d*=p.widt
    for(let j=0;j<pts.length-1;j++){
      const p=pts[j],q=pts[j+1],w=p.roadHalf,v=q.roadHalf,ink=roadFinishes[W.id][2];
      const ribbon=(l,r,L,R,y,c)=>quad(pt(p,l,y),pt(p,r,y),pt(q,R,y),pt(q,L,y),c);
-     ribbon(-w-.5,w+.5,-v-.5,v+.5,.12,deep);
-     const length=dist(p,q),from=metres%10/10;paving(p,q,-w,w,-v,v,.15,from,from+length/10,true);metres+=length;
+     ribbon(-w-.20,w+.20,-v-.20,v+.20,.008,roadFinishes[W.id][0]);
+     const length=dist(p,q),from=metres%10/10;
+     for(let band=0;band<6;band++){
+       const l=band/3-1,r=(band+1)/3-1;
+       paving(p,q,l*w,r*w,l*v,r*v,.04,from,from+length/10,false);
+     }
+     metres+=length;
+     const junction=p.junction||0;
+     if(!junction&&j%3===0)ribbon(-.085,.085,-.085,.085,.06,'#c7c4cd');
      for(const side of [-1,1]){
+       if(junction&(side<0?1:2))continue;
+       const curb=j%2?white:roadFinishes[W.id][2];
+       ribbon(side*(w-.12),side*(w+.18),side*(v-.12),side*(v+.18),.095,curb);
        ribbon(side*(w-.35),side*(w-.11),side*(v-.35),side*(v-.11),.19,j%4===3?white:ink);
        const lip=side*(w+.43),tail=side*(v+.43);
        quad(pt(p,side*w,.18),pt(p,lip,.32),pt(q,tail,.32),pt(q,side*v,.18),j%3?deep:ink);
        quad(pt(p,lip,.32),pt(p,lip,-.05),pt(q,tail,-.05),pt(q,tail,.32),roadFinishes[W.id][1]);
-       if(j%4===0){const [x,y,z]=pt(p,side*(w+.6),0);
+       if(j%12===0){const [x,y,z]=pt(p,side*(w+.6),0);
          block(x,y+.52,z,.24,.52,.24,deep,.76);block(x,y+1.03,z,.22,.12,.22,ink)}
      }
-     if(j%4===2){
+     if(j%12===6&&!junction){
        for(const side of [-1,1]){
          const [x,y,z]=pt(p,side*(w+.62),0),rise=p.y||0;
          if(rise>1.5)block(x,y-rise*.5,z,.48,rise*.5+.28,.64,deep,.78);
@@ -1590,7 +1676,7 @@ let [ground,accent,deep]=gardens[W.id],theme=colors[W.id],pt=(p,d,y)=>{d*=p.widt
          if(design===4){block(x,y+2,z,.28,2,.28,deep);orb(x,y+4.1,z,.55,.27,.55,ink,8,4)}
        }
      }
-     if(j===0||j===2||j===10||j===18){
+     if(!junction&&(j===6||j===30||j===54)){
        const tip={...p,x:p.x+sin(p.h)*2.1,z:p.z+cos(p.h)*2.1};
        for(const side of [-1,1])quad(pt(p,.72*side,.24),pt(p,1.38*side,.24),pt(tip,.24*side,.24),pt(tip,0,.24),white);
      }
@@ -1628,7 +1714,7 @@ let [ground,accent,deep]=gardens[W.id],theme=colors[W.id],pt=(p,d,y)=>{d*=p.widt
  if(a.type==='loop')for(let s of [-1,1])strip(p,q,s*10.7,s*11.2,.065,.065,accent);
  if(j===0)strip(p,mix(.32),-.085,.085,.03,.03,'#c7c4cd');
  if(i===0&&j===0)for(let v=-12;v<12;v+=2)strip(p,mix(.16),v,v+2,.04,.04,v%4?white:dark);
- for(let s of [-1,1]){strip(p,q,s*11.6,s*11.8,.026,.026,white);let paint=roadFinishes[W.id][2],n=Math.max(2,Math.min(6,2*Math.round(dist(p,q)/9)));
+ for(let s of [-1,1]){if((a.junction||0)&(s<0?1:2)){strip(p,q,s*12,s*13.4,.005,.005,roadFinishes[W.id][0]);continue}strip(p,q,s*11.6,s*11.8,.026,.026,white);let paint=roadFinishes[W.id][2],n=Math.max(2,Math.min(6,2*Math.round(dist(p,q)/9)));
  for(let m=0;m<n;m++){let u=mix(m/n),v=mix((m+1)/n),c=m%2?white:paint;strip(u,v,s*11.92,s*12.25,.035,.24,c);strip(u,v,s*12.25,s*13.4,.24,.21,c);strip(u,v,s*13.4,s*13.4,.21,-.08,deep)}
  if(railPlan()[i]===s||rails[i]===2){let d=s*13.25;
  strip(p,q,d,d,.52,1.14,'#68798d');strip(p,q,d,d-s*.09,.79,.92,'#cedfe7');strip(p,q,d,d+s*.27,1.14,1.14,white);
@@ -1881,9 +1967,9 @@ function draw(){
  for(const cut of shortcuts)for(let j=1;j<cut.pts.length;j++){
    const a={...cut.pts[j-1],width:cut.pts[j-1].roadHalf},b={...cut.pts[j],width:cut.pts[j].roadHalf};
    const z=local(a).z;if(z< -30||z>260)continue;
-   strip(a,b,-1.1,1.1,gardens[id][2]);floorStrip(a,b,-1,1,true);
-   for(const side of [-1,1])strip(a,b,.88*side,.96*side,j%4?roadFinishes[id][2]:'#fff4dd');
-   if(j%4===1){const mid={...a,x:(a.x+b.x)*.5,z:(a.z+b.z)*.5};
+   strip(a,b,-1,1,roadFinishes[id][0]);floorStrip(a,b,-1,1,false);
+   for(const side of [-1,1])if(!((a.junction||0)&(side<0?1:2))){strip(a,b,.98*side,1.02*side,j%2?'#fbebca':roadFinishes[id][2]);strip(a,b,.93*side,.95*side,'#fff4dd')}
+   if(!a.junction&&j%12===1){const mid={...a,x:(a.x+b.x)*.5,z:(a.z+b.z)*.5};
      for(const side of [-1,1])for(let n=0;n<3;n++){
        let l=side*(.55-.15*n);const p={...a,x:a.x+(mid.x-a.x)*n/3,z:a.z+(mid.z-a.z)*n/3},q={...a,x:a.x+(mid.x-a.x)*(n+1)/3,z:a.z+(mid.z-a.z)*(n+1)/3};
        strip(p,q,l,l+side*.15,'#fff4dd');
@@ -1895,7 +1981,7 @@ function draw(){
    for(let i=1;i<depth.length;i++)floorStrip(row(depth[i-1]),row(depth[i]),-1,1,false,true);
  }
  let objects=[];function add(a,type,o){let v=local(a);if(v.z>3&&v.z<250)objects.push({v,type,o})}
- for(let i=0;i<N;i++){let a=path[i],b=path[(i+1)%N],v=local(a);if(v.z< -28||v.z>260)continue;if(!W.bowl){const [surface,shoulder,curb]=roadFinishes[id];if(!a.type)for(const side of [-1,1])strip(a,b,side*13.4,side*15.8,surroundings[id][3]);strip(a,b,-13.4,13.4,i%2?'#fbebca':curb);strip(a,b,-12,12,shoulder);strip(a,b,-8,8,a.pad&&!a.lip?'#f8c554':surface);
+ for(let i=0;i<N;i++){let a=path[i],b=path[(i+1)%N],v=local(a);if(v.z< -28||v.z>260)continue;if(!W.bowl){const [surface,shoulder,curb]=roadFinishes[id];if(!a.type)for(const side of [-1,1])strip(a,b,side*13.4,side*15.8,surroundings[id][3]);strip(a,b,-13.4,13.4,surface);for(const side of [-1,1])if(!((a.junction||0)&(side<0?1:2)))strip(a,b,side*12,side*13.4,i%2?'#fbebca':curb);strip(a,b,-12,12,shoulder);strip(a,b,-8,8,a.pad&&!a.lip?'#f8c554':surface);
  if(!a.pad||a.lip)floorStrip(a,b,-12,12,false);
  const sample=t=>({...a,x:a.x+(b.x-a.x)*t,z:a.z+(b.z-a.z)*t,width:a.width+(b.width-a.width)*t,h:a.h+wrap(b.h-a.h)*t});
  roadDetails(id,i,a,(u,v,l,r,color)=>strip(sample(u),sample(v),l,r,color));if(a.type==='screw')for(const side of [-1,1])strip(a,b,side*10.8,side*11.15,'#b3fff1');if(i%2)strip(a,b,-.09,.09,'#b0abc0');if(i===0){let t={...a,x:a.x+(b.x-a.x)*.16,z:a.z+(b.z-a.z)*.16};for(let j=-12;j<12;j+=2)strip(a,t,j,j+2,j%4?'white':'#191925')}}
