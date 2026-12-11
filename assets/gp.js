@@ -215,6 +215,16 @@ function shapeGroundTurns(points,id){
    }
    points[start].detour=end;
  }
+ // Round sharp ground transitions while holding the grid, stunt geometry and flight corridor in place.
+ for(let pass=0;pass<4;pass++){
+   const next=points.map((p,i)=>{
+     if(p.gridZone||p.type||p.glideZone||p.runway||p.magnet||p.lip)return p;
+     const a=points[(i+points.length-1)%points.length],b=points[(i+1)%points.length];
+     const left=dist(a,p),right=dist(p,b),t=left/Math.max(.001,left+right);
+     return {...p,x:p.x*.5+(a.x+(b.x-a.x)*t)*.5,z:p.z*.5+(a.z+(b.z-a.z)*t)*.5};
+   });
+   for(let i=0;i<points.length;i++)points[i]=next[i];
+ }
  let length=0;
  const distance=points.map((p,i)=>{const at=length;length+=dist(p,points[(i+1)%points.length]);return at});
  const lastGrid=distance[points.findIndex(p=>!p.gridZone)-1];
@@ -226,11 +236,11 @@ function shapeGroundTurns(points,id){
    const gap=Math.max(0,Math.min(distance[i]-lastGrid,firstGrid-distance[i]));
    const blend=lim(gap/85,0,1);
    p.width=2*plan[0]+(base-2*plan[0])*blend*blend*(3-2*blend);
-   if(p.glideZone)p.width=Math.max(1.52,p.width);
+   if(p.glideZone)p.width=Math.max(1.75,p.width);
    if(!p.gridZone&&!p.glideZone&&(!p.type||p.type==='hairpin'||p.type==='tunnel')){
      const before=points[(i-2+points.length)%points.length],after=points[(i+2)%points.length];
      const curvature=Math.abs(wrap(angle(p,after)-angle(before,p)))/Math.max(1,(dist(before,p)+dist(p,after))*.5);
-     p.width+=lim((curvature-.004)/.018,0,1)*Math.max(0,1.65-p.width);
+     p.width+=lim((curvature-.002)/.012,0,1)*Math.max(0,1.95-p.width);
    }
  });
 }
@@ -243,12 +253,12 @@ function routePoints(id,bowl){const N=bowl?120:360;
  for(let district=0;district<5;district++){
   let type=types[(id+district*(1+Math.floor(id/5)))%5],start=district*72+(district===0?24:13)+(id*7+district*3)%10;
   out.push(...base.slice(district*72,start));
-  let a=base[start],end=start+1,need=type==='loop'?32:type==='hairpin'?159:type==='bridge'?195+id%4*20:type==='jump'?52:96;
+  let a=base[start],end=start+1,need=type==='loop'?32:type==='hairpin'?400:type==='bridge'?195+id%4*20:type==='jump'?52:96;
   while(dist(a,base[end])<need&&end<district*72+60)end++;
   let b=base[end],D=dist(a,b),h=angle(a,b),emit=(s,l,y,extra={})=>out.push({x:a.x+sin(h)*s+cos(h)*l,z:a.z+cos(h)*s-sin(h)*l,y,type,...extra});
   if(type==='loop'){let R=174+id*2,shift=(id%2?1:-1)*(38+id*1.7);for(let j=0;j<16;j++){let t=j/16,d=shift*(1-t*t*(3-2*t));base[end+j].x+=cos(h)*d;base[end+j].z-=sin(h)*d}for(let j=0;j<96;j++){let t=j/96,theta=TAU*t;emit(D*t+R*sin(theta),shift*t*t*(3-2*t),R*(1-cos(theta)),{radius:R,rail:h,pitch:Math.atan2(R*sin(theta),R*cos(theta)+D/TAU),phase:t})}}
   else if(type==='hairpin'){
-   let r=37+id%4*2,R=D/2-r,L=56+id%5*11;
+   let r=D*(.24+.005*(id%4)),R=D/2-r,L=56+id%5*11;
    for(let j=0;j<8;j++){let t=j*Math.PI/16;emit(R*sin(t),R*(1-cos(t)),0)}
    for(let j=0;j<8;j++)emit(R,R+L*j/8,0);
    for(let j=0;j<16;j++){let t=j*Math.PI/16;emit(R+r*(1-cos(t)),R+L+r*sin(t),0)}
@@ -318,6 +328,13 @@ function makeCut(id,bowl){
    shortcuts.push({start,end,pts});
  }
 }
+function steerKart(k,a,dt,drift){
+ k.turn+=((a.s||0)-k.turn)*(1-Math.exp(-dt*(k.bot?10:!a.s||k.turn*a.s<0?22:15)));
+ const steerAngle=drift?k.driftSide*(.72+.48*k.turn*k.driftSide):k.turn;
+ k.h+=(k.air?.63:1)*steerAngle*(2.02-.045*k.c)*(drift?1.32:1)*(W.bowl?1:1+.20*lim((k.v-45)/58,0,1))*lim(k.v/9,-1,1)*dt;
+ 
+ k.slide+=((drift?-.45*k.driftSide:-.06*k.turn)-k.slide)*(1-Math.exp(-dt*(drift?4:8)));
+}
 function bypass(k,dt,input){
  if(!shortcuts.length||k.air||k.fall)return false;
  if(k.cutT==null){
@@ -328,17 +345,34 @@ function bypass(k,dt,input){
    k.driftSide=k.hop=k.charge=0;
  }
  const {start,end,pts}=shortcuts[k.cutIndex];
- k.v=lim(k.v+(input.b?-42:15)*dt,16,MAX);
- let travel=k.v*dt,t=k.cutT;
- while(t<24&&travel>0){
-   const j=Math.floor(t),len=dist(pts[j],pts[j+1]),remaining=(j+1-t)*len;
-   if(travel<remaining){t+=travel/len;break}
-   travel-=remaining;t=j+1;
+ let j=Math.min(23,Math.floor(k.cutT));
+ if(k.bot){
+   const target=pts[Math.min(24,j+3)];
+   input={...input,g:1,s:lim(2.8*wrap(angle(k,target)-k.h),-1,1)};
  }
- const j=Math.min(23,Math.floor(t)),a=pts[j],b=pts[j+1],u=t-j;
- k.h=angle(a,b);k.cutLane=lim(k.cutLane+(input.s||0)*6*dt,-2,2);
- k.x=a.x+(b.x-a.x)*u+cos(k.h)*k.cutLane;k.z=a.z+(b.z-a.z)*u-sin(k.h)*k.cutLane;
- k.q=k.cutBase+Math.floor((end-start)*t/24);k.cutT=t>=24?null:t;k.stall=k.slide=k.turn=0;return true;
+ steerKart(k,input,dt,false);
+ const throttle=lim(input.g||0,0,1);
+ const cap=k.spinUntil?38:k.boost?MAX:cruise(k.c);
+ k.v=lim(k.v+(input.b?-42:throttle||k.boost?Math.min(cap-k.v,31)*Math.max(throttle,k.boost?1:0):-8)*dt,0,MAX);
+ k.x+=sin(k.h+k.slide)*k.v*dt;k.z+=cos(k.h+k.slide)*k.v*dt;
+ let along,d,len,dir,a;
+ for(;;){
+   a=pts[j];const b=pts[j+1];len=dist(a,b);dir=angle(a,b);
+   along=(k.x-a.x)*sin(dir)+(k.z-a.z)*cos(dir);
+   if(along<len||j===23)break;
+   j++;
+ }
+ const u=lim(along/Math.max(.001,len),0,1),t=j+u;
+ d=(k.x-a.x)*cos(dir)-(k.z-a.z)*sin(dir);
+ const edge=cutWidth(j)+(cutWidth(j+1)-cutWidth(j))*u-1.1,over=Math.abs(d)-edge,side=Math.sign(d);
+ if(over<-.75)k.wallSide=0;
+ if(over>0){
+   k.x-=side*cos(dir)*over;k.z+=side*sin(dir)*over;
+   const outward=side*sin(k.h+k.slide-dir);
+   if(outward>0){if(outward*k.v>1)wallStrike(k,side,dir);k.h=dir-k.slide;k.v*=1-.24*outward*outward}
+ }
+ if(along<0&&j===0){k.x-=sin(dir)*along;k.z-=cos(dir)*along}
+ k.q=k.cutBase+Math.floor((end-start)*t/24);k.cutT=t>=24?null:t;k.stall=0;return true;
 }
 function bankOf(k){if(k.cutT!=null||k.air||k.fall)return 0;let {a,b,t}=segment(k);return (a.bank||0)+wrap((b.bank||0)-(a.bank||0))*t}
 const labels={screw:'Corkscrew',tunnel:'Gallery tunnel',loop:'Sky loop',jump:'Hop ramp',bridge:'Sky bridge',hairpin:'Carousel · brake',glider:'Wing launch'};
@@ -705,27 +739,6 @@ function wallStrike(k,side,dir){
  k.h=dir;k.v=lim(Math.abs(k.v)*.52,10,46);k.slide=k.turn=k.charge=k.driftSide=k.hop=k.boost=0;
  emitFX('bump',13,k);
 }
-// Use lookahead measured in metres so densely sampled hairpins get the same anticipation as long straights.
-function cornerGuide(k,i,steer,dt,drifting){
- const p=path[i],b=path[(i+1)%N],spinning=!!k.spinUntil;
- if(W.bowl||k.air===2||k.fall||k.cutT!=null||p.type==='loop'||p.type==='screw'||p.glideZone||p.magnet||(!spinning&&k.v<38))return;
- const dir=angle(p,b),lane=(k.x-p.x)*cos(dir)-(k.z-p.z)*sin(dir);
- const look=lim(k.v*.22,9,34),along=(k.x-p.x)*sin(dir)+(k.z-p.z)*cos(dir);
- let ahead=look+lim(along,0,dist(p,b)),a=p,end=b;
- for(let j=1;j<18&&ahead>dist(a,end);j++){ahead-=dist(a,end);a=end;end=path[(i+j+1)%N]}
- const t=lim(ahead/Math.max(.001,dist(a,end)),0,1),h=angle(a,end);
- const bend=Math.abs(wrap(h-dir)),width=Math.max(4,11*Math.min(p.width,b.width));
- const projectedLane=lane+k.v*.20*sin(wrap(k.h+k.slide-dir));
- const risk=lim((Math.max(Math.abs(lane),Math.abs(projectedLane))/width-.58)/.40,0,1);
- const strength=spinning?1:lim((k.v-38)/34,0,1)*Math.max(risk,lim(bend/.16,0,1));
- if(strength===0)return;
- const desired=spinning?0:lim(lane*.55+steer*width*.52,-width*.79,width*.79);
- const target={x:a.x+(end.x-a.x)*t+cos(h)*desired,z:a.z+(end.z-a.z)*t-sin(h)*desired};
- const err=wrap(angle(k,target)-k.h-k.slide);
- if(Math.abs(err)>1.7&&!spinning)return;
- const rate=lim(2*k.v*sin(err)/Math.max(5,dist(k,target)),-5.5,5.5);
- k.h+=rate*strength*(drifting?.68:1)*dt;
-}
 function roadEdge(k,i){
  if(W.bowl||k.air||k.fall||k.cutT!=null||k.end!=null)return;
  let a=path[i],b=path[(i+1)%N];
@@ -797,15 +810,7 @@ function step(dt,inputs){
  if(k.spinUntil)cap=Math.min(cap,38);
  if(coast&&!k.stun){let drag=(off?22:4)+Math.abs(k.v)*.075;k.v+=lim(-k.v,-drag*dt,drag*dt)}
  else k.v+=lim(cap-k.v,-(W.bowl?38:66)*dt,(W.bowl?(k.boost?44:19-k.c*.8):(k.boost?68:31-k.c*1.1))*dt);
- k.turn+=((a.s||0)-k.turn)*(1-Math.exp(-dt*(k.bot?10:!a.s||k.turn*a.s<0?22:15)));
- const steerAngle=drift?k.driftSide*(.72+.48*k.turn*k.driftSide):k.turn;
- k.h+=(k.air?.63:1)*steerAngle*(2.02-.045*k.c)*(drift?1.32:1)*(W.bowl?1:1-.23*lim((k.v-45)/58,0,1))*lim(k.v/9,-1,1)*dt;
- if(k.air===2&&p.glideZone&&Math.abs(a.s||0)<.08){
-   const heading=angle(p,next),lane=(k.x-p.x)*cos(heading)-(k.z-p.z)*sin(heading);
-   k.h+=wrap(heading-lim(lane*.018,-.14,.14)-k.h)*(1-Math.exp(-4*dt));
- }
- k.slide+=((drift?-.45*k.driftSide:-.06*k.turn)-k.slide)*(1-Math.exp(-dt*(drift?4:8)));
- cornerGuide(k,q,a.s||0,dt,drift);
+ steerKart(k,a,dt,drift);
  k.x+=sin(k.h+k.slide)*k.v*dt;k.z+=cos(k.h+k.slide)*k.v*dt;
  if(W.bowl){for(let a of islands){let d=dist(k,a);if(d<6&&d>.001){k.x=a.x+(k.x-a.x)*6.1/d;k.z=a.z+(k.z-a.z)*6.1/d;k.h+=.13;k.v*=.91}}let r=Math.hypot(k.x,k.z);if(r>70){k.x*=69/r;k.z*=69/r;k.h=angle(k,{x:0,z:0})+.4;k.v*=.65}}
  else{roadEdge(k,q);let dx=next.x-p.x,dz=next.z-p.z;k.stall=throttle?k.stall+dt:0;
