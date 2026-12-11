@@ -468,7 +468,7 @@ function steerKart(k,a,dt,drift){
 function bypass(k,dt,input){
  if(!shortcuts.length||k.air||k.fall)return false;
  if(k.cutT==null){
-   const i=(k.q+N)%N;
+   const i=trackIndex(k.q);
    const index=shortcuts.findIndex(({start,pts})=>(i===start||i===start-1)&&dist(k,pts[0])<4.2&&Math.abs(wrap(k.h-pts[0].h))<.85);
    if(index<0||k.v<12)return false;
    k.cutIndex=index;k.cutT=0;k.cutBase=k.q+shortcuts[index].start-i;k.cutLane=0;
@@ -507,7 +507,8 @@ function bypass(k,dt,input){
 function bankOf(k){if(k.cutT!=null||k.air||k.fall)return 0;let {a,b,t}=segment(k);return (a.bank||0)+wrap((b.bank||0)-(a.bank||0))*t}
 const labels={screw:'Corkscrew',tunnel:'Gallery tunnel',loop:'Sky loop',jump:'Hop ramp',bridge:'Sky bridge',hairpin:'Carousel · brake',glider:'Wing launch'};
 function stunt(p){return p.type==='loop'||p.type==='screw'}
-function segment(k){let i=((k.q??0)+N)%N,a=path[i],b=path[(i+1)%N],dx=b.x-a.x,dz=b.z-a.z;
+function trackIndex(checkpoint){return (checkpoint%N+N)%N}
+function segment(k){let i=trackIndex(k.q??0),a=path[i],b=path[(i+1)%N],dx=b.x-a.x,dz=b.z-a.z;
  let t=stunt(a)&&k.railT!=null?k.railT:lim(((k.x-a.x)*dx+(k.z-a.z)*dz)/(dx*dx+dz*dz||1),0,1);
  return {a,b,t}}
 function poseRoad(k){if(k.cutT!=null)return {y:0,pitch:0};if(k.fall)return {y:k.dropY,pitch:k.dropPitch};let {a,b,t}=segment(k),y=a.lip?0:a.y||0,Y=b.y||0;
@@ -524,7 +525,7 @@ function recoverFall(k,dt){
  k.x+=sin(k.h)*k.dropF*dt;k.z+=cos(k.h)*k.dropF*dt;
  k.dropPitch+=wrap(-.62-k.dropPitch)*(1-Math.exp(-dt*2));
  if(k.fall>=1.8||k.dropY< -5){
-   const p=path[(k.retry%N+N)%N];
+   const p=path[trackIndex(k.retry)];
    Object.assign(k,{q:k.retry,x:p.x,z:p.z,h:p.h,v:36,turn:0,slide:0,charge:0,railT:null,fall:0,assist:0,boost:0,stun:0,immune:1.3,stall:0});
  }
 }
@@ -536,7 +537,7 @@ function stuntDrive(k,dt){
  let {a,b,t}=segment(k);
  if(k.railT==null){
    k.railT=t;k.retry=k.q-1;
-   while(stunt(path[(k.retry%N+N)%N]))k.retry--;
+   while(stunt(path[trackIndex(k.retry)]))k.retry--;
    k.lane=(k.x-a.x-(b.x-a.x)*t)*cos(a.h)-(k.z-a.z-(b.z-a.z)*t)*sin(a.h);
  }
  // Integrate the ordinary driving velocity in longitudinal and lateral surface coordinates.
@@ -550,7 +551,7 @@ function stuntDrive(k,dt){
    travel-=Math.sign(travel)*available;
    const exitPoint=forward?b:a;
    k.q+=forward?1:-1;
-   a=path[(k.q+N)%N];b=path[(k.q+1+N)%N];
+   a=path[trackIndex(k.q)];b=path[trackIndex(k.q+1)];
    if(!stunt(a)){
      const p=offset(exitPoint,k.lane);
      k.x=p.x+sin(exitPoint.h)*travel;k.z=p.z+cos(exitPoint.h)*travel;
@@ -939,7 +940,7 @@ function fire(k){
  if(i===6||i===9){for(let a of W.k)if(a!==k&&dist(a,k)<(i===6?18:30)){hit(a,k.slot,i);if(i===9&&a.stun>0)a.stun=.97}return}
  for(let dh of i===5?[-.17,0,.17]:[0])W.shots.push({x:k.x,z:k.z,h:k.h+dh,i,owner:k.slot,life:i===4?12:2.2});
 }
-function order(){return [...W.k].sort((a,b)=>W.bowl?b.score-a.score:(a.end??1e6)-(b.end??1e6)||b.q-a.q||dist(a,path[(a.q+1+N)%N])-dist(b,path[(b.q+1+N)%N]))}
+function order(){return [...W.k].sort((a,b)=>W.bowl?b.score-a.score:(a.end??1e6)-(b.end??1e6)||b.q-a.q||dist(a,path[trackIndex(a.q+1)])-dist(b,path[trackIndex(b.q+1)]))}
 function height(x,z){if(W.bowl)return 0;x/=2;z/=2;let i=W.id;return (10+i%4)*sin(x*.015+i)*cos(z*.011)+3.5*sin(z*.022+i*.7)}
 function grade(x,z,h){return (height(x+sin(h),z+cos(h))-height(x-sin(h),z-cos(h)))*.5}
 let railPath,rails;
@@ -1026,7 +1027,7 @@ function step(dt,inputs){
  if(W.done)return;W.time+=dt;while(W.fx?.length&&W.time-W.fx[0][1]>1.06)W.fx.shift();if(W.time<0)return;
  for(let k of W.k){
  if(k.end!=null)continue;
- let q=(k.q+N)%N,p=path[q],next=path[(q+1)%N],a=inputs[k.slot]||{},top=W.bowl?37+k.c*.65:cruise(k.c);
+ let q=trackIndex(k.q),p=path[q],next=path[(q+1)%N],a=inputs[k.slot]||{},top=W.bowl?37+k.c*.65:cruise(k.c);
  if(k.bot){let goal=W.bowl?(k.item>=0?target(k):boxes.reduce((a,b,i)=>W.cool[i]<=W.time&&dist(k,b)<dist(k,a)?b:a,{x:999,z:999})):offset(path[(q+3)%N],(k.slot%3-1)*2);
  let err=wrap(angle(k,goal||next)-k.h);a={s:lim(err*2.8,-1,1),u:!W.bowl||dist(k,target(k)||k)<42};top*=[.69,.85,1][W.difficulty]*(1-.17*Math.min(1,Math.abs(err)))}
  if(k.spinUntil&&W.time+1e-9>=k.spinUntil){
@@ -1053,10 +1054,19 @@ function step(dt,inputs){
  else k.v+=lim(cap-k.v,-(W.bowl?38:66)*dt,(W.bowl?(k.boost?44:19-k.c*.8):(k.boost?68:31-k.c*1.1))*dt);
  steerKart(k,a,dt,drift);
  if(onStunt){stuntDrive(k,dt);continue}
+ const previousX=k.x,previousZ=k.z;
  k.x+=sin(k.h+k.slide)*k.v*dt;k.z+=cos(k.h+k.slide)*k.v*dt;
  if(W.bowl){for(let a of islands){let d=dist(k,a);if(d<6&&d>.001){k.x=a.x+(k.x-a.x)*6.1/d;k.z=a.z+(k.z-a.z)*6.1/d;k.h+=.13;k.v*=.91}}let r=Math.hypot(k.x,k.z);if(r>70){k.x*=69/r;k.z*=69/r;k.h=angle(k,{x:0,z:0})+.4;k.v*=.65}}
- else{roadEdge(k,q);let dx=next.x-p.x,dz=next.z-p.z;k.stall=throttle?k.stall+dt:0;
- if((k.x-next.x)*dx+(k.z-next.z)*dz>=0&&dist(k,next)<Math.max(24,18*(next.width||1))){k.q++;k.stall=0;if(next.lip){emitFX("launch",11,k);k.air=next.type==='glider'?2:1;k.airY=next.y;k.vy=k.air===2?19:12;if(k.air===2)k.boost=1.1}}
+ else{roadEdge(k,q);
+ const dx=next.x-p.x,dz=next.z-p.z,len=Math.hypot(dx,dz)||1;
+ const along=((k.x-p.x)*dx+(k.z-p.z)*dz)/len;
+ const advance=((k.x-previousX)*dx+(k.z-previousZ)*dz)/len;
+ if(!throttle||k.stallSegment!==k.q||Math.abs(along-k.stallAlong)>=.15){
+   k.stall=0;k.stallSegment=k.q;k.stallAlong=along;
+ }else k.stall+=dt;
+ if(advance<0&&along<-.15&&dist(k,p)<Math.max(24,18*(p.width||1))){
+   k.q--;k.stall=0;
+ }else if(advance>0&&along>=len&&dist(k,next)<Math.max(24,18*(next.width||1))){k.q++;k.stall=0;if(next.lip){emitFX("launch",11,k);k.air=next.type==='glider'?2:1;k.airY=next.y;k.vy=k.air===2?19:12;if(k.air===2)k.boost=1.1}}
  else if(dist(k,p)>Math.max(50,dist(p,next)+24)||k.stall>7){Object.assign(k,{x:p.x,z:p.z,h:angle(p,next),v:4,stall:0,air:0,airY:0})}
  if(k.q>=3*N){k.end=W.time;W.finish??=W.time}}
  if(!W.bowl&&!k.air)for(let i of [q,(q+1)%N]){let kind=feature(i);if(kind&&(kind==='gate'?hitsCourseHazard(k,i):dist(k,featurePos(i))<3)){if(kind==='pad')k.boost=Math.max(k.boost,.85);else if(!k.immune&&!k.shield){emitFX("bump",13,k);k.v*=.57;k.immune=1;k.stun=.28}}}
@@ -1064,7 +1074,7 @@ function step(dt,inputs){
  }
  for(let k of W.k)for(let j=k.slot+1;j<12;j++){let b=W.k[j],d=dist(k,b);if(!k.fall&&!b.fall&&d>0&&d<2.8&&Math.abs(poseRoad(k).y-poseRoad(b).y)<2.5){let v=(2.8-d)*.5/d,x=(k.x-b.x)*v,z=(k.z-b.z)*v;k.x+=x;k.z+=z;b.x-=x;b.z-=z}}
  // Resolve kart-to-kart pushes and segment changes before the next snapshot.
- if(!W.bowl)for(let k of W.k)roadEdge(k,(k.q+N)%N);
+ if(!W.bowl)for(let k of W.k)roadEdge(k,trackIndex(k.q));
  for(let s of W.shots){s.life-=dt;if(s.i===3){let a=W.k.filter(k=>k.slot!==s.owner&&k.end==null).sort((a,b)=>dist(a,s)-dist(b,s))[0];if(a)s.h+=lim(wrap(angle(s,a)-s.h),-3*dt,3*dt)}if(s.i!==4){s.x+=sin(s.h)*(W.bowl?68:148)*dt;s.z+=cos(s.h)*(W.bowl?68:148)*dt}if(W.bowl&&islands.some(a=>dist(a,s)<5))s.life=0;for(let k of W.k)if(s.life>0&&k.slot!==s.owner&&dist(k,s)<3.2&&poseRoad(k).y<3){hit(k,s.owner,s.i);s.life=0}}
  W.shots=W.shots.filter(s=>s.life>0);
  W.done=W.bowl?W.time>=90:W.k.every(k=>k.bot||k.end!=null)&&W.finish!=null||W.time>720||W.finish!=null&&W.time-W.finish>60;
@@ -1692,7 +1702,7 @@ function effects(k,w,h){
 function draw(){
  let w=cv.clientWidth,h=cv.clientHeight;if(cv.width!==w||cv.height!==h){cv.width=w;cv.height=h}
  let k=W.k[me],id=W.bowl?8:W.id,theme=colors[id],F=Math.min(w*.86,h*.91),H=h*.42,head=k.h+k.slide*.52,cs=cos(head),sn=sin(head),back=9,high=(h*.77-H)*back/F;
- let district=districts[W.bowl?12:W.id][W.bowl?Math.floor((Math.atan2(k.z,k.x)+TAU)%TAU/TAU*5):Math.floor(Math.max(0,k.q)%N/(N/5))];if(!W.bowl){let here=segment(k).a,upcoming=Array.from({length:10},(_,j)=>path[(k.q+N+j)%N]).find(a=>a.type);let branch=shortcuts.find(c=>(c.start-k.q%N+N)%N<=3);district=k.cutT!=null?'Secret passage':branch?'Shortcut · '+(((branch.pts[0].x-path[branch.start].x)*cos(path[branch.start].h)-(branch.pts[0].z-path[branch.start].z)*sin(path[branch.start].h))<0?'left':'right'):k.assist?'Magnetic grip · '+(here.type==='screw'||here.magnet==='screw'?signatures[id]:'Sky loop'):here.type==='screw'?signatures[id]:k.fall?'Lost grip · rescue incoming':here.runway?(k.assist?'Loop charged · hold speed':'Magnet pad ahead'):here.type==='loop'?(k.assist?'Sky loop · charged':'Sky loop · losing speed'):k.air===2?'Wings out · glide':k.air?'Airborne':here.type?labels[here.type]:upcoming?labels[upcoming.type]+' ahead':district}if($('district').textContent!==district)$('district').textContent=district;artwork(W.bowl?12:W.id);
+ let district=districts[W.bowl?12:W.id][W.bowl?Math.floor((Math.atan2(k.z,k.x)+TAU)%TAU/TAU*5):Math.floor(Math.max(0,k.q)%N/(N/5))];if(!W.bowl){let here=segment(k).a,upcoming=Array.from({length:10},(_,j)=>path[trackIndex(k.q+j)]).find(a=>a.type);let branch=shortcuts.find(c=>(c.start-k.q%N+N)%N<=3);district=k.cutT!=null?'Secret passage':branch?'Shortcut · '+(((branch.pts[0].x-path[branch.start].x)*cos(path[branch.start].h)-(branch.pts[0].z-path[branch.start].z)*sin(path[branch.start].h))<0?'left':'right'):k.assist?'Magnetic grip · '+(here.type==='screw'||here.magnet==='screw'?signatures[id]:'Sky loop'):here.type==='screw'?signatures[id]:k.fall?'Lost grip · rescue incoming':here.runway?(k.assist?'Loop charged · hold speed':'Magnet pad ahead'):here.type==='loop'?(k.assist?'Sky loop · charged':'Sky loop · losing speed'):k.air===2?'Wings out · glide':k.air?'Airborne':here.type?labels[here.type]:upcoming?labels[upcoming.type]+' ahead':district}if($('district').textContent!==district)$('district').textContent=district;artwork(W.bowl?12:W.id);
  if(race3D(k,w,h)){ctx.clearRect(0,0,w,h)}else{fxCamera={x:k.x-sn*back,y:high,z:k.z-cs*back,sn,cs,si:0,co:1,F,flat:true};vista(k,w,h,fxCamera);ctx.clearRect(0,0,w,h);
  ctx.fillStyle=W.bowl?'#505778':theme;ctx.fillRect(0,H,w,h);
  function local(p){let x=p.x-k.x,z=p.z-k.z;return {x:x*cs-z*sn,z:x*sn+z*cs+back}}
