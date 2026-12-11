@@ -327,6 +327,33 @@ function addCircuitRamp(points,id){
  }
 }
 const screwWidth=1.7;
+function roundEdges(line){
+ // Limit cross-section rotation by the distance available on the inside rail.
+ for(let pass=0;pass<32;pass++){
+   let changed=false;
+   for(let n=0;n<line.length;n++){
+     const i=pass%2?n:line.length-1-n,a=line[i],b=line[(i+1)%line.length];
+     if(stunt(a)||stunt(b))continue;
+     const delta=wrap(b.h-a.h),limit=.64*dist(a,b)/(13.5*Math.max(a.width,b.width));
+     if(Math.abs(delta)<=limit+1e-6)continue;
+     const correction=delta-Math.sign(delta)*limit;
+     a.h+=correction*.5;b.h-=correction*.5;changed=true;
+   }
+   if(!changed)break;
+ }
+}
+function smoothLanding(points){
+ const exit=points.findIndex(p=>p.glideExit);
+ for(let pass=0;pass<16;pass++){
+   const copy=points.slice();
+   for(let n=-9;n<=5;n++){
+     const i=(exit+n+points.length)%points.length,p=copy[i],a=copy[(i+points.length-1)%points.length],b=copy[(i+1)%points.length];
+     if(p.type||p.gridZone||p.runway)continue;
+     const t=.5;
+     points[i]={...p,x:.5*(p.x+a.x+(b.x-a.x)*t),z:.5*(p.z+a.z+(b.z-a.z)*t)};
+   }
+ }
+}
 function shapeGroundTurns(points,id){
  const runs=[];let first=0;
  for(let i=0;i<=points.length;i++){
@@ -356,6 +383,7 @@ function shapeGroundTurns(points,id){
    });
    for(let i=0;i<points.length;i++)points[i]=next[i];
  }
+ smoothLanding(points);
  let length=0;
  const distance=points.map((p,i)=>{const at=length;length+=dist(p,points[(i+1)%points.length]);return at});
  const lastGrid=distance[points.findIndex(p=>!p.gridZone)-1];
@@ -551,8 +579,8 @@ function makeCut(id,bowl){
        const lateral=side*((12*a.width-joinHalf(a))*u+(12*b.width-joinHalf(b))*t+amp);
        x=p.x+(q.x-p.x)*v+cos(heading)*lateral;z=p.z+(q.z-p.z)*v-sin(heading)*lateral;
      }else{
-       const handle=Math.min(span*.23,48),axis=(v,w,l,r)=>u*u*u*v+3*u*u*t*(v+handle*l)+3*u*t*t*(w-handle*r)+t*t*t*w;
-       x=axis(entry.x,exit.x,sin(a.h),sin(b.h))+side*cos(h)*amp;z=axis(entry.z,exit.z,cos(a.h),cos(b.h))-side*sin(h)*amp;
+       const handle=Math.min(span*.32,165),axis=(v,w,l,r)=>u*u*u*v+3*u*u*t*(v+handle*l)+3*u*t*t*(w-handle*r)+t*t*t*w;
+       x=axis(entry.x,exit.x,sin(a.h),sin(b.h))+side*cos(h)*amp*sin(Math.PI*t);z=axis(entry.z,exit.z,cos(a.h),cos(b.h))-side*sin(h)*amp*sin(Math.PI*t);
      }
      const hill=sin(Math.PI*t)**2*(.8+.2*cos(TAU*t+index));
      pts.push({x,z,y:(a.y||0)*u+(b.y||0)*t+shape[4]*hill,roadHalf:shape[5]+1.3*sin(Math.PI*t+index)**2+1.8*(1-4*t*u)**3});
@@ -561,16 +589,16 @@ function makeCut(id,bowl){
    const count=pts.length-1;
    for(let i=0;i<=count;i++){
      const k=i/count,inlet=k<.5,anchor=inlet?entry:exit,road=inlet?a:b;
-     const along=(pts[i].x-anchor.x)*sin(road.h)+(pts[i].z-anchor.z)*cos(road.h);
+
      let f=lim(Math.min(k,1-k)/.20,0,1);f=f*f*(3-2*f);
-     pts[i].x=anchor.x+along*sin(road.h)+(pts[i].x-anchor.x-along*sin(road.h))*f;
-     pts[i].z=anchor.z+along*cos(road.h)+(pts[i].z-anchor.z-along*cos(road.h))*f;
+     if(outer){const travel=(inlet?i:i-count)*28;pts[i].x+=(anchor.x+travel*sin(road.h)-pts[i].x)*(1-f);pts[i].z+=(anchor.z+travel*cos(road.h)-pts[i].z)*(1-f)}
+
      pts[i].roadHalf=joinHalf(road)*(1-f)+(pts[i].roadHalf*1.65)*f;
    }
-   for(let pass=0;pass<4;pass++){
+   for(let pass=0;pass<(outer?5:6);pass++){
      const copy=pts.map(p=>({...p}));
      for(let j=2;j<count-1;j++){
-       const p=copy[j],a=copy[j-1],b=copy[j+1],t=dist(a,p)/Math.max(.001,dist(a,p)+dist(p,b));
+       const p=copy[j],a=copy[j-1],b=copy[j+1],t=outer ? .5 : dist(a,p)/Math.max(.001,dist(a,p)+dist(p,b));
        pts[j].x=.5*(p.x+a.x+(b.x-a.x)*t);pts[j].z=.5*(p.z+a.z+(b.z-a.z)*t);
      }
    }
@@ -657,26 +685,23 @@ function bypass(k,dt,input,drift=false){
  driveSpeed(k,input,dt,cruise(k.c),false);
  steerKart(k,input,dt,drift);
  k.x+=sin(k.h+k.slide)*k.v*dt;k.z+=cos(k.h+k.slide)*k.v*dt;
- let along,d,len,dir,a;
- for(;;){
-   a=pts[j];const b=pts[j+1];len=dist(a,b);dir=angle(a,b);
-   along=(k.x-a.x)*sin(dir)+(k.z-a.z)*cos(dir);
-   if(along<0&&j>0){j--;break}
-   if(along<len||j===last-1)break;
-   j++;
- }
- a=pts[j];const following=pts[j+1];dir=angle(a,following);len=dist(a,following);along=(k.x-a.x)*sin(dir)+(k.z-a.z)*cos(dir);
- const u=lim(along/Math.max(.001,len),0,1),t=j+u;
- d=(k.x-a.x)*cos(dir)-(k.z-a.z)*sin(dir);
+ // Use the same cross-sections as the pavement, including when travelling backwards.
+ const forward=p=>(k.x-p.x)*sin(p.h)+(k.z-p.z)*cos(p.h);
+ while(j>0&&forward(pts[j])<0)j--;
+ while(j<last-1&&forward(pts[j+1])>=0)j++;
+ const a=pts[j],following=pts[j+1],along=forward(a),remaining=-forward(following);
+ const u=lim(along/Math.max(.001,along+remaining),0,1),t=j+u;
+ const dir=a.h+wrap(following.h-a.h)*u;
+ const d=(k.x-a.x-(following.x-a.x)*u)*cos(dir)-(k.z-a.z-(following.z-a.z)*u)*sin(dir);
  const edge=a.roadHalf+(pts[j+1].roadHalf-a.roadHalf)*u-1.1,over=Math.abs(d)-edge,side=Math.sign(d);
  if(over<-.75)k.wallSide=0;
  if(over>0){
    k.x-=side*cos(dir)*over;k.z+=side*sin(dir)*over;
-   const outward=side*sin(k.h+k.slide-dir);
-   if(outward>0){if(outward*k.v>1)wallStrike(k,side,dir);k.h=dir-k.slide;k.v*=1-.24*outward*outward}
+   const outward=side*sin(k.h+k.slide-dir)*Math.sign(k.v);
+   if(outward>0){if(outward*Math.abs(k.v)>1)wallStrike(k,side,dir);k.h=dir+(cos(k.h+k.slide-dir)<0?Math.PI:0)-k.slide;k.v*=1-.24*outward*outward}
  }
- if(along<-.15&&j===0&&k.v<0){k.q=k.cutBase-1;k.cutT=null;return true}
- k.q=k.cutBase+Math.floor((end-start)*t/last);k.cutT=t>=last?null:t;k.stall=0;return true;
+ if(along<-.15&&j===0){k.q=k.cutBase-1;k.cutT=null;return true}
+ k.q=k.cutBase+Math.floor((end-start)*t/last);k.cutT=j===last-1&&remaining<=0?null:t;k.stall=0;return true;
 }
 function bankOf(k){if(k.cutT!=null||k.air||k.fall)return 0;let {a,b,t}=segment(k);return (a.bank||0)+wrap((b.bank||0)-(a.bank||0))*t}
 const labels={screw:'Corkscrew',tunnel:'Gallery tunnel',loop:'Sky loop',jump:'Hop ramp',bridge:'Sky bridge',hairpin:'Carousel · brake',glider:'Wing launch'};
@@ -1095,6 +1120,7 @@ const GPScenery = (() => {
 let venueScene={pieces:[],rail:[]};
 function circuit(id,bowl){path=routePoints(id,bowl);N=path.length;
  path.forEach((p,i)=>p.h=p.rail??angle(path[(i+N-1)%N],path[(i+1)%N]));
+ if(!bowl)roundEdges(path);
  makeCut(id,bowl);
  if(!bowl){
    for(const line of [path,...shortcuts.map(c=>c.pts)]){
