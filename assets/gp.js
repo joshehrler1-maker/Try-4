@@ -138,6 +138,65 @@ const roadFinishes=[
  ['#565e70','#3e495a','#f4af79','beacon'], ['#383752','#2c2a46','#88edf0','neon'],
  ['#777592','#5f5b77','#eddaab','tile'], ['#4c526e','#363d58','#b4c6f2','orbit']
 ];
+// A ten-metre repeat shared by the mesh and software renderers. Only the active
+// venue's two tiles are retained. Seams and relief use subdued values under race markings.
+let floorVenue=-1,floorTiles=[];
+function floorTile(id,cut){
+ if(floorVenue!==id){floorTiles=[];floorVenue=id}
+ const slot=Number(cut);if(floorTiles[slot])return floorTiles[slot];
+ const c=document.createElement('canvas');c.width=c.height=256;
+ const g=c.getContext('2d'),[base,edge,accent]=roadFinishes[id];
+ let seed=97531+id*83+slot*59;const rand=()=>((seed=Math.imul(seed,1664525)+1013904223>>>0)/4294967296);
+ const fill=(x,y,w,h,color)=>{g.fillStyle=color;g.fillRect(x,y,w,h)};
+ const line=(pts,color,width=1)=>{g.beginPath();g.moveTo(...pts[0]);for(const p of pts.slice(1))g.lineTo(...p);g.strokeStyle=color;g.lineWidth=width;g.stroke()};
+ const poly=(pts,color)=>{g.beginPath();g.moveTo(...pts[0]);for(const p of pts.slice(1))g.lineTo(...p);g.closePath();g.fillStyle=color;g.fill()};
+ const seam='rgba(13,17,28,.44)',shine='rgba(255,246,223,.22)';
+ fill(0,0,256,256,cut?edge:base);
+ const style=(cut?['grate','basket','timber','facet','tread','star','ice','timber','brick','circuit','star','hex']:
+ ['brick','slate','timber','facet','plate','sand','ice','root','slate','circuit','marble','hex'])[id];
+ if(style==='brick'||style==='slate'||style==='marble'){
+   const w=style==='brick'?64:128,h=style==='marble'?64:32;
+   for(let y=0;y<256;y+=h)for(let x=-(y/h%2)*w/2;x<256;x+=w){
+     fill(x+1,y+1,w-2,h-2,'rgba(255,238,218,'+(.02+rand()*.08)+')');
+     line([[x,y+h],[x,y],[x+w,y]],seam,2);line([[x+2,y+h-2],[x+2,y+2],[x+w-2,y+2]],shine);
+     if(style==='marble')line([[x+8,y+32],[x+36,y+26],[x+53,y+12],[x+80,y+7]],'rgba(244,232,255,.14)',1.4);
+   }
+ }else if(style==='timber'||style==='root'){
+   for(let x=0;x<256;x+=32){
+     fill(x,0,32,256,'rgba(255,208,147,'+(.03+rand()*.11)+')');fill(x,0,2,256,seam);
+     const joint=32+(x*3)%192;fill(x,joint,32,2,seam);
+     for(let n=0;n<5;n++){const xx=x+5+n*5;line(Array.from({length:17},(_,j)=>[xx+2*Math.sin(j*Math.PI/8+n),j*16]),'rgba(34,27,30,.19)')}
+     for(const dx of [5,25])fill(x+dx,joint+4,2,2,seam);
+   }
+   if(style==='root')for(let j=0;j<4;j++){const x=18+j*64;poly([[x,118],[x+6,103],[x+4,92],[x-4,109]],'rgba(145,172,96,.24)')}
+ }else if(style==='plate'||style==='tread'||style==='grate'){
+   for(let x=0;x<256;x+=64)for(let y=0;y<256;y+=64){
+     line([[x,y+64],[x,y],[x+64,y]],seam,2);
+     for(const u of [5,57])for(const v of [5,57]){fill(x+u,y+v,3,3,seam);fill(x+u,y+v,2,1,shine)}
+     if(style==='plate')continue;
+     for(let n=0;n<4;n++)for(let m=0;m<3;m++){const a=x+9+12*n,b=y+10+16*m;
+       if(style==='grate'){fill(a,b,6,11,seam);fill(a,b+11,6,1,shine)}
+       else{line([[a,b+6],[a+6,b]],shine,2.3);line([[a+1,b+7],[a+7,b+1]],seam)}}
+   }
+ }else if(style==='hex'||style==='facet'||style==='star'||style==='basket'){
+   for(let y=-32;y<288;y+=32)for(let x=-32;x<288;x+=32){
+     if(style==='hex'){if((x/32+y/32)%2)continue;line([[x-11,y-16],[x+11,y-16],[x+21,y],[x+11,y+16],[x-11,y+16],[x-21,y],[x-11,y-16]],shine)}
+     else if(style==='star'){poly([[x+16,y+3],[x+19,y+13],[x+29,y+16],[x+19,y+19],[x+16,y+29],[x+13,y+19],[x+3,y+16],[x+13,y+13]],'rgba(240,206,139,.23)')}
+     else if(style==='basket'){for(let n=0;n<4;n++){let a=n*8;line((x/32+y/32)%2?[[x+a,y],[x+a,y+32]]:[[x,y+a],[x+32,y+a]],shine)}}
+     else{poly([[x,y],[x+32,y],[x+16,y+32]],'rgba(184,166,238,'+(.03+rand()*.16)+')');line([[x,y],[x+16,y+32],[x+32,y]],'rgba(222,201,255,.14)')}
+   }
+ }else if(style==='circuit'){
+   for(let i=0;i<4;i++){let x=8+i*64;line([[x,0],[x,76],[x+16,92],[x+16,170],[x,186],[x,256]],seam,4);
+     line([[x,0],[x,76],[x+16,92],[x+16,170],[x,186],[x,256]],i%2?'rgba(135,232,241,.27)':'rgba(193,125,225,.26)',1.3);fill(x+13,123,6,6,accent)}
+ }else{
+   for(let n=0;n<(style==='ice'?18:30);n++){let x=rand()*256,y=rand()*256;
+     const pts=Array.from({length:17},(_,j)=>[x+j*5,y+(style==='ice'?-j*.9:Math.sin(j*.31)*3)]);
+     for(const shift of [-256,0])line(pts.map(([a,b])=>[a+shift,b]),style==='ice'?'rgba(216,247,255,.25)':'rgba(246,209,154,.19)',1.2)}
+ }
+ for(let n=0;n<4200;n++)fill(rand()*256,rand()*256,1+rand(),1,rand()<.5?'rgba(255,254,241,.09)':'rgba(19,20,27,.10)');
+ if(cut){for(const x of [8,240]){fill(x,0,2,256,shine);for(let y=0;y<256;y+=32)fill(x+3,y,2,12,accent)}}
+ floorTiles[slot]=c;return c;
+}
 function roadDetails(id,i,segment,mark){
  const [,edge,ink,style]=roadFinishes[id];
  if(segment.gridSlot!=null){
@@ -678,7 +737,13 @@ const GPScenery = (() => {
 let venueScene={pieces:[],rail:[]};
 function circuit(id,bowl){path=routePoints(id,bowl);N=path.length;
  path.forEach((p,i)=>p.h=p.rail??angle(path[(i+N-1)%N],path[(i+1)%N]));
- makeCut(id,bowl);venueScene=bowl?{pieces:[],rail:[]}:GPScenery.layout(id,path,shortcuts);decorate(bowl?12:id,bowl);landscape(id,bowl);
+ makeCut(id,bowl);
+ if(!bowl){
+   for(const line of [path,...shortcuts.map(c=>c.pts)]){
+     let metres=0;line.forEach((p,i)=>{p.floorMetres=metres;const q=line[(i+1)%line.length];metres+=Math.hypot(dist(p,q),(q.y||0)-(p.lip?0:p.y||0))});
+   }
+ }
+ venueScene=bowl?{pieces:[],rail:[]}:GPScenery.layout(id,path,shortcuts);decorate(bowl?12:id,bowl);landscape(id,bowl);
  if(!bowl){for(let a of scenery){let p=path[a.index],r=a.ht*.51;for(let n=0;!clearSite(a,r)&&n<100;n++)Object.assign(a,offset(p,(n%2?-1:1)*(18+r+Math.floor(n/2)*4)))}
  for(let z=0;z<5;z++){for(let i=Math.ceil(N*z/5)+4;i<N*(z+1)/5;i++){let p=path[i];if(p.type)continue;let a=offset(p,z%2?-29:29);if(clearSite(a,13)){exhibits.push({...a,kind:'mural',size:24,r:13,i});break}}}}
  if(!bowl){placeShops(id);placePromenade(id)}
@@ -916,9 +981,13 @@ function init(){
  void main(){facade=vec3(abs(norm.x)>3.?pos.z:pos.x,pos.y,(col.b>=0.&&max(abs(norm.x),abs(norm.z))>3.)?1.:0.);tex=col;vec3 p=origin+turn(pos)-eye;if(col.b== -1.||col.b== -3.)p+=vec3(cam.x*norm.x,norm.y,-cam.y*norm.x);float fw=p.z*cam.x+p.x*cam.y;float z=fw*cam.w+p.y*cam.z;depth=z;vec2 v=vec2(p.x*cam.x-p.z*cam.y,p.y*cam.w-cam.z*fw);gl_Position=vec4(dot(v,horizon)*lens.x,(v.y*horizon.x-v.x*horizon.y)*lens.y+.19*z,1.00085*z-.55,z);
  vec3 n=normalize(turn(norm)),sun=normalize(vec3(-.45,.85,-.3)),sight=normalize(-p);
  float light=max(dot(n,sun),0.);float edge=pow(1.-abs(dot(n,sight)),3.);
- shade=col*(vec3(.64,.66,.81)+vec3(.52,.46,.33)*light)+.11*edge*vec3(.54,.78,1.)+.19*pow(max(dot(n,normalize(sun+sight)),0.),22.);if(length(origin)<.01){float pool=.5+.5*sin(pos.x*.051+pos.z*.036+sin(pos.z*.084));shade*=mix(vec3(.82,.87,.98),vec3(1.12,1.055,.98),pool);}}`],[gl.FRAGMENT_SHADER,`precision mediump float;uniform float airlight;uniform vec3 haze;uniform sampler2D shops;uniform sampler2D hall;uniform sampler2D art;uniform sampler2D livery;varying mediump vec3 facade;varying vec3 shade;varying float depth;varying vec3 tex;void main(){float fog=smoothstep(48.,225.,depth);vec3 color=shade;if(facade.z>.5){vec2 grid=facade.xy/vec2(4.,5.);vec2 a=abs(fract(grid)-.5);float win=(1.-smoothstep(.19,.29,a.x))*(1.-smoothstep(.21,.32,a.y));vec3 pane=mod(floor(grid.x)*3.+floor(grid.y)*7.,5.)<1.?vec3(1.,.83,.51):vec3(.19,.24,.36)+.18*fract(grid.y);color=mix(color,pane,win*(1.-smoothstep(105.,220.,depth)));}if(tex.b< -3.5){vec4 t=texture2D(shops,tex.xy);if(t.a<.5)discard;color=t.rgb;}else if(tex.b< -2.5){vec4 t=texture2D(hall,tex.xy);if(t.a<.5)discard;color=t.rgb;}else if(tex.b< -1.5){color=texture2D(livery,tex.xy).rgb;}else if(tex.b<-.5){vec4 tile=texture2D(art,tex.xy);if(tile.a<.52)discard;color=tile.rgb;}gl_FragColor=vec4(mix(color,haze,fog*(.74-.61*airlight)),1.);}`]]){
+ shade=col*(vec3(.64,.66,.81)+vec3(.52,.46,.33)*light)+.11*edge*vec3(.54,.78,1.)+.19*pow(max(dot(n,normalize(sun+sight)),0.),22.);if(col.b< -4.5)shade=vec3(.76,.79,.86)+vec3(.28,.25,.20)*light;if(length(origin)<.01){float pool=.5+.5*sin(pos.x*.051+pos.z*.036+sin(pos.z*.084));shade*=mix(vec3(.82,.87,.98),vec3(1.12,1.055,.98),pool);}}`],[gl.FRAGMENT_SHADER,`precision mediump float;uniform float airlight;uniform vec3 haze;uniform sampler2D raceFloor;uniform sampler2D cutFloor;uniform sampler2D shops;uniform sampler2D hall;uniform sampler2D art;uniform sampler2D livery;varying mediump vec3 facade;varying vec3 shade;varying float depth;varying vec3 tex;void main(){float fog=smoothstep(48.,225.,depth);vec3 color=shade;if(facade.z>.5){vec2 grid=facade.xy/vec2(4.,5.);vec2 a=abs(fract(grid)-.5);float win=(1.-smoothstep(.19,.29,a.x))*(1.-smoothstep(.21,.32,a.y));vec3 pane=mod(floor(grid.x)*3.+floor(grid.y)*7.,5.)<1.?vec3(1.,.83,.51):vec3(.19,.24,.36)+.18*fract(grid.y);color=mix(color,pane,win*(1.-smoothstep(105.,220.,depth)));}if(tex.b< -4.5){vec3 stone;if(tex.b< -5.5)stone=texture2D(cutFloor,tex.xy).rgb;else stone=texture2D(raceFloor,tex.xy).rgb;color=stone*shade;}else if(tex.b< -3.5){vec4 t=texture2D(shops,tex.xy);if(t.a<.5)discard;color=t.rgb;}else if(tex.b< -2.5){vec4 t=texture2D(hall,tex.xy);if(t.a<.5)discard;color=t.rgb;}else if(tex.b< -1.5){color=texture2D(livery,tex.xy).rgb;}else if(tex.b<-.5){vec4 tile=texture2D(art,tex.xy);if(tile.a<.52)discard;color=tile.rgb;}gl_FragColor=vec4(mix(color,haze,fog*(.74-.61*airlight)),1.);}`]]){
  let s=gl.createShader(type);gl.shaderSource(s,src);gl.compileShader(s);if(!gl.getShaderParameter(s,gl.COMPILE_STATUS))throw Error(gl.getShaderInfoLog(s));gl.attachShader(program,s);gl.deleteShader(s)}
  ['pos','norm','col'].forEach((k,i)=>gl.bindAttribLocation(program,i,k));gl.linkProgram(program);if(!gl.getProgramParameter(program,gl.LINK_STATUS))throw Error('shader link');gl.useProgram(program);for(let k of ['eye','origin','rot','cam','lens','roll','horizon','airlight','haze'])u[k]=gl.getUniformLocation(program,k);
+ floorTextures=['raceFloor','cutFloor'].map((name,i)=>{
+   const tex=gl.createTexture();gl.activeTexture(gl.TEXTURE5+i);gl.bindTexture(gl.TEXTURE_2D,tex);
+   gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,1,1,0,gl.RGBA,gl.UNSIGNED_BYTE,new Uint8Array([90,90,100,255]));gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,gl.LINEAR);gl.uniform1i(gl.getUniformLocation(program,name),5+i);return tex;
+ });
  shopUploaded=false;shopTex=gl.createTexture();gl.activeTexture(gl.TEXTURE4);gl.bindTexture(gl.TEXTURE_2D,shopTex);
  gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,1,1,0,gl.RGBA,gl.UNSIGNED_BYTE,new Uint8Array(4));gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,gl.LINEAR);gl.uniform1i(gl.getUniformLocation(program,'shops'),4);
  gl.uniform3f(u.haze,.78,.81,.91);
@@ -1083,7 +1152,7 @@ function sculpture(o){
  case 11:box(0,2.5,0,.26,2.5,.26,deep);ball(0,6,0,1.95,1.95,1.95,seed%2?deep:'#ed978f');for(let j=0;j<18;j++){let pt=(a,r)=>[x+s*r*cos(a),y+s*(6+.32*r*cos(a)),z+s*r*sin(a)],a=j*TAU/18,b=(j+1)*TAU/18;quad(pt(a,2.4),pt(b,2.4),pt(b,3.55),pt(a,3.55),accent)}break;
  }
 }
-let patches=[],hallTex,hallReady=false,shopTex,shopUploaded=false;
+let floorTextures=[];let patches=[],hallTex,hallReady=false,shopTex,shopUploaded=false;
 let lots=[];
 const districts=[
  ['#d49265','#763960','#ffd57a'],['#f1bba7','#733853','#ff7799'],['#6dbebe','#285673','#ff805a'],['#887bc4','#493867','#62f9ff'],['#ac6553','#563649','#ff993a'],['#efbd76','#ac6045','#31bbb9'],['#ae8075','#405879','#effaff'],['#cfad79','#548276','#ed6259'],['#cedad7','#385479','#e45a42'],['#625183','#282d54','#ff5ad2'],['#f4dec3','#647bc2','#ffc763'],['#8279ac','#343363','#60eace'],['#7194b9','#364675','#ffc44f']];
@@ -1162,16 +1231,28 @@ function build(){foundation();
  for(let a of scenery){let y=height(a.x,a.z)-.35,idx=a.tile;
  for(let [dx,dy] of [[0,0],[1,0],[1,1],[0,0],[1,1],[0,1]])mesh.push(a.x,y,a.z,(dx-.5)*a.ht,(dy-.04)*a.ht,1,(idx%6+dx)/8,(Math.floor(idx/6)+1-dy)/8,-1)}
 let [ground,accent,deep]=gardens[W.id],theme=colors[W.id],pt=(p,d,y)=>{d*=p.width||1;let roll=p.bank||0,a=offset(p,d*cos(roll)-y*sin(roll));return [a.x,height(a.x,a.z)+(p.y||0)+d*sin(roll)+y*cos(roll)*cos(p.pitch||0),a.z]};
+ function paving(a,b,l,r,L,R,y,from,to,cut){
+   const corners=[pt(a,l,y),pt(a,r,y),pt(b,R,y),pt(b,L,y)];
+   const lateral=cut?[0,1,1,0]:[l*(a.width||1)/10,r*(a.width||1)/10,R*(b.width||1)/10,L*(b.width||1)/10];
+   const right=corners[1].map((v,i)=>v-corners[0][i]),forward=corners[3].map((v,i)=>v-corners[0][i]);
+   const normal=[forward[1]*right[2]-forward[2]*right[1],forward[2]*right[0]-forward[0]*right[2],forward[0]*right[1]-forward[1]*right[0]];
+   const len=Math.hypot(...normal)||1;for(let i=0;i<3;i++)normal[i]/=len;
+   for(const n of [0,1,2,0,2,3])mesh.push(...corners[n],...normal,lateral[n],n<2?from:to,cut?-6:-5);
+ }
  // A flared mouth and exit surround a recessed-color racing surface. The paired
  // chevrons share the direction of travel used by the shortcut controller.
  for(const {pts} of shortcuts){
+   let metres=0;
    for(let j=0;j<pts.length-1;j++){
      const p=pts[j],q=pts[j+1],w=cutWidth(j),v=cutWidth(j+1),ink=roadFinishes[W.id][2];
      const ribbon=(l,r,L,R,y,c)=>quad(pt(p,l,y),pt(p,r,y),pt(q,R,y),pt(q,L,y),c);
      ribbon(-w-.5,w+.5,-v-.5,v+.5,.12,deep);
-     ribbon(-w,w,-v,v,.15,roadFinishes[W.id][0]);
+     const length=dist(p,q),from=metres%10/10;paving(p,q,-w,w,-v,v,.15,from,from+length/10,true);metres+=length;
      for(const side of [-1,1]){
        ribbon(side*(w-.35),side*(w-.11),side*(v-.35),side*(v-.11),.19,j%4===3?white:ink);
+       const lip=side*(w+.43),tail=side*(v+.43);
+       quad(pt(p,side*w,.18),pt(p,lip,.32),pt(q,tail,.32),pt(q,side*v,.18),j%3?deep:ink);
+       quad(pt(p,lip,.32),pt(p,lip,-.05),pt(q,tail,-.05),pt(q,tail,.32),roadFinishes[W.id][1]);
        if(j%4===0){const [x,y,z]=pt(p,side*(w+.6),0);
          block(x,y+.52,z,.24,.52,.24,deep,.76);block(x,y+1.03,z,.22,.12,.22,ink)}
      }
@@ -1182,9 +1263,14 @@ let [ground,accent,deep]=gardens[W.id],theme=colors[W.id],pt=(p,d,y)=>{d*=p.widt
    }
  }
  if(W.bowl){block(0,-.24,0,76,.20,76,'#666981');for(let a of islands){block(a.x,1,a.z,4,1,4,dark,.94);block(a.x,5,a.z,2,4,2,white,.65);block(a.x,9,a.z,1.65,.8,1.65,gold);block(a.x,10.4,a.z,2,.65,2,'#dd475b',.1)}}
+ let roadMetres=0;
  for(let i=0;i<N;i++){let a=path[i],b=path[(i+1)%N];let strip=(a,b,l,r,y,t,c)=>quad(pt(a,l,y),pt(a,r,t),pt(b,r,t),pt(b,l,y),c);
  let cuts=W.bowl?3:1;for(let j=0;j<cuts;j++){let mix=u=>({width:(a.width||1)+((b.width||1)-(a.width||1))*u,bank:(a.bank||0)+wrap((b.bank||0)-(a.bank||0))*u,y:(a.lip?0:a.y||0)*(1-u)+(b.y||0)*u,pitch:(a.pitch||0)+wrap((b.pitch||0)-(a.pitch||0))*u,x:a.x+(b.x-a.x)*u,z:a.z+(b.z-a.z)*u,h:a.h+wrap(b.h-a.h)*u}),p=mix(j/cuts),q=mix((j+1)/cuts);
- if(!W.bowl){for(let v=-12;v<12;v+=4)strip(p,q,v,v+4,0,0,a.pad&&!a.lip?(a.type==='glider'?aqua:gold):a.type==='loop'?'#504076':a.type==='bridge'?'#765467':roadFinishes[W.id][v===-12||v===8?1:0]);
+ if(!W.bowl){const length=Math.hypot(dist(p,q),q.y-p.y),from=roadMetres%10/10;
+ for(let v=-12;v<12;v+=4){
+   if(a.pad&&!a.lip)strip(p,q,v,v+4,0,0,a.type==='glider'?aqua:gold);
+   else paving(p,q,v,v+4,v,v+4,0,from,from+length/10,false);
+ }roadMetres+=length;
  roadDetails(W.id,i,a,(u,v,l,r,color)=>strip(mix(u),mix(v),l,r,.045,.045,color));
  if(a.type==='tunnel'){let top=12+W.id%4*1.4,roof=t=>Math.max(0,sin(t))**profiles[W.id][1];for(let j=0;j<10;j++){let A=j*Math.PI/10,B=(j+1)*Math.PI/10;strip(p,q,15*cos(A),15*cos(B),top*roof(A),top*roof(B),j===2||j===7?deep:dark);strip(p,mix(.06),14.85*cos(A),14.85*cos(B),top*.99*roof(A),top*.99*roof(B),i%3?deep:accent)}}
  if(a.landingLight){
@@ -1240,7 +1326,11 @@ const sky=horizonCanvas;canvas.before(sky);
 function render(k,w,h){if(dead)return false;try{
  if(!gl)init();if(!shopUploaded&&shopAtlas.naturalWidth){gl.activeTexture(gl.TEXTURE4);gl.bindTexture(gl.TEXTURE_2D,shopTex);gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,gl.RGBA,gl.UNSIGNED_BYTE,shopAtlas);gl.generateMipmap(gl.TEXTURE_2D);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,gl.LINEAR_MIPMAP_LINEAR);gl.activeTexture(gl.TEXTURE0);shopUploaded=true}if((!hallReady||hallReady===1&&heroes.naturalWidth)&&halls.naturalWidth){let c=document.createElement('canvas');c.width=1024;c.height=2048;c.getContext('2d').drawImage(halls,0,0,1024,1024);if(heroes.naturalWidth)c.getContext('2d').drawImage(heroes,0,1024,1024,1024);gl.activeTexture(gl.TEXTURE2);gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,gl.RGBA,gl.UNSIGNED_BYTE,c);gl.generateMipmap(gl.TEXTURE_2D);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,gl.LINEAR_MIPMAP_LINEAR);gl.activeTexture(gl.TEXTURE0);hallReady=heroes.naturalWidth?2:1}if(uploaded!==artCanvas){if(artCanvas)gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,gl.RGBA,gl.UNSIGNED_BYTE,artCanvas);else gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,1,1,0,gl.RGBA,gl.UNSIGNED_BYTE,new Uint8Array(4));gl.generateMipmap(gl.TEXTURE_2D);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,gl.LINEAR_MIPMAP_LINEAR);uploaded=artCanvas}if(gl.isContextLost())return false;canvas.hidden=false;
  let now=performance.now(),dt=lim((now-time)/1000,.001,.08);time=now;
- if(lastPath!==path){const haze=cityColors[W.bowl?12:W.id][3];gl.uniform3fv(u.haze,[1,3,5].map(i=>parseInt(haze.slice(i,i+2),16)/255));for(let b of buffers)gl.deleteBuffer(b);buffers=[];models.clear();road=make(build);buildPatches();lastPath=path;camPitch=0;heading=k.h;let id=W.bowl?8:W.id;sky.style.backgroundPosition=(id%3*50)+'% '+Math.floor(id/3)*100/3+'%';$('play').style.background=colors[id];}
+ if(lastPath!==path){if(!W.bowl)floorTextures.forEach((texture,i)=>{
+   gl.activeTexture(gl.TEXTURE5+i);gl.bindTexture(gl.TEXTURE_2D,texture);
+   gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,gl.RGBA,gl.UNSIGNED_BYTE,floorTile(W.id,!!i));
+   gl.generateMipmap(gl.TEXTURE_2D);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,gl.LINEAR_MIPMAP_LINEAR)
+ });gl.activeTexture(gl.TEXTURE0);const haze=cityColors[W.bowl?12:W.id][3];gl.uniform3fv(u.haze,[1,3,5].map(i=>parseInt(haze.slice(i,i+2),16)/255));for(let b of buffers)gl.deleteBuffer(b);buffers=[];models.clear();road=make(build);buildPatches();lastPath=path;camPitch=0;heading=k.h;let id=W.bowl?8:W.id;sky.style.backgroundPosition=(id%3*50)+'% '+Math.floor(id/3)*100/3+'%';$('play').style.background=colors[id];}
  avg+=(dt*1000-avg)*.04;if(++frameCount%120===0)scale=lim(scale+(avg>23?-.12:avg<17.8?.06:0),.72,1);
  let ratio=Math.min(devicePixelRatio||1,1.6,Math.sqrt(850000/(w*h)))*scale,X=Math.round(w*ratio),Y=Math.round(h*ratio);if(canvas.width!==X||canvas.height!==Y){canvas.width=X;canvas.height=Y}gl.viewport(0,0,X,Y);gl.clearColor(0,0,0,0);gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT);
  let follow=1-Math.exp(-dt*10);heading+=wrap(k.h+k.slide*.47-heading)*follow;
@@ -1408,16 +1498,49 @@ function draw(){
  function local(p){let x=p.x-k.x,z=p.z-k.z;return {x:x*cs-z*sn,z:x*sn+z*cs+back}}
  function project(p){return [w/2+F*p.x/p.z,H+high*F/p.z,F/p.z]}
  function strip(a,b,l,r,col){let ps=[offset(a,l*(a.width||1)),offset(a,r*(a.width||1)),offset(b,r*(b.width||1)),offset(b,l*(b.width||1))].map(local),ls=[];ps.forEach((v,i)=>{let u=ps[(i+3)%4];if((v.z>1)!==(u.z>1))ls.push({x:u.x+(v.x-u.x)*(1-u.z)/(v.z-u.z),z:1});if(v.z>1)ls.push(v)});if(ls.length<3)return;ctx.beginPath();ls.forEach(v=>{let [x,y]=project(v);ctx.lineTo(x,y)});ctx.closePath();ctx.fillStyle=col;ctx.fill()}
- for(const cut of shortcuts)for(let j=1;j<cut.pts.length;j++){const a={...cut.pts[j-1],width:cutWidth(j-1)},b={...cut.pts[j],width:cutWidth(j)};
- strip(a,b,-1.1,1.1,gardens[id][2]);strip(a,b,-1,1,roadFinishes[id][0]);
- for(const side of [-1,1])strip(a,b,.88*side,.96*side,j%4?roadFinishes[id][2]:'#fff4dd');}let objects=[];function add(a,type,o){let v=local(a);if(v.z>3&&v.z<250)objects.push({v,type,o})}
+ // Clip textured triangles against the near plane before mapping the repeating tile.
+ function floorStrip(a,b,l,r,cut){
+   const tile=floorTile(id,cut);
+   const pattern=tile.floorPattern||(tile.floorPattern=ctx.createPattern(tile,'repeat'));
+   const from=(a.floorMetres%10)*25.6,to=from+dist(a,b)*25.6;
+   const face=[a,a,b,b].map((p,i)=>{
+     const side=i===0||i===3?l:r,lane=side*(p.width||1);
+     return {...local(offset(p,lane)),u:cut?(side+1)*128:lane*25.6,v:i<2?from:to}
+   });
+   const polygon=[];
+   face.forEach((p,i)=>{const q=face[(i+3)%4];if((p.z>1)!==(q.z>1)){const t=(1-q.z)/(p.z-q.z);polygon.push({x:q.x+t*(p.x-q.x),z:1,u:q.u+t*(p.u-q.u),v:q.v+t*(p.v-q.v)})}if(p.z>1)polygon.push(p)});
+   for(let j=1;j<polygon.length-1;j++){
+     const [a,b,c]=[polygon[0],polygon[j],polygon[j+1]],[[x,y],[X,Y],[xx,yy]]=[a,b,c].map(project);
+     const U=b.u-a.u,V=b.v-a.v,u=c.u-a.u,v=c.v-a.v,det=U*v-u*V;if(Math.abs(det)<.001)continue;
+     const A=((X-x)*v-(xx-x)*V)/det,B=((Y-y)*v-(yy-y)*V)/det,C=((xx-x)*U-(X-x)*u)/det,D=((yy-y)*U-(Y-y)*u)/det;
+     ctx.save();ctx.beginPath();ctx.moveTo(x,y);ctx.lineTo(X,Y);ctx.lineTo(xx,yy);ctx.closePath();ctx.clip();
+     ctx.transform(A,B,C,D,x-A*a.u-C*a.v,y-B*a.u-D*a.v);ctx.fillStyle=pattern;
+     const left=Math.floor(Math.min(a.u,b.u,c.u)),top=Math.floor(Math.min(a.v,b.v,c.v));
+     ctx.fillRect(left,top,Math.ceil(Math.max(a.u,b.u,c.u))-left+1,Math.ceil(Math.max(a.v,b.v,c.v))-top+1);ctx.restore();
+   }
+ }
+ function shortcutFloors(){
+ for(const cut of shortcuts)for(let j=1;j<cut.pts.length;j++){
+   const a={...cut.pts[j-1],width:cutWidth(j-1)},b={...cut.pts[j],width:cutWidth(j)};
+   const z=local(a).z;if(z< -30||z>260)continue;
+   strip(a,b,-1.1,1.1,gardens[id][2]);floorStrip(a,b,-1,1,true);
+   for(const side of [-1,1])strip(a,b,.88*side,.96*side,j%4?roadFinishes[id][2]:'#fff4dd');
+   if(j%4===1){const mid={...a,x:(a.x+b.x)*.5,z:(a.z+b.z)*.5};
+     for(const side of [-1,1])for(let n=0;n<3;n++){
+       let l=side*(.55-.15*n);const p={...a,x:a.x+(mid.x-a.x)*n/3,z:a.z+(mid.z-a.z)*n/3},q={...a,x:a.x+(mid.x-a.x)*(n+1)/3,z:a.z+(mid.z-a.z)*(n+1)/3};
+       strip(p,q,l,l+side*.15,'#fff4dd');
+     }}
+ }}
+ let objects=[];function add(a,type,o){let v=local(a);if(v.z>3&&v.z<250)objects.push({v,type,o})}
  for(let i=0;i<N;i++){let a=path[i],b=path[(i+1)%N],v=local(a);if(v.z< -28||v.z>260)continue;if(!W.bowl){const [surface,shoulder,curb]=roadFinishes[id];strip(a,b,-13.4,13.4,i%2?'#fbebca':curb);strip(a,b,-12,12,shoulder);strip(a,b,-8,8,a.pad&&!a.lip?'#f8c554':surface);
+ if(!a.pad||a.lip)floorStrip(a,b,-12,12,false);
  const sample=t=>({...a,x:a.x+(b.x-a.x)*t,z:a.z+(b.z-a.z)*t,width:a.width+(b.width-a.width)*t,h:a.h+wrap(b.h-a.h)*t});
  roadDetails(id,i,a,(u,v,l,r,color)=>strip(sample(u),sample(v),l,r,color));if(i%2)strip(a,b,-.09,.09,'#b0abc0');if(i===0){let t={...a,x:a.x+(b.x-a.x)*.16,z:a.z+(b.z-a.z)*.16};for(let j=-12;j<12;j+=2)strip(a,t,j,j+2,j%4?'white':'#191925')}}
  else strip(a,b,-2,2,i%2?'#ffda65':'#ec7560');
  if(a.magnet)add(a,"magnet",i);if(!W.bowl&&feature(i))add(featurePos(i),feature(i),i);
 
  if(i%3===0)for(let side of W.bowl?[1]:[-1,1])add(offset(a,W.bowl?0:side*16*(a.width||1)),'flag',i)}
+ if(!W.bowl)shortcutFloors();
  GPScenery.animated(venueScene,still.matches||$('subtle').checked?0:Math.max(0,W.time),height,(kind,x,y,z,h,roll)=>{
    const v=local({x,z});if(v.z>4&&v.z<280)objects.push({v,type:'landmark',o:{kind,h:h-head,roll,y:y-height(x,z)}});
  });
