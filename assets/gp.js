@@ -416,7 +416,7 @@ function routePoints(id,bowl){const N=bowl?120:360;
  let first=end+2,last=(district+1)*72-3,dir=id%2?-1:1;
  for(let j=first;j<=last;j++){
  let t=(j-first)/(last-first),e=sin(Math.PI*t)**2,v=base[j],heading=angle(base[j],base[j+1]),roll=TAU*t*t*(3-2*t);
- let screw=type==='bridge',wave=screw?dir*(13+id)*sin(roll)*e:sweep(id,t)*Math.min(1,dist(base[first],base[last])/350);
+ let screw=type==='bridge',wave=screw?dir*(4+id*.28)*sin(roll)*e:sweep(id,t)*Math.min(1,dist(base[first],base[last])/350);
  base[j]={...v,x:v.x+cos(heading)*wave,z:v.z-sin(heading)*wave,y:screw?(15+id*.9)*(1-cos(roll)):(7+id*.65)*e,bank:screw?dir*roll:dir*.34*sin(TAU*t)*e,type:screw?'screw':'tunnel'};
  }}
  out.push(...base.slice(end,(district+1)*72));
@@ -506,40 +506,67 @@ function bypass(k,dt,input){
 }
 function bankOf(k){if(k.cutT!=null||k.air||k.fall)return 0;let {a,b,t}=segment(k);return (a.bank||0)+wrap((b.bank||0)-(a.bank||0))*t}
 const labels={screw:'Corkscrew',tunnel:'Gallery tunnel',loop:'Sky loop',jump:'Hop ramp',bridge:'Sky bridge',hairpin:'Carousel · brake',glider:'Wing launch'};
+function stunt(p){return p.type==='loop'||p.type==='screw'}
 function segment(k){let i=((k.q??0)+N)%N,a=path[i],b=path[(i+1)%N],dx=b.x-a.x,dz=b.z-a.z;
- let t=a.type==='loop'?(k.railT||0):lim(((k.x-a.x)*dx+(k.z-a.z)*dz)/(dx*dx+dz*dz||1),0,1);
+ let t=stunt(a)&&k.railT!=null?k.railT:lim(((k.x-a.x)*dx+(k.z-a.z)*dz)/(dx*dx+dz*dz||1),0,1);
  return {a,b,t}}
 function poseRoad(k){if(k.cutT!=null)return {y:0,pitch:0};if(k.fall)return {y:k.dropY,pitch:k.dropPitch};let {a,b,t}=segment(k),y=a.lip?0:a.y||0,Y=b.y||0;
+ if(stunt(a)&&k.railT!=null){
+   const roll=(a.bank||0)+wrap((b.bank||0)-(a.bank||0))*t;
+   return {y:y+(Y-y)*t+k.lane*sin(roll),pitch:a.type==='loop'?a.pitch+wrap((b.pitch||0)-a.pitch)*t:Math.atan2(Y-y,dist(a,b))};
+ }
  let lane=(k.x-a.x)*cos(a.h)-(k.z-a.z)*sin(a.h);return {y:k.air?k.airY:y+(Y-y)*t+lane*Math.tan(a.type==="screw"?0:bankOf(k)),pitch:k.air?Math.atan2(k.vy,Math.max(35,k.v))*.45:a.type==='loop'?a.pitch+wrap((b.pitch||0)-a.pitch)*t:Math.atan2(Y-y,dist(a,b))}}
 function specials(k,dt){
  if(k.air){k.vy-=(k.air===2?18:38)*dt;k.airY+=k.vy*dt;if(k.airY<=0){emitFX("land",12,k);k.air=0;k.airY=k.vy=0}}
 }
-function loopDrive(k,dt,a){
- if(k.fall){
-  k.fall+=dt;k.dropV-=35*dt;k.dropY+=k.dropV*dt;k.x+=sin(k.h)*k.dropF*dt;k.z+=cos(k.h)*k.dropF*dt;
-  k.dropPitch+=wrap(-.62-k.dropPitch)*(1-Math.exp(-dt*2));
-  if(k.fall>=1.8||k.dropY< -5){let p=path[k.retry%N];Object.assign(k,{q:k.retry,x:p.x,z:p.z,h:p.h,v:48,turn:0,slide:0,charge:0,railT:null,fall:0,assist:0,boost:0,stun:0,immune:1.3,stall:0})}
-  return true;
+function recoverFall(k,dt){
+ k.fall+=dt;k.dropV-=35*dt;k.dropY+=k.dropV*dt;
+ k.x+=sin(k.h)*k.dropF*dt;k.z+=cos(k.h)*k.dropF*dt;
+ k.dropPitch+=wrap(-.62-k.dropPitch)*(1-Math.exp(-dt*2));
+ if(k.fall>=1.8||k.dropY< -5){
+   const p=path[(k.retry%N+N)%N];
+   Object.assign(k,{q:k.retry,x:p.x,z:p.z,h:p.h,v:36,turn:0,slide:0,charge:0,railT:null,fall:0,assist:0,boost:0,stun:0,immune:1.3,stall:0});
  }
-
- let {a:p,b}=segment(k);if(p.type!=='loop'){
-  k.assist=p.magnet&&!k.air&&k.v>0&&Math.abs((k.x-p.x)*cos(p.h)-(k.z-p.z)*sin(p.h))<=12?1:0;
-  return false;
- }
- if(k.railT==null){k.retry=k.q-8;k.railT=0;k.lane=lim((k.x-p.x)*cos(p.h)-(k.z-p.z)*sin(p.h),-9,9)}
- let pose=poseRoad(k),theta=pose.pitch;
- // Magnetic traction supports normal load and offsets gravity along the climb.
- if(k.assist)k.v=lim(k.v+(a.b?-24:a.g||k.bot?9:0)*dt,28,MAX);
- else k.v=lim(k.v-(9.81*sin(theta)+3.2+(a.b?24:0))*dt,0,MAX);
- if(!k.assist&&(k.v<2||k.v*k.v/p.radius+9.81*cos(theta)<0)){
-  k.fall=.001;k.dropY=pose.y;k.dropPitch=theta;k.dropV=k.v*sin(theta);k.dropF=k.v*cos(theta);k.assist=0;k.boost=0;return true
- }
- k.lane=lim(k.lane+(a.s||0)*11*dt,-9,9);let travel=k.v*dt;
- while(travel>0){let len=Math.hypot(dist(p,b),(b.y||0)-p.y),part=Math.min(travel,len*(1-k.railT));k.railT+=part/len;travel-=part;
- k.x=p.x+(b.x-p.x)*k.railT+cos(p.h)*k.lane;k.z=p.z+(b.z-p.z)*k.railT-sin(p.h)*k.lane;k.h=p.h;k.slide=k.turn=k.stall=0;
- if(k.railT>=.999999){k.q++;k.railT=0;p=b;b=path[(k.q+1)%N];if(p.type!=='loop'){k.railT=null;k.assist=0;break}}}
- return true;
 }
+function chassisBearing(k){
+ if(k.railT==null||k.fall)return k.h;
+ const {a,b,t}=segment(k);return a.h+wrap(b.h-a.h)*t;
+}
+function stuntDrive(k,dt){
+ let {a,b,t}=segment(k);
+ if(k.railT==null){
+   k.railT=t;k.retry=k.q-1;
+   while(stunt(path[(k.retry%N+N)%N]))k.retry--;
+   k.lane=(k.x-a.x-(b.x-a.x)*t)*cos(a.h)-(k.z-a.z-(b.z-a.z)*t)*sin(a.h);
+ }
+ // Integrate the ordinary driving velocity in longitudinal and lateral surface coordinates.
+ const bearing=a.h+wrap(b.h-a.h)*t,relative=wrap(k.h+k.slide-bearing);
+ k.lane+=sin(relative)*k.v*dt;
+ let travel=cos(relative)*k.v*dt;
+ while(Math.abs(travel)>1e-8){
+   const len=Math.max(.001,Math.hypot(dist(a,b),(b.y||0)-(a.y||0)));
+   const forward=travel>0,available=len*(forward?1-k.railT:k.railT);
+   if(Math.abs(travel)<available){k.railT+=travel/len;break}
+   travel-=Math.sign(travel)*available;
+   const exitPoint=forward?b:a;
+   k.q+=forward?1:-1;
+   a=path[(k.q+N)%N];b=path[(k.q+1+N)%N];
+   if(!stunt(a)){
+     const p=offset(exitPoint,k.lane);
+     k.x=p.x+sin(exitPoint.h)*travel;k.z=p.z+cos(exitPoint.h)*travel;
+     k.railT=null;k.assist=0;k.stall=0;return;
+   }
+   k.railT=forward?0:1;
+ }
+ t=k.railT;const h=a.h+wrap(b.h-a.h)*t,roll=(a.bank||0)+wrap((b.bank||0)-(a.bank||0))*t;
+ k.x=a.x+(b.x-a.x)*t+cos(h)*k.lane*cos(roll);
+ k.z=a.z+(b.z-a.z)*t-sin(h)*k.lane*cos(roll);k.stall=0;
+ if(Math.abs(k.lane)>13.4||(!k.assist&&cos(poseRoad(k).pitch)*cos(roll)<0)){
+   const pose=poseRoad(k);k.fall=.001;k.dropY=pose.y;k.dropPitch=pose.pitch;
+   k.dropV=k.v*sin(pose.pitch);k.dropF=k.v*cos(pose.pitch);k.assist=0;k.boost=0;
+ }
+}
+
 'use strict';
 // Landmark geometry uses the same metre scale and forward axis as the race.
 const GPScenery = (() => {
@@ -1008,11 +1035,16 @@ function step(dt,inputs){
  if(k.spinUntil)a={s:0,g:.35,b:false,d:false,u:false};
  for(let key of ['boost','shield','stun','immune','mag'])k[key]=Math.max(0,k[key]-dt);
  if(!k.boost)k.jet=0;if(a.u){fire(k);if(!k.bot)a.u=false}
- specials(k,dt);const drift=driftInput(k,a,dt,k.air||k.fall||k.cutT!=null||p.magnet||p.type==='loop'||p.type==='screw');if(bypass(k,dt,a))continue;
- if(p.type==='screw'){if(!k.assist){let j=q;while(path[j].type==='screw')j--;let r=path[j];Object.assign(k,{q:k.q-(q-j),x:r.x,z:r.z,h:r.h,v:28,air:0,screwT:0});continue}let t=k.screwT||0;k.v=lim(k.v+(a.b?-22:9)*dt,40,MAX);t+=dt*k.v/Math.hypot(dist(p,next),(next.y||0)-p.y);let u=Math.min(1,t);k.x=p.x+(next.x-p.x)*u;k.z=p.z+(next.z-p.z)*u;k.h=p.h+wrap(next.h-p.h)*u;k.turn=k.slide=k.stall=0;if(t>=1){k.q++;if(next.type!=='screw')k.assist=0;t=next.type==='screw'?t-1:0}k.screwT=t;continue}
- if(loopDrive(k,dt,k.bot?{}:a))continue;
+ if(k.fall){recoverFall(k,dt);continue}
+ const onStunt=stunt(p);
+ if(!onStunt)k.assist=p.magnet&&!k.air&&Math.abs((k.x-p.x)*cos(p.h)-(k.z-p.z)*sin(p.h))<=12?1:0;
+ if(k.bot&&onStunt){
+   const targetHeading=p.h+wrap(path[(q+2)%N].h-p.h)*.7;
+   a.s=lim(2.8*wrap(targetHeading-k.h)-.14*(k.railT==null?0:k.lane),-1,1);
+ }
+ specials(k,dt);const drift=driftInput(k,a,dt,k.air||k.cutT!=null);if(bypass(k,dt,a))continue;
  if(k.bot&&[0,3,6].some(j=>path[(q+j)%N].type==="hairpin")){top=Math.min(top,92+5*W.difficulty)}
- let off=!W.bowl&&Math.abs((k.x-p.x)*cos(p.h)-(k.z-p.z)*sin(p.h))>12*(p.width||1);
+ let off=onStunt?Math.abs(k.lane||0)>12:!W.bowl&&Math.abs((k.x-p.x)*cos(p.h)-(k.z-p.z)*sin(p.h))>12*(p.width||1);
  let throttle=k.bot?1:lim(Number(a.g)||0,0,1),coast=!throttle&&!a.b&&!k.boost;
  let cap=a.b?-10:k.stun?Math.min(6,Math.max(0,k.v)):coast?0:k.boost?(W.bowl?56:MAX):off?32:Math.min(MAX,top-12*grade(k.x,k.z,k.h));
  if(throttle&&!k.boost&&!a.b&&!k.stun)cap*=throttle;
@@ -1020,6 +1052,7 @@ function step(dt,inputs){
  if(coast&&!k.stun){let drag=(off?22:4)+Math.abs(k.v)*.075;k.v+=lim(-k.v,-drag*dt,drag*dt)}
  else k.v+=lim(cap-k.v,-(W.bowl?38:66)*dt,(W.bowl?(k.boost?44:19-k.c*.8):(k.boost?68:31-k.c*1.1))*dt);
  steerKart(k,a,dt,drift);
+ if(onStunt){stuntDrive(k,dt);continue}
  k.x+=sin(k.h+k.slide)*k.v*dt;k.z+=cos(k.h+k.slide)*k.v*dt;
  if(W.bowl){for(let a of islands){let d=dist(k,a);if(d<6&&d>.001){k.x=a.x+(k.x-a.x)*6.1/d;k.z=a.z+(k.z-a.z)*6.1/d;k.h+=.13;k.v*=.91}}let r=Math.hypot(k.x,k.z);if(r>70){k.x*=69/r;k.z*=69/r;k.h=angle(k,{x:0,z:0})+.4;k.v*=.65}}
  else{roadEdge(k,q);let dx=next.x-p.x,dz=next.z-p.z;k.stall=throttle?k.stall+dt:0;
@@ -1121,13 +1154,14 @@ function init(){
  for(let [type,src] of [[gl.VERTEX_SHADER,`
  attribute vec3 pos,norm,col;uniform vec3 eye,origin;uniform vec4 rot,cam;uniform vec2 lens;uniform float roll;uniform vec2 horizon;
  varying mediump vec3 facade;varying vec3 shade;varying float depth;varying vec3 tex;
- vec3 turn(vec3 v){v.xy=vec2(cos(roll)*v.x-sin(roll)*v.y,cos(roll)*v.y+sin(roll)*v.x);vec2 yz=vec2(rot.z*v.y+rot.w*v.z,-rot.w*v.y+rot.z*v.z);return vec3(v.x*rot.x+yz.y*rot.y,yz.x,-v.x*rot.y+yz.y*rot.x);}
+ uniform vec2 localYaw;
+ vec3 turn(vec3 v){v.xz=vec2(v.x*localYaw.x+v.z*localYaw.y,v.z*localYaw.x-v.x*localYaw.y);v.xy=vec2(cos(roll)*v.x-sin(roll)*v.y,cos(roll)*v.y+sin(roll)*v.x);vec2 yz=vec2(rot.z*v.y+rot.w*v.z,-rot.w*v.y+rot.z*v.z);return vec3(v.x*rot.x+yz.y*rot.y,yz.x,-v.x*rot.y+yz.y*rot.x);}
  void main(){facade=vec3(abs(norm.x)>3.?pos.z:pos.x,pos.y,(col.b>=0.&&max(abs(norm.x),abs(norm.z))>3.)?1.:0.);tex=col;vec3 p=origin+turn(pos)-eye;if(col.b== -1.||col.b== -3.)p+=vec3(cam.x*norm.x,norm.y,-cam.y*norm.x);float fw=p.z*cam.x+p.x*cam.y;float z=fw*cam.w+p.y*cam.z;depth=z;vec2 v=vec2(p.x*cam.x-p.z*cam.y,p.y*cam.w-cam.z*fw);gl_Position=vec4(dot(v,horizon)*lens.x,(v.y*horizon.x-v.x*horizon.y)*lens.y+.19*z,1.00085*z-.55,z);
  vec3 n=normalize(turn(norm)),sun=normalize(vec3(-.45,.85,-.3)),sight=normalize(-p);
  float light=max(dot(n,sun),0.);float edge=pow(1.-abs(dot(n,sight)),3.);
  shade=col*(vec3(.64,.66,.81)+vec3(.52,.46,.33)*light)+.11*edge*vec3(.54,.78,1.)+.19*pow(max(dot(n,normalize(sun+sight)),0.),22.);if(col.b< -4.5)shade=vec3(.76,.79,.86)+vec3(.28,.25,.20)*light;if(length(origin)<.01){float pool=.5+.5*sin(pos.x*.051+pos.z*.036+sin(pos.z*.084));shade*=mix(vec3(.82,.87,.98),vec3(1.12,1.055,.98),pool);}}`],[gl.FRAGMENT_SHADER,`precision mediump float;uniform float airlight;uniform vec3 haze;uniform sampler2D groundFloor;uniform sampler2D raceFloor;uniform sampler2D cutFloor;uniform sampler2D shops;uniform sampler2D hall;uniform sampler2D art;uniform sampler2D livery;varying mediump vec3 facade;varying vec3 shade;varying float depth;varying vec3 tex;void main(){float fog=smoothstep(48.,225.,depth);vec3 color=shade;if(facade.z>.5){vec2 grid=facade.xy/vec2(4.,5.);vec2 a=abs(fract(grid)-.5);float win=(1.-smoothstep(.19,.29,a.x))*(1.-smoothstep(.21,.32,a.y));vec3 pane=mod(floor(grid.x)*3.+floor(grid.y)*7.,5.)<1.?vec3(1.,.83,.51):vec3(.19,.24,.36)+.18*fract(grid.y);color=mix(color,pane,win*(1.-smoothstep(105.,220.,depth)));}if(tex.b< -4.5){vec3 stone;if(tex.b< -6.5)stone=texture2D(groundFloor,tex.xy).rgb;else if(tex.b< -5.5)stone=texture2D(cutFloor,tex.xy).rgb;else stone=texture2D(raceFloor,tex.xy).rgb;color=stone*shade;}else if(tex.b< -3.5){vec4 t=texture2D(shops,tex.xy);if(t.a<.5)discard;color=t.rgb;}else if(tex.b< -2.5){vec4 t=texture2D(hall,tex.xy);if(t.a<.5)discard;color=t.rgb;}else if(tex.b< -1.5){color=texture2D(livery,tex.xy).rgb;}else if(tex.b<-.5){vec4 tile=texture2D(art,tex.xy);if(tile.a<.52)discard;color=tile.rgb;}gl_FragColor=vec4(mix(color,haze,fog*(.74-.61*airlight)),1.);}`]]){
  let s=gl.createShader(type);gl.shaderSource(s,src);gl.compileShader(s);if(!gl.getShaderParameter(s,gl.COMPILE_STATUS))throw Error(gl.getShaderInfoLog(s));gl.attachShader(program,s);gl.deleteShader(s)}
- ['pos','norm','col'].forEach((k,i)=>gl.bindAttribLocation(program,i,k));gl.linkProgram(program);if(!gl.getProgramParameter(program,gl.LINK_STATUS))throw Error('shader link');gl.useProgram(program);for(let k of ['eye','origin','rot','cam','lens','roll','horizon','airlight','haze'])u[k]=gl.getUniformLocation(program,k);
+ ['pos','norm','col'].forEach((k,i)=>gl.bindAttribLocation(program,i,k));gl.linkProgram(program);if(!gl.getProgramParameter(program,gl.LINK_STATUS))throw Error('shader link');gl.useProgram(program);for(let k of ['eye','origin','rot','cam','lens','roll','localYaw','horizon','airlight','haze'])u[k]=gl.getUniformLocation(program,k);
  floorTextures=['raceFloor','cutFloor','groundFloor'].map((name,i)=>{
    const tex=gl.createTexture();gl.activeTexture(gl.TEXTURE5+i);gl.bindTexture(gl.TEXTURE_2D,tex);
    gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,1,1,0,gl.RGBA,gl.UNSIGNED_BYTE,new Uint8Array([90,90,100,255]));gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,gl.LINEAR);gl.uniform1i(gl.getUniformLocation(program,name),5+i);return tex;
@@ -1468,7 +1502,7 @@ if(a.type){strip(p,q,s*13.4,s*13.4,-.7,.12,theme);if(a.type==='bridge'){strip(p,
  if(!W.bowl&&i%12===0&&clearSite(offset(a,-(37+i%9)),6)){let [x,y,z]=pt(a,(i%4?1:-1)*(37+i%9),0),ht=6+(i*17%13);if([1,2,6,7].includes(W.id)){block(x,y+3,z,.46,3,.46,'#775344');if(W.id===6)for(let n=0;n<3;n++)block(x,y+4+n*2,z,3-n*.48,2,3-n*.48,n===2?white:'#5e999d',.03);else orb(x,y+6,z,4,W.id===7?2:4,3.8,theme,7,4)}else{block(x,y+ht*.5,z,2.4,ht*.5,2.4,theme,.73);block(x,y+ht+1.7,z,1.84,1.7,1.84,gold,.04);block(x,y+ht*.81,z,2,.19,2,dark)}}}
 }
 function make(fn){mesh=[];fn();let b=gl.createBuffer();buffers.push(b);gl.bindBuffer(gl.ARRAY_BUFFER,b);gl.bufferData(gl.ARRAY_BUFFER,new Float32Array(mesh),gl.STATIC_DRAW);let n=mesh.length/9;mesh=[];return {b,n}}
-function place(m,x=0,y=0,z=0,h=0,pitch=0,roll=0){gl.bindBuffer(gl.ARRAY_BUFFER,m.b);for(let i=0;i<3;i++)gl.vertexAttribPointer(i,3,gl.FLOAT,false,36,i*12);gl.uniform3f(u.origin,x,y,z);gl.uniform4f(u.rot,cos(h),sin(h),cos(pitch),sin(pitch));gl.uniform1f(u.roll,roll);gl.drawArrays(gl.TRIANGLES,0,m.n)}
+function place(m,x=0,y=0,z=0,h=0,pitch=0,roll=0,yaw=0){gl.uniform2f(u.localYaw,cos(yaw),sin(yaw));gl.bindBuffer(gl.ARRAY_BUFFER,m.b);for(let i=0;i<3;i++)gl.vertexAttribPointer(i,3,gl.FLOAT,false,36,i*12);gl.uniform3f(u.origin,x,y,z);gl.uniform4f(u.rot,cos(h),sin(h),cos(pitch),sin(pitch));gl.uniform1f(u.roll,roll);gl.drawArrays(gl.TRIANGLES,0,m.n)}
 function fluxMesh(frame,glow){
  // Branching wheel-to-rail filaments in the chassis coordinate frame.
  for(let side of [-1,1])for(let end of [-1,1])for(let j=0;j<4;j++){
@@ -1499,7 +1533,7 @@ function render(k,w,h){if(dead)return false;try{
  });gl.activeTexture(gl.TEXTURE0);const haze=cityColors[W.bowl?12:W.id][3];gl.uniform3fv(u.haze,[1,3,5].map(i=>parseInt(haze.slice(i,i+2),16)/255));for(let b of buffers)gl.deleteBuffer(b);buffers=[];models.clear();road=make(build);buildPatches();lastPath=path;camPitch=0;heading=k.h;let id=W.bowl?8:W.id;sky.style.backgroundPosition=(id%3*50)+'% '+Math.floor(id/3)*100/3+'%';$('play').style.background=colors[id];}
  avg+=(dt*1000-avg)*.04;if(++frameCount%120===0)scale=lim(scale+(avg>23?-.12:avg<17.8?.06:0),.72,1);
  let ratio=Math.min(devicePixelRatio||1,1.6,Math.sqrt(850000/(w*h)))*scale,X=Math.round(w*ratio),Y=Math.round(h*ratio);if(canvas.width!==X||canvas.height!==Y){canvas.width=X;canvas.height=Y}gl.viewport(0,0,X,Y);gl.clearColor(0,0,0,0);gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT);
- let follow=1-Math.exp(-dt*10);heading+=wrap(k.h+k.slide*.47-heading)*follow;
+ let follow=1-Math.exp(-dt*10),baseH=chassisBearing(k);const viewH=k.railT==null||k.fall?k.h+k.slide*.47:baseH+wrap(k.h+k.slide*.47-baseH)*cos(bankOf(k))*cos(poseRoad(k).pitch);heading+=wrap(viewH-heading)*follow;
  let sn=sin(heading),cs=cos(heading),g=grade(k.x,k.z,heading),back=7.3,F=Math.min(h*.84,w*.93),high=h*.34*back/F;
  let own=poseRoad(k),desired=(k.air?-.105:own.pitch)+g*cos(own.pitch);camPitch+=wrap(desired-camPitch)*(1-Math.exp(-dt*(segment(k).a.type==="loop"?29:11)));let pitch=wrap(camPitch),co=cos(pitch),si=sin(pitch),roll=bankOf(k),side=-high*sin(roll);high*=cos(roll);let behind=back*co+high*si;gl.uniform2f(u.horizon,cos(roll),sin(roll));
  fxCamera={x:k.x-sn*behind+cs*side,y:height(k.x,k.z)+own.y+high*co-back*si,z:k.z-cs*behind-sn*side,sn,cs,si,co,F,roll};gl.uniform3f(u.eye,k.x-sn*behind+cs*side,height(k.x,k.z)+own.y+high*co-back*si,k.z-cs*behind-sn*side);gl.uniform4f(u.cam,cs,sn,si,co);gl.uniform2f(u.lens,2*F/w,2*F/h);
@@ -1510,7 +1544,7 @@ function render(k,w,h){if(dead)return false;try{
  });for(let o of lots){let d=dist(o,k);if(d<340){let t=lim((d-260)/80,0,1);place(model("city"+o.t,()=>house(o.t)),o.x,height(o.x,o.z)-110*t*t*(3-2*t),o.z,o.angle)}}for(let p of patches)if(dist(p.center,k)<p.radius+240)place(p.m);function model(key,fn){if(!models.has(key))models.set(key,make(fn));return models.get(key)}
  function visible(a){let dx=a.x-k.x,dz=a.z-k.z;return (Math.abs(pitch)>.6||dx*sn+dz*cs> -5)&&dx*dx+dz*dz<170*170}
  function prop(a,type,h=0,dy=0){if(visible(a)||(type==='gate'&&dist(a,k)<300))place(model(type,()=>object(type)),a.x,height(a.x,a.z)+dy,a.z,h,grade(a.x,a.z,h),grade(a.x,a.z,h+Math.PI/2))}
- for(let a of W.k)if(visible(a)){let far=dist(a,k)>46,pose=poseRoad(a),py=height(a.x,a.z)+pose.y+hopHeight(a)+.05,tilt=pose.pitch+grade(a.x,a.z,a.h)*cos(pose.pitch);if(a.air===2)place(model('wings'+a.c,()=>wings(a.c)),a.x,py,a.z,a.h,tilt,-a.turn*.13);place(model(a.d+'-'+a.c+far,()=>kart(a.d,a.c,far)),a.x,py,a.z,a.h+wallYaw(a),tilt,bankOf(a)+grade(a.x,a.z,a.h+Math.PI/2)+a.turn*.043);if(a.assist&&!a.fall&&!a.air&&dist(a,k)<38){let frame=still.matches?0:Math.floor(Math.max(0,W.time)*17)%12;gl.enable(gl.BLEND);gl.depthMask(false);gl.blendFunc(gl.CONSTANT_ALPHA,gl.ONE);for(let glow of [1,0]){gl.blendColor(0,0,0,glow?.15:.86);place(model('flux'+frame+'-'+glow,()=>fluxMesh(frame,glow)),a.x,py,a.z,a.h,tilt,bankOf(a)+grade(a.x,a.z,a.h+Math.PI/2))}gl.depthMask(true);gl.disable(gl.BLEND)}if(pose.y<1&&(a.boost||a.charge))prop(a,a.boost?'jet':'drift',a.h);if(a.shield)prop(a,'shield',W.time)}
+ for(let a of W.k)if(visible(a)){let surfaceH=chassisBearing(a),yaw=wrap(a.h-surfaceH),far=dist(a,k)>46,pose=poseRoad(a),py=height(a.x,a.z)+pose.y+hopHeight(a)+.05,tilt=pose.pitch+grade(a.x,a.z,a.h)*cos(pose.pitch);if(a.air===2)place(model('wings'+a.c,()=>wings(a.c)),a.x,py,a.z,a.h,tilt,-a.turn*.13);place(model(a.d+'-'+a.c+far,()=>kart(a.d,a.c,far)),a.x,py,a.z,surfaceH,tilt,bankOf(a)+grade(a.x,a.z,surfaceH+Math.PI/2)+a.turn*.043,yaw+wallYaw(a));if(a.assist&&!a.fall&&!a.air&&dist(a,k)<38){let frame=still.matches?0:Math.floor(Math.max(0,W.time)*17)%12;gl.enable(gl.BLEND);gl.depthMask(false);gl.blendFunc(gl.CONSTANT_ALPHA,gl.ONE);for(let glow of [1,0]){gl.blendColor(0,0,0,glow?.15:.86);place(model('flux'+frame+'-'+glow,()=>fluxMesh(frame,glow)),a.x,py,a.z,surfaceH,tilt,bankOf(a)+grade(a.x,a.z,surfaceH+Math.PI/2),yaw)}gl.depthMask(true);gl.disable(gl.BLEND)}if(pose.y<1&&(a.boost||a.charge))prop(a,a.boost?'jet':'drift',a.h);if(a.shield)prop(a,'shield',W.time)}
  boxes.forEach((a,i)=>{if(W.cool[i]<=W.time)prop(a,'box',W.time,.14*sin(W.time*3+i))});W.shots.forEach(s=>prop(s,s.i===4?'slick':'shot'));if(!W.bowl)for(let i=0;i<N;i++)if(feature(i))prop(featurePos(i),feature(i),path[i].h);
  return true;
  }catch(e){console.warn(e);dead=true;canvas.hidden=true;return false}}
@@ -1658,7 +1692,7 @@ function effects(k,w,h){
 function draw(){
  let w=cv.clientWidth,h=cv.clientHeight;if(cv.width!==w||cv.height!==h){cv.width=w;cv.height=h}
  let k=W.k[me],id=W.bowl?8:W.id,theme=colors[id],F=Math.min(w*.86,h*.91),H=h*.42,head=k.h+k.slide*.52,cs=cos(head),sn=sin(head),back=9,high=(h*.77-H)*back/F;
- let district=districts[W.bowl?12:W.id][W.bowl?Math.floor((Math.atan2(k.z,k.x)+TAU)%TAU/TAU*5):Math.floor(Math.max(0,k.q)%N/(N/5))];if(!W.bowl){let here=segment(k).a,upcoming=Array.from({length:10},(_,j)=>path[(k.q+N+j)%N]).find(a=>a.type);let branch=shortcuts.find(c=>(c.start-k.q%N+N)%N<=3);district=k.cutT!=null?'Secret passage':branch?'Shortcut · '+(((branch.pts[0].x-path[branch.start].x)*cos(path[branch.start].h)-(branch.pts[0].z-path[branch.start].z)*sin(path[branch.start].h))<0?'left':'right'):k.assist?'Magnet locked · '+(here.type==='screw'||here.magnet==='screw'?signatures[id]:'Sky loop'):here.type==='screw'?signatures[id]:k.fall?'Lost grip · rescue incoming':here.runway?(k.assist?'Loop charged · hold speed':'Magnet pad ahead'):here.type==='loop'?(k.assist?'Sky loop · charged':'Sky loop · losing speed'):k.air===2?'Wings out · glide':k.air?'Airborne':here.type?labels[here.type]:upcoming?labels[upcoming.type]+' ahead':district}if($('district').textContent!==district)$('district').textContent=district;artwork(W.bowl?12:W.id);
+ let district=districts[W.bowl?12:W.id][W.bowl?Math.floor((Math.atan2(k.z,k.x)+TAU)%TAU/TAU*5):Math.floor(Math.max(0,k.q)%N/(N/5))];if(!W.bowl){let here=segment(k).a,upcoming=Array.from({length:10},(_,j)=>path[(k.q+N+j)%N]).find(a=>a.type);let branch=shortcuts.find(c=>(c.start-k.q%N+N)%N<=3);district=k.cutT!=null?'Secret passage':branch?'Shortcut · '+(((branch.pts[0].x-path[branch.start].x)*cos(path[branch.start].h)-(branch.pts[0].z-path[branch.start].z)*sin(path[branch.start].h))<0?'left':'right'):k.assist?'Magnetic grip · '+(here.type==='screw'||here.magnet==='screw'?signatures[id]:'Sky loop'):here.type==='screw'?signatures[id]:k.fall?'Lost grip · rescue incoming':here.runway?(k.assist?'Loop charged · hold speed':'Magnet pad ahead'):here.type==='loop'?(k.assist?'Sky loop · charged':'Sky loop · losing speed'):k.air===2?'Wings out · glide':k.air?'Airborne':here.type?labels[here.type]:upcoming?labels[upcoming.type]+' ahead':district}if($('district').textContent!==district)$('district').textContent=district;artwork(W.bowl?12:W.id);
  if(race3D(k,w,h)){ctx.clearRect(0,0,w,h)}else{fxCamera={x:k.x-sn*back,y:high,z:k.z-cs*back,sn,cs,si:0,co:1,F,flat:true};vista(k,w,h,fxCamera);ctx.clearRect(0,0,w,h);
  ctx.fillStyle=W.bowl?'#505778':theme;ctx.fillRect(0,H,w,h);
  function local(p){let x=p.x-k.x,z=p.z-k.z;return {x:x*cs-z*sn,z:x*sn+z*cs+back}}
@@ -1893,7 +1927,7 @@ const pitMixer=(()=>{
  let on=!!k.assist&&!k.air&&!k.fall&&k.end==null,base=98+.44*k.v+22*(1-cos(poseRoad(k).pitch)*cos(bankOf(k)));
  if(on!==locked){for(let {o,ratio} of tones){let f=o.frequency;f.cancelScheduledValues(ac.currentTime);f.setValueAtTime((on?360:base)*ratio,ac.currentTime);smooth(f,(on?base:58)*ratio,.07)}smooth(field.gain,on?.19:0,on?.022:.045);locked=on}
  else if(on)for(let {o,ratio} of tones)smooth(o.frequency,base*ratio,.085);
- let rail=segment(k).a.type==='loop';if(k.fall&&!flags.fall)cue('fall');if(!k.fall&&flags.fall)cue('rescue');else if(flags.rail&&!rail&&!k.fall)cue('loop');if(k.charge>.55&&!flags.charged)cue('ready',.23);
+ let rail=stunt(segment(k).a);if(k.fall&&!flags.fall)cue('fall');if(!k.fall&&flags.fall)cue('rescue');else if(flags.rail&&!rail&&!k.fall)cue('loop');if(k.charge>.55&&!flags.charged)cue('ready',.23);
  flags={fall:k.fall,rail,charged:k.charge>.55};
  let events=Array.isArray(W.fx)?W.fx.slice(-32):[],selected=[];
  for(let e of events){if(!Array.isArray(e))continue;let [id,start,kind,i,slot,owner]=e,a=W.k[slot];if(id<=last||!a||W.time-start>.24||start>W.time)continue;
