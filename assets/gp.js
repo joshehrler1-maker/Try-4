@@ -2348,7 +2348,7 @@ async function network(join){
  peer.on('open',()=>{if(!live())return;if(!join){pending=false;grid[0]=choice();$('start').disabled=false;lobby();return}
  up=peer.connect(id,{reliable:true,serialization:'json'});up.on('open',()=>send(up,choice()));up.on('error',fail);up.on('close',fail);up.on('data',m=>{if(!live()||!m)return;if(Number.isInteger(m.slot)&&m.slot>0&&m.slot<12){me=m.slot;pending=false;connected=true;$('driver').disabled=$('car').disabled=true;say('Seat #'+(me+1)+' · waiting for host');return}
  if(!connected)return;if(typeof m.result==='string'){result(m.result.slice(0,800));return}
- if(!Array.isArray(m.k)||m.k.length!==12||!Number.isInteger(m.id)||!courses[m.id]||!Array.isArray(m.shots)||!Array.isArray(m.cool)||!m.k.every(a=>a&&[a.x,a.z,a.h,a.q,a.d,a.c].every(Number.isFinite)&&Number.isInteger(a.q)&&a.q>=-4))return;
+ if(!Array.isArray(m.k)||m.k.length!==12||!Number.isInteger(m.id)||!courses[m.id]||!Array.isArray(m.shots)||!Array.isArray(m.cool)||!m.k.every(a=>a&&[a.x,a.z,a.h,a.q,a.d,a.c].every(Number.isFinite)&&Number.isInteger(a.q)&&a.q>=-14))return;
  if(!active||m.id!==W.id||m.bowl!==W.bowl){mode=m.bowl?3:2;configure(false);circuit(m.id,m.bowl);show(true);old=null}else old=W;W=m;lastSnap=performance.now()})});
  }catch{fail()}}
 $('host').onclick=()=>network(false);$('join').onclick=()=>network(true);
