@@ -197,6 +197,77 @@ function floorTile(id,cut){
  if(cut){for(const x of [8,240]){fill(x,0,2,256,shine);for(let y=0;y<256;y+=32)fill(x+3,y,2,12,accent)}}
  floorTiles[slot]=c;return c;
 }
+// Base, sunlit relief, scatter and border colors for the landscape beyond each circuit.
+const surroundings=[
+ ['#67645a','#a69c80','#c59e59','#5b574c'], // clockworks courtyard setts
+ ['#536d50','#94a977','#edb2bc','#6d6261'], // orchard moss and fallen petals
+ ['#a18c70','#d9c6a1','#bbdee0','#706f66'], // tidal sand, pebbles and shells
+ ['#514c60','#8a7894','#b9a4da','#514557'], // fractured mineral shale
+ ['#605b57','#978778','#bb8662','#574c48'], // cinder yard and iron plates
+ ['#ad885c','#e7c286','#be915f','#846747'], // wind-rippled desert
+ ['#a4bdcb','#e4eef2','#a6b8b9','#788b98'], // wind-packed alpine snow
+ ['#516448','#919267','#c69565','#595645'], // woodland moss and leaf litter
+ ['#676a72','#a3a8a8','#b8b4a4','#5b6067'], // storm-worn coastal slate
+ ['#494a61','#77758d','#688d98','#454051'], // transit plaza paving
+ ['#9c98a5','#d1c9cb','#c4ab76','#847785'], // pale palace courtyard
+ ['#565f6d','#8d989a','#7fb4a6','#4d5962']  // observatory terrace panels
+];
+let groundCanvas,groundVenue=-1;
+function terrainTile(id){
+ if(groundVenue===id)return groundCanvas;
+ const size=256,c=document.createElement('canvas');c.width=c.height=size;
+ const ctx=c.getContext('2d'),[base,light,detail]=surroundings[id],im=ctx.createImageData(size,size);
+ const rgb=h=>[1,3,5].map(i=>parseInt(h.slice(i,i+2),16)),lo=rgb(base),hi=rgb(light);
+ let seed=(id+1)*9479;const rand=()=>((seed=Math.imul(seed,1664525)+1013904223>>>0)/4294967296);
+ const field=n=>({n,data:Array.from({length:n*n},rand)}),cloud=field(4),patch=field(16),grit=field(64);
+ function noise(f,x,y){
+   const {n,data}=f,X=x*n/size,Y=y*n/size,i=Math.floor(X),j=Math.floor(Y);
+   let u=X-i,v=Y-j;u=u*u*(3-2*u);v=v*v*(3-2*v);
+   const at=(a,b)=>data[((j+b)%n)*n+(i+a)%n];
+   return (at(0,0)*(1-u)+at(1,0)*u)*(1-v)+(at(0,1)*(1-u)+at(1,1)*u)*v;
+ }
+ for(let y=0;y<size;y++)for(let x=0;x<size;x++){
+   const broad=noise(cloud,x,y),small=noise(patch,x,y),fine=noise(grit,x,y);
+   let blend=.42*broad+.24*small+.12*fine+.11*rand();
+   if(id===2||id===5||id===6){const phase=TAU*(y*(id===6?4:9)/size+x*2/size+.5*broad);
+     blend+=Math.pow(.5+.5*sin(phase),4)*(id===6?.18:.14)}
+   const k=(y*size+x)*4;
+   for(let j=0;j<3;j++)im.data[k+j]=lo[j]+(hi[j]-lo[j])*blend;
+   im.data[k+3]=255;
+ }
+ ctx.putImageData(im,0,0);
+ const stroke=(pts,col,w)=>{ctx.strokeStyle=col;ctx.lineWidth=w;ctx.beginPath();ctx.moveTo(...pts[0]);for(const p of pts.slice(1))ctx.lineTo(...p);ctx.stroke()};
+ const oval=(x,y,rx,ry,turn,col)=>{ctx.fillStyle=col;ctx.beginPath();ctx.ellipse(x,y,rx,ry,turn,0,TAU);ctx.fill()};
+ // Wrap motifs at the edges so the tile repeats continuously on both axes.
+ const scatter=(count,margin,paint)=>{for(let i=0;i<count;i++){const x=rand()*size,y=rand()*size,t=rand(),a=rand()*TAU;
+   for(const dx of [0,...(x<margin?[size]:x>size-margin?[-size]:[])])for(const dy of [0,...(y<margin?[size]:y>size-margin?[-size]:[])])paint(x+dx,y+dy,t,a)}};
+ if([0,4,9,10,11].includes(id)){
+   const w=id===0?32:id===9?64:128,h=id===0?16:id===10?64:32;
+   for(let row=-1;row<=size/h;row++){
+     const y=row*h,shift=(id===0||id===10)?(row&1)*w*.5:0;
+     for(let x=-w+shift;x<size;x+=w){
+       stroke([[x,y+h],[x,y],[x+w,y]],'rgba(24,25,34,.45)',2);
+       stroke([[x+2,y+h-2],[x+2,y+2],[x+w-2,y+2]],'rgba(250,238,211,.22)',1);
+       if(id===4){for(let u of [5,w-6])oval(x+u,y+5,1.7,1.7,0,'#51483e')}
+       if(id===9||id===11)stroke([[x+6,y+6],[x+w*.32,y+6],[x+w*.32+4,y+10]],detail,1.4);
+       if(id===10){ctx.fillStyle=detail;ctx.fillRect(x+5,y+5,3,3)}
+     }
+   }
+ }
+ if(id===1||id===7)scatter(270,8,(x,y,t,a)=>{
+   stroke([[x-2,y+3],[x,y],[x+2,y-2]],t<.5?'#566649':'#819365',1);
+   if(t>.76){oval(x,y+1,3,1.4,a,'rgba(40,42,36,.28)');oval(x,y,2.8,1.3,a,detail);stroke([[x-1,y+1],[x+1,y-1]],'rgba(255,235,200,.45)',.8)}
+ });
+ else if(id===3||id===8)scatter(125,10,(x,y,t,a)=>{
+   ctx.save();ctx.translate(x,y);ctx.rotate(a);ctx.fillStyle=t>.8?detail:base;ctx.beginPath();ctx.moveTo(-5,0);ctx.lineTo(-1,-2-t);ctx.lineTo(6,0);ctx.lineTo(1,2);ctx.closePath();ctx.fill();stroke([[-5,0],[-1,-2-t],[4,-.4]],light,1);ctx.restore()
+ });
+ else scatter(id===2?110:80,7,(x,y,t,a)=>{
+   oval(x+.7,y+1,1.5+t*1.8,.8+t,a,'rgba(30,33,38,.25)');
+   oval(x,y,1.5+t*1.8,.8+t,a,t>.83?detail:light);
+   if(id===2&&t>.72){stroke([[x-2,y],[x,y-1],[x+2,y]],'#f1e1c4',1)}
+ });
+ groundVenue=id;groundCanvas=c;return c;
+}
 function roadDetails(id,i,segment,mark){
  const [,edge,ink,style]=roadFinishes[id];
  if(segment.gridSlot!=null){
@@ -1054,10 +1125,10 @@ function init(){
  void main(){facade=vec3(abs(norm.x)>3.?pos.z:pos.x,pos.y,(col.b>=0.&&max(abs(norm.x),abs(norm.z))>3.)?1.:0.);tex=col;vec3 p=origin+turn(pos)-eye;if(col.b== -1.||col.b== -3.)p+=vec3(cam.x*norm.x,norm.y,-cam.y*norm.x);float fw=p.z*cam.x+p.x*cam.y;float z=fw*cam.w+p.y*cam.z;depth=z;vec2 v=vec2(p.x*cam.x-p.z*cam.y,p.y*cam.w-cam.z*fw);gl_Position=vec4(dot(v,horizon)*lens.x,(v.y*horizon.x-v.x*horizon.y)*lens.y+.19*z,1.00085*z-.55,z);
  vec3 n=normalize(turn(norm)),sun=normalize(vec3(-.45,.85,-.3)),sight=normalize(-p);
  float light=max(dot(n,sun),0.);float edge=pow(1.-abs(dot(n,sight)),3.);
- shade=col*(vec3(.64,.66,.81)+vec3(.52,.46,.33)*light)+.11*edge*vec3(.54,.78,1.)+.19*pow(max(dot(n,normalize(sun+sight)),0.),22.);if(col.b< -4.5)shade=vec3(.76,.79,.86)+vec3(.28,.25,.20)*light;if(length(origin)<.01){float pool=.5+.5*sin(pos.x*.051+pos.z*.036+sin(pos.z*.084));shade*=mix(vec3(.82,.87,.98),vec3(1.12,1.055,.98),pool);}}`],[gl.FRAGMENT_SHADER,`precision mediump float;uniform float airlight;uniform vec3 haze;uniform sampler2D raceFloor;uniform sampler2D cutFloor;uniform sampler2D shops;uniform sampler2D hall;uniform sampler2D art;uniform sampler2D livery;varying mediump vec3 facade;varying vec3 shade;varying float depth;varying vec3 tex;void main(){float fog=smoothstep(48.,225.,depth);vec3 color=shade;if(facade.z>.5){vec2 grid=facade.xy/vec2(4.,5.);vec2 a=abs(fract(grid)-.5);float win=(1.-smoothstep(.19,.29,a.x))*(1.-smoothstep(.21,.32,a.y));vec3 pane=mod(floor(grid.x)*3.+floor(grid.y)*7.,5.)<1.?vec3(1.,.83,.51):vec3(.19,.24,.36)+.18*fract(grid.y);color=mix(color,pane,win*(1.-smoothstep(105.,220.,depth)));}if(tex.b< -4.5){vec3 stone;if(tex.b< -5.5)stone=texture2D(cutFloor,tex.xy).rgb;else stone=texture2D(raceFloor,tex.xy).rgb;color=stone*shade;}else if(tex.b< -3.5){vec4 t=texture2D(shops,tex.xy);if(t.a<.5)discard;color=t.rgb;}else if(tex.b< -2.5){vec4 t=texture2D(hall,tex.xy);if(t.a<.5)discard;color=t.rgb;}else if(tex.b< -1.5){color=texture2D(livery,tex.xy).rgb;}else if(tex.b<-.5){vec4 tile=texture2D(art,tex.xy);if(tile.a<.52)discard;color=tile.rgb;}gl_FragColor=vec4(mix(color,haze,fog*(.74-.61*airlight)),1.);}`]]){
+ shade=col*(vec3(.64,.66,.81)+vec3(.52,.46,.33)*light)+.11*edge*vec3(.54,.78,1.)+.19*pow(max(dot(n,normalize(sun+sight)),0.),22.);if(col.b< -4.5)shade=vec3(.76,.79,.86)+vec3(.28,.25,.20)*light;if(length(origin)<.01){float pool=.5+.5*sin(pos.x*.051+pos.z*.036+sin(pos.z*.084));shade*=mix(vec3(.82,.87,.98),vec3(1.12,1.055,.98),pool);}}`],[gl.FRAGMENT_SHADER,`precision mediump float;uniform float airlight;uniform vec3 haze;uniform sampler2D groundFloor;uniform sampler2D raceFloor;uniform sampler2D cutFloor;uniform sampler2D shops;uniform sampler2D hall;uniform sampler2D art;uniform sampler2D livery;varying mediump vec3 facade;varying vec3 shade;varying float depth;varying vec3 tex;void main(){float fog=smoothstep(48.,225.,depth);vec3 color=shade;if(facade.z>.5){vec2 grid=facade.xy/vec2(4.,5.);vec2 a=abs(fract(grid)-.5);float win=(1.-smoothstep(.19,.29,a.x))*(1.-smoothstep(.21,.32,a.y));vec3 pane=mod(floor(grid.x)*3.+floor(grid.y)*7.,5.)<1.?vec3(1.,.83,.51):vec3(.19,.24,.36)+.18*fract(grid.y);color=mix(color,pane,win*(1.-smoothstep(105.,220.,depth)));}if(tex.b< -4.5){vec3 stone;if(tex.b< -6.5)stone=texture2D(groundFloor,tex.xy).rgb;else if(tex.b< -5.5)stone=texture2D(cutFloor,tex.xy).rgb;else stone=texture2D(raceFloor,tex.xy).rgb;color=stone*shade;}else if(tex.b< -3.5){vec4 t=texture2D(shops,tex.xy);if(t.a<.5)discard;color=t.rgb;}else if(tex.b< -2.5){vec4 t=texture2D(hall,tex.xy);if(t.a<.5)discard;color=t.rgb;}else if(tex.b< -1.5){color=texture2D(livery,tex.xy).rgb;}else if(tex.b<-.5){vec4 tile=texture2D(art,tex.xy);if(tile.a<.52)discard;color=tile.rgb;}gl_FragColor=vec4(mix(color,haze,fog*(.74-.61*airlight)),1.);}`]]){
  let s=gl.createShader(type);gl.shaderSource(s,src);gl.compileShader(s);if(!gl.getShaderParameter(s,gl.COMPILE_STATUS))throw Error(gl.getShaderInfoLog(s));gl.attachShader(program,s);gl.deleteShader(s)}
  ['pos','norm','col'].forEach((k,i)=>gl.bindAttribLocation(program,i,k));gl.linkProgram(program);if(!gl.getProgramParameter(program,gl.LINK_STATUS))throw Error('shader link');gl.useProgram(program);for(let k of ['eye','origin','rot','cam','lens','roll','horizon','airlight','haze'])u[k]=gl.getUniformLocation(program,k);
- floorTextures=['raceFloor','cutFloor'].map((name,i)=>{
+ floorTextures=['raceFloor','cutFloor','groundFloor'].map((name,i)=>{
    const tex=gl.createTexture();gl.activeTexture(gl.TEXTURE5+i);gl.bindTexture(gl.TEXTURE_2D,tex);
    gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,1,1,0,gl.RGBA,gl.UNSIGNED_BYTE,new Uint8Array([90,90,100,255]));gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,gl.LINEAR);gl.uniform1i(gl.getUniformLocation(program,name),5+i);return tex;
  });
@@ -1282,9 +1353,16 @@ function house(t){
  case 12:B(h+3,w,3,l,roof,.58);B(h+9,1,4,1,wall);B(h+13,6,1.5,1,trim);
  }
 }
+function groundFace(a,b,c,d){
+ const u=Math.floor(a[0]/18),v=Math.floor(a[2]/18);
+ for(const p of [a,b,c,a,c,d])mesh.push(...p,0,1,0,p[0]/18-u,p[2]/18-v,-7);
+}
 function foundation(){
  let xs=path.map(o=>o.x),zs=path.map(o=>o.z),pt=(x,z)=>[x,height(x,z)-8,z],endX=Math.max(...xs)+700,endZ=Math.max(...zs)+700,startZ=Math.min(...zs)-700;
- for(let x=Math.min(...xs)-700;x<endX;x+=80)for(let z=startZ;z<endZ;z+=80)quad(pt(x,z),pt(x+80,z),pt(x+80,z+80),pt(x,z+80),gardens[W.id][0]);
+ for(let x=Math.min(...xs)-700;x<endX;x+=80)for(let z=startZ;z<endZ;z+=80){
+   const corners=[pt(x,z),pt(x+80,z),pt(x+80,z+80),pt(x,z+80)];
+   if(W.bowl)quad(...corners,gardens[W.id][0]);else groundFace(...corners);
+ }
 }
 function buildPatches(){lots=cityLots();
  patches=[];for(let i=0;i<N;i+=16){
@@ -1368,7 +1446,22 @@ let [ground,accent,deep]=gardens[W.id],theme=colors[W.id],pt=(p,d,y)=>{d*=p.widt
  if(railPlan()[i]===s||rails[i]===2){let d=s*13.25;
  strip(p,q,d,d,.52,1.14,'#68798d');strip(p,q,d,d-s*.09,.79,.92,'#cedfe7');strip(p,q,d,d+s*.27,1.14,1.14,white);
  for(let m=0;m<n;m++){let u=mix(m/n);block(...pt(u,d+s*.19,.57),.105,.65,.105,deep);strip(u,mix((m+.18)/n),d-s*.11,d-s*.11,.86,1.09,'#ffac41')}}
-if(a.type){strip(p,q,s*13.4,s*13.4,-.7,.12,theme);if(a.type==='bridge'){strip(p,q,s*13,s*13,1.2,1.6,gold);if(i%3===0){let v=pt(a,s*13,-a.y*.5);block(...v,.52,a.y*.5+1.6,.52,theme)}}continue}strip(p,q,s*13.4,s*16,.14,-.1,deep);strip(p,q,s*16,s*48,-.1,-1,ground);}}
+if(a.type){strip(p,q,s*13.4,s*13.4,-.7,.12,theme);if(a.type==='bridge'){strip(p,q,s*13,s*13,1.2,1.6,gold);if(i%3===0){let v=pt(a,s*13,-a.y*.5);block(...v,.52,a.y*.5+1.6,.52,theme)}}continue}const apron=surroundings[W.id],outer=15.8,inner=13.4;
+ strip(p,q,s*inner,s*outer,.14,-.06,apron[3]);
+ const joint=mix(Math.min(.18,.22/Math.max(1,dist(p,q))));
+ if([0,4,9,10,11].includes(W.id)){
+   strip(p,joint,s*13.5,s*15.65,.17,-.018,apron[1]);
+   if(i%4===1){const cap=mix(Math.min(.85,2/Math.max(1,dist(p,q))));
+     strip(p,cap,s*14.2,s*15.12,.11,.025,deep);
+     for(let n=1;n<5;n++){let at=n*.18*Math.min(.85,2/Math.max(1,dist(p,q)));
+       strip(mix(at),mix(at+.009),s*14.24,s*15.08,.13,.045,apron[2])}
+   }
+ }else{
+   groundFace(pt(p,s*13.6,.16),pt(q,s*13.6,.16),pt(q,s*15.7,-.015),pt(p,s*15.7,-.015));
+ }
+ groundFace(pt(p,s*outer,-.06),pt(q,s*outer,-.06),pt(q,s*27,-.42),pt(p,s*27,-.42));
+ groundFace(pt(p,s*27,-.42),pt(q,s*27,-.42),pt(q,s*48,-1),pt(p,s*48,-1));
+ groundFace(pt(p,s*48,-1),pt(q,s*48,-1),pt(q,s*55,-8.5),pt(p,s*55,-8.5));}}
  else strip(p,q,0,0,0,1.35,i%2?gold:dark)}
  if(!W.bowl&&i===0){for(let s of [-1,1]){let v=pt(a,14*s,4);block(...v,.56,5,.56,dark)}strip(a,{...a,x:a.x+.02,z:a.z+.02},-14,14,9,9,gold);quad(pt(a,-14,8),pt(a,14,8),pt(a,14,9.5),pt(a,-14,9.5),theme);for(let n=-12;n<12;n+=2)quad(pt(a,n,9.5),pt(a,n+2,9.5),pt(a,n+2,10.2),pt(a,n,10.2),n%4?dark:white)}
 
@@ -1401,7 +1494,7 @@ function render(k,w,h){if(dead)return false;try{
  let now=performance.now(),dt=lim((now-time)/1000,.001,.08);time=now;
  if(lastPath!==path){if(!W.bowl)floorTextures.forEach((texture,i)=>{
    gl.activeTexture(gl.TEXTURE5+i);gl.bindTexture(gl.TEXTURE_2D,texture);
-   gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,gl.RGBA,gl.UNSIGNED_BYTE,floorTile(W.id,!!i));
+   gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,gl.RGBA,gl.UNSIGNED_BYTE,i===2?terrainTile(W.id):floorTile(W.id,!!i));
    gl.generateMipmap(gl.TEXTURE_2D);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,gl.LINEAR_MIPMAP_LINEAR)
  });gl.activeTexture(gl.TEXTURE0);const haze=cityColors[W.bowl?12:W.id][3];gl.uniform3fv(u.haze,[1,3,5].map(i=>parseInt(haze.slice(i,i+2),16)/255));for(let b of buffers)gl.deleteBuffer(b);buffers=[];models.clear();road=make(build);buildPatches();lastPath=path;camPitch=0;heading=k.h;let id=W.bowl?8:W.id;sky.style.backgroundPosition=(id%3*50)+'% '+Math.floor(id/3)*100/3+'%';$('play').style.background=colors[id];}
  avg+=(dt*1000-avg)*.04;if(++frameCount%120===0)scale=lim(scale+(avg>23?-.12:avg<17.8?.06:0),.72,1);
@@ -1572,13 +1665,13 @@ function draw(){
  function project(p){return [w/2+F*p.x/p.z,H+high*F/p.z,F/p.z]}
  function strip(a,b,l,r,col){let ps=[offset(a,l*(a.width||1)),offset(a,r*(a.width||1)),offset(b,r*(b.width||1)),offset(b,l*(b.width||1))].map(local),ls=[];ps.forEach((v,i)=>{let u=ps[(i+3)%4];if((v.z>1)!==(u.z>1))ls.push({x:u.x+(v.x-u.x)*(1-u.z)/(v.z-u.z),z:1});if(v.z>1)ls.push(v)});if(ls.length<3)return;ctx.beginPath();ls.forEach(v=>{let [x,y]=project(v);ctx.lineTo(x,y)});ctx.closePath();ctx.fillStyle=col;ctx.fill()}
  // Clip textured triangles against the near plane before mapping the repeating tile.
- function floorStrip(a,b,l,r,cut){
-   const tile=floorTile(id,cut);
+ function floorStrip(a,b,l,r,cut,ground=false){
+   const tile=ground?terrainTile(id):floorTile(id,cut);
    const pattern=tile.floorPattern||(tile.floorPattern=ctx.createPattern(tile,'repeat'));
    const from=(a.floorMetres%10)*25.6,to=from+dist(a,b)*25.6;
    const face=[a,a,b,b].map((p,i)=>{
      const side=i===0||i===3?l:r,lane=side*(p.width||1);
-     return {...local(offset(p,lane)),u:cut?(side+1)*128:lane*25.6,v:i<2?from:to}
+     const pos=offset(p,lane);return {...local(pos),u:ground?pos.x*256/18:cut?(side+1)*128:lane*25.6,v:ground?pos.z*256/18:i<2?from:to}
    });
    const polygon=[];
    face.forEach((p,i)=>{const q=face[(i+3)%4];if((p.z>1)!==(q.z>1)){const t=(1-q.z)/(p.z-q.z);polygon.push({x:q.x+t*(p.x-q.x),z:1,u:q.u+t*(p.u-q.u),v:q.v+t*(p.v-q.v)})}if(p.z>1)polygon.push(p)});
@@ -1604,8 +1697,13 @@ function draw(){
        strip(p,q,l,l+side*.15,'#fff4dd');
      }}
  }}
+ if(!W.bowl){
+   const depth=[1,3,6,12,24,48,96,180,320];
+   const row=z=>({x:k.x+sn*(z-back),z:k.z+cs*(z-back),h:head,width:z*(w/(2*F)+.05),floorMetres:0});
+   for(let i=1;i<depth.length;i++)floorStrip(row(depth[i-1]),row(depth[i]),-1,1,false,true);
+ }
  let objects=[];function add(a,type,o){let v=local(a);if(v.z>3&&v.z<250)objects.push({v,type,o})}
- for(let i=0;i<N;i++){let a=path[i],b=path[(i+1)%N],v=local(a);if(v.z< -28||v.z>260)continue;if(!W.bowl){const [surface,shoulder,curb]=roadFinishes[id];strip(a,b,-13.4,13.4,i%2?'#fbebca':curb);strip(a,b,-12,12,shoulder);strip(a,b,-8,8,a.pad&&!a.lip?'#f8c554':surface);
+ for(let i=0;i<N;i++){let a=path[i],b=path[(i+1)%N],v=local(a);if(v.z< -28||v.z>260)continue;if(!W.bowl){const [surface,shoulder,curb]=roadFinishes[id];if(!a.type)for(const side of [-1,1])strip(a,b,side*13.4,side*15.8,surroundings[id][3]);strip(a,b,-13.4,13.4,i%2?'#fbebca':curb);strip(a,b,-12,12,shoulder);strip(a,b,-8,8,a.pad&&!a.lip?'#f8c554':surface);
  if(!a.pad||a.lip)floorStrip(a,b,-12,12,false);
  const sample=t=>({...a,x:a.x+(b.x-a.x)*t,z:a.z+(b.z-a.z)*t,width:a.width+(b.width-a.width)*t,h:a.h+wrap(b.h-a.h)*t});
  roadDetails(id,i,a,(u,v,l,r,color)=>strip(sample(u),sample(v),l,r,color));if(i%2)strip(a,b,-.09,.09,'#b0abc0');if(i===0){let t={...a,x:a.x+(b.x-a.x)*.16,z:a.z+(b.z-a.z)*.16};for(let j=-12;j<12;j+=2)strip(a,t,j,j+2,j%4?'white':'#191925')}}
