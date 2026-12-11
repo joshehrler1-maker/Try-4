@@ -75,7 +75,7 @@ function cityLots(){
 }
 function clearSite(o,r){
  if(venueScene.pieces.some(p=>dist(o,p)<r+({ship:40,planet:18,cherry:9,elderCap:10}[p.kind]||6)))return false;
- for(const cut of shortcuts)for(let j=1;j<cut.pts.length;j++){let a=cut.pts[j-1],b=cut.pts[j],dx=b.x-a.x,dz=b.z-a.z,t=lim(((o.x-a.x)*dx+(o.z-a.z)*dz)/(dx*dx+dz*dz),0,1);if(Math.hypot(o.x-a.x-t*dx,o.z-a.z-t*dz)<5+r)return false}
+ for(const cut of shortcuts)for(let j=1;j<cut.pts.length;j++){let a=cut.pts[j-1],b=cut.pts[j],dx=b.x-a.x,dz=b.z-a.z,t=lim(((o.x-a.x)*dx+(o.z-a.z)*dz)/(dx*dx+dz*dz),0,1);if(Math.hypot(o.x-a.x-t*dx,o.z-a.z-t*dz)<Math.max(a.roadHalf,b.roadHalf)+r)return false}
  for(let j=0;j<N;j++){let a=path[j],b=path[(j+1)%N],dx=b.x-a.x,dz=b.z-a.z;
  let t=lim(((o.x-a.x)*dx+(o.z-a.z)*dz)/(dx*dx+dz*dz||1),0,1);
  if((o.x-a.x-t*dx)**2+(o.z-a.z-t*dz)**2<(13.5*Math.max(a.width||1,b.width||1)+r)**2)return false}
@@ -467,27 +467,89 @@ function routePoints(id,bowl){const N=bowl?120:360;
  return circuitPoints;
 }
 const signatures=["Pendulum Spiral","Petal Ribbon","Regatta Wake","Prism Helix","Piston Twist","Scarab Ascent","Avalanche Curl","Fiddlehead Spin","Gale Roll","Voltage Coil","Crown Gyre","Orbital Transfer"];
-function cutWidth(j){return 4.15+2.4*Math.max(0,1-Math.min(j,24-j)/4)**2}
+// Four lateral control points (metres), summit height and half-width define each route.
+const alternatePlans=[
+ [['Escapement Alley',19,38,12,5,2,5],['Bell Foundry Bend',8,26,49,19,5,6],['Minute Hand Viaduct',28,9,31,11,9,5],['Pendulum Promenade',15,44,38,9,3,7],['Tramworks Rise',12,22,8,25,6,6]],
+ [['Lantern Canal',9,30,35,15,2,6],['Petal Terrace',26,50,20,7,7,5],['Koi Garden Walk',10,18,43,25,3,7],['Tea Garden Switch',29,17,37,12,4,5],['Shrine Ridge',18,35,12,6,10,6]],
+ [['Boathouse Quay',8,21,34,30,1,7],['Dry Dock Cut',30,12,23,9,2,6],['Signal Pier',11,32,54,17,5,5],['Sail Loft Causeway',20,46,23,18,4,7],['Breakwater Run',24,35,29,8,2,6]],
+ [['Prism Gallery',22,8,36,13,4,5],['Geode Rim',15,38,53,23,9,6],['Crystal Arcade',31,20,10,24,3,7],['Quartz Spiral',12,27,45,31,7,5],['Prospector Shelf',27,48,14,10,6,6]],
+ [['Cooling Yard',24,38,9,15,1,7],['Furnace Gantry',10,35,44,18,10,5],['Copper Pipeway',28,16,35,5,6,6],['Casting Floor',8,22,42,32,2,7],['Rivet Bridge',17,46,28,6,8,5]],
+ [['Caravan Court',25,41,18,8,2,7],['Sun Dial Ridge',13,29,51,21,9,6],['Oasis Crescent',33,45,28,7,3,7],['Spice Steps',11,36,13,26,5,5],['Scarab Causeway',21,14,44,17,7,6]],
+ [['Chalet Lane',12,34,22,8,3,6],['Ice Shelf',24,51,35,12,10,5],['Cable Station Pass',32,18,28,15,7,6],['Snow Lantern Bowl',17,36,42,24,2,7],['Rime Crest',8,25,49,15,8,6]],
+ [['Fern Gully',15,24,46,19,1,6],['Firefly Canopy',21,45,27,11,9,5],['Mushroom Market',31,36,12,20,2,7],['Dewdrop Boardwalk',12,39,16,31,5,6],['Acorn Hollow',22,11,37,14,3,5]],
+ [['Rescue Yard',14,43,22,6,1,7],['Cliff Signal Road',25,39,49,19,10,6],['Beacon Jetty',30,14,19,29,3,5],['Foamline Sweep',9,21,41,34,2,7],['Lantern Bluff',18,46,13,17,7,6]],
+ [['Pixel Plaza',26,31,10,18,2,7],['Maglev Deck',7,29,52,16,11,6],['Arcade Alley',27,13,38,21,4,5],['Marquee Bypass',17,48,30,8,7,6],['Afterglow Strip',12,20,42,28,3,7]],
+ [['Crown Gallery',29,42,19,6,5,7],['Cloud Cloister',11,30,49,25,9,6],['Patissier Parade',19,13,35,27,2,7],['Gilt Balcony',26,53,29,10,10,5],['Royal Garden Rise',13,37,17,22,6,6]],
+ [['Lunar Arboretum',21,47,32,12,4,7],['Observatory Spine',8,24,52,27,10,5],['Mintglass Walk',30,16,24,9,6,6],['Satellite Crescent',16,38,47,22,8,7],['Seed Vault Run',24,11,39,18,3,5]]
+];
 let shortcuts=[];
+// Two residents per sky, each with its own silhouette and flight pattern.
+const skyResidents=[
+ ['mailplane','gyroscope'],['paperCrane','lanternTrain'],['floatplane','gullPair'],['prismRay','surveyPod'],
+ ['tug','cargoCradle'],['carpet','ibis'],['cableCabin','snowGlider'],['wingSeed','fireflyCluster'],
+ ['rescuePlane','weatherKite'],['skyTram','lightCycle'],['royalBarge','bannerSwan'],['solarProbe','seedCapsule']
+];
+function skyVisitors(id,time,emit){
+ for(let j=0;j<6;j++){
+   const v=j%2,phase=j*TAU/6+id*.46,t=time*(.13+.009*id+.04*v)+phase;
+   let angle=phase+(v?-1:1)*time*(.021+.0018*((id+j)%7))+.09*sin(t);
+   let lift=.19+.065*((j+id)%4)+(.025+.004*(id%4))*sin(t*(v?1.31:.8));
+   let bank=.16*sin(t+.6*j);
+   switch(id){
+     case 0:angle+=v?.12*cos(2*t):.045*sin(3*t);lift+=v?.06*sin(2*t):.015*cos(t);break;
+     case 1:lift+=v?.018*sin(t*.45):.07*Math.abs(sin(1.5*t));bank*=v?.18:1.65;break;
+     case 2:lift+=v?.055*sin(2*t+j):-.065*cos(t*.82);angle+=.085*sin(t*.72);break;
+     case 3:angle+=v?.12*cos(t):.15*sin(.7*t);lift+=v?.075*sin(t):.025*cos(2*t);break;
+     case 4:lift+=v?.014*sin(t*2):.032*sin(t*.5);bank*=.35;break;
+     case 5:angle+=v?.13*cos(.7*t):.09*sin(1.7*t);bank*=v?.85:1.7;break;
+     case 6:lift+=v?.055*cos(t):.05*sin(t*.6);if(!v){angle=phase+.25*sin(t*.57);bank*=.12}break;
+     case 7:angle+=v?.06*sin(3*t):.13*cos(t*1.2);lift+=.045*sin(t*(v?2.3:1.2));break;
+     case 8:lift+=v?.045*sin(1.6*t):.09*cos(t);bank*=v?1.7:1.1;break;
+     case 9:if(!v){lift=.23+.08*(j%3);bank=0}else{angle+=.14*sin(t*.8);lift+=.06*sin(2*t)}break;
+     case 10:lift+=v?.06*sin(t*.8):.018*cos(t*.4);bank*=v?1.15:.28;break;
+     case 11:angle+=v?.055*sin(t*.7):.18*cos(t);lift+=v?.065*sin(t*.65):.075*sin(t);break;
+   }
+   emit('sky-'+skyResidents[id][v],angle,lift,angle+(v?1:-1)*1.22+.26*sin(t),bank);
+ }
+}
 function makeCut(id,bowl){
  shortcuts=[];if(bowl)return;
- const hairpin=path.findIndex(p=>p.type==='hairpin');
- for(let start=0;start<N;start++){
-   const end=start===hairpin?start+48:path[start].detour;
-   if(end==null||path.slice(start,end+1).some(p=>p.glideZone||p.glideExit))continue;
-   const a=path[start],b=path[end],heading=angle(a,b);
-   const mid=path[(start+end)>>1],side=Math.sign((mid.x-a.x)*cos(heading)-(mid.z-a.z)*sin(heading))||1;
-   const entrance=offset(a,-side*(12*a.width-3.2)),pts=[];
+ const hair=path.findIndex(p=>p.type==='hairpin'),sites=[];
+ for(let i=0;i<N;i++){const end=i===hair?i+48:path[i].detour;if(end!=null&&!path.slice(i,end+1).some(p=>p.glideZone||p.glideExit))sites.push([i,end])}
+ // Put a fourth decision in the widest gap between existing junctions.
+ const flight=path.filter(p=>p.glideZone),nearFlight=path.map(p=>flight.some(q=>dist(p,q)<125));
+ let extra=null,best=-1;
+ for(let i=5;i<N-20;i++){
+   const end=i+14+(id%4);
+   if(nearFlight.slice(i,end+1).some(Boolean)||path.slice(i,end+1).some(p=>p.type||p.runway||p.gridZone||p.glideZone||p.glideExit)||sites.some(([a,b])=>i<=b+3&&end>=a-3))continue;
+   const gap=Math.min(...sites.map(([a,b])=>Math.min(Math.abs(i-a),Math.abs(end-b),N-Math.abs(i-a),N-Math.abs(end-b))));
+   if(gap>best){best=gap;extra=[i,end]}
+ }
+ if(extra)sites.push(extra);
+ function branch(start,end,index,outer){
+   const [name,...shape]=alternatePlans[id][index],a=path[start],b=path[end],h=angle(a,b),mid=path[(start+end)>>1];
+   const inner=-Math.sign((mid.x-a.x)*cos(h)-(mid.z-a.z)*sin(h))||1,side=outer?-inner:inner;
+   const entry=offset(a,side*Math.max(6,12*a.width-4.5)),pts=[],span=dist(entry,b),knots=[0,...shape.slice(0,4),0];
    for(let j=0;j<=24;j++){
-     const t=j/24,u=1-t,bow=-side*(6+id*.45)*sin(Math.PI*t)**2;
-     const handle=Math.min(dist(entrance,b)*.22,38);
-     const coord=(start,end,fwd,merge)=>u*u*u*start+3*u*u*t*(start+handle*fwd)+3*u*t*t*(end-handle*merge)+t*t*t*end;
-     pts.push({x:coord(entrance.x,b.x,sin(a.h),sin(b.h))+cos(heading)*bow,
-               z:coord(entrance.z,b.z,cos(a.h),cos(b.h))-sin(heading)*bow});
+     const t=j/24,u=1-t,pos=t*5,n=Math.min(4,Math.floor(pos)),f=pos-n,smooth=f*f*(3-2*f);
+     const amp=(knots[n]*(1-smooth)+knots[n+1]*smooth)*Math.min(1,span/250);
+     let x,z;
+     if(outer){
+       const at=start+(end-start)*t,k=Math.min(end-1,Math.floor(at)),v=at-k,p=path[k],q=path[k+1],heading=p.h+wrap(q.h-p.h)*v;
+       const lateral=side*(Math.abs((entry.x-a.x)*cos(a.h)-(entry.z-a.z)*sin(a.h))*u+amp);
+       x=p.x+(q.x-p.x)*v+cos(heading)*lateral;z=p.z+(q.z-p.z)*v-sin(heading)*lateral;
+     }else{
+       const handle=Math.min(span*.23,48),axis=(v,w,l,r)=>u*u*u*v+3*u*u*t*(v+handle*l)+3*u*t*t*(w-handle*r)+t*t*t*w;
+       x=axis(entry.x,b.x,sin(a.h),sin(b.h))+side*cos(h)*amp;z=axis(entry.z,b.z,cos(a.h),cos(b.h))-side*sin(h)*amp;
+     }
+     const hill=sin(Math.PI*t)**2*(.8+.2*cos(TAU*t+index));
+     pts.push({x,z,y:(a.y||0)*u+(b.y||0)*t+shape[4]*hill,roadHalf:shape[5]+1.3*sin(Math.PI*t+index)**2+1.8*(1-4*t*u)**3});
    }
    pts.forEach((p,i)=>p.h=angle(pts[Math.max(0,i-1)],pts[Math.min(24,i+1)]));
-   shortcuts.push({start,end,pts});
+   shortcuts.push({start,end,pts,name,side,design:index});
  }
+ sites.forEach(([a,b],i)=>branch(a,b,i,false));
+ branch(hair,hair+48,4,true);
 }
 function steerKart(k,a,dt,drift){
  k.turn+=((a.s||0)-k.turn)*(1-Math.exp(-dt*(k.bot?10:!a.s||k.turn*a.s<0?22:15)));
@@ -500,7 +562,7 @@ function bypass(k,dt,input){
  if(!shortcuts.length||k.air||k.fall)return false;
  if(k.cutT==null){
    const i=trackIndex(k.q);
-   const index=shortcuts.findIndex(({start,pts})=>(i===start||i===start-1)&&dist(k,pts[0])<4.2&&Math.abs(wrap(k.h-pts[0].h))<.85);
+   const index=shortcuts.findIndex(({start,pts})=>(i===start||i===start-1)&&dist(k,pts[0])<Math.min(pts[0].roadHalf,Math.abs(12*path[start].width-4.5)*.75)&&Math.abs(wrap(k.h-pts[0].h))<.85);
    if(index<0||k.v<12)return false;
    k.cutIndex=index;k.cutT=0;k.cutBase=k.q+shortcuts[index].start-i;k.cutLane=0;
    k.driftSide=k.hop=k.charge=0;
@@ -525,7 +587,7 @@ function bypass(k,dt,input){
  }
  const u=lim(along/Math.max(.001,len),0,1),t=j+u;
  d=(k.x-a.x)*cos(dir)-(k.z-a.z)*sin(dir);
- const edge=cutWidth(j)+(cutWidth(j+1)-cutWidth(j))*u-1.1,over=Math.abs(d)-edge,side=Math.sign(d);
+ const edge=a.roadHalf+(pts[j+1].roadHalf-a.roadHalf)*u-1.1,over=Math.abs(d)-edge,side=Math.sign(d);
  if(over<-.75)k.wallSide=0;
  if(over>0){
    k.x-=side*cos(dir)*over;k.z+=side*sin(dir)*over;
@@ -542,7 +604,7 @@ function trackIndex(checkpoint){return (checkpoint%N+N)%N}
 function segment(k){let i=trackIndex(k.q??0),a=path[i],b=path[(i+1)%N],dx=b.x-a.x,dz=b.z-a.z;
  let t=stunt(a)&&k.railT!=null?k.railT:lim(((k.x-a.x)*dx+(k.z-a.z)*dz)/(dx*dx+dz*dz||1),0,1);
  return {a,b,t}}
-function poseRoad(k){if(k.cutT!=null)return {y:0,pitch:0};if(k.fall)return {y:k.dropY,pitch:k.dropPitch};let {a,b,t}=segment(k),y=a.lip?0:a.y||0,Y=b.y||0;
+function poseRoad(k){if(k.cutT!=null){const pts=shortcuts[k.cutIndex].pts,j=Math.min(23,Math.floor(k.cutT)),a=pts[j],b=pts[j+1];return {y:a.y+(b.y-a.y)*(k.cutT-j),pitch:Math.atan2(b.y-a.y,dist(a,b))}}if(k.fall)return {y:k.dropY,pitch:k.dropPitch};let {a,b,t}=segment(k),y=a.lip?0:a.y||0,Y=b.y||0;
  if(stunt(a)&&k.railT!=null){
    const roll=(a.bank||0)+wrap((b.bank||0)-(a.bank||0))*t;
    return {y:y+(Y-y)*t+k.lane*sin(roll),pitch:a.type==='loop'?a.pitch+wrap((b.pitch||0)-a.pitch)*t:Math.atan2(Y-y,dist(a,b))};
@@ -699,6 +761,40 @@ const GPScenery = (() => {
       ball(x,y,z,r,r,1,navy);hoop(x,y,z-1,r,r,.38,brass);
       for(let j=0;j<12;j++){const t=j*tau/12;bar([x+r*.76*S(t),y+r*.76*C(t),z-1.2],[x+r*.9*S(t),y+r*.9*C(t),z-1.2],.17,gold)}
       bar([x,y,z-1.4],[x-.47*r,y+.27*r,z-1.4],.24,white);bar([x,y,z-1.4],[x+.20*r,y+.65*r,z-1.4],.16,white);
+    }
+    if(kind.startsWith('sky-')){
+      const name=kind.slice(4),id=skyResidents.findIndex(pair=>pair.includes(name)),[body,trim,ink]=cityColors[id];
+      const wing=(x,y,z,w,tip,depth,color)=>Q([x,y,z-depth],[x+w,tip,z],[x+w*.84,tip,z+depth*.5],[x,y,z+depth],color);
+      const hull=(w,h,l,color)=>ball(0,0,0,w,h,l,color);
+      const strut=(a,b,r=.55,c=brass)=>bar(a,b,r,c);
+      const fin=(x,y,z,w,h,col)=>B(x,y,z,w,h,1.4,col,.08);
+      const plane=(w,col)=>{hull(3,2.9,10,body);for(const side of [-1,1]){wing(0,0,0,side*w,1,4,col);wing(0,1,-8,side*5,2,2,trim)}fin(0,3,-8,1.5,3,col);ball(0,2.6,2,2,1.4,3,ice)};
+      switch(name){
+        case 'mailplane':plane(15,ink);for(const d of [-1,1]){wing(0,4.5,0,d*14,4.5,3.6,ink);strut([d*9,0,0],[d*9,4.5,0])}break;
+        case 'gyroscope':hoop(0,0,0,10,10,1,brass);hoop(0,0,0,13,4,.65,gold);hull(4,5,4,body);break;
+        case 'paperCrane':hull(2.5,2.3,6,white);wing(0,1,0,-12,8,4,pink);wing(0,1,0,12,8,4,white);strut([0,0,4],[0,5,9],1.1,white);strut([0,5,9],[0,4,13],.75,gold);break;
+        case 'lanternTrain':for(let j=0;j<3;j++){const x=j*6-6,y=2*S(j);ball(x,y,0,3.1,4,3,j===1?gold:pink);B(x,y-4.2,0,2,.45,2,brass);strut([x,y-4,0],[x,y-7,0],.20,ink)}break;
+        case 'floatplane':plane(14,white);for(const d of [-1,1]){ball(d*4,-4.1,0,1.3,1.2,8,ink);strut([d*4,-3,0],[d*2,0,1])}break;
+        case 'gullPair':for(let j=0;j<2;j++){const x=j*10-5,y=j*3,z=j*3;ball(x,y,z,1.4,1.3,4,white);for(const d of [-1,1]){wing(x,y,z,d*5,y+2.4,1.9,white);wing(x+d*5,y+2.4,z,d*4,y+.9,1.2,metal)}}break;
+        case 'prismRay':hull(3,2,6,'#a2dcdf');for(const d of [-1,1])wing(0,0,0,d*14,4.3,7,'#ad84dd');strut([0,0,-4],[0,1,-16],.65,ice);break;
+        case 'surveyPod':hull(5,5,5,trim);for(const d of [-1,1]){strut([0,0,0],[d*9,1,0]);hoop(d*9,1,0,3.7,2.5,.7,ice)}ball(0,-3,3,2,2,2,ice);break;
+        case 'tug':hull(4,4,12,'#ae724e');for(const d of [-1,1]){B(d*4,1,0,1,1,7,metal);B(d*3,5,-4,.9,3,1,brass)}B(0,-4,0,3,1.3,6,trim);break;
+        case 'cargoCradle':ball(0,6,0,9,5,6,ink);for(const x of [-5,5])strut([x,4,0],[x,-5,0]);B(0,-6,0,6,2.8,3.8,metal);B(0,-6,0,1,2.9,3.9,brass);break;
+        case 'carpet':for(let j=-3;j<3;j++){const h=S(j*.8)*1.6,H=S((j+1)*.8)*1.6;Q([-6,h,j*3],[6,h,j*3],[6,H,(j+1)*3],[-6,H,(j+1)*3],j%2?ink:trim)}for(const d of [-1,1])strut([d*5,1,-9],[d*5,-2,-12],.36,gold);break;
+        case 'ibis':hull(1.8,2,5,white);for(const d of [-1,1])wing(0,0,0,12*d,3.4,3.4,white);strut([0,1,3],[0,3,9],.93,white);strut([0,3,9],[0,1.4,13],.55,brass);break;
+        case 'cableCabin':B(0,-2,0,4.8,3.7,5.5,ink,.9);B(0,-1,0,4.85,1.5,5.58,ice);B(0,2,0,5.2,.56,6,trim);strut([0,2,0],[0,8,0]);hoop(0,8,0,2,2,.5,metal);break;
+        case 'snowGlider':hull(1.6,1.5,8,body);for(const d of [-1,1]){wing(0,1,2,d*19,3,2.3,white);wing(0,0,-6,d*4,1.2,1.4,ink)}break;
+        case 'wingSeed':ball(0,0,0,2.3,3.4,2,brass);for(const d of [-1,1]){wing(0,2,0,11*d,5,3.4,ink);strut([0,2,0],[d*10,4.8,0],.22,gold)}break;
+        case 'fireflyCluster':for(let j=0;j<5;j++){const x=(j-2)*4,y=4*S(2*j),z=3*C(j);ball(x,y,z,1.35,1.2,2,gold);for(const d of [-1,1])wing(x,y+.5,z,d*2.4,y+2,1.5,ice)}break;
+        case 'rescuePlane':plane(16,ink);for(const d of [-1,1]){ball(d*7,0,1,2,1.8,4,white);strut([d*7-3,0,5],[d*7+3,0,5],.32,metal)}break;
+        case 'weatherKite':Q([0,7,0],[7,0,0],[0,-8,0],[-7,0,0],ink);strut([-7,0,0],[7,0,0],.25,white);for(let j=0;j<4;j++)strut([2*S(j),-8-2*j,0],[2*S(j+1),-10-2*j,0],.3,j%2?gold:white);break;
+        case 'skyTram':B(0,0,0,4,3,11,trim,.85);B(0,1,0,4.1,1.4,10,ice);for(let z=-8;z<=8;z+=4)B(0,1,z,4.2,1.6,.24,body);B(0,-3.2,0,3.6,.32,10,ink);break;
+        case 'lightCycle':hull(2,2,6,trim);for(const z of [-5,5]){ball(0,-1,z,2.7,2.7,1.5,ink);B(0,-1,z,1.3,1.3,1.6,metal)}wing(0,0,-2,6,1.5,2,pink);wing(0,0,-2,-6,1.5,2,pink);break;
+        case 'royalBarge':B(0,0,0,4,2,11,brass,1.3);B(0,3,0,3,1.4,5,body);for(const d of [-1,1]){strut([d*3,1,0],[d*8,5,0]);ball(d*8,6,0,3.3,4.5,7,white)}break;
+        case 'bannerSwan':hull(2.8,2.5,6,white);for(const d of [-1,1])wing(0,1,0,d*10,7,4,white);strut([0,0,4],[0,6,7],1.2,white);ball(0,6.5,8,1.4,1.3,2,gold);Q([0,0,-4],[0,-3,-4],[0,-5,-14],[0,-2,-14],ink);break;
+        case 'solarProbe':B(0,0,0,3,3,4,brass);for(const d of [-1,1])for(let j=1;j<=3;j++){B(d*(2+j*3.5),0,0,1.6,.3,4,body);B(d*(2+j*3.5),.35,0,.15,.10,4,ice)}hoop(0,5,0,3.2,2,.4,white);break;
+        case 'seedCapsule':hull(4,7,4,'#90c3b0');hoop(0,0,0,7.5,2.3,.62,gold);B(0,-7,0,2.4,1.1,2.4,metal);for(const d of [-1,1])wing(0,0,0,d*6,-4,2.5,ink);break;
+      }return
     }
     if(kind==='course-warning'){
       B(0,2.9,0,.18,2.9,.18,navy);B(0,5.3,0,1.55,1.37,.15,navy);
@@ -1398,6 +1494,7 @@ function skyTraffic(model){
  let t=Math.max(0,W.time),id=W.bowl?12:W.id,eye=fxCamera;
  let put=(name,fn,a,e,roll=0)=>place(model(name,fn),eye.x+370*sin(a),eye.y+370*e,eye.z+370*cos(a),a,0,roll);
  gl.uniform1f(u.airlight,1);
+ if(!W.bowl)skyVisitors(id,t,(kind,a,e,h,r)=>place(model(kind,()=>GPScenery.geometry(kind,{block,orb,quad})),eye.x+310*sin(a),eye.y+310*e,eye.z+310*cos(a),h,0,r));
  for(let j=0;j<9;j++){let a=j*TAU/9+id*.21+.014*t;put('flyer',flyer,a,.22+(j*7%5)*.075+.018*sin(t*.54+j),.13*sin(j+t*.35))}
  let u0=t%5.8/1.35;
  if(u0<1){gl.enable(gl.BLEND);gl.blendColor(0,0,0,Math.min(1,u0*7,(1-u0)*5));gl.blendFunc(gl.CONSTANT_ALPHA,gl.ONE);gl.depthMask(false);
@@ -1467,10 +1564,10 @@ let [ground,accent,deep]=gardens[W.id],theme=colors[W.id],pt=(p,d,y)=>{d*=p.widt
  }
  // A flared mouth and exit surround a recessed-color racing surface. The paired
  // chevrons share the direction of travel used by the shortcut controller.
- for(const {pts} of shortcuts){
+ for(const {pts,design} of shortcuts){
    let metres=0;
    for(let j=0;j<pts.length-1;j++){
-     const p=pts[j],q=pts[j+1],w=cutWidth(j),v=cutWidth(j+1),ink=roadFinishes[W.id][2];
+     const p=pts[j],q=pts[j+1],w=p.roadHalf,v=q.roadHalf,ink=roadFinishes[W.id][2];
      const ribbon=(l,r,L,R,y,c)=>quad(pt(p,l,y),pt(p,r,y),pt(q,R,y),pt(q,L,y),c);
      ribbon(-w-.5,w+.5,-v-.5,v+.5,.12,deep);
      const length=dist(p,q),from=metres%10/10;paving(p,q,-w,w,-v,v,.15,from,from+length/10,true);metres+=length;
@@ -1481,6 +1578,17 @@ let [ground,accent,deep]=gardens[W.id],theme=colors[W.id],pt=(p,d,y)=>{d*=p.widt
        quad(pt(p,lip,.32),pt(p,lip,-.05),pt(q,tail,-.05),pt(q,tail,.32),roadFinishes[W.id][1]);
        if(j%4===0){const [x,y,z]=pt(p,side*(w+.6),0);
          block(x,y+.52,z,.24,.52,.24,deep,.76);block(x,y+1.03,z,.22,.12,.22,ink)}
+     }
+     if(j%4===2){
+       for(const side of [-1,1]){
+         const [x,y,z]=pt(p,side*(w+.62),0),rise=p.y||0;
+         if(rise>1.5)block(x,y-rise*.5,z,.48,rise*.5+.28,.64,deep,.78);
+         if(design===0){block(x,y+1.45,z,.18,1.45,.18,deep);orb(x,y+3.1,z,.38,.42,.38,ink,8,4)}
+         if(design===1){const f=pt(q,side*(v+.62),1.8);quad([x,y+1.8,z],[x,y+2.12,z],[f[0],f[1]+.32,f[2]],f,ink)}
+         if(design===2){block(x,y+2.2,z,.22,2.2,.22,deep);block(x,y+4.35,z,.46,.23,.46,ink)}
+         if(design===3){const f=pt(q,side*(v+.62),2.8);quad([x,y+3.7,z],[x,y+1.7,z],[f[0],f[1]-.6,f[2]],f,accent)}
+         if(design===4){block(x,y+2,z,.28,2,.28,deep);orb(x,y+4.1,z,.55,.27,.55,ink,8,4)}
+       }
      }
      if(j===0||j===2||j===10||j===18){
        const tip={...p,x:p.x+sin(p.h)*2.1,z:p.z+cos(p.h)*2.1};
@@ -1737,8 +1845,13 @@ function effects(k,w,h){
 function draw(){
  let w=cv.clientWidth,h=cv.clientHeight;if(cv.width!==w||cv.height!==h){cv.width=w;cv.height=h}
  let k=W.k[me],id=W.bowl?8:W.id,theme=colors[id],F=Math.min(w*.86,h*.91),H=h*.42,head=k.h+k.slide*.52,cs=cos(head),sn=sin(head),back=9,high=(h*.77-H)*back/F;
- let district=districts[W.bowl?12:W.id][W.bowl?Math.floor((Math.atan2(k.z,k.x)+TAU)%TAU/TAU*5):Math.floor(Math.max(0,k.q)%N/(N/5))];if(!W.bowl){let here=segment(k).a,upcoming=Array.from({length:10},(_,j)=>path[trackIndex(k.q+j)]).find(a=>a.type);let branch=shortcuts.find(c=>(c.start-k.q%N+N)%N<=3);district=k.cutT!=null?'Secret passage':branch?'Shortcut · '+(((branch.pts[0].x-path[branch.start].x)*cos(path[branch.start].h)-(branch.pts[0].z-path[branch.start].z)*sin(path[branch.start].h))<0?'left':'right'):k.assist?'Magnetic grip · '+(here.type==='screw'||here.magnet==='screw'?signatures[id]:'Sky loop'):here.type==='screw'?signatures[id]:k.fall?'Lost grip · rescue incoming':here.runway?(k.assist?'Loop charged · hold speed':'Magnet pad ahead'):here.type==='loop'?(k.assist?'Sky loop · charged':'Sky loop · losing speed'):k.air===2?'Wings out · glide':k.air?'Airborne':here.type?labels[here.type]:upcoming?labels[upcoming.type]+' ahead':district}if($('district').textContent!==district)$('district').textContent=district;artwork(W.bowl?12:W.id);
+ let district=districts[W.bowl?12:W.id][W.bowl?Math.floor((Math.atan2(k.z,k.x)+TAU)%TAU/TAU*5):Math.floor(Math.max(0,k.q)%N/(N/5))];if(!W.bowl){let here=segment(k).a,upcoming=Array.from({length:10},(_,j)=>path[trackIndex(k.q+j)]).find(a=>a.type);let branch=shortcuts.find(c=>(c.start-k.q%N+N)%N<=3);district=k.cutT!=null?shortcuts[k.cutIndex].name:branch?shortcuts.filter(c=>c.start===branch.start).map(c=>(c.side<0?'← ':'→ ')+c.name).join(' / '):k.assist?'Magnetic grip · '+(here.type==='screw'||here.magnet==='screw'?signatures[id]:'Sky loop'):here.type==='screw'?signatures[id]:k.fall?'Lost grip · rescue incoming':here.runway?(k.assist?'Loop charged · hold speed':'Magnet pad ahead'):here.type==='loop'?(k.assist?'Sky loop · charged':'Sky loop · losing speed'):k.air===2?'Wings out · glide':k.air?'Airborne':here.type?labels[here.type]:upcoming?labels[upcoming.type]+' ahead':district}if($('district').textContent!==district)$('district').textContent=district;artwork(W.bowl?12:W.id);
  if(race3D(k,w,h)){ctx.clearRect(0,0,w,h)}else{fxCamera={x:k.x-sn*back,y:high,z:k.z-cs*back,sn,cs,si:0,co:1,F,flat:true};vista(k,w,h,fxCamera);ctx.clearRect(0,0,w,h);
+ if(!W.bowl&&!still.matches)skyVisitors(id,Math.max(W.time,0),(kind,a,e,yaw,r)=>{
+   const rel=wrap(a-head),depth=310*cos(rel);if(depth<100)return;
+   const tile=race3D.sceneryTile(kind,wrap(yaw-head),r),scale=F/depth;
+   ctx.drawImage(tile.tile,w/2+F*310*sin(rel)/depth+tile.x*scale,H-F*310*e/depth+tile.y*scale,tile.w*scale,tile.h*scale);
+ });
  ctx.fillStyle=W.bowl?'#505778':theme;ctx.fillRect(0,H,w,h);
  function local(p){let x=p.x-k.x,z=p.z-k.z;return {x:x*cs-z*sn,z:x*sn+z*cs+back}}
  function project(p){return [w/2+F*p.x/p.z,H+high*F/p.z,F/p.z]}
@@ -1766,7 +1879,7 @@ function draw(){
  }
  function shortcutFloors(){
  for(const cut of shortcuts)for(let j=1;j<cut.pts.length;j++){
-   const a={...cut.pts[j-1],width:cutWidth(j-1)},b={...cut.pts[j],width:cutWidth(j)};
+   const a={...cut.pts[j-1],width:cut.pts[j-1].roadHalf},b={...cut.pts[j],width:cut.pts[j].roadHalf};
    const z=local(a).z;if(z< -30||z>260)continue;
    strip(a,b,-1.1,1.1,gardens[id][2]);floorStrip(a,b,-1,1,true);
    for(const side of [-1,1])strip(a,b,.88*side,.96*side,j%4?roadFinishes[id][2]:'#fff4dd');
@@ -1820,7 +1933,7 @@ function draw(){
  ctx.restore()}
  }
  effects(k,w,h);
- let sc=W.bowl?.46:.035,mx=w-52,my=103;ctx.fillStyle='#16183399';ctx.beginPath();ctx.arc(mx,my,43,0,TAU);ctx.fill();ctx.strokeStyle='#fefefe99';ctx.lineWidth=3;ctx.beginPath();path.forEach(a=>ctx.lineTo(mx+a.x*sc,my+a.z*sc));ctx.closePath();ctx.stroke();for(let a of [...W.k,k]){ctx.fillStyle=a===k?'#ffce47':'#293043';ctx.beginPath();ctx.arc(mx+a.x*sc,my+a.z*sc,a===k?4:2,0,TAU);ctx.fill()}
+ let sc=W.bowl?.46:.035,mx=w-52,my=103;ctx.fillStyle='#16183399';ctx.beginPath();ctx.arc(mx,my,43,0,TAU);ctx.fill();ctx.strokeStyle='#fefefe99';ctx.lineWidth=3;ctx.beginPath();path.forEach(a=>ctx.lineTo(mx+a.x*sc,my+a.z*sc));ctx.closePath();ctx.stroke();for(const route of shortcuts){ctx.strokeStyle=roadFinishes[id][2];ctx.lineWidth=1.5;ctx.beginPath();route.pts.forEach(p=>ctx.lineTo(mx+p.x*sc,my+p.z*sc));ctx.stroke()}for(let a of [...W.k,k]){ctx.fillStyle=a===k?'#ffce47':'#293043';ctx.beginPath();ctx.arc(mx+a.x*sc,my+a.z*sc,a===k?4:2,0,TAU);ctx.fill()}
  $('hud').textContent=W.bowl?k.score+' hits · '+Math.ceil(90-Math.max(0,W.time))+'s':(order().indexOf(k)+1)+'/12 · Lap '+lim(1+Math.floor(k.q/N),1,3)+'/3 · '+Math.round(k.v/MPH)+' mph';$('use').textContent=items[k.item]||'Item';$('msg').textContent=W.time<0?Math.ceil(-W.time):W.time<.65?'GO!':k.end?'Finished':k.spinUntil?'Double spin':k.charge>.55?'Mini-turbo ready':k.driftSide?'Powerslide':k.hop>0?'Hop':'';
 }
 for(let [id,list] of [['driver',names],['car',cars],['track',courses]])list.forEach((v,i)=>$(id).add(new Option(v,i)));
