@@ -74,9 +74,9 @@ function cityLots(){
  return [...sites.values()].filter(o=>(!W.bowl||Math.max(Math.abs(o.x),Math.abs(o.z))>108)&&clearSite(o,30)&&!exhibits.some(e=>dist(e,o)<24));
 }
 function clearSite(o,r){
- if(venueScene.pieces.some(p=>dist(o,p)<r+({ship:40,planet:18,cherry:9,elderCap:10}[p.kind]||6)))return false;
- for(const cut of shortcuts)for(let j=1;j<cut.pts.length;j++){let a=cut.pts[j-1],b=cut.pts[j],dx=b.x-a.x,dz=b.z-a.z,t=lim(((o.x-a.x)*dx+(o.z-a.z)*dz)/(dx*dx+dz*dz),0,1);if(Math.hypot(o.x-a.x-t*dx,o.z-a.z-t*dz)<Math.max(a.roadHalf,b.roadHalf)+r)return false}
- for(let j=0;j<N;j++){let a=path[j],b=path[(j+1)%N],dx=b.x-a.x,dz=b.z-a.z;
+ if(venueScene.pieces.some(p=>!(o.kind==='shop'&&p.kind.startsWith('shop-')&&p.phase===o.seed*.93)&&dist(o,p)<r+({ship:40,planet:18,cherry:9,elderCap:10}[p.kind]||6)))return false;
+ for(const cut of shortcuts)for(let j=1;j<cut.pts.length;j++){let a=cut.pts[j-1],b=cut.pts[j],pad=Math.max(a.roadHalf,b.roadHalf)+r;if(o.x<Math.min(a.x,b.x)-pad||o.x>Math.max(a.x,b.x)+pad||o.z<Math.min(a.z,b.z)-pad||o.z>Math.max(a.z,b.z)+pad)continue;let dx=b.x-a.x,dz=b.z-a.z,t=lim(((o.x-a.x)*dx+(o.z-a.z)*dz)/(dx*dx+dz*dz),0,1);if(Math.hypot(o.x-a.x-t*dx,o.z-a.z-t*dz)<Math.max(a.roadHalf,b.roadHalf)+r)return false}
+ for(let j=0;j<N;j++){let a=path[j],b=path[(j+1)%N],pad=13.5*Math.max(a.width||1,b.width||1)+r;if(o.x<Math.min(a.x,b.x)-pad||o.x>Math.max(a.x,b.x)+pad||o.z<Math.min(a.z,b.z)-pad||o.z>Math.max(a.z,b.z)+pad)continue;let dx=b.x-a.x,dz=b.z-a.z;
  let t=lim(((o.x-a.x)*dx+(o.z-a.z)*dz)/(dx*dx+dz*dz||1),0,1);
  if((o.x-a.x-t*dx)**2+(o.z-a.z-t*dz)**2<(13.5*Math.max(a.width||1,b.width||1)+r)**2)return false}
  return true;
@@ -85,7 +85,14 @@ function landscape(id,bowl){
  exhibits=[];if(bowl)return;let meters=0,beat=0;
  for(let i=0;i<N;i++){let p=path[i];meters+=dist(p,path[(i+1)%N]);if(meters<28||p.type==='loop')continue;meters=0;
  let seed=(i*47+id*23)%71,side=beat%2?1:-1;
- function add(kind,d,size,r){let site=offset(p,d);if(clearSite(site,r))exhibits.push({...site,kind,size,i,seed,r})}
+ function add(kind,d,size,r){
+   const base=13.5*p.width+r+Math.max(2,Math.abs(d)-r-15);
+   for(const gap of [0,12,27,45]){
+     const site=offset(p,Math.sign(d)*(base+gap));
+     if(!clearSite(site,r)||exhibits.some(o=>dist(site,o)<r+o.r))continue;
+     exhibits.push({...site,kind,size,i,seed,r});break
+   }
+ }
  add('garden',side*(21+seed%10),.76+seed%8*.095,6.7);
  if(beat%3===1)add('lamp',-side*16,1,1.4);
  if(beat%9===2)add('hall',-side*(43+seed%9),34+seed%15,24);
@@ -1141,6 +1148,17 @@ function circuit(id,bowl){path=routePoints(id,bowl);N=path.length;
      for(const side of [-1,1]){
        const o=offset(p,side*(13.5*p.width+3.4));
        if(clearSite(o,1.9))venueScene.pieces.push({...o,y:p.y||0,h:p.h,phase:0,kind:'course-warning'});
+     }
+   }
+ }
+ if(!bowl){
+   // Check against signs and promenades added after the initial scenery pass.
+   for(const o of [...exhibits,...scenery]){
+     const r=o.r??o.ht*.51;if(clearSite(o,r))continue;
+     const p=path[o.i??o.index],side=Math.sign((o.x-p.x)*cos(p.h)-(o.z-p.z)*sin(p.h))||1;
+     for(let j=0;j<48;j++){
+       const site=offset(p,(j%2?-side:side)*(13.5*p.width+r+5+Math.floor(j/2)*6));
+       if(clearSite(site,r)&&exhibits.every(e=>e===o||dist(e,site)>r+e.r)){Object.assign(o,site);break}
      }
    }
  }
