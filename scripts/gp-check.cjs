@@ -58,6 +58,23 @@ for(let id=0;id<12;id++){
  let screw=path.filter(a=>a.type==='screw');assert(Math.abs(screw.at(-1).bank)>6.28);assert(path.some(a=>a.type==='hairpin'&&a.bank>.3));
  assert.equal(shortcuts.length,5);
  for(const [index,cut] of shortcuts.entries()){
+   for(const ratio of [-.35,0,.85]){
+     const start=cut.pts[0],end=cut.pts.at(-1);
+     const entry=offset(start,ratio*cut.side*(start.roadHalf-1.1));
+     const car={...W.k[0],q:N+cut.start-1,v:MAX,boost:1,bot:false,h:start.h,x:entry.x+.2*sin(start.h),z:entry.z+.2*cos(start.h)};
+     assert(bypass(car,1/60,{g:1}));assert.equal(car.cutIndex,index);assert.equal(car.cutBase,N+cut.start);
+     assert(car.cutT!=null&&!car.wallHits);
+     const merge=offset(end,ratio*cut.side*(end.roadHalf-1.1));
+     Object.assign(car,{cutT:cut.pts.length-1.2,h:end.h,x:merge.x-.5*sin(end.h),z:merge.z-.5*cos(end.h)});
+     bypass(car,1/60,{g:1});assert(car.cutT==null&&!car.wallHits);assert.equal(car.q,N+cut.end);
+   }
+   for(const j of [0,cut.pts.length-2]){
+     const p=cut.pts[j],q=cut.pts[j+1],h=p.h+wrap(q.h-p.h)*.5;
+     const pos=offset({x:(p.x+q.x)*.5,z:(p.z+q.z)*.5,h},-cut.side*((p.roadHalf+q.roadHalf)*.5-.85));
+     const car={...W.k[0],...pos,h:h-cut.side*.35,bot:false,v:60,cutT:j+.5,cutIndex:index,cutBase:N+cut.start};
+     bypass(car,1/120,{g:1});assert(car.cutT==null&&!car.wallHits);
+     assert(Math.abs(car.q-N-(j?cut.end:cut.start))<=2);
+   }
    const a=cut.pts[0],k={...W.k[0],...path[cut.start],q:N+cut.start,v:MAX,bot:false,boost:1};
    assert(!bypass(k,1/60,{}));Object.assign(k,a,{x:a.x+.3*sin(a.h),z:a.z+.3*cos(a.h)});
    for(let j=0;j<800;j++){
