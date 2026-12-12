@@ -50,4 +50,23 @@ await host.emulateMedia({reducedMotion:'no-preference'});for(let id of [0,1,11,1
  if(!tour.special||tour.paint!==1||$('gp-depth').hidden||$('gp-depth').getContext('webgl').getError())throw Error('garage');
  exit('test');openPanel('fleet',false);pick(1);$('kitrim').selectedIndex=2;$('kitrim').onchange();pick(4);if($('kitrim').selectedIndex)throw Error('rim leaked');pick(1);if($('kitrim').selectedIndex!==2||JSON.parse(localStorage.getItem('gp.club.v1')).kits[1].rim!==2)throw Error('garage save');
 });
+const controlsSheet=await host.evaluate(()=>{
+ mode=0;configure();openPanel('setup',false);$('start').click();W.time=1;
+ $('gpPause').click();$('snap').click();
+ const sheet=document.createElement('canvas');sheet.width=900;sheet.height=8*164;
+ const g=sheet.getContext('2d'),studio=document.createElement('canvas');studio.width=300;studio.height=164;
+ const a=W.k[me],gl=$('gp-depth').getContext('webgl');
+ for(let ch=0;ch<8;ch++){
+   a.c=ch;a.d=0;tour.special=false;
+   if(!race3D.studio(studio,ch,.77))throw Error('cockpit studio '+ch);
+   g.fillStyle='#172945';g.fillRect(0,ch*164,300,164);g.drawImage(studio,0,ch*164);
+   g.fillStyle='white';g.font='bold 13px sans-serif';g.fillText(cars[ch],8,ch*164+16);
+   for(let side of [-1,1]){
+     a.turn=side;$('lensOrbit').value=side*124;$('lensHeight').value=3.3;$('lensRange').value=4;
+     const frame=captureFrame();if(fxCamera.flat||gl.getError())throw Error('cockpit turn '+ch);
+     g.drawImage(frame,side<0?300:600,ch*164,300,164)
+   }
+ }
+ $('closeLens').click();exit('checked');return sheet.toDataURL('image/jpeg',.9).split(',')[1]
+});console.log('COCKPITS_'+controlsSheet);
 assert.deepStrictEqual(errors,[]);await b.close();process.exit(0)})().catch(e=>{console.error(e);process.exit(1)})
