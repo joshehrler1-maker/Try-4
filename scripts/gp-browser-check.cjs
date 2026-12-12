@@ -33,7 +33,7 @@ await p.waitForFunction(()=>pitMixer.status().recording===null);
 await p.evaluate(()=>{$('driver').selectedIndex=0;openPanel('title',false)});
 
  await p.evaluate(()=>document.querySelector('.cover').decode());console.log('MENU0_'+(await p.screenshot({type:'jpeg',quality:78})).toString('base64'));
- await p.setViewportSize({width:360,height:640});let a=await p.locator('#enter').boundingBox(),o=await p.locator('#opt').boundingBox();assert(o.y>=a.y+a.height&&o.y+o.height<640);await p.tap('#opt');await p.selectOption('#level',{index:2});await p.tap('#optionsPanel [data-back]:first-child');await p.tap('#enter');console.log('MENU1_'+(await p.screenshot({type:'jpeg',quality:78})).toString('base64'));
+ await p.setViewportSize({width:360,height:640});let a=await p.locator('#enter').boundingBox(),o=await p.locator('#opt').boundingBox();assert(o.y>=a.y+a.height&&o.y+o.height<640);await p.tap('#opt');await p.selectOption('#level',{index:2});await p.tap('#optionsPanel [data-back]:first-child');await p.tap('#enter');await p.waitForTimeout(230);console.log('MENU1_'+(await p.screenshot({type:'jpeg',quality:78})).toString('base64'));
  for(let mode of [0,1,3]){await p.tap('[data-pace="2"]');await p.waitForSelector('#driversPanel');
  if(!mode){
    for(let d=0;d<8;d++){await p.locator('#gpRoster button').nth(d).tap();assert.equal(await p.locator('#gpName').textContent(),await p.evaluate(d=>names[d],d))}
@@ -45,9 +45,12 @@ await p.evaluate(()=>{$('driver').selectedIndex=0;openPanel('title',false)});
  if(!mode){await p.waitForTimeout(450);console.log('DRIVER_SHOT_'+(await p.screenshot({type:'jpeg',quality:82})).toString('base64'))}
  await p.tap('#gpConfirm');await p.waitForSelector('#fleetPanel');
  if(await p.evaluate(m=>gpBattleStats!==!!(m%2),mode))await p.tap('#fleetMode');
-for(let j=0;j<8;j++){await p.locator('#samples button').nth(j).tap();assert(await p.evaluate(j=>highlight===j&&$('modelClass').textContent.includes(handling[j].feel)&&$('specs').textContent.includes(Math.round(brakeRate(handling[j],!!(mode%2)))+' m/s²')&&$('modelName').textContent===cars[j]&&$('specs').textContent.includes(Math.round((mode%2?37+.65*j:cruise(j))/MPH)+' mph'),j))}await p.tap('#rightCar');assert.equal(await p.evaluate(()=>highlight),0);await p.keyboard.press('ArrowRight');assert.equal(await p.evaluate(()=>highlight),1);await p.tap('#rightCar');if(!mode){await p.waitForTimeout(150);console.log('STUDIO0_'+(await p.locator('#fleetPanel').screenshot({type:'jpeg',quality:90})).toString('base64'))}await p.tap('#take');await p.tap('[data-room="'+Number(mode>=2)+'"]');
+for(let j=0;j<8;j++){await p.locator('#samples button').nth(j).tap();assert(await p.evaluate(([j,battle])=>highlight===j&&$('modelClass').textContent.includes(handling[j].feel)&&$('specs').textContent.includes(Math.round(brakeRate(handling[j],battle))+' m/s²')&&$('modelName').textContent===cars[j]&&$('specs').textContent.includes(Math.round((battle?37+.65*j:cruise(j))/MPH)+' mph'),[j,!!(mode%2)]))}await p.tap('#rightCar');assert.equal(await p.evaluate(()=>highlight),0);await p.keyboard.press('ArrowRight');assert.equal(await p.evaluate(()=>highlight),1);await p.tap('#rightCar');if(!mode){await p.waitForTimeout(150);console.log('STUDIO0_'+(await p.locator('#fleetPanel').screenshot({type:'jpeg',quality:90})).toString('base64'))}await p.tap('#take');await p.tap('[data-room="'+Number(mode>=2)+'"]');
  assert.equal(await p.locator('[data-format]').count(),mode>=2?3:4);
- if(!mode){await p.waitForTimeout(220);console.log('EVENT_SHOT_'+(await p.screenshot({type:'jpeg',quality:82})).toString('base64'))}
+ if(!mode){
+ await p.waitForTimeout(230);
+ assert(await p.evaluate(()=>$('gpEvents').lastElementChild.getBoundingClientRect().bottom<=innerHeight));
+ console.log('EVENT_SHOT_'+(await p.screenshot({type:'jpeg',quality:82})).toString('base64'))}
  await p.tap('[data-format="'+(mode%2?2:0)+'"]');assert.equal(await p.evaluate(()=>val('driver')),3);assert.equal(await p.locator('#private').isVisible(),mode>=2);assert.equal(await p.locator('#track').isVisible(),mode===0);await p.selectOption('#driver',{index:3});assert.equal(await p.evaluate(()=>val('car')),2);if(!mode)await p.selectOption('#track',{index:4});await p.tap('#setupPanel [data-options]');assert.equal(await p.evaluate(()=>val('level')),2);await p.goBack();await p.waitForSelector('#setupPanel');assert.equal(await p.evaluate(()=>val('driver')),3);if(!mode)assert.equal(await p.evaluate(()=>val('track')),4);
  if(mode<2){await p.tap('#start');assert(await p.evaluate(b=>active&&W.bowl===b,!!mode));
  await p.waitForFunction(()=>musicOn&&playing>=0&&!music.paused&&music.currentTime>0&&pitMixer.status().enabled&&pitMixer.status().context==='running');

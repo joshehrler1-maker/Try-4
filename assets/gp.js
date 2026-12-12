@@ -3985,7 +3985,7 @@ function studioFrame(t){studioRAF=0;if(panel!=='fleet'||document.hidden)return;
  if(spinOn||!ready)studioRAF=requestAnimationFrame(studioFrame)}
 function redrawStudio(){lastStudio=0;if(!studioRAF&&panel==='fleet')studioRAF=requestAnimationFrame(studioFrame)}
 function pick(n){highlight=(n+cars.length)%cars.length;for(let key of ['rim','trim','stripe'])$('kit'+key).selectedIndex=garageKit(highlight)[key]||0;let i=highlight,battle=gpBattleStats,speed=(battle?37+i*.65:cruise(i))/MPH,t=handling[i],acc=launchRate(t,battle),steer=t.yaw*180/Math.PI;
- $('fleetMode').textContent=battle?'Battle stats ⇄':'Race stats ⇄';$('ghost').textContent='0'+(i+1);$('serial').textContent='CHASSIS / 0'+(i+1)+' OF 08';$('modelName').textContent=cars[i];$('modelClass').textContent=editions[i]+' · '+t.feel;$('take').textContent='Select '+cars[i]+' →';$('fleetPanel').style.setProperty('--lac',enamel[i]);$('specs').innerHTML=[['Top speed',Math.round(speed)+' mph',speed/(battle?93:340)],['Acceleration',acc.toFixed(1)+' m/s²',acc/launchRate(handling[5],battle)],['Low-speed steering',Math.round(steer)+'°/s',steer/134],['Braking',Math.round(brakeRate(t,battle))+' m/s²',t.brake/80]].map(([k,v,f])=>'<div><strong>'+v+'</strong>'+k+'<i style="--fill:'+Math.min(100,f*100)+'%"></i></div>').join('');
+ $('fleetMode').textContent=battle?'Battle ⇄':'Race ⇄';$('ghost').textContent='0'+(i+1);$('serial').textContent='CHASSIS / 0'+(i+1)+' OF 08';$('modelName').textContent=cars[i];$('modelClass').textContent=editions[i]+' · '+t.feel;$('take').textContent='Select '+cars[i]+' →';$('fleetPanel').style.setProperty('--lac',enamel[i]);$('specs').innerHTML=[['Top speed',Math.round(speed)+' mph',speed/(battle?93:340)],['Acceleration',acc.toFixed(1)+' m/s²',acc/launchRate(handling[5],battle)],['Low-speed steering',Math.round(steer)+'°/s',steer/134],['Braking',Math.round(brakeRate(t,battle))+' m/s²',t.brake/80]].map(([k,v,f])=>'<div><strong>'+v+'</strong>'+k+'<i style="--fill:'+Math.min(100,f*100)+'%"></i></div>').join('');
  [...$('samples').children].forEach((el,j)=>el.setAttribute('aria-pressed',j===i));yaw=2.38;$('spin').textContent=spinOn?'Pause rotation':'Rotate vehicle';redrawStudio()}
 cars.forEach((name,i)=>{let b=document.createElement('button');b.textContent='0'+(i+1);b.setAttribute('aria-label','Preview '+name);b.style.setProperty('--chip',enamel[i]);b.onclick=()=>pick(i);$('samples').append(b)});
 $('leftCar').onclick=()=>pick(highlight-1);$('rightCar').onclick=()=>pick(highlight+1);
@@ -4074,6 +4074,18 @@ document.head.insertAdjacentHTML('beforeend',`<style>.gpStage,#fleetPanel,#setup
 #eventsPanel h2{position:absolute;right:16px;top:68px;font-size:19px}
 #eventsPanel>p{display:none}
 }
+#fleetPanel .fleetTop button{white-space:nowrap;border-radius:24px;background:#10192eb8;padding:6px 10px}
+#fleetPanel .fleetTop small{white-space:nowrap;font-size:clamp(8px,2.5vw,11px);letter-spacing:.08em}
+#fleetPanel #take{background:linear-gradient(120deg,#ffdf81,#ffae52);color:#161a2c;border-color:#ffda80}
+@media(max-width:610px) and (orientation:portrait){
+ #eventsPanel h2{margin:10px 0 4px;font-size:26px}
+ #eventsPanel>p{margin:4px 0;font-size:13px}
+ #gpRooms{margin:8px 0}
+ #gpEvents{gap:7px}#gpEvents button{min-height:clamp(84px,13.8dvh,105px);padding-block:8px 10px}
+ #gpEvents strong{margin:3px 0}
+ #gpOrbit button{width:min(46%,23dvh)}
+ #fleetPanel .fleetTop button{padding:4px 7px;font-size:11px}
+}
 @media(prefers-reduced-motion:reduce){.gpTiles button,.gpTiles button:before,#gpOrbit button{transition:none}}</style>`);
 // Motor Club selection screens use the same controls and driver IDs as race setup.
 function gpTop(back,step,title){
@@ -4103,7 +4115,7 @@ $('eventsPanel').classList.add('gpStage');
 $('eventsPanel').innerHTML=gpTop('Vehicles',4,'MOTOR CLUB')+
  '<h2>Choose your event</h2><p id="gpTicket"></p><div id="gpRooms"><button data-room="0">Solo</button><button data-room="1">Multiplayer</button></div><div class="gpTiles" id="gpEvents"></div>';
 $('fleetPanel').querySelector('[data-back]').textContent='← Drivers';
-$('fleetPanel').querySelector('small').textContent='VEHICLE SELECT · 03 / 04';
+$('fleetPanel').querySelector('small').textContent='VEHICLE · 03 / 04';
 $('setupPanel').querySelector('[data-back]').textContent='← Events';
 $('fleetMode').outerHTML='<button id="fleetMode" aria-label="Switch race and battle stats"></button>';
 const gpQuotes=['“Catch my cape!”','“Moonlight magic!”','“Time to rumble!”','“Feeling lucky!”','“Clear skies ahead!”','“Let’s bounce!”','“Turn up the heat!”','“Game on!”'];
