@@ -1,4 +1,19 @@
 const fs=require('fs'),assert=require('assert');new Function('assert',fs.readFileSync('assets/gp.js','utf8').split('const $=')[0]+`
+for(let id=0;id<12;id++){
+ begin(id,false,1);W.time=1;
+ assert(shortcuts.length===5);
+ for(const [index,c] of shortcuts.entries()){
+   assert(Math.abs(c.lengthRatio-1)<.16,'branch distance '+id+' '+index);
+   assert(c.pickups.length===(c.lengthRatio>1?6:3));
+   for(let i of c.pickups){
+    let b=boxes[i],k=W.k[0];Object.assign(k,{x:b.x,z:b.z,item:-1,cutT:b.at,cutIndex:index});
+    collectBranch(k);assert(k.item>=0&&W.cool[i]>1,'pickup '+id+' '+index)
+   }
+ }
+ begin(id,false,1);W.k.length=1;W.trial=true;W.time=1;boxes=[];W.cool=[];
+ let k=W.k[0];k.bot=false;step(1/60,[{g:1,s:0}]);assert(Number.isFinite(k.v));
+ k.q=N;markLap(k);assert(k.split===W.time&&k.laps===1);
+}
 for(let i=0;i<13;i++){begin(i%12,i===12,1);
  const staged=JSON.stringify(W.k),held=W.k.map(()=>({g:1,d:true,s:1,u:true}));
  for(let tick=0;tick<480;tick++){
