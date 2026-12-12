@@ -334,7 +334,7 @@ function roundEdges(line){
    for(let n=0;n<line.length;n++){
      const i=pass%2?n:line.length-1-n,a=line[i],b=line[(i+1)%line.length];
      if(stunt(a)||stunt(b))continue;
-     const delta=wrap(b.h-a.h),limit=.64*dist(a,b)/(13.5*Math.max(a.width,b.width));
+     const delta=wrap(b.h-a.h),limit=.52*dist(a,b)/(13.5*Math.max(a.width,b.width));
      if(Math.abs(delta)<=limit+1e-6)continue;
      const correction=delta-Math.sign(delta)*limit;
      a.h+=correction*.5;b.h-=correction*.5;changed=true;
@@ -420,8 +420,8 @@ function shapeGroundTurns(points,id){
    let expanded=Math.max(1,widths[i]);
    if(!points[i].gridZone&&!stunt(points[i]))for(const sign of [-1,1]){
      let n=i,metres=0;
-     while(metres<65){const j=(n+sign+points.length)%points.length;
-       metres+=dist(points[n],points[j]);expanded=Math.max(expanded,widths[j]-.017*metres);n=j;
+     while(metres<90){const j=(n+sign+points.length)%points.length;
+       metres+=dist(points[n],points[j]);expanded=Math.max(expanded,widths[j]-.012*metres);n=j;
      }
    }
    points[i].width=1.22*expanded;
