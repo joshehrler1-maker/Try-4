@@ -58,11 +58,12 @@ const controlsSheet=await host.evaluate(()=>{
  const a=W.k[me],gl=$('gp-depth').getContext('webgl');
  for(let ch=0;ch<8;ch++){
    a.c=ch;a.d=0;tour.special=false;
-   if(!race3D.studio(studio,ch,.77))throw Error('cockpit studio '+ch);
+   studio.getContext('2d').clearRect(0,0,studio.width,studio.height);
+   if(!race3D.studio(studio,ch,.96))throw Error('cockpit studio '+ch);
    g.fillStyle='#172945';g.fillRect(0,ch*164,300,164);g.drawImage(studio,0,ch*164);
    g.fillStyle='white';g.font='bold 13px sans-serif';g.fillText(cars[ch],8,ch*164+16);
    for(let side of [-1,1]){
-     a.turn=side;$('lensOrbit').value=side*124;$('lensHeight').value=3.3;$('lensRange').value=4;
+     a.turn=side;$('lensOrbit').value=side*104;$('lensHeight').value=2.25;$('lensRange').value=4;
      const frame=captureFrame();if(fxCamera.flat||gl.getError())throw Error('cockpit turn '+ch);
      g.drawImage(frame,side<0?300:600,ch*164,300,164)
    }
