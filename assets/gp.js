@@ -3180,7 +3180,8 @@ function usableFrame(m){
 }
 let quickRoom=false;
 $('private').insertAdjacentHTML('beforeend','<p>Quick match is public. Direct connections can reveal your IP address to other players. Open seats use bots after 15 seconds.</p><button id="gpQuick">Quick match</button>');
-$('gpQuick').onclick=()=>{primeRoomAudio();network(true,0)};
+// Claim the shared room first. An occupied ID redirects us to its host immediately.
+$('gpQuick').onclick=()=>{primeRoomAudio();network(false,0)};
 async function network(join,pool=-1,attempt=0){
  if(peer||pending)return;
  const quick=pool>=0;
@@ -3196,7 +3197,7 @@ async function network(join,pool=-1,attempt=0){
    }
    if(!live())return;
    if(!quick||connected||pool>=4)return fail();
-   exit('Looking for an open race…');network(true,pool+1)
+   exit('Looking for an open race…');network(false,pool+1)
  };
  pending=true;say('Connecting…');$('start').disabled=true;
  setTimeout(()=>{if(live()&&pending)retry()},18000);
@@ -3309,13 +3310,30 @@ const liveries=['Factory finish','Lagoon pearl','Solar gold','Orchid chrome'];
 let paused=false,sessionLap=0,tape=[],ghostRun=null,tapeAt=0,position=0,positionNote='',positionUntil=0,wrongSince=null,commentaryOn=false,measuredFPS=0,frameSamples=0,fpsTime=0,rankList=[],lastCall='',notice='',noticeUntil=0;
 function clockTime(s){if(!Number.isFinite(s))return '—';const ms=Math.round(s*1000);return Math.floor(ms/60000)+':'+String(Math.floor(ms/1000)%60).padStart(2,'0')+'.'+String(ms%1000).padStart(3,'0')}
 function persistTour(){try{localStorage.setItem('gp.club.v1',JSON.stringify(tour));return true}catch{return false}}
+let calling=null;
+function stopCommentary(){
+ if(!calling)return;
+ calling=null;window.speechSynthesis?.cancel()
+}
 function announce(line){
- if(!commentaryOn||pitMixer.status().recording!=null||!pitMixer.status().enabled||!window.speechSynthesis||!window.SpeechSynthesisUtterance||document.hidden||line===lastCall)return;
- lastCall=line;try{const u=new SpeechSynthesisUtterance(line);const voice=speechSynthesis.getVoices().find(v=>v.localService&&/^en/i.test(v.lang));if(!voice)return;u.voice=voice;u.volume=Number($('mixVolume').value)/100;u.rate=1.1;speechSynthesis.speak(u)}catch{}
+ if(!commentaryOn||!Number($('mixVolume').value)||pitMixer.status().recording!=null||!pitMixer.status().enabled||!window.speechSynthesis||!window.SpeechSynthesisUtterance||document.hidden||line===lastCall)return;
+ lastCall=line;try{const u=new SpeechSynthesisUtterance(line);const voice=speechSynthesis.getVoices().find(v=>v.localService&&/^en/i.test(v.lang));if(!voice)return;u.voice=voice;u.volume=Number($('mixVolume').value)/100;u.rate=1.1;u.onend=u.onerror=()=>{if(calling===u)calling=null};speechSynthesis.speak(u);calling=u}catch{}
+}
+// A recorded driving line is only meaningful on the same pavement.
+let trialLayout='';
+function layoutStamp(){
+ let hash=2166136261;
+ function point(p){
+   for(const v of [p.x,p.z,p.y||0,p.h,p.bank||0])hash=Math.imul(hash^Math.round(v*1000),16777619)
+ }
+ path.forEach(point);
+ for(const cut of shortcuts)cut.pts.forEach(point);
+ return (hash>>>0).toString(36)
 }
 function resetTiming(){
+ trialLayout=W.trial?layoutStamp():'';
  sessionLap=0;tape=[];tapeAt=0;ghostRun=null;position=0;positionUntil=0;wrongSince=null;lastCall='';noticeUntil=0;
- if(W.trial)try{let saved=JSON.parse(localStorage.getItem('gp.ghost.'+W.id));if(saved&&[saved.d,saved.c].every(v=>Number.isInteger(v)&&v>=0&&v<8)&&Array.isArray(saved.frames)&&saved.frames.length&&saved.frames.every(f=>Array.isArray(f)&&f.length===7&&f.every(Number.isFinite)))ghostRun=saved}catch{}
+ if(W.trial)try{let saved=JSON.parse(localStorage.getItem('gp.ghost.'+W.id));if(saved&&saved.layout===trialLayout&&Number.isFinite(saved.time)&&saved.time>0&&[saved.d,saved.c].every(v=>Number.isInteger(v)&&v>=0&&v<8)&&Array.isArray(saved.frames)&&saved.frames.length&&saved.frames.every(f=>Array.isArray(f)&&f.length===7&&f.every(Number.isFinite)))ghostRun=saved}catch{}
 }
 function ghostPose(){
  if(!W.trial||!ghostRun||W.time<0||W.time>ghostRun.time)return;
@@ -3337,8 +3355,11 @@ function watchLap(){
    if(!k.bot&&Number.isFinite(k.split)&&k.split>0&&k.split<(tour.times[name]||Infinity)){
      tour.times[name]=k.split;const saved=persistTour();
      notice=(saved?'Personal best  ':'Session best  ')+clockTime(k.split);
-     if(W.trial&&tape.length)try{localStorage.setItem('gp.ghost.'+W.id,JSON.stringify({frames:tape,time:k.split,d:k.d,c:k.c}))}catch{notice+=' · Ghost storage full'}
    }else notice='Lap '+sessionLap+'  '+clockTime(k.split);
+   // Preserve the all-time record even if the first lap on a revised layout is slower.
+   if(W.trial&&!k.bot&&tape.length&&Number.isFinite(k.split)&&k.split>0&&(!ghostRun||k.split<ghostRun.time)){
+     try{localStorage.setItem('gp.ghost.'+W.id,JSON.stringify({layout:trialLayout,frames:tape,time:k.split,d:k.d,c:k.c}))}catch{notice+=' · Ghost storage full'}
+   }
    noticeUntil=W.time+3;
    if(k.laps===2)announce('Final lap!');
  }
@@ -3426,7 +3447,7 @@ document.head.insertAdjacentHTML('beforeend','<style>#gpBreak:not([hidden]){posi
 clubSummary();
 $('gpVariant').onchange=()=>{tour.special=$('gpVariant').checked;persistTour();redrawStudio()};
 $('gpPaint').onchange=()=>{tour.paint=val('gpPaint');persistTour();redrawStudio()};
-$('gpCommentary').onchange=()=>{commentaryOn=$('gpCommentary').checked;if(commentaryOn)window.speechSynthesis?.getVoices();else window.speechSynthesis?.cancel()};
+$('gpCommentary').onchange=()=>{commentaryOn=$('gpCommentary').checked;if(commentaryOn)window.speechSynthesis?.getVoices();else stopCommentary()};
 let photo=null;
 $('gpResume').insertAdjacentHTML('afterend','<button id="snap">Photo mode</button>');
 $('play').insertAdjacentHTML('beforeend','<div id="speedPod" hidden><div><b id="speedMPH">0</b> MPH</div><span id="chargeLabel">TURBO</span><i><em id="chargeBar"></em></i></div><div id="lensTools" hidden><label>Orbit <input id="lensOrbit" type="range" min="-180" max="180" value="0"></label><label>Distance <input id="lensRange" type="range" min="4" max="14" value="7"></label><label>Height <input id="lensHeight" type="range" min="1" max="5" step=".1" value="2.7"></label><button id="saveFrame">Save PNG</button><button id="closeLens">Back</button></div>');
@@ -3551,7 +3572,7 @@ const pitMixer=(()=>{
  try{let v=localStorage.getItem('gp.volume');if(v!==null)volume.value=v}catch{}
  function smooth(param,v,t=.045){param.setTargetAtTime(v,ac.currentTime,t)}
  function levels(){if(ac)smooth(master.gain,!document.hidden&&(enabled||preview)?Number(volume.value)/100:0,.012)}
- volume.oninput=()=>{levels();try{localStorage.setItem('gp.volume',volume.value)}catch{}};
+ volume.oninput=()=>{if(!Number(volume.value))stopCommentary();levels();try{localStorage.setItem('gp.volume',volume.value)}catch{}};
 // The bank is fetched only on audio opt-in. Decode once per take, not per frame.
  let bankTask=null,dialog=null,voiceVersion=0,voiceGap=0,voiceEnabled=true,voicePath=null;
  const phrases=new Map(),choices=new Map();
@@ -3623,7 +3644,7 @@ const pitMixer=(()=>{
    }
    if(caller&&kind==='bump'&&!local)return;
    if(kind!=='pass'&&commentaryOn&&(kind==='go'||kind==='finish'||window.speechSynthesis?.speaking))return;
-   if(heroPass&&commentaryOn&&lastCall)window.speechSynthesis?.cancel();
+   if(heroPass)stopCommentary();
    choices.set(key,alt+1);voiceGap=now+(local?2200:3000);
    const side=(a.x-k.x)*cos(k.h)-(a.z-k.z)*sin(k.h);
    perform(d,index,a.slot,local?0:lim(side/14,-.64,.64))
@@ -3668,7 +3689,7 @@ const pitMixer=(()=>{
    try{localStorage.setItem('gp.voices',voiceEnabled?'on':'off')}catch{}
  };
  $('hearDriver').onclick=audition;
- function stop(){hush();for(let s of voices){s.stop();voices.delete(s)}preview=false;if(ac){locked=false;for(let n of [field,motor,wind.g,tyres.g,crowd.g,rivalGain])smooth(n.gain,0,.01)}levels()}
+ function stop(){stopCommentary();hush();for(let s of voices){s.stop();voices.delete(s)}preview=false;if(ac){locked=false;for(let n of [field,motor,wind.g,tyres.g,crowd.g,rivalGain])smooth(n.gain,0,.01)}levels()}
  function init(){
   ac=new AudioContext({latencyHint:'interactive'});master=ac.createGain();master.gain.value=0;master.connect(ac.destination);
   bus=ac.createDynamicsCompressor();bus.threshold.value=-17;bus.knee.value=10;bus.ratio.value=5;bus.attack.value=.004;bus.release.value=.14;bus.connect(master);
