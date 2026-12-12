@@ -1,6 +1,32 @@
 const {chromium}=require('playwright'),{PeerServer}=require('peer'),http=require('http'),fs=require('fs'),assert=require('assert');
 (async()=>{PeerServer({alive_timeout:60000,port:9010,path:'/'});http.createServer((req,res)=>{let p=req.url.slice(1).split("?")[0];if(p!=='assets/gp-title.webp'&&!Array.from({length:13},(_,i)=>'assets/gp-vistas/'+i+'.webp').includes(p)&&p!=='assets/gp-decor/heroes.jpg'&&!Array.from({length:13},(_,i)=>'assets/gp-music/'+i+'.mp3').includes(p)&&!Array.from({length:13},(_,i)=>'assets/gp-decor/venue-'+i+'.webp').includes(p)&&!['assets/gp-decor/halls.webp','pawtopia-grand-prix.html','assets/gp.js','assets/gp-voices.json','assets/gp-props.jpg','assets/gp-world.jpg','assets/gp-karts.jpg'].includes(p)){res.writeHead(404);return res.end()}res.setHeader('Content-Type',p.endsWith('mp3')?'audio/mpeg':p.endsWith('js')?'application/javascript':p.endsWith('html')?'text/html':p.endsWith('webp')?'image/webp':'image/jpeg');res.end(fs.readFileSync(p))}).listen(9011);
 let b=await chromium.launch({channel:'chrome',args:['--renderer-process-limit=4','--enable-unsafe-swiftshader','--use-angle=swiftshader','--disable-background-timer-throttling','--disable-renderer-backgrounding']}),pages=[],errors=[],context=await b.newContext({viewport:{width:640,height:360},hasTouch:true});for(let i=0;i<12;i++){let p=await context.newPage();if(i>0)await p.addInitScript(()=>{let get=HTMLCanvasElement.prototype.getContext;HTMLCanvasElement.prototype.getContext=function(k,...a){return k==='webgl'?null:get.call(this,k,...a)}});p.on('pageerror',e=>{if(errors.length<3)console.error('pageerror',e.message);errors.push(e.message)});p.on('console',m=>{if(m.type()==='warning'&&/Error|shader/i.test(m.text()))console.error(m.text().slice(0,256))});await p.goto('http://localhost:9011/pawtopia-grand-prix.html');await p.waitForFunction(()=>ready);await p.addScriptTag({path:'node_modules/peerjs/dist/peerjs.min.js'});await p.evaluate(()=>{let C=window.Peer;window.Peer=class extends C{constructor(id){super(id,{host:'localhost',port:9010,secure:false,config:{iceServers:[]}})}}});if(i===0){
+ await p.evaluate(async()=>{
+ const data=await (await fetch('assets/gp-voices.json')).json(),ac=new OfflineAudioContext(1,44100,44100);
+ if(data.takes.length!==8||Object.keys(data.clips).length!==56)throw Error('voice cast');
+ for(let clip of Object.values(data.clips)){
+   const b=await ac.decodeAudioData(Uint8Array.from(atob(clip),x=>x.charCodeAt(0)).buffer);
+   if(b.duration<.12||b.duration>3||!b.getChannelData(0).some(v=>Math.abs(v)>.04))throw Error('silent voice')
+ }
+ const sheet=document.createElement('canvas');sheet.width=8*110;sheet.height=330;const g=sheet.getContext('2d');
+ g.fillStyle='#0c1937';g.fillRect(0,0,880,330);
+ for(let d=0;d<8;d++){
+   const driver={slot:d,d,turn:.7};
+   const joy=expression({...driver,boost:1},{time:4}),hit=expression(driver,{time:4,fx:[[1,3.93,'hit',1,d,0]]});
+   if(joy.joy<.5||hit.hurt<.6||joy.mouth===hit.mouth)throw Error('acting '+d);
+   [expression(driver,{time:4}),joy,hit].forEach((a,i)=>drawFace(g,d,a,55+110*d,55+110*i,50));
+ }
+ window.castProof=sheet.toDataURL('image/jpeg',.92).split(',')[1]
+});console.log('CAST_'+await p.evaluate(()=>window.castProof));
+await p.evaluate(()=>{mode=0;configure();openPanel('setup',false)});
+for(let d=0;d<8;d++){
+ await p.evaluate(d=>{$('driver').selectedIndex=d},d);
+ await p.tap('#hearDriver');
+ await p.waitForFunction(d=>pitMixer.status().recording===d&&pitMixer.mouth(-1)>.025,d,{polling:10,timeout:8000}).catch(async err=>{console.error('voice error',d,await p.evaluate(()=>JSON.stringify([pitMixer.status(),$('voiceNote').textContent,document.hidden,active,val('driver')])));throw err})
+}
+await p.waitForFunction(()=>pitMixer.status().recording===null);
+await p.evaluate(()=>{$('driver').selectedIndex=0;openPanel('title',false)});
+
  await p.evaluate(()=>document.querySelector('.cover').decode());console.log('MENU0_'+(await p.screenshot({type:'jpeg',quality:78})).toString('base64'));
  await p.setViewportSize({width:360,height:640});let a=await p.locator('#enter').boundingBox(),o=await p.locator('#opt').boundingBox();assert(o.y>=a.y+a.height&&o.y+o.height<640);await p.tap('#opt');await p.selectOption('#level',{index:2});await p.tap('#optionsPanel [data-back]:first-child');await p.tap('#enter');console.log('MENU1_'+(await p.screenshot({type:'jpeg',quality:78})).toString('base64'));
  for(let mode of [0,1,3]){await p.tap('[data-mode="'+mode+'"]');await p.waitForSelector('#fleetPanel');for(let j=0;j<8;j++){await p.locator('#samples button').nth(j).tap();assert(await p.evaluate(j=>highlight===j&&$('modelClass').textContent.includes(handling[j].feel)&&$('specs').textContent.includes(Math.round(brakeRate(handling[j],!!(mode%2)))+' m/s²')&&$('modelName').textContent===cars[j]&&$('specs').textContent.includes(Math.round((mode%2?37+.65*j:cruise(j))/MPH)+' mph'),j))}await p.tap('#rightCar');assert.equal(await p.evaluate(()=>highlight),0);await p.keyboard.press('ArrowRight');assert.equal(await p.evaluate(()=>highlight),1);await p.tap('#rightCar');if(!mode){await p.waitForTimeout(150);console.log('STUDIO0_'+(await p.locator('#fleetPanel').screenshot({type:'jpeg',quality:90})).toString('base64'))}await p.tap('#take');assert.equal(await p.locator('#private').isVisible(),mode>=2);assert.equal(await p.locator('#track').isVisible(),mode===0);await p.selectOption('#driver',{index:3});assert.equal(await p.evaluate(()=>val('car')),2);if(!mode)await p.selectOption('#track',{index:4});await p.tap('#setupPanel [data-options]');assert.equal(await p.evaluate(()=>val('level')),2);await p.goBack();await p.waitForSelector('#setupPanel');assert.equal(await p.evaluate(()=>val('driver')),3);if(!mode)assert.equal(await p.evaluate(()=>val('track')),4);
@@ -70,27 +96,4 @@ const controlsSheet=await host.evaluate(()=>{
  }
  $('closeLens').click();exit('checked');return sheet.toDataURL('image/jpeg',.9).split(',')[1]
 });console.log('COCKPITS_'+controlsSheet);
-await host.evaluate(async()=>{
- const data=await (await fetch('assets/gp-voices.json')).json(),ac=new OfflineAudioContext(1,44100,44100);
- if(data.takes.length!==8||Object.keys(data.clips).length!==56)throw Error('voice cast');
- for(let clip of Object.values(data.clips)){
-   const b=await ac.decodeAudioData(Uint8Array.from(atob(clip),x=>x.charCodeAt(0)).buffer);
-   if(b.duration<.12||b.duration>3||!b.getChannelData(0).some(v=>Math.abs(v)>.04))throw Error('silent voice')
- }
- const sheet=document.createElement('canvas');sheet.width=8*110;sheet.height=330;const g=sheet.getContext('2d');
- g.fillStyle='#0c1937';g.fillRect(0,0,880,330);
- for(let d=0;d<8;d++){
-   const driver={slot:d,d,turn:.7};
-   const joy=expression({...driver,boost:1},{time:4}),hit=expression(driver,{time:4,fx:[[1,3.93,'hit',1,d,0]]});
-   if(joy.joy<.5||hit.hurt<.6||joy.mouth===hit.mouth)throw Error('acting '+d);
-   [expression(driver,{time:4}),joy,hit].forEach((a,i)=>drawFace(g,d,a,55+110*d,55+110*i,50));
- }
- window.castProof=sheet.toDataURL('image/jpeg',.92).split(',')[1]
-});console.log('CAST_'+await host.evaluate(()=>window.castProof));
-await host.evaluate(()=>{mode=0;configure();openPanel('setup',false)});
-for(let d=0;d<8;d++){
- await host.evaluate(d=>{$('driver').selectedIndex=d;$('hearDriver').click()},d);
- await host.waitForFunction(d=>pitMixer.status().recording===d&&pitMixer.mouth(-1)>.025,d,{polling:10,timeout:8000})
-}
-await host.waitForFunction(()=>pitMixer.status().recording===null);
 assert.deepStrictEqual(errors,[]);await b.close();process.exit(0)})().catch(e=>{console.error(e);process.exit(1)})
