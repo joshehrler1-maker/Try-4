@@ -1,5 +1,33 @@
 const fs=require('fs'),assert=require('assert');new Function('assert',fs.readFileSync('assets/gp.js','utf8').split('const $=')[0]+`
 
+// Cycle all driver/chassis pairings across the calendar. The driver is cosmetic.
+for(let id=0;id<courses.length;id++){
+ begin(id,false,2);
+ const starter=W.k[0];
+ for(let c=0;c<cars.length;c++){
+   const d=(id+c)%names.length,label=courses[id]+' / '+names[d]+' / '+cars[c];
+   const kart={...starter,...offset(path[N-1],0),c,d,bot:true};
+   W={...W,k:[kart],time:0,trial:true,done:false,finish:null,fx:[],shots:[]};
+   while(!W.done&&kart.end==null&&W.time<150){
+     step(1/60,[]);
+     assert(!kart.fall&&!kart.wallHits&&!kart.spinUntil,label+' off line at '+kart.q);
+   }
+   assert(kart.end!=null&&kart.q>=N,label+' unfinished');
+   // Enter every branch at 80 m/s using only throttle and steering, with no heading resets.
+   for(const [index,cut] of shortcuts.entries()){
+     const a=cut.pts[0],k={...starter,c,d,x:a.x+.3*sin(a.h),z:a.z+.3*cos(a.h),h:a.h,q:N+cut.start,v:80,bot:false};
+     for(let j=0;j<1800;j++){
+       let i=Math.floor(k.cutT||0)+1;
+       while(i<cut.pts.length-1&&dist(k,cut.pts[i])<22)i++;
+       const s=lim(4.5*wrap(angle(k,cut.pts[i])-k.h),-1,1);
+       assert(bypass(k,1/60,{g:80/cruise(c),s})&&k.cutIndex===index,label+' entry '+cut.name);
+       if(k.cutT==null)break;
+     }
+     assert(k.cutT==null&&Math.abs(k.q-N-cut.end)<=1&&!k.wallHits,label+' merge '+cut.name);
+   }
+ }
+}
+
 {
  begin(0,false,1);W.k.length=2;W.time=1;
  const [a,b]=W.k,p=path[2],n=path[3];
