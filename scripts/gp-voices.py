@@ -37,6 +37,6 @@ if __name__=="__main__":
  for i in sorted(set(sum(takes,[]))):
   tag,name,data=catalog[i]
   clips[i]=encode(data)
-  print("VOICE",i,clips[i])
+  print("Encoded", tag, name, len(clips[i]))
  out=pathlib.Path("assets/gp-voices.json")
  out.write_text(json.dumps(dict(takes=takes,clips=clips),separators=(",",":"))+"\n")
