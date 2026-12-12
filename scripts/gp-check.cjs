@@ -1,4 +1,18 @@
 const fs=require('fs'),assert=require('assert');new Function('assert',fs.readFileSync('assets/gp.js','utf8').split('const $=')[0]+`
+
+{
+ begin(0,false,1);W.k.length=2;W.time=1;
+ const [a,b]=W.k,p=path[2],n=path[3];
+ const place=(k,f)=>Object.assign(k,{q:2,x:p.x+(n.x-p.x)*f,z:p.z+(n.z-p.z)*f,v:40});
+ place(a,.2);place(b,.5);checkPasses();
+ place(a,.53);checkPasses();assert(!W.fx?.length);
+ place(a,.62);checkPasses();assert(W.fx[0][2]==='pass'&&W.fx[0][4]===0&&W.fx[0][5]===1);
+ place(b,.76);checkPasses();assert(W.fx[1][4]===1);
+ place(a,.9);checkPasses();assert.equal(W.fx.length,2);
+ W.time+=3;b.fall=1;checkPasses();b.fall=0;place(a,.15);checkPasses();
+ assert.equal(W.fx.length,2);
+ place(a,.95);checkPasses();assert.equal(W.fx.length,3);
+}
 // Apply identical inputs to every chassis on level pavement and in Battle.
 for(const bowl of [false,true]){
  begin(0,bowl,1);W.time=1;
