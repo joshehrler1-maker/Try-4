@@ -22,4 +22,26 @@ await host.emulateMedia({reducedMotion:'no-preference'});for(let id of [0,1,11,1
  function frame(yaw=0,pitch=0,roll=0,x=0){let cam={x,y:x,z:x,F:54,cs:cos(yaw),sn:sin(yaw),co:cos(pitch),si:sin(pitch),roll};if(!pass(cam,96,64,null))throw Error('missing sky');let pixels=new Uint8Array(96*64*4);gl.readPixels(0,0,96,64,gl.RGBA,gl.UNSIGNED_BYTE,pixels);if(gl.getError()||pixels[3]!==255)throw Error('render');return pixels}
  let diff=(a,b)=>a.reduce((s,v,i)=>s+Math.abs(v-b[i]),0)/a.length;
  for(let id=0;id<13;id++){begin(id%12,id===12,1);loadVista(id);await panorama.decode();let a=frame(.42);if(diff(a,frame(.42,0,0,1800))!==0||diff(a,frame(.42+TAU))>.01)throw Error('drift');for(let b of [frame(1.8),frame(.42,.65),frame(.42,0,1.1)])if(diff(a,b)<2)throw Error('orientation');if(diff(frame(Math.PI-.0001),frame(-Math.PI+.0001))>2)throw Error('wrap');frame(.42,Math.PI/2);frame(.42,-Math.PI/2)}
-});assert.deepStrictEqual(errors,[]);await b.close();process.exit(0)})().catch(e=>{console.error(e);process.exit(1)})
+});await host.evaluate(()=>{
+ exit('trial test');mode=0;configure();openPanel('setup',false);$('eventMode').selectedIndex=3;preview();$('start').click();
+ if(!W.trial||W.k.length!==1||boxes.length||W.time!==-8)throw Error('trial grid');
+ $('gpPause').click();if(!paused||$('gpBreak').hidden)throw Error('pause');
+ $('gpRestart').click();if(paused||!W.trial||W.time!==-8)throw Error('restart');
+ const k=W.k[0];W.time=0;watchLap();W.time=75;k.q=N;markLap(k);k.end=75;watchLap();finish();
+ if($('gpCeremony').hidden||tour.xp<40||tour.times['trial'+W.id]!==75)throw Error('trial record');
+ $('start').click();W.time=.05;if(!ghostPose())throw Error('ghost load');
+ tour.xp=120;clubSummary();$('gpVariant').click();$('gpPaint').selectedIndex=1;$('gpPaint').onchange();draw();
+ if(!tour.special||tour.paint!==1||$('gp-depth').hidden||$('gp-depth').getContext('webgl').getError())throw Error('garage');
+ exit('test')
+});
+for(let p of [host,last]){
+ await p.evaluate(()=>{exit('test');mode=2;configure();openPanel('setup',false);$('gpQuick').click()});
+ await p.waitForFunction(()=>peer&&!pending);
+}
+await last.waitForFunction(()=>connected&&me===1);
+await host.evaluate(()=>$('start').click());await last.waitForFunction(()=>active);
+await last.evaluate(()=>{window.dropped=up;up.close()});
+await last.waitForFunction(()=>active&&up&&up!==window.dropped&&up.open&&me===1&&!W.k[1].bot);
+await host.waitForFunction(()=>clients.size===1&&grid[1]&&!W.k[1].bot);
+await last.evaluate(()=>exit('done'));await host.evaluate(()=>exit('done'));
+assert.deepStrictEqual(errors,[]);await b.close();process.exit(0)})().catch(e=>{console.error(e);process.exit(1)})
