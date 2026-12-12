@@ -1590,7 +1590,7 @@ function init(){
  vec3 turn(vec3 v){v.xz=vec2(v.x*localYaw.x+v.z*localYaw.y,v.z*localYaw.x-v.x*localYaw.y);v.xy=vec2(cos(roll)*v.x-sin(roll)*v.y,cos(roll)*v.y+sin(roll)*v.x);vec2 yz=vec2(rot.z*v.y+rot.w*v.z,-rot.w*v.y+rot.z*v.z);return vec3(v.x*rot.x+yz.y*rot.y,yz.x,-v.x*rot.y+yz.y*rot.x);}
  uniform vec4 motion,axles,driver;
 uniform mediump vec3 keyLight,gradeColor;
-uniform vec3 rigging;
+uniform vec3 rigging,controls;
 varying mediump vec3 mirrorRay;
 uniform mediump vec3 climate;
 varying mediump vec3 roadLocal;
@@ -1620,19 +1620,31 @@ void main(){
        point.x+=tip*(.20*sin(climate.z*5.+tip*3.)+.30*motion.z);
        point.y+=tip*(.13*cos(climate.z*6.+tip*4.)+.28*motion.x);
      }
-     if(normal.x< -15.){
-       normal.x+=20.;
-       float reach=clamp((point.z-.03)*1.65,0.,1.);
-       point.y+=reach*(point.x*motion.z*.44+max(0.,sign(point.x))*rigging.y*(.91+.15*sin(climate.z*13.)));
-       point.z-=reach*rigging.y*.23;
+     // Rotate the controls about the steering column. Move the sleeves
+     // progressively, keeping the shoulders fixed and each paw on its grip.
+     bool control=normal.x< -15.;
+     if(control){
+       bool bar=rigging.x==0.,wheel=normal.x< -35.,paw=normal.x< -25.;
+       normal.x+=wheel?40.:(paw?30.:20.);
+       float turn=clamp(motion.z,-1.,1.)*(bar?.32:.48);
+       float c=cos(turn),s=sin(turn);
+       vec3 axis=bar?vec3(0.,1.,0.):vec3(0.,.28,-.96);
+       vec3 hub=vec3(0.,controls.x,controls.y);
+       vec3 grip=vec3(sign(pos.x)*controls.z,0.,0.);
+       vec3 arm=wheel?pos-hub:grip;
+       vec3 moved=arm*c+cross(axis,arm)*s+axis*dot(axis,arm)*(1.-c);
+       float reach=paw?1.:clamp((pos.z-.047)/(controls.y-.047),0.,1.);
+       point+=(moved-arm)*reach;
+       if(wheel)normal=normal*c+cross(axis,normal)*s+axis*dot(normal,axis)*(1.-c);
+       else if(pos.x>0.)point.yz+=reach*rigging.y*vec2(.91+.15*sin(climate.z*13.),-.23);
      }
      if(normal.x>15.){
        normal.x-=20.;
        float blink=smoothstep(.0,.092,abs(mod(climate.z+abs(origin.x)*.001,3.7)-1.4));
        point.y+=.91*(2.045-y)*(1.-blink);
      }
-     if(y>1.64&&point.z>-.62)point.x+=.025*sin(climate.z*2.8)*min(1.,y-1.64);
-     if(y>1.65){point.x-=motion.z*.10*(y-1.6);point.y-=abs(motion.z)*.045;}
+     if(!control&&y>1.64&&point.z>-.62)point.x+=.025*sin(climate.z*2.8)*min(1.,y-1.64);
+     if(!control&&y>1.65){point.x-=motion.z*.10*(y-1.6);point.y-=abs(motion.z)*.045;}
      if(y>2.27)point.x+=sin(climate.z*7.+sign(point.x))*motion.x*(y-2.27)*.14;
      if(y>1.1&&y<1.7&&point.z<-.29&&col.b== -2.){
        point.y+=motion.x*(-point.z)*(.20+.11*sin(10.*point.z+climate.z*12.));
@@ -1685,7 +1697,7 @@ uniform sampler2D groundFloor;uniform sampler2D raceFloor;uniform sampler2D cutF
    color=mix(color,reflected(mirrorRay),gloss*reflectionPower);
  }gl_FragColor=vec4(mix(color,haze,fog*(.74-.61*airlight)),1.);}`]]){
  let s=gl.createShader(type);gl.shaderSource(s,src);gl.compileShader(s);if(!gl.getShaderParameter(s,gl.COMPILE_STATUS))throw Error(gl.getShaderInfoLog(s));gl.attachShader(program,s);gl.deleteShader(s)}
- ['pos','norm','col'].forEach((k,i)=>gl.bindAttribLocation(program,i,k));gl.linkProgram(program);if(!gl.getProgramParameter(program,gl.LINK_STATUS))throw Error('shader link');gl.useProgram(program);for(let k of ['eye','origin','rot','cam','lens','roll','localYaw','horizon','airlight','haze','motion','axles','driver','climate','rigging','keyLight','gradeColor','reflectionPower'])u[k]=gl.getUniformLocation(program,k);
+ ['pos','norm','col'].forEach((k,i)=>gl.bindAttribLocation(program,i,k));gl.linkProgram(program);if(!gl.getProgramParameter(program,gl.LINK_STATUS))throw Error('shader link');gl.useProgram(program);for(let k of ['eye','origin','rot','cam','lens','roll','localYaw','horizon','airlight','haze','motion','axles','driver','climate','rigging','controls','keyLight','gradeColor','reflectionPower'])u[k]=gl.getUniformLocation(program,k);
  gl.uniform1i(gl.getUniformLocation(program,'panoramaMap'),3);
  gl.uniform3f(u.keyLight,-.45,.85,-.3);gl.uniform3f(u.gradeColor,1,1,1);
  floorTextures=['raceFloor','cutFloor','groundFloor'].map((name,i)=>{
@@ -1711,9 +1723,96 @@ const runningGear = [
   [1.12, -1.10, 1.12, .73, .32], [0, -1.06, 1.07, .47, .14],
   [.92, -1.15, .98, .40, .18], [0, -1.16, 1.24, .48, .16]
 ];
+// Grip height is measured in chassis space including any suspension lift.
+// The bars and rim share their grip coordinates with the rider and vertex shader.
+const cockpit=[
+ // height, depth, half span, windshield depth
+ [1.418,.535,.282,.84], // Comet
+ [1.395,.565,.303,.89], // Moon Skiff
+ [1.416,.545,.294,.86], // Volt
+ [1.364,.575,.300,.90], // Honeybee
+ [1.917,.550,.285,.87], // Glacier
+ [1.315,.565,.387,.84], // Ribbon
+ [1.254,.504,.269,.79], // Copper GT
+ [1.470,.520,.424,0]    // Midnight
+];
+function steeringAssembly(ch,rig,accent){
+ const [y,z,r,screen]=cockpit[ch],bike=!runningGear[ch][0];
+ const axle=[0,y,z],metal='#53667d',rubber='#151e30';
+ // Use closed tubes for the column, spokes and sloping handlebar risers.
+ function rod(a,b,radius,color){
+   const v=b.map((x,i)=>x-a[i]),n=Math.hypot(...v),[x,h,d]=v.map(t=>t/n);
+   const l=Math.hypot(x,d),u=l?[d/l,0,-x/l]:[1,0,0];
+   const w=[h*u[2],d*u[0]-x*u[2],-h*u[0]];
+   const normal=t=>u.map((e,i)=>e*cos(t)+w[i]*sin(t));
+   const at=(p,t)=>p.map((e,i)=>e+radius*normal(t)[i]);
+   for(let j=0;j<8;j++){
+     const t=j*TAU/8,q=t+TAU/8;
+     quad(at(a,t),at(b,t),at(b,q),at(a,q),color,normal((t+q)/2));
+     quad(a,at(a,q),at(a,t),a,color,[-x,-h,-d]);
+     quad(b,at(b,t),at(b,q),b,color,[x,h,d])
+   }
+ }
+ if(bike){
+   rod([0,1.02,.79],axle,.056,metal);
+   rod([0,1.02,.79],[0,.87,.99],.065,silver);
+   block(0,y-.035,z+.097,.112,.06,.047,metal);
+   block(0,y-.015,z+.046,.088,.032,.009,'#80fff0');
+ }else{
+   const deck=y-.245;
+   block(0,deck-.088,screen,ch===6?.44:.55,.14,.125,metal,.87);
+   block(0,deck+.058,screen,.495,.025,.132,rubber,.95);
+   rod([0,deck,screen],axle,.059,metal);
+   rod([0,y-.078,z+.094],axle,.080,silver);
+   for(let j=-1;j<=1;j++)block(.165*j,deck+.004,screen-.128,.053,.015,.009,j?accent:'#54ffef')
+ }
+ const start=mesh.length;
+ if(bike){
+   for(const side of [-1,1]){
+     const bend=[side*(r-.105),y,z],tip=[side*(r+.108),y,z];
+     rod(axle,bend,.033,silver);rod(bend,tip,.048,rubber);
+     orb(...tip,.045,.052,.052,accent,8,4)
+   }
+   block(...axle,.084,.048,.05,metal)
+ }else{
+   const onWheel=(a,l=r)=>[l*cos(a),y+.96*l*sin(a),z+.28*l*sin(a)];
+   for(let i=0;i<32;i++){
+     const a=i*TAU/32,b=(i+1)*TAU/32;
+     const at=(t,u)=>{const p=onWheel(t,r+.033*cos(u));p[1]-=.28*.033*sin(u);p[2]+=.96*.033*sin(u);return p};
+     for(let j=0;j<6;j++){
+       const u=j*TAU/6,v=(j+1)*TAU/6,m=(a+b)/2,f=(u+v)/2;
+       quad(at(a,u),at(b,u),at(b,v),at(a,v),i===7||i===8?accent:rubber,
+        [cos(m)*cos(f),.96*sin(m)*cos(f)-.28*sin(f),.28*sin(m)*cos(f)+.96*sin(f)])
+     }
+   }
+   for(const a of [0,Math.PI,1.5*Math.PI])rod(axle,onWheel(a),.026,metal);
+   orb(...axle,.096,.091,.057,rubber,12,6);
+   orb(0,y,z-.052,.041,.041,.012,accent,8,4)
+ }
+ if(rig)for(let i=start+3;i<mesh.length;i+=9)mesh[i]-=40;
+}
+function holdGrip(ch,side,suit,furColor,rig){
+ const [height,z,r]=cockpit[ch],y=height-(ch===4?.48:0),x=side*r;
+ const shoulder=[side*.335,1.27,.047],grip=[x,y,z];
+ const start=mesh.length;
+ // Bend the sleeve toward the elbow and taper into the glove.
+ const pt=(t,a)=>{
+   const size=.112-.025*t;
+   return [shoulder[0]*(1-t)+x*t+side*.067*sin(t*Math.PI)+size*cos(a),
+    shoulder[1]*(1-t)+y*t-.065*sin(t*Math.PI)+size*sin(a),shoulder[2]*(1-t)+z*t]
+ };
+ for(let j=0;j<5;j++)for(let i=0;i<8;i++){
+   const t=j/5,u=(j+1)/5,a=i*TAU/8,b=(i+1)*TAU/8;
+   quad(pt(t,a),pt(t,b),pt(u,b),pt(u,a),suit,[cos((a+b)/2),sin((a+b)/2),0])
+ }
+ if(rig)for(let i=start+3;i<mesh.length;i+=9)mesh[i]-=20;
+ const paw=mesh.length;
+ orb(...grip,.098,.099,.09,furColor,10,6);
+ if(rig)for(let i=paw+3;i<mesh.length;i+=9)mesh[i]-=30
+}
 function chassis(ch, far,rig=false,custom=false) {
   const paint=custom&&tour.paint?['','#13dece','#ffbe30','#c582ff'][tour.paint]:paints[ch], glass='#294b62', beam='#475169';
-  const [track,rear,front,radius,width]=runningGear[ch];
+  const [track,rear,front,radius,width]=runningGear[ch],screen=cockpit[ch][3];
   const sides=[-1,1], bike=track===0;
   const kit=custom?garageKit(ch):{},alloy=[silver,gold,'#1c2644','#71fff0'][kit.rim]||silver;
   const piping=[silver,'#ff5079','#ffce53','#5ffff1','#a185ff'][kit.trim]||silver;
@@ -1734,7 +1833,7 @@ function chassis(ch, far,rig=false,custom=false) {
   for(const z of [rear,front])for(const side of bike?[0]:sides)wheel(side*track,z);
   const lamp=(x,y,z,w,h)=>block(x,y,z,w,h,.035,z>0?'#fff2cb':'#ff474b');
   const bumper=(y,z,w)=>block(0,y,z,w,.065,.09,silver,.94);
-  const windscreen=(y,z,w,h)=>{block(0,y,z,w,h,.052,glass,.87);block(0,y+h,z,w*.88,.022,.054,silver)};
+  const windscreen=(y,w,h)=>{block(0,y,screen,w,h,.046,glass,.87);block(0,y+h,screen,w*.88,.018,.048,silver)};
   if(!far)orb(0,.018,0,bike?.58:track+width,.012,1.65,'#383649',10,2);
   switch(ch){
     case 0: // Rounded cabriolet with separate wings and a domed engine lid.
@@ -1745,33 +1844,33 @@ function chassis(ch, far,rig=false,custom=false) {
         lamp(side*.67,.70,-1.28,.10,.07);
         block(side*.89,.43,0,.12,.044,.43,silver);
       }
-      ball(0,.84,-.87,.62,.29,.60,paint);windscreen(1.14,.38,.57,.22);
+      ball(0,.84,-.87,.62,.29,.60,paint);windscreen(1.14,.57,.22);
       bumper(.43,-1.39,.69);bumper(.43,1.39,.69);break;
     case 1: // Separate pickup bed with exposed floor, rails and tailgate.
-      block(0,.64,0,.88,.20,1.56,paint);block(0,.94,.91,.85,.15,.59,paint,.93);
-      windscreen(1.30,.49,.75,.25);block(0,1.60,-.28,.81,.055,.10,paint);
+      block(0,.64,0,.88,.20,1.56,paint);block(0,.94,1.125,.85,.15,.375,paint,.93);
+      windscreen(1.30,.75,.25);block(0,1.60,-.28,.81,.055,.10,paint);
       for(const side of sides){
-        block(side*.75,1.60,.11,.054,.055,.38,paint);
+        block(side*.75,1.60,.32,.054,.055,.57,paint);block(side*.73,1.37,screen,.04,.24,.05,paint);
         block(side*.72,1.31,-.24,.06,.27,.06,paint);
         block(side*.82,.97,-.91,.075,.23,.61,paint);
         lamp(side*.75,.91,-1.55,.078,.16);lamp(side*.66,.96,1.50,.16,.07);
       }
       block(0,.856,-.89,.72,.035,.57,beam);block(0,.98,-1.51,.76,.18,.05,paint);bumper(.49,-1.57,.88);break;
     case 2: // Short trail 4×4, flat hood, external cage and rear spare.
-      block(0,.70,0,.81,.23,1.23,paint);block(0,.99,.80,.69,.15,.49,paint);
-      windscreen(1.36,.37,.64,.24);
+      block(0,.70,0,.81,.23,1.23,paint);block(0,.99,.997,.69,.15,.293,paint);
+      windscreen(1.36,.64,.24);
       for(const side of sides){
         for(const z of [front,rear])block(side*.89,.99,z,.27,.06,.41,paint);
-        block(side*.67,1.36,-.72,.055,.42,.06,beam);block(side*.67,1.74,-.18,.055,.05,.60,beam);
+        block(side*.67,1.36,-.72,.055,.42,.06,beam);block(side*.67,1.74,.07,.055,.05,.82,beam);block(side*.66,1.48,screen,.047,.26,.047,beam);
         ball(side*.57,1.02,1.28,.13,.13,.045,white);lamp(side*.66,.81,-1.23,.10,.08);
       }
       for(let i=-2;i<=2;i++)block(i*.12,.94,1.30,.027,.12,.025,dark);
       ball(0,1.04,-1.31,.42,.42,.16,dark);ball(0,1.04,-1.47,.22,.22,.035,silver);break;
     case 3: // Long estate roof, quarter windows and vertical tail lamps.
-      block(0,.70,0,.91,.23,1.55,paint,.96);block(0,1.19,-.92,.79,.27,.35,glass,.88);windscreen(1.21,.64,.73,.25);
+      block(0,.70,0,.91,.23,1.55,paint,.96);block(0,1.19,-.92,.79,.27,.35,glass,.88);windscreen(1.21,.73,.25);
       block(0,1.49,-.90,.74,.07,.37,paint,.95);
       for(const side of sides){
-        block(side*.73,1.49,.05,.06,.055,.66,paint);for(const z of [-1.17,-.66,.15])block(side*.75,1.20,z,.045,.26,.05,paint);
+        block(side*.73,1.49,.15,.06,.055,.77,paint);block(side*.72,1.23,screen,.045,.255,.05,paint);for(const z of [-1.17,-.66,.15])block(side*.75,1.20,z,.045,.26,.05,paint);
         block(side*.55,1.60,-.35,.032,.034,.72,silver);
         lamp(side*.74,.90,-1.53,.09,.18);lamp(side*.69,.87,1.52,.17,.063);
       }
@@ -1782,17 +1881,17 @@ function chassis(ch, far,rig=false,custom=false) {
         block(side*.43,.94,0,.09,.16,1.18,silver);block(side*.66,1.14,0,.075,.11,1.29,beam);
         block(side*.73,1.63,-.89,.07,.20,.45,paint);lamp(side*.62,1.40,-1.34,.11,.07);
       }
-      block(0,1.34,0,.79,.18,1.32,paint,.92);block(0,1.58,.84,.72,.10,.44,paint);
-      windscreen(1.77,.35,.58,.16);block(0,1.55,-1.29,.70,.15,.055,paint);break;
+      block(0,1.34,0,.79,.18,1.32,paint,.92);block(0,1.58,1.015,.72,.10,.265,paint);
+      windscreen(1.77,.58,.16);block(0,1.55,-1.29,.70,.15,.055,paint);break;
     case 5: // Sport bike with a narrow waist, swept tail and front fairing.
       ball(0,.64,.02,.32,.39,.74,beam);ball(0,.91,.40,.39,.32,.55,paint);
-      ball(0,1.17,.87,.34,.28,.28,paint);windscreen(1.42,.84,.23,.13);
+      ball(0,1.17,.87,.34,.28,.28,paint);windscreen(1.42,.23,.13);
       block(0,1.02,-.69,.26,.09,.46,paint,.70);
       for(const side of sides){block(side*.15,.72,.99,.042,.29,.057,silver);lamp(side*.14,1.21,1.12,.09,.044)}
       lamp(0,1.04,-1.13,.15,.045);break;
     case 6: // Low open-wheel roadster with long bonnet and twin exhausts.
       ball(0,.61,.12,.59,.32,1.48,paint);ball(0,.77,.75,.42,.22,.74,paint);
-      windscreen(.98,.27,.46,.13);block(0,.42,1.48,.84,.047,.17,beam);
+      windscreen(.98,.46,.13);block(0,.42,1.48,.84,.047,.17,beam);
       for(const side of sides){block(side*.73,.49,0,.065,.06,.74,silver);block(side*.67,.86,-1.17,.05,.20,.065,beam);lamp(side*.43,.70,-1.17,.10,.06)}
       block(0,1.07,-1.20,.94,.045,.21,paint);break;
     case 7: // Cruiser with a teardrop tank, saddle bags and high handlebars.
@@ -1800,7 +1899,7 @@ function chassis(ch, far,rig=false,custom=false) {
       for(const side of sides){
         block(side*.32,.78,-.75,.17,.25,.38,paint,.88);
         block(side*.21,.83,.99,.045,.40,.062,silver);
-        block(side*.33,1.31,.70,.045,.17,.055,silver);
+
         block(side*.38,.49,-.35,.067,.07,.68,silver);
       }
       ball(0,1.21,.96,.14,.15,.10,white);lamp(0,.93,-1.19,.12,.064);break;
@@ -1817,15 +1916,16 @@ function chassis(ch, far,rig=false,custom=false) {
     }
   }
   if(!far){
-    const lift=ch===4?.48:0,handle=1.2+lift;
+    const lift=ch===4?.48:0;
     block(0,.95+lift,-.31,bike?.2:.39,.38,.10,'#18233b',.88);
     for(const side of sides){
       block(side*(bike?.19:.35),1.05+lift,-.21,.045,.26,.10,piping,.76);
       block(side*(bike?.32:.78),.70+lift,-.08,.042,.036,.73,piping);
-      block(side*(bike?.33:.74),1.08+lift,.55,.09,.036,.031,beam);
-      block(side*(bike?.25:.67),.97+lift,.55,.036,.15,.042,beam);
-      block(side*(bike?.40:.86),1.16+lift,.55,.105,.06,.078,paint,.86);
-      block(side*(bike?.40:.86),1.16+lift,.468,.084,.042,.008,'#a4ddec');
+      const mount=bike?.75:screen;
+      block(side*(bike?.33:.74),1.08+lift,mount,.09,.036,.031,beam);
+      block(side*(bike?.25:.67),.97+lift,mount,.036,.15,.042,beam);
+      block(side*(bike?.40:.86),1.16+lift,mount,.105,.06,.078,paint,.86);
+      block(side*(bike?.40:.86),1.16+lift,mount-.082,.084,.042,.008,'#a4ddec');
       const ax=side*(bike?.25:.57),ay=bike?.54:.35;
       ball(ax,ay,-1.48,.108,.103,.055,alloy);
       ball(ax,ay,-1.53,.076,.071,.022,dark);
@@ -1835,22 +1935,14 @@ function chassis(ch, far,rig=false,custom=false) {
         for(let j=0;j<3;j++)block(side*(.54+.12*j),.78+lift,1.415,.012,.05,.007,alloy);
       }
     }
-    if(!bike){
-      block(0,.92+lift,.66,.62,.12,.14,dark,.92);
-      block(0,1.07+lift,.68,.055,.15,.06,beam);
-      for(let i=-1;i<=1;i++)block(.18*i,1.01+lift,.51,.058,.018,.01,i?piping:'#71fcff')
-    }
-    if(!bike)for(let j=0;j<24;j++){
-      let a=j*TAU/24;block(.4*cos(a),handle+.23*sin(a),.62,.056,.036,.036,j===6?piping:dark)
-    }
-    block(0,handle,.64,.15,.073,.055,beam);block(0,handle,.58,.12,.045,.008,'#54ffef');
+    steeringAssembly(ch,rig,piping);
     if(kit.stripe)for(const side of sides){
       const x=side*(kit.stripe===1?.095:.29);
       block(x,.75+lift,-1.421,kit.stripe===1?.064:.044,.17,.014,piping);
       block(x,.96+lift,1.01,.052,.017,.33,piping)
     }
   }
-  if(bike)block(0,1.23,.64,.39,.033,.045,beam);
+  if(bike&&far)block(0,cockpit[ch][0],cockpit[ch][1],cockpit[ch][2],.033,.045,beam);
   block(0,ch===4?1.59:1.00,-.25,bike?.23:.36,.08,bike?.40:.30,dark,.87);
 }
 function kart(d,ch,far=false,rig=false,custom=false){
@@ -1871,7 +1963,7 @@ function kart(d,ch,far=false,rig=false,custom=false){
  if(far){orb(0,ch===4?2.40:1.92,0,.55,.50,.5,f,8,4);for(const side of [-1,1])block(side*.35,ch===4?2.85:2.37,0,.17,.22,.10,f,.06);return}
  orb(0,1.23,.02,.40,.52,.34,paints[d]);orb(0,1.98,.04,.58,.51,.50,f,16,10,d);
  for(let s of [-1,1]){block(s*.37,2.44,.035,.195,.25,.11,d===5?dark:f,.06);block(s*.37,2.44,.11,.115,.16,.038,'#f9b2a4',.05);
- const eyes=mesh.length;orb(s*.21,2.04,.46,.107,.133,.059,dark,8,4);orb(s*.20,2.09,.51,.034,.033,.02,white,6,3);if(rig)for(let i=eyes+3;i<mesh.length;i+=9)mesh[i]+=20;orb(s*.12,1.85,.50,.15,.09,.078,white,8,4);const arms=mesh.length;orb(s*.4,1.20,.31,.116,.136,.38,paints[d],8,4);orb(s*.4,1.2,.62,.115,.12,.12,f,8,4);if(rig)for(let j=arms+3;j<mesh.length;j+=9)mesh[j]-=20}
+ const eyes=mesh.length;orb(s*.21,2.04,.46,.107,.133,.059,dark,8,4);orb(s*.20,2.09,.51,.034,.033,.02,white,6,3);if(rig)for(let i=eyes+3;i<mesh.length;i+=9)mesh[i]+=20;orb(s*.12,1.85,.50,.15,.09,.078,white,8,4);holdGrip(ch,s,paints[d],f,rig)}
  for(const side of [-1,1]){
    const eyes=mesh.length;orb(.214*side,2.025,.504,.063,.086,.021,d===1?'#448bdd':'#239b95',8,5);
    orb(.21*side,2.034,.524,.035,.068,.013,dark,8,5);
@@ -2353,6 +2445,8 @@ function animateKart(a,dt){
  gl.uniform4f(u.motion,.001+sw*speed,slot.angle,sw*(a.turn+(a.stun?.7*sin(t*35):0)),suspension);
  gl.uniform4f(u.axles,rear,front,r,a.c===4?.48:0);
  gl.uniform3f(u.rigging,runningGear[a.c][0],a.end!=null?sw:0,0);
+ const [gripY,gripZ,span]=cockpit[a.c];
+ gl.uniform3f(u.controls,gripY,gripZ,span);
 }
 let wheelSpin=[],chaseBoost=0,landed=0,wasFlying=false;
 function render(k,w,h){if(dead)return false;try{
