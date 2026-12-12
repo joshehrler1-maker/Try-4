@@ -238,6 +238,7 @@ FILES.push('assets/pawtopia-real-time.js?v=arena-footwork-1','assets/pawtopia-re
   'assets/pawtopia-battle-3d.js?v=fighter-sculpt-1');
 FILES.push('assets/pawtopia-battle-arena.js?v=solo-counter-1','assets/pawtopia-battle-engine.js?v=solo-counter-1',
   'assets/pawtopia-battle-arena.css?v=solo-counter-1','assets/pawtopia-battle-watch.js?v=solo-counter-1');
+FILES.push('assets/pawcade-side-scroll-no-badges-v2.js?v=thunder-down-20261210');
 const allowed = new Set(FILES.map(file => new URL(file, self.registration.scope).href));
 self.addEventListener('install', event => {
   event.waitUntil(caches.open(CACHE).then(cache => cache.addAll([...allowed])));
