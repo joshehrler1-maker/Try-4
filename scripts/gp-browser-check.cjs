@@ -1,13 +1,17 @@
 const {chromium}=require('playwright'),{PeerServer}=require('peer'),http=require('http'),fs=require('fs'),assert=require('assert');
-(async()=>{PeerServer({alive_timeout:60000,port:9010,path:'/'});http.createServer((req,res)=>{let p=req.url.slice(1).split("?")[0];if(p!=='assets/gp-title.webp'&&!Array.from({length:13},(_,i)=>'assets/gp-vistas/'+i+'.webp').includes(p)&&p!=='assets/gp-decor/heroes.jpg'&&!Array.from({length:13},(_,i)=>'assets/gp-music/'+i+'.mp3').includes(p)&&!Array.from({length:13},(_,i)=>'assets/gp-decor/venue-'+i+'.webp').includes(p)&&!['assets/gp-decor/halls.webp','pawtopia-grand-prix.html','assets/gp.js','assets/gp-voices.json','assets/gp-props.jpg','assets/gp-world.jpg','assets/gp-karts.jpg'].includes(p)){res.writeHead(404);return res.end()}res.setHeader('Content-Type',p.endsWith('mp3')?'audio/mpeg':p.endsWith('js')?'application/javascript':p.endsWith('html')?'text/html':p.endsWith('webp')?'image/webp':'image/jpeg');res.end(fs.readFileSync(p))}).listen(9011);
+(async()=>{PeerServer({alive_timeout:60000,port:9010,path:'/'});http.createServer((req,res)=>{let p=req.url.slice(1).split("?")[0];if(!/^assets\/gp-cast-[0-7]\.json$/.test(p)&&p!=='assets/gp-title.webp'&&!Array.from({length:13},(_,i)=>'assets/gp-vistas/'+i+'.webp').includes(p)&&p!=='assets/gp-decor/heroes.jpg'&&!Array.from({length:13},(_,i)=>'assets/gp-music/'+i+'.mp3').includes(p)&&!Array.from({length:13},(_,i)=>'assets/gp-decor/venue-'+i+'.webp').includes(p)&&!['assets/gp-decor/halls.webp','pawtopia-grand-prix.html','assets/gp.js','assets/gp-voices.json','assets/gp-props.jpg','assets/gp-world.jpg','assets/gp-karts.jpg'].includes(p)){res.writeHead(404);return res.end()}res.setHeader('Content-Type',p.endsWith('mp3')?'audio/mpeg':p.endsWith('js')?'application/javascript':p.endsWith('html')?'text/html':p.endsWith('webp')?'image/webp':'image/jpeg');res.end(fs.readFileSync(p))}).listen(9011);
 let b=await chromium.launch({channel:'chrome',args:['--renderer-process-limit=4','--enable-unsafe-swiftshader','--use-angle=swiftshader','--disable-background-timer-throttling','--disable-renderer-backgrounding']}),pages=[],errors=[],context=await b.newContext({viewport:{width:640,height:360},hasTouch:true});for(let i=0;i<12;i++){let p=await context.newPage();if(i>0)await p.addInitScript(()=>{let get=HTMLCanvasElement.prototype.getContext;HTMLCanvasElement.prototype.getContext=function(k,...a){return k==='webgl'?null:get.call(this,k,...a)}});p.on('pageerror',e=>{if(errors.length<3)console.error('pageerror',e.message);errors.push(e.message)});p.on('console',m=>{if(m.type()==='warning'&&/Error|shader/i.test(m.text()))console.error(m.text().slice(0,256))});await p.goto('http://localhost:9011/pawtopia-grand-prix.html');await p.waitForFunction(()=>ready);await p.addScriptTag({path:'node_modules/peerjs/dist/peerjs.min.js'});await p.evaluate(()=>{let C=window.Peer;window.Peer=class extends C{constructor(id){super(id,{host:'localhost',port:9010,secure:false,config:{iceServers:[]}})}}});if(i===0){
  await p.evaluate(async()=>{
- const data=await (await fetch('assets/gp-voices.json')).json(),ac=new OfflineAudioContext(1,44100,44100);
- if(new Set(cheers.map((v,i)=>data.takes[i][v.clip])).size!==8||new Set(cheers.map((_,i)=>passPose(i,.39).join())).size!==8)throw Error('duplicate overtake cheer');
- if(data.takes.length!==8||Object.keys(data.clips).length!==56)throw Error('voice cast');
- for(let clip of Object.values(data.clips)){
-   const b=await ac.decodeAudioData(Uint8Array.from(atob(clip),x=>x.charCodeAt(0)).buffer);
-   if(b.duration<.12||b.duration>3||!b.getChannelData(0).some(v=>Math.abs(v)>.04))throw Error('silent voice')
+ const banks=await Promise.all(Array.from({length:8},async(_,i)=>(await fetch('assets/gp-cast-'+i+'.json')).json()));
+ if(new Set(banks.map(b=>b.voice)).size!==8||new Set(cheers.map((_,i)=>passPose(i,.39).join())).size!==8)throw Error('duplicate cast');
+ const ac=new OfflineAudioContext(1,44100,44100);
+ if(new Set(banks.flatMap(b=>b.clips)).size!==256)throw Error('reused clip');
+ for(const bank of banks){
+   if(bank.lines.length!==32||new Set(bank.lines).size!==32||bank.clips.length!==32)throw Error('voice cast');
+   for(let clip of bank.clips){
+     const b=await ac.decodeAudioData(Uint8Array.from(atob(clip),x=>x.charCodeAt(0)).buffer);
+     if(b.duration<.12||b.duration>4||!b.getChannelData(0).some(v=>Math.abs(v)>.04))throw Error('bad voice')
+   }
  }
  const sheet=document.createElement('canvas');sheet.width=8*110;sheet.height=330;const g=sheet.getContext('2d');
  g.fillStyle='#0c1937';g.fillRect(0,0,880,330);
@@ -36,8 +40,10 @@ await p.evaluate(()=>{$('driver').selectedIndex=0;openPanel('title',false)});
  if(!mode){
    for(let d=0;d<8;d++){
      await p.evaluate(d=>{let a=W.k[me];a.d=d;emitFX('pass',-1,a,1)},d);
-     await p.waitForFunction(d=>pitMixer.status().recording===d&&pitMixer.status().take===cheers[d].clip,d,{polling:10,timeout:7500})
+     await p.waitForFunction(d=>pitMixer.status().recording===d&&pitMixer.status().take>=8&&pitMixer.status().take<20,d,{polling:10,timeout:7500})
    }
+   await p.evaluate(()=>{emitFX('hit',3,W.k[1],me);emitFX('hit',3,W.k[2],me)});
+   await p.waitForFunction(()=>pitMixer.status().speakingSlot===me&&pitMixer.status().take>=20);
    await p.evaluate(()=>{calling={}});await p.tap('#sound');
    assert(await p.evaluate(()=>calling===null),'muting should stop commentary');
    await p.tap('#musicRace');
