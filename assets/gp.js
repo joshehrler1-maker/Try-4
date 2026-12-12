@@ -1755,7 +1755,7 @@ function init(){
  varying mediump vec3 facade;varying vec3 shade;varying float depth;varying vec3 tex;
  uniform vec2 localYaw;
  vec3 turn(vec3 v){v.xz=vec2(v.x*localYaw.x+v.z*localYaw.y,v.z*localYaw.x-v.x*localYaw.y);v.xy=vec2(cos(roll)*v.x-sin(roll)*v.y,cos(roll)*v.y+sin(roll)*v.x);vec2 yz=vec2(rot.z*v.y+rot.w*v.z,-rot.w*v.y+rot.z*v.z);return vec3(v.x*rot.x+yz.y*rot.y,yz.x,-v.x*rot.y+yz.y*rot.x);}
- uniform vec4 motion,axles,driver;
+ uniform vec4 motion,axles,driver,ride,contactFrame;
 uniform mediump vec3 keyLight,gradeColor;
 uniform vec3 rigging,controls;
 uniform vec2 bodyTilt;
@@ -1768,11 +1768,13 @@ void main(){
  if(motion.x>0.){
    if(normal.y>7.){
      normal.y-=10.;
+     vec2 contact=point.z>0.?ride.zw:ride.xy;
      float z=point.z>0.?axles.y:axles.x;
      vec2 q=point.yz-vec2(axles.z,z);
      float c=cos(motion.y),s=sin(motion.y);
      point.yz=vec2(c*q.x-s*q.y,s*q.x+c*q.y)+vec2(axles.z,z);
      normal.yz=vec2(c*normal.y-s*normal.z,s*normal.y+c*normal.z);
+     point.y+=pos.x<0.?contact.x:contact.y;
      if(z>0.){
        float a=.38*motion.z;
        mat2 steer=mat2(cos(a),-sin(a),sin(a),cos(a));
@@ -1842,7 +1844,14 @@ void main(){
      // Move the sprung body around the axles while tires stay on the road.
      point.y+=bodyTilt.x*point.x-bodyTilt.y*point.z;
      point.xz+=vec2(-bodyTilt.x,bodyTilt.y)*(pos.y-axles.z);
+     point.y+=dot(ride,vec4(.25));
    }
+   mat2 leanFrame=mat2(contactFrame.z,contactFrame.w,-contactFrame.w,contactFrame.z);
+   mat2 slopeFrame=mat2(contactFrame.x,-contactFrame.y,contactFrame.y,contactFrame.x);
+   point.xy=leanFrame*point.xy;
+   point.yz=slopeFrame*point.yz;
+   normal.xy=leanFrame*normal.xy;
+   normal.yz=slopeFrame*normal.yz;
  }
  vec3 rel=origin+turn(point)-driver.xyz;
  roadLocal=vec3(rel.x*cos(driver.w)-rel.z*sin(driver.w),rel.y,rel.x*sin(driver.w)+rel.z*cos(driver.w));
@@ -1889,7 +1898,7 @@ uniform sampler2D groundFloor;uniform sampler2D raceFloor;uniform sampler2D cutF
    color=mix(color,reflected(mirrorRay),gloss*reflectionPower);
  }gl_FragColor=vec4(mix(color,haze,fog*(.74-.61*airlight)),1.);}`]]){
  let s=gl.createShader(type);gl.shaderSource(s,src);gl.compileShader(s);if(!gl.getShaderParameter(s,gl.COMPILE_STATUS))throw Error(gl.getShaderInfoLog(s));gl.attachShader(program,s);gl.deleteShader(s)}
- ['pos','norm','col'].forEach((k,i)=>gl.bindAttribLocation(program,i,k));gl.linkProgram(program);if(!gl.getProgramParameter(program,gl.LINK_STATUS))throw Error('shader link');gl.useProgram(program);for(let k of ['eye','origin','rot','cam','lens','roll','localYaw','horizon','airlight','haze','motion','axles','driver','climate','rigging','controls','bodyTilt','acting','mood','keyLight','gradeColor','reflectionPower'])u[k]=gl.getUniformLocation(program,k);
+ ['pos','norm','col'].forEach((k,i)=>gl.bindAttribLocation(program,i,k));gl.linkProgram(program);if(!gl.getProgramParameter(program,gl.LINK_STATUS))throw Error('shader link');gl.useProgram(program);for(let k of ['eye','origin','rot','cam','lens','roll','localYaw','horizon','airlight','haze','motion','axles','driver','ride','contactFrame','climate','rigging','controls','bodyTilt','acting','mood','keyLight','gradeColor','reflectionPower'])u[k]=gl.getUniformLocation(program,k);
  gl.uniform1i(gl.getUniformLocation(program,'panoramaMap'),3);
  gl.uniform3f(u.keyLight,-.45,.85,-.3);gl.uniform3f(u.gradeColor,1,1,1);
  floorTextures=['raceFloor','cutFloor','groundFloor'].map((name,i)=>{
@@ -2026,7 +2035,7 @@ function chassis(ch, far,rig=false,custom=false) {
   const lamp=(x,y,z,w,h)=>block(x,y,z,w,h,.035,z>0?'#fff2cb':'#ff474b');
   const bumper=(y,z,w)=>block(0,y,z,w,.065,.09,silver,.94);
   const windscreen=(y,w,h)=>{block(0,y,screen,w,h,.046,glass,.87);block(0,y+h,screen,w*.88,.018,.048,silver)};
-  if(!far)orb(0,.018,0,bike?.58:track+width,.012,1.65,'#383649',10,2);
+  if(!far&&!rig)orb(0,.018,0,bike?.58:track+width,.012,1.65,'#383649',10,2);
   switch(ch){
     case 0: // Rounded cabriolet with separate wings and a domed engine lid.
       ball(0,.66,0,.84,.46,1.49,paint);
@@ -2318,7 +2327,111 @@ function buildPatches(){lots=cityLots();
  let center=group[0],radius=Math.max(...group.map(a=>dist(center,a)))+26;
  patches.push({center,radius,m:make(()=>group.forEach(sculpture))})}
 }
-function build(){foundation();
+// Capture drivable faces from the actual mesh. Keys keep crossing routes and
+// the upper and lower decks of a loop separate.
+const contactDeck=new Map(),contactFloor=new Float64Array(4);
+let contactKey=null;
+function deckFace(p,q,r,s){
+ if(contactKey==null)return;
+ let faces=contactDeck.get(contactKey);
+ if(!faces){faces=[];contactDeck.set(contactKey,faces)}
+ faces.push({points:[p,q,r,s],
+   x0:Math.min(p[0],q[0],r[0],s[0]),x1:Math.max(p[0],q[0],r[0],s[0]),
+   y0:Math.min(p[1],q[1],r[1],s[1]),y1:Math.max(p[1],q[1],r[1],s[1]),
+   z0:Math.min(p[2],q[2],r[2],s[2]),z1:Math.max(p[2],q[2],r[2],s[2])})
+}
+const tyreLocal=new Float64Array(12),tyrePlane=new Float64Array(12);
+// The lowest point of a cylindrical tread is a circular arc. Maximize
+// pavement height minus that arc on each edge of the width-clipped face.
+function treadEdge(y,z,Y,Z,r){
+ if(z>Z){const t=y;y=Y;Y=t;const u=z;z=Z;Z=u}
+ if(z>r||Z< -r)return -Infinity;
+ const dz=Z-z,dy=Y-y;
+ if(dz<1e-8)return Math.max(y,Y)+Math.sqrt(Math.max(0,r*r-z*z))-r;
+ const at=lim(r*dy/Math.hypot(dy,dz),z,Z);
+ return y+dy*(at-z)/dz+Math.sqrt(Math.max(0,r*r-at*at))-r
+}
+function treadSupport(a,b,c,w,r){
+ const v=tyrePlane;
+ if(Math.min(v[a],v[b],v[c])>w||Math.max(v[a],v[b],v[c])< -w||
+    Math.min(v[a+2],v[b+2],v[c+2])>r||Math.max(v[a+2],v[b+2],v[c+2])< -r)return -Infinity;
+ let best=-Infinity,leftY,leftZ,rightY,rightZ;
+ for(let n=0;n<3;n++){
+   const i=n===0?a:n===1?b:c,j=n===0?b:n===1?c:a;
+   const x=v[i],dx=v[j]-x,y=v[i+1],dy=v[j+1]-y,z=v[i+2],dz=v[j+2]-z;
+   if(Math.abs(dx)<1e-10){
+     if(Math.abs(x)<=w)best=Math.max(best,treadEdge(y,z,y+dy,z+dz,r));
+     continue
+   }
+   const l=(-w-x)/dx,h=(w-x)/dx,lo=Math.max(0,Math.min(l,h)),hi=Math.min(1,Math.max(l,h));
+   if(lo>hi)continue;
+   best=Math.max(best,treadEdge(y+dy*lo,z+dz*lo,y+dy*hi,z+dz*hi,r));
+   if(l>=0&&l<=1){
+     if(leftY!==undefined)best=Math.max(best,treadEdge(leftY,leftZ,y+l*dy,z+l*dz,r));
+     if(leftY===undefined){leftY=y+l*dy;leftZ=z+l*dz}
+   }
+   if(h>=0&&h<=1){
+     if(rightY!==undefined)best=Math.max(best,treadEdge(rightY,rightZ,y+h*dy,z+h*dz,r));
+     if(rightY===undefined){rightY=y+h*dy;rightZ=z+h*dz}
+   }
+ }
+ return best
+}
+const rideFrame=new Float64Array(4);
+function contactRide(k,y,h,pitch,roll,yaw,steer){
+ const [track,rear,front]=runningGear[k.c];
+ rideFrame[0]=rideFrame[2]=1;rideFrame[1]=rideFrame[3]=0;
+ const floor=contactPass(k,y,h,pitch,roll,yaw,steer);
+ if(k.air||k.fall||W.bowl)return floor;
+ // Fit a rigid orientation to the contact plane. Recheck tires after
+ // rotating so suspension only needs to take up the remaining differences.
+ const dx=track?(floor[1]+floor[3]-floor[0]-floor[2])/(4*track):0;
+ const dz=(floor[2]+floor[3]-floor[0]-floor[1])/(2*(front-rear));
+ if(Math.abs(dx)+Math.abs(dz)<.018)return floor;
+ const p=Math.atan(lim(dz,-.9,.9)),b=Math.atan(lim(dx,-.8,.8)*cos(p));
+ rideFrame[0]=cos(p);rideFrame[1]=sin(p);rideFrame[2]=cos(b);rideFrame[3]=sin(b);
+ return contactPass(k,y,h,pitch,roll,yaw,steer)
+}
+function contactPass(k,y,h,pitch,roll,yaw,steer){
+ const [track,rear,front,r,w]=runningGear[k.c],out=contactFloor;
+ out.fill(-Infinity);
+ if(W.bowl||k.fall||k.air&&k.airY>2)return out.fill(0);
+ const ch=cos(h),sh=sin(h),cp=cos(pitch),sp=sin(pitch),cr=cos(roll),sr=sin(roll),
+       cy=cos(yaw),sy=sin(yaw),cs=cos(steer),ss=sin(steer),v=tyreLocal,t=tyrePlane;
+ const cut=k.cutT!=null,idx=cut?Math.floor(k.cutT):k.q;
+ for(let n=idx-2;n<=idx+2;n++){
+   const list=contactDeck.get(cut?'b'+k.cutIndex+'/'+n:trackIndex(n));
+   if(!list)continue;
+   for(const f of list){
+     if(k.x<f.x0-3||k.x>f.x1+3||k.z<f.z0-3||k.z>f.z1+3||y<f.y0-3||y>f.y1+3)continue;
+     // Inverse of the vertex shader's turn(), including local steering yaw.
+     for(let j=0;j<4;j++){
+       const p=f.points[j],dx=p[0]-k.x,dy=p[1]-y,dz=p[2]-k.z,
+         side=dx*ch-dz*sh,along=dx*sh+dz*ch,up=dy*cp-along*sp,forward=dy*sp+along*cp,
+         across=side*cr+up*sr;
+       const X=across*cy-forward*sy,Y=up*cr-side*sr,Z=across*sy+forward*cy;
+       const U=Y*rideFrame[0]-Z*rideFrame[1];
+       v[j*3]=X*rideFrame[2]+U*rideFrame[3];v[j*3+1]=U*rideFrame[2]-X*rideFrame[3];
+       v[j*3+2]=Y*rideFrame[1]+Z*rideFrame[0]
+     }
+     for(let a=0;a<4;a+=track?1:2){
+       const x=a%2?track:-track,z=a<2?rear:front;
+       for(let j=0;j<12;j+=3){
+         const dx=v[j]-x,dz=v[j+2]-z;
+         t[j]=a<2?dx:dx*cs-dz*ss;t[j+1]=v[j+1];t[j+2]=a<2?dz:dz*cs+dx*ss
+       }
+       const support=Math.max(treadSupport(0,3,6,w,r),treadSupport(0,6,9,w,r));
+       if(support<2.8)out[a]=Math.max(out[a],support)
+     }
+   }
+ }
+ // At a launch lip the unsupported axle continues along the ramp tangent.
+ if(!k.air)for(let i=0;i<4;i++)if(!Number.isFinite(out[i]))out[i]=out[i^2];
+ if(!track){out[1]=out[0];out[3]=out[2]}
+ for(let i=0;i<4;i++)out[i]=Number.isFinite(out[i])?Math.max(k.air?0:-2.8,out[i]+.012):0;
+ return out
+}
+function build(){contactDeck.clear();contactKey=null;foundation();
  const track=venueScene.rail;
  for(let i=1;i<track.length;i++){
    const a=track[i-1],b=track[i],h=angle(a,b);
@@ -2332,7 +2445,8 @@ function build(){foundation();
 let [ground,accent,deep]=gardens[W.id],theme=colors[W.id],pt=(p,d,y)=>{d*=p.width||1;let roll=p.bank||0,a=offset(p,d*cos(roll)-y*sin(roll));return [a.x,height(a.x,a.z)+(p.y||0)+d*sin(roll)+y*cos(roll)*cos(p.pitch||0),a.z]};
  function paving(a,b,l,r,L,R,y,from,to,cut){
    const corners=[pt(a,l,y),pt(a,r,y),pt(b,R,y),pt(b,L,y)];
-   const lateral=cut?[0,1,1,0]:[l*(a.width||1)/10,r*(a.width||1)/10,R*(b.width||1)/10,L*(b.width||1)/10];
+    deckFace(...corners);
+    const lateral=cut?[0,1,1,0]:[l*(a.width||1)/10,r*(a.width||1)/10,R*(b.width||1)/10,L*(b.width||1)/10];
    const right=corners[1].map((v,i)=>v-corners[0][i]),forward=corners[3].map((v,i)=>v-corners[0][i]);
    const normal=[forward[1]*right[2]-forward[2]*right[1],forward[2]*right[0]-forward[0]*right[2],forward[0]*right[1]-forward[1]*right[0]];
    const len=Math.hypot(...normal)||1;for(let i=0;i<3;i++)normal[i]/=len;
@@ -2340,11 +2454,15 @@ let [ground,accent,deep]=gardens[W.id],theme=colors[W.id],pt=(p,d,y)=>{d*=p.widt
  }
  // A flared mouth and exit surround a recessed-color racing surface. The paired
  // chevrons share the direction of travel used by the shortcut controller.
- for(const {pts,design} of shortcuts){
+ for(const [branch,{pts,design}] of shortcuts.entries()){
    let metres=0;
    for(let j=0;j<pts.length-1;j++){
+     contactKey='b'+branch+'/'+j;
      const p=pts[j],q=pts[j+1],w=p.roadHalf,v=q.roadHalf,ink=roadFinishes[W.id][2];
-     const ribbon=(l,r,L,R,y,c)=>quad(pt(p,l,y),pt(p,r,y),pt(q,R,y),pt(q,L,y),c);
+     const ribbon=(l,r,L,R,y,c)=>{
+       const corners=[pt(p,l,y),pt(p,r,y),pt(q,R,y),pt(q,L,y)];
+       if(y>.04)deckFace(...corners);quad(...corners,c)
+     };
      ribbon(-w-.20,w+.20,-v-.20,v+.20,.008,roadFinishes[W.id][0]);
      const length=dist(p,q),from=metres%10/10;
      for(let band=0;band<6;band++){
@@ -2384,7 +2502,12 @@ let [ground,accent,deep]=gardens[W.id],theme=colors[W.id],pt=(p,d,y)=>{d*=p.widt
  }
  if(W.bowl){block(0,-.24,0,76,.20,76,'#666981');for(let a of islands){block(a.x,1,a.z,4,1,4,dark,.94);block(a.x,5,a.z,2,4,2,white,.65);block(a.x,9,a.z,1.65,.8,1.65,gold);block(a.x,10.4,a.z,2,.65,2,'#dd475b',.1)}}
  let roadMetres=0;
- for(let i=0;i<N;i++){let a=path[i],b=path[(i+1)%N];let strip=(a,b,l,r,y,t,c)=>quad(pt(a,l,y),pt(a,r,t),pt(b,r,t),pt(b,l,y),c);
+ for(let i=0;i<N;i++){let a=path[i],b=path[(i+1)%N];contactKey=W.bowl?null:i;
+ let strip=(a,b,l,r,y,t,c)=>{
+   const corners=[pt(a,l,y),pt(a,r,t),pt(b,r,t),pt(b,l,y)];
+   if(l!==r&&y>=0&&t>=0&&y<=.27&&t<=.27)deckFace(...corners);
+   quad(...corners,c)
+ };
  let cuts=W.bowl?3:a.type==='screw'?Math.max(1,Math.ceil(Math.abs(wrap((b.bank||0)-(a.bank||0)))/.105)):1;for(let j=0;j<cuts;j++){let sampleRoad=u=>({width:(a.width||1)+((b.width||1)-(a.width||1))*u,bank:(a.bank||0)+wrap((b.bank||0)-(a.bank||0))*u,y:(a.lip?0:a.y||0)*(1-u)+(b.y||0)*u,pitch:(a.pitch||0)+wrap((b.pitch||0)-(a.pitch||0))*u,x:a.x+(b.x-a.x)*u,z:a.z+(b.z-a.z)*u,h:a.h+wrap(b.h-a.h)*u}),mix=f=>sampleRoad((j+f)/cuts),p=mix(0),q=mix(1);
  if(!W.bowl){const length=Math.hypot(dist(p,q),q.y-p.y),from=roadMetres%10/10;
  for(let v=-12;v<12;v+=4){
@@ -2641,13 +2764,16 @@ function circuitShow(k,model){
  }
  for(const p of rubber)if(dist(k,p)<55)place(model('rubber',()=>{for(let s of [-1,1])block(.83*s,0,0,.115,.008,1.52,'#393445')}),p.x,p.y,p.z,p.h,p.pitch,p.roll)
 }
-function animateKart(a,dt){
+function animateKart(a,dt,y,h,pitch,roll,yaw){
  const [,rear,front,r]=runningGear[a.c],t=W.time,sw=calm()?0:1;
  const slot=wheelSpin[a.slot]||(wheelSpin[a.slot]={t,angle:0});
  slot.angle=(slot.angle+lim(t-slot.t,-.1,.1)*a.v/r)%TAU;slot.t=t;
  const speed=lim(Math.abs(a.v)/MAX,0,1);
  const suspension=sw*(.024*speed*sin(slot.angle*.5)+.028*sin(t*5)*Math.abs(a.turn)-(a.stun?.07:0));
  gl.uniform4f(u.motion,.001+sw*speed,slot.angle,sw*(a.turn+(a.stun?.7*sin(t*35):0)),suspension);
+ const ride=contactRide(a,y,h,pitch,roll,yaw,.38*sw*(a.turn+(a.stun?.7*sin(t*35):0)));
+ gl.uniform4f(u.contactFrame,rideFrame[0],rideFrame[1],rideFrame[2],rideFrame[3]);
+ gl.uniform4f(u.ride,ride[0],ride[1],ride[2],ride[3]);
  gl.uniform4f(u.axles,rear,front,r,a.c===4?.48:0);
  const act=expression(a,W,!sw);
  gl.uniform4f(u.acting,act.glance,act.nod,act.ear,act.blink);
@@ -2696,11 +2822,16 @@ const speed=lim(k.v/MAX,0,1),subdued=calm()||!!photo,intro=subdued?0:lim((-W.tim
  });for(let o of lots){let d=dist(o,k);if(d<[245,310,340,400][detail]){let t=lim((d-[165,230,260,320][detail])/80,0,1);place(model("city"+o.t,()=>house(o.t)),o.x,height(o.x,o.z)-110*t*t*(3-2*t),o.z,o.angle)}}for(let p of patches)if(dist(p.center,k)<p.radius+240)place(p.m);function model(key,fn){if(!models.has(key))models.set(key,make(fn));return models.get(key)}
  function visible(a){let dx=a.x-k.x,dz=a.z-k.z;return (photo||intro||Math.abs(pitch)>.6||dx*sn+dz*cs> -5)&&dx*dx+dz*dz<170*170}
  function prop(a,type,h=0,dy=0){if(visible(a)||(type==='gate'&&dist(a,k)<300))place(model(type,()=>object(type)),a.x,height(a.x,a.z)+dy,a.z,h,grade(a.x,a.z,h),grade(a.x,a.z,h+Math.PI/2))}
- for(let a of W.k)if((a.end==null||a===k)&&visible(a)){let surfaceH=chassisBearing(a),yaw=wrap(a.h-surfaceH),far=dist(a,k)>[22,40,55,76][detail],pose=poseRoad(a),py=height(a.x,a.z)+pose.y+hopHeight(a)+.05,tilt=pose.pitch+grade(a.x,a.z,a.h)*cos(pose.pitch);if(a.air===2)place(model('wings'+a.c,()=>wings(a.c)),a.x,py,a.z,a.h,tilt,-a.turn*.13);if(a!==k&&!a.fall&&detail&&dist(a,k)<50){
+ for(let a of W.k)if((a.end==null||a===k)&&visible(a)){let surfaceH=chassisBearing(a),yaw=wrap(a.h-surfaceH),far=dist(a,k)>[22,40,55,76][detail],pose=poseRoad(a),py=height(a.x,a.z)+pose.y,tilt=pose.pitch+grade(a.x,a.z,surfaceH)*cos(pose.pitch),
+   roadRoll=bankOf(a)+grade(a.x,a.z,surfaceH+Math.PI/2),
+   bodyRoll=roadRoll+(calm()||handling[a.c].roll>0?0:(a.lean||0)*handling[a.c].roll),
+   spin=yaw+wallYaw(a),hop=hopHeight(a),lateral=-hop*sin(roadRoll),along=-hop*cos(roadRoll)*sin(tilt),
+   px=a.x+lateral*cos(surfaceH)+along*sin(surfaceH),pz=a.z-lateral*sin(surfaceH)+along*cos(surfaceH),
+   lifted=py+hop*cos(roadRoll)*cos(tilt);if(a.air===2)place(model('wings'+a.c,()=>wings(a.c)),a.x,py,a.z,a.h,tilt,-a.turn*.13);if(a!==k&&!a.fall&&detail&&dist(a,k)<50){
  gl.enable(gl.BLEND);gl.blendFunc(gl.CONSTANT_ALPHA,gl.ONE_MINUS_CONSTANT_ALPHA);gl.blendColor(0,0,0,.38);gl.depthMask(false);
- place(model('shade',()=>orb(0,0,0,1.18,.01,1.87,'#0a1129',12,2)),a.x-.55*cos(az),py-hopHeight(a)+.026,a.z-.55*sin(az),surfaceH,tilt,bankOf(a)+grade(a.x,a.z,surfaceH+Math.PI/2));
+ place(model('shade',()=>orb(0,0,0,1.18,.01,1.87,'#0a1129',12,2)),a.x-.55*cos(az),py+.026,a.z-.55*sin(az),surfaceH,tilt,bankOf(a)+grade(a.x,a.z,surfaceH+Math.PI/2));
  gl.depthMask(true);gl.disable(gl.BLEND)
- }animateKart(a,dt);place(model(a.d+'-'+a.c+far+(a===k?'p'+tour.paint+!!tour.special+kitKey(a.c):''),()=>kart(a.d,a.c,far,true,a===k)),a.x,py,a.z,surfaceH,tilt,bankOf(a)+grade(a.x,a.z,surfaceH+Math.PI/2)+(calm()||handling[a.c].roll>0?0:(a.lean||0)*handling[a.c].roll),yaw+wallYaw(a));gl.uniform4f(u.motion,0,0,0,0);if(a.assist&&!a.fall&&!a.air&&dist(a,k)<38){let frame=still.matches?0:Math.floor(Math.max(0,W.time)*17)%12;gl.enable(gl.BLEND);gl.depthMask(false);gl.blendFunc(gl.CONSTANT_ALPHA,gl.ONE);for(let glow of [1,0]){gl.blendColor(0,0,0,glow?.15:.86);place(model('flux'+frame+'-'+glow,()=>fluxMesh(frame,glow)),a.x,py,a.z,surfaceH,tilt,bankOf(a)+grade(a.x,a.z,surfaceH+Math.PI/2),yaw)}gl.depthMask(true);gl.disable(gl.BLEND)}if(pose.y<1&&(a.boost||a.charge))prop(a,a.boost?'jet':'drift',a.h);if(a.shield)prop(a,'shield',W.time)}
+ }animateKart(a,dt,py,surfaceH,tilt,bodyRoll,spin);place(model(a.d+'-'+a.c+far+(a===k?'p'+tour.paint+!!tour.special+kitKey(a.c):''),()=>kart(a.d,a.c,far,true,a===k)),px,lifted,pz,surfaceH,tilt,bodyRoll,spin);gl.uniform4f(u.motion,0,0,0,0);if(a.assist&&!a.fall&&!a.air&&dist(a,k)<38){let frame=still.matches?0:Math.floor(Math.max(0,W.time)*17)%12;gl.enable(gl.BLEND);gl.depthMask(false);gl.blendFunc(gl.CONSTANT_ALPHA,gl.ONE);for(let glow of [1,0]){gl.blendColor(0,0,0,glow?.15:.86);place(model('flux'+frame+'-'+glow,()=>fluxMesh(frame,glow)),a.x,py,a.z,surfaceH,tilt,bankOf(a)+grade(a.x,a.z,surfaceH+Math.PI/2),yaw)}gl.depthMask(true);gl.disable(gl.BLEND)}if(pose.y<1&&(a.boost||a.charge))prop(a,a.boost?'jet':'drift',a.h);if(a.shield)prop(a,'shield',W.time)}
  const ph=ghostPose();
  if(ph&&visible(ph)){
    gl.enable(gl.BLEND);gl.blendColor(0,0,0,.32);gl.blendFunc(gl.CONSTANT_ALPHA,gl.ONE_MINUS_CONSTANT_ALPHA);

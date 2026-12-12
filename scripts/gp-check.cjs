@@ -292,3 +292,75 @@ assert(ordinary&&loops&&screws);return {ordinary,loops,screws}`)(assert);
  assert.equal(cue('block',1,0)[1],'block');assert.equal(cue('pass',0,1)[1],'pass');
 }
 }
+
+{
+ const s=fs.readFileSync('assets/gp.js','utf8');
+ const renderer=s.slice(s.indexOf('const runningGear ='),s.indexOf('// Grip height'))+
+   s.slice(s.indexOf('// Capture drivable'),s.indexOf('function make(fn)'));
+ const noDraw='const foundation=()=>{},mesh={push(){}},aqua=1,silver=1,gold=1,white=1,dark=1,quad=()=>{},block=()=>{},orb=()=>{},groundFace=()=>{};';
+ new Function('assert',s.split('const $=')[0]+noDraw+renderer+`
+
+// Independent wheel check. Project the bottom half of each tread into the
+// actual rendered triangles, then compare its height with the pavement.
+function verifyContact(k){
+ const pose=poseRoad(k),h=chassisBearing(k),y=height(k.x,k.z)+pose.y,
+   pitch=pose.pitch+grade(k.x,k.z,h)*cos(pose.pitch),
+   roll=bankOf(k)+grade(k.x,k.z,h+Math.PI/2)+(k.c===5?-.19:0),
+   yaw=wrap(k.h-h),steer=.12;
+ const ride=contactRide(k,y,h,pitch,roll,yaw,steer);
+ assert(ride.every(Number.isFinite));
+ const [track,rear,front,r,w]=runningGear[k.c];
+ const [cp,sp,cr,sr]=rideFrame;
+ let covered=0;
+ for(let a=0;a<4;a+=track?1:2){
+   let x=a%2?track:-track,z=a<2?rear:front;
+   const samples=[];
+   for(const side of [-w,0,w])for(const angle of [-.4,-.2,0,.2,.4]){
+     const t=a>=2?steer:0,l=r*sin(angle);
+     let X=x+side*cos(t)+l*sin(t),Y=ride[a]+r*(1-cos(angle)),Z=z+l*cos(t)-side*sin(t);
+     [X,Y]=[X*cr-Y*sr,Y*cr+X*sr];[Y,Z]=[Y*cp+Z*sp,Z*cp-Y*sp];
+     [X,Z]=[X*cos(yaw)+Z*sin(yaw),Z*cos(yaw)-X*sin(yaw)];
+     [X,Y]=[X*cos(roll)-Y*sin(roll),Y*cos(roll)+X*sin(roll)];
+     [Y,Z]=[Y*cos(pitch)+Z*sin(pitch),Z*cos(pitch)-Y*sin(pitch)];
+     samples.push([k.x+X*cos(h)+Z*sin(h),y+Y,k.z+Z*cos(h)-X*sin(h)])
+   }
+   let nearest=Infinity;
+   for(let i=k.q-1;i<=k.q+1;i++)for(const face of contactDeck.get(trackIndex(i))||[]){
+     if(k.x<face.x0-3||k.x>face.x1+3||k.z<face.z0-3||k.z>face.z1+3||y<face.y0-3||y>face.y1+3)continue;
+     const pts=face.points;
+     for(let j=1;j<3;j++){
+       const A=pts[0],B=pts[j],C=pts[j+1];
+       const u=B.map((b,n)=>b-A[n]),v=C.map((c,n)=>c-A[n]);
+       const dot=(p,q)=>p[0]*q[0]+p[1]*q[1]+p[2]*q[2];
+       const normal=[v[1]*u[2]-v[2]*u[1],v[2]*u[0]-v[0]*u[2],v[0]*u[1]-v[1]*u[0]];
+       const len=Math.hypot(...normal),uu=dot(u,u),vv=dot(v,v),uv=dot(u,v);
+       if(len<.0001)continue;
+       for(const pt of samples){
+         const d=[pt[0]-A[0],pt[1]-A[1],pt[2]-A[2]],du=dot(d,u),dv=dot(d,v);
+         const l=(vv*du-uv*dv)/(len*len),m=(uu*dv-uv*du)/(len*len);
+         if(l<0||m<0||l+m>1)continue;
+         const gap=dot(d,normal)/len;
+         nearest=Math.min(nearest,gap)
+       }
+     }
+   }
+   assert(nearest>-.002,'tire under pavement '+[W.id,k.c,k.q,a,nearest]);
+   if(nearest<.12)covered++
+ }
+ assert(covered>0,'no wheel support '+[W.id,k.c,k.q])
+}
+for(let id=0;id<12;id++){
+ begin(id,false,2);build();
+ for(const kind of ['loop','screw']){
+   let i=path.findIndex(p=>p.type===kind),j=i;
+   while(path[j].type===kind)j++;
+   for(let c=0;c<8;c++)for(const phase of [.13,.25,.48,.63,.75,.91]){
+     const q=i+Math.floor((j-i-1)*phase),p=path[q],b=path[q+1],u=.37;
+     const k={...W.k[0],bot:false,c,q,railT:u,lane:(c%3-1)*6,h:p.h+wrap(b.h-p.h)*u,assist:1};
+     stuntDrive(k,0);verifyContact(k)
+   }
+ }
+}
+
+`)(assert)
+}
