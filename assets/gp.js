@@ -129,7 +129,7 @@ function sweep(id,t){
 }
 // Width is expressed as a fraction of the original 24-metre driving surface.
 const turnPlans=[
- [1.22,[0,58,-22,0],[0,-84,-46,0]], [.88,[0,-65,54,0],[0,40,-76,0]],
+ [1.22,[0,47,-15,0],[0,-84,-46,0]], [.88,[0,-65,54,0],[0,40,-76,0]],
  [1.38,[0,75,42,0],[0,-46,64,0]], [.84,[0,-41,76,0],[0,72,29,0]],
  [1.18,[0,90,-38,0],[0,-51,-86,0]], [1.42,[0,-102,-53,0],[0,44,91,0]],
  [.86,[0,51,-83,0],[0,-64,35,0]], [.93,[0,-54,73,0],[0,81,-45,0]],
@@ -358,11 +358,25 @@ function roundEdges(line){
    if(!changed)break;
  }
 }
-function smoothLanding(points){
+function smoothLanding(points,id){
+ // Ease the turn onto the flat apron before the ramp, leaving the jump profile intact.
+ if(id===1||id===7){
+   const entry=points.findIndex(p=>p.glideZone);
+   const ramp=points.findIndex((p,i)=>i>entry&&p.glideZone&&p.y>0)-1;
+   for(let pass=0;pass<19;pass++){
+     const copy=points.slice();
+     for(let i=entry-9;i<ramp;i++){
+       const a=copy[i-1],p=copy[i],b=copy[i+1];
+       points[i]={...p,x:(a.x+2*p.x+b.x)/4,z:(a.z+2*p.z+b.z)/4};
+     }
+   }
+ }
  const exit=points.findIndex(p=>p.glideExit);
- for(let pass=0;pass<16;pass++){
+ // Spread the two steepest landing turns over a longer runout.
+ const passes=id===1||id===2?90:16;
+ for(let pass=0;pass<passes;pass++){
    const copy=points.slice();
-   for(let n=-9;n<=5;n++){
+   for(let n=(id===2?-16:-9);n<=(id===2?9:5);n++){
      const i=(exit+n+points.length)%points.length,p=copy[i],a=copy[(i+points.length-1)%points.length],b=copy[(i+1)%points.length];
      if(p.type||p.gridZone||p.runway)continue;
      const t=.5;
@@ -399,7 +413,7 @@ function shapeGroundTurns(points,id){
    });
    for(let i=0;i<points.length;i++)points[i]=next[i];
  }
- smoothLanding(points);
+ smoothLanding(points,id);
  let length=0;
  const distance=points.map((p,i)=>{const at=length;length+=dist(p,points[(i+1)%points.length]);return at});
  const lastGrid=distance[points.findIndex(p=>!p.gridZone)-1];
@@ -467,8 +481,9 @@ function routePoints(id,bowl){const N=bowl?120:360;
   else if(type==='glider'){
    // Reserve the district chord through touchdown. The lowest speed can land anywhere along it.
    end=(district+1)*72-5;b=base[end];D=dist(a,b);h=angle(a,b);
-   const approach=28,ramp=68,high=23+id*.77,lip=approach+ramp;
-   for(let m=0;m<approach;m+=7)emit(m,0,0,{glideZone:true});
+   // Leave a longer, level approach for the tight turn on Sporewood Trail.
+   const approach=id===7?140:28,ramp=68,high=23+id*.77,lip=approach+ramp;
+   for(let m=0;m<approach;m+=id===7?14:7)emit(m,0,0,{glideZone:true});
    for(let j=0;j<=12;j++)emit(approach+ramp*j/12,0,high*(j/12)**1.45,{glideZone:true,pad:j>=10,lip:j===12});
    for(let m=lip+10;m<D-55;m+=10)emit(m,0,0,{type:'',glideZone:true,landingLight:(m-lip)%40===0});
    // Blend the final 55 metres into the outgoing road after the maximum-speed runout.
@@ -601,10 +616,10 @@ function makeCut(id,bowl){
      if(!outer&&(start===hair||id===3&&index===2)){
         // Ease from the road tangent to a broad opposing arc, then mirror the transition.
         const first=t<=.5,p=first?entry:exit,road=first?a:b,sign=first?1:-1;
-        const v=first?2*t:2*u,w=1-v,reach=span*(id===6?.20:.24),crest=span*(start===hair?.66+.015*(id%5):.29);
+        const v=first?2*t:2*u,w=1-v,reach=span*(id===6?.38:.34),crest=span*(start===hair?.66+.015*(id%5):.29);
         function axis(x,y,forward,normal,tangent){
           const peak=(x+y)*.5+side*normal*crest;
-          return w*w*w*x+3*w*w*v*(x+sign*reach*forward)+3*w*v*v*(peak-sign*span*.27*tangent)+v*v*v*peak;
+          return w*w*w*x+3*w*w*v*(x+sign*reach*forward)+3*w*v*v*(peak-sign*span*.24*tangent)+v*v*v*peak;
         }
         x=axis(p.x,first?exit.x:entry.x,sin(road.h),cos(h),sin(h));
         z=axis(p.z,first?exit.z:entry.z,cos(road.h),-sin(h),cos(h));
@@ -622,7 +637,7 @@ function makeCut(id,bowl){
 
      pts[i].roadHalf=joinHalf(road)*(1-f)+(pts[i].roadHalf*1.65)*f;
    }
-   for(let pass=0;pass<(outer?5:6);pass++){
+   for(let pass=0;pass<(outer?5:start===hair?2:6);pass++){
      const copy=pts.map(p=>({...p}));
      for(let j=2;j<count-1;j++){
        const p=copy[j],a=copy[j-1],b=copy[j+1],t=outer ? .5 : dist(a,p)/Math.max(.001,dist(a,p)+dist(p,b));
