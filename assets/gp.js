@@ -3677,7 +3677,7 @@ const pitMixer=(()=>{
    return lim(Math.sqrt(sum/Math.max(1,n))*5,0,1)
  }
  function hush(){
-   voiceVersion++;if(dialog){dialog.source.stop();dialog=null}
+   pendingStrike=null;protectedUntil=0;voiceVersion++;if(dialog){dialog.source.stop();dialog=null}
  }
  async function perform(d,index,slot,pan=0,listen=false){
    if(!ac||document.hidden||(!listen&&(!enabled||!voiceEnabled||paused||replay)))return false;
@@ -3727,7 +3727,7 @@ const pitMixer=(()=>{
  }
  // Keep full rotations and recent openings across races and reloads.
  const decks=new Map(),recent=new Map();
- let protectedUntil=0;
+ let protectedUntil=0,protectedDriver=-1,pendingStrike=null;
  function nextCheer(d,kind){
    const key='gp.cast2.'+d,base=kind==='pass'?8:20;
    let state=decks.get(d);
@@ -3763,7 +3763,11 @@ const pitMixer=(()=>{
    if(!voiceEnabled||!enabled||paused||replay||!active||!a||document.hidden||photo)return;
    const k=W.k[me],local=a.slot===me,now=performance.now();
    const cheer=kind==='pass'||kind==='strike',priority=local&&cheer;
-   if(priority&&(now<protectedUntil||dialog?.slot===me&&(dialog.index>=8||dialog.index===5)))return;
+   if(priority&&protectedDriver===a.d&&(now<protectedUntil||dialog?.slot===me&&dialog.d===a.d&&(dialog.index>=8||dialog.index===5))){
+     if(kind==='strike'&&dialog?.d===a.d&&dialog.index>=8&&dialog.index<20&&!pendingStrike)
+       pendingStrike={d:a.d,expires:now+4200};
+     return
+   }
    if(!local&&(dist(k,a)>13||now<voiceGap+1450)||!priority&&(dialog||now<voiceGap))return;
    const d=a.d;
    const index=cheer?nextCheer(d,kind):({grid:0,go:1,hit:2,drift:3,launch:4,finish:5,block:6,bump:7})[kind];
@@ -3774,7 +3778,7 @@ const pitMixer=(()=>{
      if(kind!=='finish'&&now-(recent.get(key)??-Infinity)<(kind==='go'||kind==='grid'?45000:18000))return;
      recent.set(key,now)
    }
-   if(priority){stopCommentary();protectedUntil=now+1350}
+   if(priority){protectedDriver=d;pendingStrike=null;stopCommentary();protectedUntil=now+1350}
    voiceGap=now+(local?2200:3000);
    const side=(a.x-k.x)*cos(k.h)-(a.z-k.z)*sin(k.h);
    perform(d,index,a.slot,local?0:lim(side/14,-.64,.64))
@@ -3782,6 +3786,11 @@ const pitMixer=(()=>{
  function raceLines(k){
    if(voicePath!==path){hush();voicePath=path;protectedUntil=0;voiceGap=0;choices.clear()}
    if(!voiceEnabled||replay)return;
+   if(pendingStrike){
+     const now=performance.now();
+     if(pendingStrike.d!==k.d||now>pendingStrike.expires||k.end!=null)pendingStrike=null;
+     else if(!dialog&&now>=protectedUntil){pendingStrike=null;react(k,'strike')}
+   }
    if(W.time< -3.5&&!choices.has('intro')){
      choices.set('intro',1);react(k,'grid')
    }
