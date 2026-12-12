@@ -3575,14 +3575,88 @@ const pitMixer=(()=>{
  function levels(){if(ac)smooth(master.gain,!document.hidden&&(enabled||preview)?Number(volume.value)/100:0,.012)}
  volume.oninput=()=>{if(!Number(volume.value))stopCommentary();levels();try{localStorage.setItem('gp.volume',volume.value)}catch{}};
 // The bank is fetched only on audio opt-in. Decode once per take, not per frame.
- const banks=new Map();let dialog=null,voiceVersion=0,voiceGap=0,voiceEnabled=true,voicePath=null;
+ const castLines=new Map(),banks=new Map();let dialog=null,voiceVersion=0,voiceGap=0,voiceEnabled=true,voicePath=null;
  const phrases=new Map(),choices=new Map();
- const delivery=[1.09,1.04,0.97,1.09,1.04,1.13,1.01,1.02];
+ // Base tempo, pitch excursion and relative emphasis of the first beat.
+ const castStyle=[
+   [1.055,.070,.95], // Whisker
+   [1.018,.055,.65], // Luna
+   [.978,.047,1.15], // Onyx
+   [1.045,.064,.74], // Clover
+   [1.005,.047,.64], // Nimbus
+   [1.065,.078,1.04], // Mochi
+   [1.035,.069,1.12], // Saffron
+   [1.010,.056,.88]  // Domino
+ ];
+ const envelopes=new WeakMap(),lastShape=new Map();
+ function speechBeats(clip){
+   if(envelopes.has(clip))return envelopes.get(clip);
+   const x=clip.getChannelData(0),step=Math.max(1,Math.round(clip.sampleRate*.02)),energy=[];
+   let peak=0;
+   for(let i=0;i<x.length;i+=step){
+     let sum=0;
+     for(let j=i;j<Math.min(i+step,x.length);j+=2)sum+=x[j]*x[j];
+     const rms=Math.sqrt(sum*2/step);
+     energy.push(rms);peak=Math.max(peak,rms)
+   }
+   const start=energy.findIndex(v=>v>=peak*.1);
+   let end=energy.length-1;while(end>start&&energy[end]<peak*.1)end--;
+   const span=end-start+1;
+   const beats=[];
+   for(let i=start+1;i<end;i++){
+     if(energy[i]<peak*.29||energy[i]<energy[i-1]||energy[i]<energy[i+1])continue;
+     const t=(i+.5)*step/clip.sampleRate;
+     if(t<.045||clip.duration-t<.045)continue;
+     beats.push({t,u:(i-start)/span,power:energy[i]/peak})
+   }
+   envelopes.set(clip,beats);return beats
+ }
+ function expression(clip,d,index){
+   const [tempo,swing,attack]=castStyle[d],big=index>=8||index===5;
+   const intensity=big?1:index===1||index===4?.81:index===2||index===7?.37:.57;
+   const rate=tempo*(1+(big?.044:index===2||index===7?-.016:.017)+(Math.random()-.5)*.035);
+   const key=d+':'+index,shape=((lastShape.get(key)??Math.floor(Math.random()*3))+1+Math.floor(Math.random()*2))%3;
+   lastShape.set(key,shape);
+   const beats=speechBeats(clip);
+   const punch=index>=20||index===6;
+   const targets=[[.15,.68],[.29,.84],[.16,.52,.85]][shape];
+   const accents=[];
+   for(const target of targets){
+     let best=null,score=-Infinity;
+     for(const b of beats){
+       if(accents.some(a=>Math.abs(a.t-b.t)<.165))continue;
+       const s=b.power-2.8*Math.abs(target-b.u);
+       if(s>score){best=b;score=s}
+     }
+     if(best&&score>-.15)accents.push(best)
+   }
+   // Integrate the linear rate ramps so lips and emphasis stay on the recorded syllables.
+   const points=[{pos:0,r:rate*(1-.022*intensity),g:.97,time:0}];
+   for(const b of accents.sort((a,b)=>a.t-b.t)){
+     const first=b.u<.42,weight=first?attack*(punch?1.12:.89):punch?.82:1.04;
+     const lift=weight*intensity*(.84+Math.random()*.22);
+     points.push({pos:b.t-.044,r:rate*(1-.025*lift),g:.96},
+                 {pos:b.t,r:rate*(1+swing*lift),g:1+.16*lift},
+                 {pos:Math.min(b.t+.105,clip.duration-.001),r:rate*(1-.037*lift),g:.97})
+   }
+   points.push({pos:clip.duration,r:rate*(1-.034*intensity),g:.96});
+   for(let i=1;i<points.length;i++){
+     const a=points[i-1],b=points[i];b.time=a.time+2*(b.pos-a.pos)/(a.r+b.r)
+   }
+   return points
+ }
+ function spokenPosition(points,t){
+   for(let i=1;i<points.length;i++){
+     const a=points[i-1],b=points[i];
+     if(t<=b.time){const dt=t-a.time;return a.pos+dt*(a.r+.5*dt*(b.r-a.r)/(b.time-a.time))}
+   }
+   return points.at(-1).pos
+ }
  let previewHit=false;
  function bank(d){
    if(!banks.has(d))banks.set(d,fetch('assets/gp-cast-'+d+'.json?v=1').then(r=>{
      if(!r.ok)throw Error('Voice bank unavailable');return r.json()
-   }).catch(e=>{banks.delete(d);throw e}));
+   }).then(data=>{castLines.set(d,data.lines);return data}).catch(e=>{banks.delete(d);throw e}));
    return banks.get(d)
  }
  async function decodeLine(d,index){
@@ -3596,7 +3670,7 @@ const pitMixer=(()=>{
  }
  function mouth(slot){
    if(!dialog||dialog.slot!==slot||!ac||ac.state!=='running')return 0;
-   const samples=dialog.clip.getChannelData(0),pos=Math.floor((ac.currentTime-dialog.time)*dialog.rate*dialog.clip.sampleRate);
+   const samples=dialog.clip.getChannelData(0),pos=Math.floor(spokenPosition(dialog.points,ac.currentTime-dialog.time)*dialog.clip.sampleRate);
    if(pos<0||pos>=samples.length)return 0;
    let sum=0,n=0;
    for(let i=Math.max(0,pos-480);i<Math.min(samples.length,pos+480);i+=8){sum+=samples[i]*samples[i];n++}
@@ -3611,24 +3685,24 @@ const pitMixer=(()=>{
    try{
      const {clip,line}=await decodeLine(d,index);
      if(v!==voiceVersion||document.hidden||ac.state!=='running'||!listen&&(!active||paused||replay||!enabled||!voiceEnabled))return false;
-     const source=ac.createBufferSource(),gain=ac.createGain(),p=ac.createStereoPanner?.(),rate=delivery[d]*(index>=8?1.045+Math.random()*.045:1);
-     source.buffer=clip;source.playbackRate.value=rate;
-     // Lift the opening exclamation, then punch the last beat. Each curve has unit mean.
-     if(index>=8){
-       const contour=index>=20?[.98,1.13,.99,.95,1.04,.98,.84]:[.95,1.09,1.01,.93,.98,1.08,.87];
-       const duration=clip.duration/rate,at=ac.currentTime;
-       source.playbackRate.setValueAtTime(rate*contour[0],at);
-       for(let i=1;i<contour.length;i++)source.playbackRate.linearRampToValueAtTime(rate*contour[i],at+duration*i/6)
+     const source=ac.createBufferSource(),gain=ac.createGain(),p=ac.createStereoPanner?.(),points=expression(clip,d,index);
+     const level=listen||slot===me?.87:.44,at=ac.currentTime;
+     source.buffer=clip;
+     for(const beat of points){
+       const method=beat.time?'linearRampToValueAtTime':'setValueAtTime';
+       source.playbackRate[method](beat.r,at+beat.time);
+       gain.gain[method](level*beat.g,at+beat.time)
      }
-     gain.gain.value=listen||slot===me?.93:.47;
      source.connect(gain);if(p){p.pan.value=pan;gain.connect(p);p.connect(bus)}else gain.connect(bus);
-     const old=dialog;dialog={slot,clip,line,source,rate,time:ac.currentTime,d,index};
+     const old=dialog;dialog={slot,clip,line,source,points,time:at,d,index};
      if(old)old.source.stop();
      source.onended=()=>{
        source.disconnect();gain.disconnect();p?.disconnect();
-       if(dialog?.source===source){dialog=null;if(listen){preview=false;levels();sleep()}}
+       if(dialog?.source===source){
+         if(!listen&&slot===me&&index>=8)protectedUntil=Math.max(protectedUntil,performance.now()+460);
+         dialog=null;if(listen){preview=false;levels();sleep()}}
      };
-     source.start();return true
+     source.start(at);return true
    }catch{
      if(v===voiceVersion){voiceGap=performance.now()+4000;if(listen){preview=false;levels();sleep();$('voiceNote').textContent='Voice clip unavailable. Try again.'}}
      return false
@@ -3651,34 +3725,62 @@ const pitMixer=(()=>{
  }
  return best
  }
- // Separate shuffled decks survive restarts. Never repeat the last line across a reshuffle.
- const decks=new Map();
+ // Keep full rotations and recent openings across races and reloads.
+ const decks=new Map(),recent=new Map();
+ let protectedUntil=0;
  function nextCheer(d,kind){
-   const key=d+'-'+kind,deck=decks.get(key)||{bag:[]};
-   if(!deck.bag.length){
-     const bag=deck.bag=Array.from({length:12},(_,i)=>(kind==='pass'?8:20)+i);
-     for(let i=bag.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[bag[i],bag[j]]=[bag[j],bag[i]]}
-     if(bag.at(-1)===deck.last)[bag[0],bag[11]]=[bag[11],bag[0]];
-     decks.set(key,deck)
+   const key='gp.cast2.'+d,base=kind==='pass'?8:20;
+   let state=decks.get(d);
+   if(!state){
+     try{state=JSON.parse(localStorage.getItem(key))}catch{}
+     if(!state||![state.pass,state.strike,state.words].every(Array.isArray))state={pass:[],strike:[],words:[]};
+     decks.set(d,state)
    }
-   return deck.last=deck.bag.pop()
+   const history=state[kind],lines=castLines.get(d);
+   const opening=i=>lines?.[i]?.toLowerCase().match(/[a-z]+/)?.[0];
+   const used=history.length%12;
+   const pool=Array.from({length:12},(_,i)=>base+i).filter(i=>!used||!history.slice(-used).includes(i));
+   // Save a different opener for the end of either deck, even across event types.
+   const other=kind==='pass'?state.strike:state.pass;
+   const pending=other.length%12===11?Array.from({length:12},(_,i)=>28-base+i).find(i=>!other.slice(-11).includes(i)):null;
+   function score(i){
+     const word=opening(i),prior=state.words.lastIndexOf(word);
+     const left=pool.filter(j=>j!==i);
+     const trapped=left.length&&left.every(j=>opening(j)===word);
+     const clash=pending!=null&&opening(pending)===word;
+     const repeated=prior>=0?(prior===state.words.length-1?50:prior+1):0;
+     const count=pool.filter(j=>opening(j)===word).length;
+     return Math.random()+count*.35-repeated-(history.slice(-5).includes(i)?6:0)-(trapped||clash?12:0)
+   }
+   let best=-Infinity,pick=pool[0];
+   for(const i of pool){const n=score(i);if(n>best){best=n;pick=i}}
+   history.push(pick);if(history.length===24)history.splice(0,12);
+   if(opening(pick)){state.words.push(opening(pick));if(state.words.length>3)state.words.shift()}
+   try{localStorage.setItem(key,JSON.stringify(state))}catch{}
+   return pick
  }
  function react(a,kind){
    if(!voiceEnabled||!enabled||paused||replay||!active||!a||document.hidden||photo)return;
    const k=W.k[me],local=a.slot===me,now=performance.now();
    const cheer=kind==='pass'||kind==='strike',priority=local&&cheer;
+   if(priority&&(now<protectedUntil||dialog?.slot===me&&(dialog.index>=8||dialog.index===5)))return;
    if(!local&&(dist(k,a)>13||now<voiceGap+1450)||!priority&&(dialog||now<voiceGap))return;
    const d=a.d;
    const index=cheer?nextCheer(d,kind):({grid:0,go:1,hit:2,drift:3,launch:4,finish:5,block:6,bump:7})[kind];
    if(!Number.isInteger(index))return;
    if(!cheer&&commentaryOn&&(kind==='go'||kind==='finish'||window.speechSynthesis?.speaking))return;
-   if(priority)stopCommentary();
+   if(!cheer){
+     const key=d+':'+kind;
+     if(kind!=='finish'&&now-(recent.get(key)??-Infinity)<(kind==='go'||kind==='grid'?45000:18000))return;
+     recent.set(key,now)
+   }
+   if(priority){stopCommentary();protectedUntil=now+1350}
    voiceGap=now+(local?2200:3000);
    const side=(a.x-k.x)*cos(k.h)-(a.z-k.z)*sin(k.h);
    perform(d,index,a.slot,local?0:lim(side/14,-.64,.64))
  }
  function raceLines(k){
-   if(voicePath!==path){hush();voicePath=path;voiceGap=0;choices.clear()}
+   if(voicePath!==path){hush();voicePath=path;protectedUntil=0;voiceGap=0;choices.clear()}
    if(!voiceEnabled||replay)return;
    if(W.time< -3.5&&!choices.has('intro')){
      choices.set('intro',1);react(k,'grid')
@@ -3706,7 +3808,8 @@ const pitMixer=(()=>{
    try{
      if(!ac)init();await ac.resume();if(token!==version||document.hidden||active)return;
      stop();preview=true;levels();const d=val('driver');
-     $('voiceNote').textContent=names[d]+' · voice preview';
+     await bank(d);if(token!==version||active||document.hidden||d!==val('driver')){if(token===version&&!active){preview=false;levels();sleep()}return}
+     $('voiceNote').textContent=names[d]+(previewHit?' · item hit':' · overtake');
      await perform(d,nextCheer(d,previewHit?'strike':'pass'),-1,0,true);previewHit=!previewHit
    }catch{$('voiceNote').textContent='Audio unavailable';preview=false;levels()}
  }
