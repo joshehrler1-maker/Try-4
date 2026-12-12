@@ -222,3 +222,26 @@ for(let id=0;id<12;id++){begin(id,false,1);
  }
 }
 assert(ordinary&&loops&&screws);return {ordinary,loops,screws}`)(assert);
+
+{
+ const source=fs.readFileSync('assets/gp.js','utf8');
+{
+ const deck=source.slice(source.indexOf(' // [id,time,kind,item'),source.indexOf(' function react(a,kind)'));
+ const {nextCheer,voiceCue}=new Function('W','me','dist',deck+'return {nextCheer,voiceCue}')({time:1,k:[{slot:0},{slot:1}]},0,()=>1);
+ for(let d=0;d<8;d++)for(const kind of ['pass','strike']){
+   let last=-1;
+   for(let r=0;r<10;r++){
+     const seen=new Set;
+     for(let i=0;i<12;i++){
+       const n=nextCheer(d,kind);
+       assert(n!==last&&n>=(kind==='pass'?8:20)&&n<(kind==='pass'?20:32));seen.add(n);last=n
+     }
+     assert.equal(seen.size,12)
+   }
+ }
+ const cue=(kind,target,owner)=>voiceCue([[1,1,kind,3,target,owner]],0,{slot:0});
+ assert(!cue('pickup',0,0)&&!cue('pickup',1,1)&&!cue('use',0,0));
+ assert.equal(cue('hit',1,0)[0].slot,0);assert.equal(cue('hit',1,0)[1],'strike');
+ assert.equal(cue('block',1,0)[1],'block');assert.equal(cue('pass',0,1)[1],'pass');
+}
+}
