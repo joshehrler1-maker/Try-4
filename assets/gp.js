@@ -2583,7 +2583,7 @@ function usableFrame(m){
 let quickRoom=false;
 $('private').insertAdjacentHTML('beforeend','<p>Quick match is public. Direct connections can reveal your IP address to other players. Open seats use bots after 15 seconds.</p><button id="gpQuick">Quick match</button>');
 $('gpQuick').onclick=()=>network(true,0);
-async function network(join,pool=-1){
+async function network(join,pool=-1,attempt=0){
  if(peer||pending)return;
  const quick=pool>=0;
  quickRoom=quick;
@@ -2591,7 +2591,11 @@ async function network(join,pool=-1){
  if(!quick&&!/^[0-9a-f]{8}$/.test(room)){say('Enter the eight-character host code');return}
  const token=++seq,live=()=>token===seq,ticket=crypto.randomUUID(),seats=new Map();
  const fail=()=>{if(live())exit('Room unavailable or disconnected. Retry or play solo.')};
- const retry=()=>{
+ const retry=(busy=false)=>{
+   if(!live())return;
+   if(!busy&&quick&&!connected&&pending&&attempt<2){
+     exit('Trying the same lobby again…');network(true,pool,attempt+1);return
+   }
    if(!live())return;
    if(!quick||connected||pool>=4)return fail();
    exit('Looking for an open race…');network(true,pool+1)
@@ -2606,8 +2610,9 @@ async function network(join,pool=-1){
  guest=join;
  local.on('error',err=>{
    if(!live())return;
-   if(quick&&join&&!connected&&err.type==='peer-unavailable'){exit('Creating a lobby');network(false,pool);return}
-   if(quick&&!join&&err.type==='unavailable-id'){exit('Found a lobby');network(true,pool);return}
+   if(!join&&!pending&&!local.destroyed)return;
+   if(quick&&join&&!connected&&err.type==='peer-unavailable'){exit('Creating a lobby');network(false,pool,attempt);return}
+   if(quick&&!join&&err.type==='unavailable-id'){if(attempt>=3)return retry(true);exit('Found a lobby');network(true,pool,attempt+1);return}
    if(!connected||!active)retry()
  });
  local.on('disconnected',()=>{if(live()&&!pending&&!local.destroyed)try{local.reconnect()}catch{fail()}});
@@ -2646,7 +2651,7 @@ async function network(join,pool=-1){
      if(!live()||link!==up)return;
      up=null;
      if(quick&&!connected){
-       setTimeout(()=>{if(live()&&!connected){exit('Opening a lobby');network(false,pool)}},300);return
+       setTimeout(()=>{if(live()&&!connected)retry()},400);return
      }
      if(!active||!connected)return retry();
      if(++attempts>3)return fail();
@@ -2655,7 +2660,7 @@ async function network(join,pool=-1){
    link.on('open',()=>send(link,choice()));link.on('error',lost);link.on('close',lost);
    link.on('data',m=>{
      if(!live()||up!==link||!m)return;
-     if(m.busy){if(!connected){retry();return}lost();link.close();return}
+     if(m.busy){if(!connected){retry(true);return}lost();link.close();return}
      if(slotOK(m.slot)&&m.slot>0&&(!connected||me===m.slot)){
        me=m.slot;pending=false;connected=true;attempts=0;lastSnap=performance.now();$('driver').disabled=$('car').disabled=true;say('Seat #'+(me+1)+' · waiting for host');return
      }
@@ -2676,7 +2681,12 @@ async function network(join,pool=-1){
    if(!live()||!pending)return;
    if(join){connectSeat();return}
    pending=false;grid[0]=choice();$('start').disabled=false;lobby();
-   const previous=W;if(quick)setTimeout(()=>{if(live()&&!active&&W===previous)$('start').click()},15000)
+   const previous=W;
+   if(quick)setTimeout(function countdown(){
+     if(!live()||active||W!==previous)return;
+     if([...clients.values()].some(i=>!grid[i])){setTimeout(countdown,400);return}
+     $('start').click()
+   },15000)
  })
  }catch{fail()}
 }
