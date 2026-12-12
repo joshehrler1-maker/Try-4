@@ -621,30 +621,104 @@ function makeCut(id,bowl){
    refined.push(pts[count]);refined.forEach((p,i)=>p.h=i===0?a.h:i===refined.length-1?b.h:angle(refined[i-1],refined[i+1]));
    shortcuts.push({start,end,pts:refined,name,side,design:index});
  }
+ // Keep the choice beyond the landing zone, even when a boost is active at takeoff.
+ for(const site of sites){
+   const [start,end]=site;if(start===hair)continue;
+   let previous=start-1,run=0;
+   while(previous>0&&!path[previous].type&&run<240){run+=dist(path[previous],path[previous+1]);previous--}
+   const p=path[previous];
+   const clearance=p.lip?MAX*(12+Math.sqrt(144+76*p.y))/38+30:p.type==='loop'?92:0;
+   if(!clearance)continue;
+   let j=previous,d=0;
+   while(j<end-8&&d<clearance){d+=dist(path[j],path[j+1]);j++}
+   site[0]=Math.max(j,start);
+ }
  sites.forEach(([a,b],i)=>branch(a,b,i,false));
  branch(hair,hair+48,4,true);
- // Open only the edges where the two paved surfaces meet at a junction.
+ // Use the actual travel distance of each approach rather than a fixed sample count.
  const bit=side=>side<0?1:2;
- function contains(pos,a,b,wa,wb){
-   const dx=b.x-a.x,dz=b.z-a.z,t=lim(((pos.x-a.x)*dx+(pos.z-a.z)*dz)/(dx*dx+dz*dz||1),0,1);
-   return Math.hypot(pos.x-a.x-t*dx,pos.z-a.z-t*dz)<wa+(wb-wa)*t+1;
+ function touches(a,b,c,d,w,v){
+   const dx=d.x-c.x,dz=d.z-c.z,steps=Math.max(1,Math.ceil(dist(a,b)/2));
+   for(let n=0;n<=steps;n++){
+     const x=a.x+(b.x-a.x)*n/steps-c.x,z=a.z+(b.z-a.z)*n/steps-c.z;
+     const t=lim((x*dx+z*dz)/(dx*dx+dz*dz||1),0,1);
+     if((x-t*dx)**2+(z-t*dz)**2<=(w+(v-w)*t+1.15)**2)return true;
+   }
+   return false;
  }
  for(const c of shortcuts){
-   const last=c.pts.length-1;
-   for(const entrance of [true,false]){
-     const center=entrance?c.start:c.end,lo=entrance?0:last-15,hi=entrance?15:last;
-     for(let n=center-4;n<=center+4;n++){
-       const i=trackIndex(n),p=path[i],q=path[(i+1)%N];if(stunt(p))continue;
-       for(let j=lo;j<hi;j++){
-         const a=c.pts[j],b=c.pts[j+1];for(const side of [-1,1]){
-           const startEdge=offset(p,side*12.4*p.width),endEdge=offset(q,side*12.4*q.width);
-           if([startEdge,endEdge,{x:(startEdge.x+endEdge.x)/2,z:(startEdge.z+endEdge.z)/2}].some(pos=>contains(pos,a,b,a.roadHalf,b.roadHalf)))p.junction=(p.junction||0)|bit(side);
-           if(contains(offset(a,side*a.roadHalf),p,q,12*p.width,12*q.width))a.junction=(a.junction||0)|bit(side);
+   const pts=c.pts,last=pts.length-1;
+   for(const entry of [true,false]){
+     const start=entry?c.start:c.end,dir=entry?1:-1;
+     let distance=0,count=0;
+     while(count<last/3&&distance<108){
+       const j=entry?count:last-count,p=pts[j],q=pts[j+dir];
+       // Leave the shared apron level and ease the grade into the branch.
+       const t=lim((distance-16)/88,0,1);p.y*=t*t*(3-2*t);
+       distance+=dist(p,q);count++;
+     }
+     const window={lo:entry?0:last-count,hi:entry?count:last,roads:[]};
+     if(entry)c.inlet=window;else c.merge=window;
+     let metres=0;
+     for(let n=-1;n<Math.ceil((c.end-c.start)/2)&&metres<distance+36;n++){
+       const i=start+(entry?n:-1-n),p=path[i],q=path[i+1];
+       if(!p||!q||stunt(p)||stunt(q)||p.lip)continue;
+       if(n>=0)metres+=dist(p,q);
+       window.roads.push(i);
+       for(let j=window.lo;j<window.hi;j++){
+         const a=pts[j],b=pts[j+1];
+         for(const s of [-1,1]){
+           if(touches(offset(p,s*12.5*p.width),offset(q,s*12.5*q.width),a,b,a.roadHalf+.65,b.roadHalf+.65))p.junction=(p.junction||0)|bit(s);
+           if(touches(offset(a,s*a.roadHalf),offset(b,s*b.roadHalf),p,q,13.25*p.width,13.25*q.width))a.junction=(a.junction||0)|bit(s);
          }
        }
      }
    }
  }
+}
+// Locate a car between the same two cross-sections used by the road mesh.
+function roadSample(k,p,q){
+ const from=(k.x-p.x)*sin(p.h)+(k.z-p.z)*cos(p.h);
+ const to=(q.x-k.x)*sin(q.h)+(q.z-k.z)*cos(q.h);
+ if(from<-.001||to<-.001)return null;
+ const u=lim(from/Math.max(.001,from+to),0,1),h=p.h+wrap(q.h-p.h)*u;
+ const lane=(k.x-p.x-(q.x-p.x)*u)*cos(h)-(k.z-p.z-(q.z-p.z)*u)*sin(h);
+ return {u,h,lane};
+}
+function enterPath(k,i){
+ if(k.v<=0||k.air||k.fall||k.cutT!=null)return false;
+ let best=Infinity,index=-1,progress=0;
+ for(let n=0;n<shortcuts.length;n++){
+   const c=shortcuts[n];if(!c.inlet.roads.includes(i))continue;
+   const road=path[i],lane=(k.x-road.x)*cos(road.h)-(k.z-road.z)*sin(road.h);
+   if(lane*c.side<Math.max(4,dist(path[c.start],c.pts[0])*.48))continue;
+   for(let j=0;j<c.inlet.hi;j++){
+     const a=c.pts[j],b=c.pts[j+1],sample=roadSample(k,a,b);
+     if(!sample||Math.abs(wrap(k.h+(k.slide||0)-sample.h))>1.05)continue;
+     const d=Math.abs(sample.lane),half=a.roadHalf+(b.roadHalf-a.roadHalf)*sample.u;
+     if(d>half-1.1||d>=best)continue;
+     // Late entries must still be on shared pavement, travelling toward the fork.
+     if(j>3&&!(a.junction||b.junction))continue;
+     if(d>half*.55&&sample.lane*c.side<0&&c.side*sin(k.h-road.h)<=.015)continue;
+     best=d;index=n;progress=j+sample.u;
+   }
+ }
+ if(index<0)return false;
+ k.cutIndex=index;k.cutT=progress;k.cutBase=k.q+shortcuts[index].start-i;k.cutLane=0;k.wallSide=0;k.stall=0;
+ return true;
+}
+function sharedExit(k,c,j,y){
+ const window=j<c.inlet.hi?c.inlet:j>=c.merge.lo?c.merge:null;
+ if(!window)return false;
+ for(const i of window.roads){
+   const p=path[i],q=path[i+1],sample=roadSample(k,p,q);if(!sample)continue;
+   const {lane,u}=sample,width=p.width+(q.width-p.width)*u,bank=(p.bank||0)+wrap((q.bank||0)-(p.bank||0))*u;
+   const level=(p.y||0)*(1-u)+(q.y||0)*u+lane*Math.tan(bank);
+   if(Math.abs(lane)>13.25*width*cos(bank)-1.4||Math.abs(y-level)>.7)continue;
+   k.q=k.cutBase+i-c.start;k.cutT=null;k.wallSide=0;k.stall=0;
+   return true;
+ }
+ return false;
 }
 function steerKart(k,a,dt,drift){
  k.turn+=((a.s||0)-k.turn)*(1-Math.exp(-dt*(k.bot?10:!a.s||k.turn*a.s<0?22:15)));
@@ -664,25 +738,7 @@ function driveSpeed(k,a,dt,top,off){
 }
 function bypass(k,dt,input,drift=false){
  if(!shortcuts.length||k.air||k.fall)return false;
- if(k.cutT==null){
-   const i=trackIndex(k.q);
-   if(k.v<1)return false;
-   let best=Infinity,index=-1,progress=0;
-   for(let n=0;n<shortcuts.length;n++){
-     const c=shortcuts[n],delta=i-c.start;if(delta< -1||delta>3)continue;
-     const road=path[i],lane=(k.x-road.x)*cos(road.h)-(k.z-road.z)*sin(road.h);
-     if(lane*c.side<Math.min(4,dist(path[c.start],c.pts[0])*.40))continue;
-     for(let j=0;j<12;j++){
-       const p=c.pts[j],q=c.pts[j+1],dx=q.x-p.x,dz=q.z-p.z,len=Math.hypot(dx,dz)||1;
-       const t=((k.x-p.x)*dx+(k.z-p.z)*dz)/(len*len);
-       if(t<0||t>1||Math.abs(wrap(k.h-p.h))>.9)continue;
-       const d=Math.hypot(k.x-p.x-t*dx,k.z-p.z-t*dz);
-       if(d<best&&d<p.roadHalf*.79){index=n;progress=j+t;best=d}
-     }
-   }
-   if(index<0)return false;
-   k.cutIndex=index;k.cutT=progress;k.cutBase=k.q+shortcuts[index].start-i;k.cutLane=0;
- }
+ if(k.cutT==null&&!enterPath(k,trackIndex(k.q)))return false;
  const {start,end,pts}=shortcuts[k.cutIndex];
  const last=pts.length-1;let j=Math.min(last-1,Math.floor(k.cutT));
  if(k.bot){
@@ -703,6 +759,7 @@ function bypass(k,dt,input,drift=false){
  const edge=a.roadHalf+(pts[j+1].roadHalf-a.roadHalf)*u-1.1,over=Math.abs(d)-edge,side=Math.sign(d);
  if(over<-.75)k.wallSide=0;
  if(over>0){
+   if(sharedExit(k,shortcuts[k.cutIndex],j,a.y+(following.y-a.y)*u))return true;
    k.x-=side*cos(dir)*over;k.z+=side*sin(dir)*over;
    const outward=side*sin(k.h+k.slide-dir)*Math.sign(k.v);
    if(outward>0){if(outward*Math.abs(k.v)>1)wallStrike(k,side,dir);k.h=dir+(cos(k.h+k.slide-dir)<0?Math.PI:0)-k.slide;k.v*=1-.24*outward*outward}
@@ -1165,7 +1222,7 @@ function circuit(id,bowl){path=routePoints(id,bowl);N=path.length;
  boxes=bowl?Array.from({length:17},(_,i)=>({x:cos(i*TAU/8)*(i===16?0:i<8?48:23),z:sin(i*TAU/8)*(i===16?0:i<8?48:23)})):path.flatMap((p,i)=>!p.glideZone&&!p.gridZone&&!p.type&&i%30===15?[-7,0,7].map(d=>offset(p,d)):[]);
 }
 const islands=Array.from({length:4},(_,i)=>({x:32*cos(i*Math.PI/2+.38),z:32*sin(i*Math.PI/2+.38)}));
-function feature(i,id=W.id){if(path[i].glideZone||path[i].glideExit||path[i].gridZone||path[i].type||path[i].runway)return "";let n=(i+id*3)%45;return n===16?'pad':n===24?'gate':''}
+function feature(i,id=W.id){if(path[i].junction||path[i].glideZone||path[i].glideExit||path[i].gridZone||path[i].type||path[i].runway)return "";let n=(i+id*3)%45;return n===16?'pad':n===24?'gate':''}
 function featurePos(i){
  const p=path[i];if(feature(i)==='pad')return offset(p,((i+W.id)%3-1)*6);
  const sweep=Math.max(0,Math.min(7,12*p.width-3.8));
@@ -1314,7 +1371,11 @@ function step(dt,inputs){
  const previousX=k.x,previousZ=k.z;
  k.x+=sin(k.h+k.slide)*k.v*dt;k.z+=cos(k.h+k.slide)*k.v*dt;
  if(W.bowl){for(let a of islands){let d=dist(k,a);if(d<6&&d>.001){k.x=a.x+(k.x-a.x)*6.1/d;k.z=a.z+(k.z-a.z)*6.1/d;k.h+=.13;k.v*=.91}}let r=Math.hypot(k.x,k.z);if(r>70){k.x*=69/r;k.z*=69/r;k.h=angle(k,{x:0,z:0})+.4;k.v*=.65}}
- else{roadEdge(k,q);
+ else{if(p.junction&&enterPath(k,q)){
+   const c=shortcuts[k.cutIndex];k.q=k.cutBase+Math.floor((c.end-c.start)*k.cutT/(c.pts.length-1));
+   continue;
+ }
+ roadEdge(k,q);
  const dx=next.x-p.x,dz=next.z-p.z,len=Math.hypot(dx,dz)||1;
  const along=((k.x-p.x)*dx+(k.z-p.z)*dz)/len;
  const advance=((k.x-previousX)*dx+(k.z-previousZ)*dz)/len;
@@ -1787,7 +1848,7 @@ let [ground,accent,deep]=gardens[W.id],theme=colors[W.id],pt=(p,d,y)=>{d*=p.widt
          if(design===4){block(x,y+2,z,.28,2,.28,deep);orb(x,y+4.1,z,.55,.27,.55,ink,8,4)}
        }
      }
-     if(!junction&&(j===6||j===30||j===54)){
+     if(j===1||j===4||j===pts.length-6||j===pts.length-3||!junction&&(j===6||j===30||j===54)){
        const tip={...p,x:p.x+sin(p.h)*2.1,z:p.z+cos(p.h)*2.1};
        for(const side of [-1,1])quad(pt(p,.72*side,.24),pt(p,1.38*side,.24),pt(tip,.24*side,.24),pt(tip,0,.24),white);
      }
@@ -1825,7 +1886,13 @@ let [ground,accent,deep]=gardens[W.id],theme=colors[W.id],pt=(p,d,y)=>{d*=p.widt
  if(a.type==='loop')for(let s of [-1,1])strip(p,q,s*10.7,s*11.2,.065,.065,accent);
  if(j===0)strip(p,mix(.32),-.085,.085,.03,.03,'#c7c4cd');
  if(i===0&&j===0)for(let v=-12;v<12;v+=2)strip(p,mix(.16),v,v+2,.04,.04,v%4?white:dark);
- for(let s of [-1,1]){if((a.junction||0)&(s<0?1:2)){strip(p,q,s*12,s*13.4,.005,.005,roadFinishes[W.id][0]);continue}strip(p,q,s*11.6,s*11.8,.026,.026,white);if(i%2===0)strip(p,mix(.34),s*12.32,s*12.51,.265,.265,'#60fffc');let paint=roadFinishes[W.id][2],n=Math.max(2,Math.min(6,2*Math.round(dist(p,q)/9)));
+ for(let s of [-1,1]){if((a.junction||0)&(s<0?1:2)){strip(p,q,s*12,s*13.4,.005,.005,roadFinishes[W.id][0]);
+   if(!a.type){
+     groundFace(pt(p,s*13.4,-.05),pt(q,s*13.4,-.05),pt(q,s*27,-.42),pt(p,s*27,-.42));
+     groundFace(pt(p,s*27,-.42),pt(q,s*27,-.42),pt(q,s*48,-1),pt(p,s*48,-1));
+     groundFace(pt(p,s*48,-1),pt(q,s*48,-1),pt(q,s*55,-8.5),pt(p,s*55,-8.5));
+   }
+   continue}strip(p,q,s*11.6,s*11.8,.026,.026,white);if(i%2===0)strip(p,mix(.34),s*12.32,s*12.51,.265,.265,'#60fffc');let paint=roadFinishes[W.id][2],n=Math.max(2,Math.min(6,2*Math.round(dist(p,q)/9)));
  for(let m=0;m<n;m++){let u=mix(m/n),v=mix((m+1)/n),c=m%2?white:paint;strip(u,v,s*11.92,s*12.25,.035,.24,c);strip(u,v,s*12.25,s*13.4,.24,.21,c);strip(u,v,s*13.4,s*13.4,.21,-.08,deep)}
  if(railPlan()[i]===s||rails[i]===2){let d=s*13.25;
  strip(p,q,d,d,.52,1.14,'#68798d');strip(p,q,d,d-s*.09,.79,.92,'#cedfe7');strip(p,q,d,d+s*.27,1.14,1.14,white);
@@ -2198,7 +2265,7 @@ function gridWelcome(w,h){
 function draw(){
  let w=cv.clientWidth,h=cv.clientHeight;if(cv.width!==w||cv.height!==h){cv.width=w;cv.height=h}
  let k=W.k[me],id=W.bowl?8:W.id,theme=colors[id],F=Math.min(w*.86,h*.91),H=h*.42,head=k.h+k.slide*.52,cs=cos(head),sn=sin(head),back=9,high=(h*.77-H)*back/F;
- let district=districts[W.bowl?12:W.id][W.bowl?Math.floor((Math.atan2(k.z,k.x)+TAU)%TAU/TAU*5):Math.floor(Math.max(0,k.q)%N/(N/5))];if(!W.bowl){let here=segment(k).a,upcoming=Array.from({length:10},(_,j)=>path[trackIndex(k.q+j)]).find(a=>a.type);let branch=shortcuts.find(c=>(c.start-k.q%N+N)%N<=3);district=k.cutT!=null?shortcuts[k.cutIndex].name:branch?shortcuts.filter(c=>c.start===branch.start).map(c=>(c.side<0?'← ':'→ ')+c.name).join(' / '):k.assist?'Magnetic grip · '+(here.type==='screw'||here.magnet==='screw'?signatures[id]:'Sky loop'):here.type==='screw'?signatures[id]:k.fall?'Lost grip · rescue incoming':here.runway?(k.assist?'Loop charged · hold speed':'Magnet pad ahead'):here.type==='loop'?(k.assist?'Sky loop · charged':'Sky loop · losing speed'):k.air===2?'Wings out · glide':k.air?'Airborne':here.type?labels[here.type]:upcoming?labels[upcoming.type]+' ahead':district}if($('district').textContent!==district)$('district').textContent=district;artwork(W.bowl?12:W.id);
+ let district=districts[W.bowl?12:W.id][W.bowl?Math.floor((Math.atan2(k.z,k.x)+TAU)%TAU/TAU*5):Math.floor(Math.max(0,k.q)%N/(N/5))];if(!W.bowl){let here=segment(k).a,upcoming=Array.from({length:10},(_,j)=>path[trackIndex(k.q+j)]).find(a=>a.type);let branch=shortcuts.find(c=>(c.start-k.q%N+N)%N<=3);const current=k.cutT==null?null:shortcuts[k.cutIndex];district=current?(k.cutT>=current.merge.lo?'Merge ahead · '+current.name:current.name):branch?shortcuts.filter(c=>c.start===branch.start).map(c=>(c.side<0?'← ':'→ ')+c.name).join(' / '):k.assist?'Magnetic grip · '+(here.type==='screw'||here.magnet==='screw'?signatures[id]:'Sky loop'):here.type==='screw'?signatures[id]:k.fall?'Lost grip · rescue incoming':here.runway?(k.assist?'Loop charged · hold speed':'Magnet pad ahead'):here.type==='loop'?(k.assist?'Sky loop · charged':'Sky loop · losing speed'):k.air===2?'Wings out · glide':k.air?'Airborne':here.type?labels[here.type]:upcoming?labels[upcoming.type]+' ahead':district}if($('district').textContent!==district)$('district').textContent=district;artwork(W.bowl?12:W.id);
  if(race3D(k,w,h)){ctx.clearRect(0,0,w,h)}else{fxCamera={x:k.x-sn*back,y:high,z:k.z-cs*back,sn,cs,si:0,co:1,F,flat:true};vista(k,w,h,fxCamera);ctx.clearRect(0,0,w,h);
  if(!W.bowl&&!still.matches)skyVisitors(id,Math.max(W.time,0),(kind,a,e,yaw,r)=>{
    const rel=wrap(a-head),depth=310*cos(rel);if(depth<100)return;
@@ -2236,7 +2303,7 @@ function draw(){
    const z=local(a).z;if(z< -30||z>260)continue;
    strip(a,b,-1,1,roadFinishes[id][0]);floorStrip(a,b,-1,1,false);
    for(const side of [-1,1])if(!((a.junction||0)&(side<0?1:2))){strip(a,b,.98*side,1.02*side,j%2?'#fbebca':roadFinishes[id][2]);strip(a,b,.93*side,.95*side,'#fff4dd')}
-   if(!a.junction&&j%12===1){const mid={...a,x:(a.x+b.x)*.5,z:(a.z+b.z)*.5};
+   if(j===2||j===5||j===cut.pts.length-5||j===cut.pts.length-2||!a.junction&&j%12===1){const mid={...a,x:(a.x+b.x)*.5,z:(a.z+b.z)*.5};
      for(const side of [-1,1])for(let n=0;n<3;n++){
        let l=side*(.55-.15*n);const p={...a,x:a.x+(mid.x-a.x)*n/3,z:a.z+(mid.z-a.z)*n/3},q={...a,x:a.x+(mid.x-a.x)*(n+1)/3,z:a.z+(mid.z-a.z)*(n+1)/3};
        strip(p,q,l,l+side*.15,'#fff4dd');
@@ -2255,7 +2322,7 @@ function draw(){
  else strip(a,b,-2,2,i%2?'#ffda65':'#ec7560');
  if(a.magnet)add(a,"magnet",i);if(!W.bowl&&feature(i))add(featurePos(i),feature(i),i);
 
- if(i%3===0)for(let side of W.bowl?[1]:[-1,1])add(offset(a,W.bowl?0:side*16*(a.width||1)),'flag',i)}
+ if(i%3===0&&!a.junction)for(let side of W.bowl?[1]:[-1,1])add(offset(a,W.bowl?0:side*16*(a.width||1)),'flag',i)}
  if(!W.bowl)shortcutFloors();
  GPScenery.animated(venueScene,still.matches||$('subtle').checked?0:Math.max(0,W.time),height,(kind,x,y,z,h,roll)=>{
    const v=local({x,z});if(v.z>4&&v.z<280)objects.push({v,type:'landmark',o:{kind,h:h-head,roll,y:y-height(x,z)}});
