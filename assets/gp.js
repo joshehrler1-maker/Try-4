@@ -1178,8 +1178,14 @@ function hitsCourseHazard(k,i){
  return Math.hypot(Math.max(0,Math.abs(lateral)-2.72),Math.max(0,Math.abs(forward)-1.49))<1.1
 }
 function offset(p,d){return {x:p.x+cos(p.h)*d,z:p.z-sin(p.h)*d}}
+const GRID_INTRO=5,START_COUNT=3;
+function startSignal(time){
+ // Round away floating-point drift at whole-second boundaries.
+ const left=Math.ceil(-time-1e-8);
+ return left>START_COUNT?null:Math.max(0,left);
+}
 function begin(id,bowl,difficulty){
- circuit(id,bowl);W={id,bowl,difficulty,time:-3,shots:[],cool:boxes.map(()=>0),done:false,finish:null,round,k:Array.from({length:12},(_,i)=>{
+ circuit(id,bowl);W={id,bowl,difficulty,time:-(GRID_INTRO+START_COUNT),shots:[],cool:boxes.map(()=>0),done:false,finish:null,round,k:Array.from({length:12},(_,i)=>{
  let q=bowl?i*10:-1-i,p=path[(N+q)%N],pos=bowl?{x:p.x*.72,z:p.z*.72}:offset(p,gridLane(i)*p.width);
  return {...pos,h:bowl?angle(pos,{x:0,z:0}):p.h,v:0,slide:0,turn:0,q,score:0,boost:0,shield:0,stun:0,immune:0,charge:0,item:bowl?3:-1,mag:0,slot:i,d:grid[i]?.d??i%8,c:grid[i]?.c??(i*3)%8,bot:!grid[i],end:null,stall:0}})};
 }
@@ -1277,7 +1283,10 @@ function driftInput(k,a,dt,blocked){
 }
 function hopHeight(k){const t=(k.hop||0)/hopDuration;return 4*t*(1-t)*.84}
 function step(dt,inputs){
- if(W.done)return;W.time+=dt;while(W.fx?.length&&W.time-W.fx[0][1]>1.06)W.fx.shift();if(W.time<0)return;
+ if(W.done)return;
+ if(W.time<0&&W.time+dt<=1e-8){W.time+=dt;if(Math.abs(W.time)<1e-8)W.time=0;return}
+ if(W.time<0){dt+=W.time;W.time=0}
+ W.time+=dt;while(W.fx?.length&&W.time-W.fx[0][1]>1.06)W.fx.shift();if(W.time<0)return;
  for(let k of W.k){
  if(k.end!=null)continue;
  let q=trackIndex(k.q),p=path[q],next=path[(q+1)%N],a=inputs[k.slot]||{},top=W.bowl?37+k.c*.65:cruise(k.c);
@@ -1970,7 +1979,7 @@ function render(k,w,h){if(dead)return false;try{
  avg+=(dt*1000-avg)*.04;if(++frameCount%120===0)scale=lim(scale+(avg>23?-.12:avg<17.8?.06:0),.72,1);
  let ratio=Math.min(devicePixelRatio||1,[1,1.45,1.85,2.4][detail],Math.sqrt([420000,800000,1280000,2073600][detail]/(w*h)))*scale,X=Math.round(w*ratio),Y=Math.round(h*ratio);if(canvas.width!==X||canvas.height!==Y){canvas.width=X;canvas.height=Y}gl.viewport(0,0,X,Y);gl.clearColor(0,0,0,0);gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT);
  let follow=1-Math.exp(-dt*10),baseH=chassisBearing(k);const viewH=k.railT==null||k.fall?k.h+k.slide*.47:baseH+wrap(k.h+k.slide*.47-baseH)*cos(bankOf(k))*cos(poseRoad(k).pitch);heading+=wrap(viewH-heading)*follow;
-const speed=lim(k.v/MAX,0,1),subdued=calm(),intro=subdued?0:lim((-W.time-.35)/2.65,0,1),orbit=replay?.88:1.32*intro*intro;
+const speed=lim(k.v/MAX,0,1),subdued=calm(),intro=subdued?0:lim((-W.time-START_COUNT)/GRID_INTRO,0,1),orbit=replay?.88:1.32*intro*intro*(3-2*intro);
  const wet=weatherOn&&[8,9].includes(W.id)&&!W.bowl, mist=weatherOn&&[2,3,5,6,8,10].includes(W.id);
  gl.uniform3f(u.climate,wet?1:0,mist?.84:0,subdued?0:W.time%90);
  gl.uniform4f(u.driver,k.x,height(k.x,k.z)+poseRoad(k).y,k.z,k.h);
@@ -2174,6 +2183,18 @@ function atmosphere(k,w,h){
  }
  ctx.restore();
 }
+function gridWelcome(w,h){
+ const progress=lim((W.time+GRID_INTRO+START_COUNT)/GRID_INTRO,0,1);
+ const width=Math.min(w*.63,370),size=Math.min(width/10,h*.072,28),y=Math.max(74,h*.26);
+ ctx.save();ctx.translate(w/2,y);
+ if(!calm())ctx.globalAlpha=lim((1-progress)*6,0,1);
+ ctx.fillStyle='#09142ce6';ctx.beginPath();if(ctx.roundRect)ctx.roundRect(-width/2,-size*1.24,width,size*2.48,12);else ctx.rect(-width/2,-size*1.24,width,size*2.48);ctx.fill();
+ ctx.textAlign='center';ctx.textBaseline='middle';ctx.fillStyle='#8cfff0';
+ ctx.font='800 '+Math.max(10,size*.43)+'px system-ui';ctx.fillText('GET READY',0,-size*.64);
+ ctx.fillStyle='#fff';ctx.font='italic 900 '+size+'px system-ui';ctx.fillText(W.bowl?'Beacon Bowl':courses[W.id],0,size*.31,width-16);
+ if(!calm()){ctx.fillStyle='#ffd065';ctx.fillRect(-width*.4,size*1.14,width*.8*progress,3)}
+ ctx.restore();
+}
 function draw(){
  let w=cv.clientWidth,h=cv.clientHeight;if(cv.width!==w||cv.height!==h){cv.width=w;cv.height=h}
  let k=W.k[me],id=W.bowl?8:W.id,theme=colors[id],F=Math.min(w*.86,h*.91),H=h*.42,head=k.h+k.slide*.52,cs=cos(head),sn=sin(head),back=9,high=(h*.77-H)*back/F;
@@ -2266,7 +2287,7 @@ function draw(){
  }
  atmosphere(k,w,h);effects(k,w,h);
  let sc=W.bowl?.46:.035,mx=w-52,my=103;ctx.fillStyle='#16183399';ctx.beginPath();ctx.arc(mx,my,43,0,TAU);ctx.fill();ctx.strokeStyle='#fefefe99';ctx.lineWidth=3;ctx.beginPath();path.forEach(a=>ctx.lineTo(mx+a.x*sc,my+a.z*sc));ctx.closePath();ctx.stroke();for(const route of shortcuts){ctx.strokeStyle=roadFinishes[id][2];ctx.lineWidth=1.5;ctx.beginPath();route.pts.forEach(p=>ctx.lineTo(mx+p.x*sc,my+p.z*sc));ctx.stroke()}for(let a of [...W.k,k]){ctx.fillStyle=a===k?'#ffce47':'#293043';ctx.beginPath();ctx.arc(mx+a.x*sc,my+a.z*sc,a===k?4:2,0,TAU);ctx.fill()}
- $('hud').textContent=W.bowl?k.score+' hits · '+Math.ceil(90-Math.max(0,W.time))+'s':(order().indexOf(k)+1)+'/12 · Lap '+lim(1+Math.floor(k.q/N),1,3)+'/3 · '+Math.round(k.v/MPH)+' mph';$('use').textContent=items[k.item]||'Item';$('msg').textContent=W.time<0?Math.ceil(-W.time):W.time<.65?'GO!':k.end?'Finished':k.spinUntil?'Double spin':k.charge>.55?'Mini-turbo ready':k.driftSide?'Powerslide':k.hop>0?'Hop':'';
+ $('hud').textContent=W.bowl?k.score+' hits · '+Math.ceil(90-Math.max(0,W.time))+'s':(order().indexOf(k)+1)+'/12 · Lap '+lim(1+Math.floor(k.q/N),1,3)+'/3 · '+Math.round(k.v/MPH)+' mph';$('use').textContent=items[k.item]||'Item';const signal=startSignal(W.time);if(signal===null)gridWelcome(w,h);$('msg').textContent=signal===null?'':signal>0?signal:W.time<.65?'GO!':k.end?'Finished':k.spinUntil?'Double spin':k.charge>.55?'Mini-turbo ready':k.driftSide?'Powerslide':k.hop>0?'Hop':'';
 }
 for(let [id,list] of [['driver',names],['car',cars],['track',courses]])list.forEach((v,i)=>$(id).add(new Option(v,i)));
 // Display options stay local. Physics and multiplayer snapshots are independent of detail.
@@ -2347,7 +2368,7 @@ const say=s=>$('status').textContent=s,send=(c,m)=>{if(c?.open&&(c.dataChannel?.
 function lobby(){say('Room '+room+' · '+grid.filter(Boolean).length+' drivers · remaining seats use bots')}
 function exit(reason){endFilm();seq++;let p=peer;peer=null;clients.clear();up=null;guest=pending=connected=false;grid=[];inputs=[];me=0;old=null;show(false);p?.destroy();say(reason);$('start').disabled=false;$('driver').disabled=$('car').disabled=false}
 $('leave').onclick=$('quit').onclick=()=>exit('Event closed');
-function launch(){endFilm();begin(settings.id+round,settings.bowl,settings.level);show(true);lastNet=0}
+function launch(){endFilm();acc=0;prior=null;gridFrame=true;begin(settings.id+round,settings.bowl,settings.level);show(true);lastNet=0}
 $('start').onclick=()=>{if(mode>=2&&!peer)return;if(guest||pending||!ready||!bg.naturalWidth){say('Waiting for artwork or room');return}let format=val('eventMode'),id=val('track');grid[0]=choice();settings={id:format===1?id-id%4:id,bowl:format===2,cup:format===1,level:val('level')};points=Array(12).fill(0);round=0;launch()};
 function result(str){show(false);pitMixer.finish();$('heading').textContent='Standings';$('result').textContent=str;openPanel('setup',false);roomButtons()}
 function finish(){let sorted=order();sorted.forEach((k,i)=>points[k.slot]+=12-i);if(settings.cup&&round<3){round++;launch();return}
@@ -2370,10 +2391,13 @@ async function network(join){
  if(!active||m.id!==W.id||m.bowl!==W.bowl){mode=m.bowl?3:2;configure(false);circuit(m.id,m.bowl);show(true);old=null}else old=W;W=m;lastSnap=performance.now()})});
  }catch{fail()}}
 $('host').onclick=()=>network(false);$('join').onclick=()=>network(true);
-let prior=null;let prev=performance.now(),acc=0;
-function frame(now){requestAnimationFrame(frame);let dt=lim((now-prev)/1000,0,.12);prev=now;if(!active)return;
+let prior=null,gridFrame=false;let prev=performance.now(),acc=0;
+function frame(now){requestAnimationFrame(frame);let elapsed=Math.max(0,(now-prev)/1000),dt=Math.min(.12,elapsed);prev=now;if(!active)return;
  if(replay){playFilm(now);return}
- const drive=input();if(!guest){inputs[0]=drive;clients.forEach(i=>{if(now-stamp[i]>600)inputs[i]=null});acc+=dt;while(acc>=1/60){prior={path,k:W.k.map(a=>({x:a.x,z:a.z,h:a.h}))};step(1/60,inputs);queued=0;acc-=1/60}if(recordFinish(now))return;if(W.done){finish();return}}
+ const drive=input();if(!guest){inputs[0]=drive;clients.forEach(i=>{if(now-stamp[i]>600)inputs[i]=null});if(gridFrame){elapsed=dt=0;gridFrame=false}
+ // Use host wall time for the stationary intro and lights, even on slow renderers.
+ if(W.time<0){const waiting=Math.min(elapsed,-W.time);step(waiting,inputs);dt=Math.min(.12,elapsed-waiting)}
+ acc+=dt;while(acc>=1/60){prior={path,k:W.k.map(a=>({x:a.x,z:a.z,h:a.h}))};step(1/60,inputs);queued=0;acc-=1/60}if(W.time>=0&&recordFinish(now))return;if(W.done){finish();return}}
  if(now-lastNet>=(guest?30:48)){lastNet=now;if(guest){if(up?.open&&(up.dataChannel?.bufferedAmount||0)<64000){send(up,drive);queued=0}}else if(clients.size)all(JSON.parse(JSON.stringify(W,(k,v)=>typeof v==='number'?Math.round(v*1000)/1000:v)))}
  if(guest&&now-lastSnap>12000){exit('Host stopped responding');return}
  let from=guest?old:prior?.path===path?prior:null;if(from){let next=W,u=guest?lim((now-lastSnap)/54,0,1):acc*60;W={...next,k:next.k.map((a,i)=>{let b=from.k[i];if(dist(a,b)>15)return a;return {...a,x:b.x+(a.x-b.x)*u,z:b.z+(a.z-b.z)*u,h:b.h+wrap(a.h-b.h)*u}})};draw();W=next}else draw()}
@@ -2455,7 +2479,7 @@ const pitMixer=(()=>{
  document.addEventListener('visibilitychange',()=>state(active));window.addEventListener('pagehide',()=>state(false));
  function tick(){if(!active||!W||!enabled||!ac||ac.state!=='running'||document.hidden)return;
  let k=W.k[me];if(track!==path){track=path;last=0;lap=0;count=null;flags={}}
- let n=Math.max(0,Math.ceil(-W.time));if(count!==n&&W.time<.4)cue(n?'tick':'go');count=n;
+ let n=startSignal(W.time);if(n!==null&&count!==n&&W.time<.4)cue(n?'tick':'go');count=n;
  let l=Math.max(0,Math.floor(k.q/N));if(!W.bowl&&l>lap&&l<3)cue('lap');lap=l;
  let on=!!k.assist&&!k.air&&!k.fall&&k.end==null,base=98+.44*k.v+22*(1-cos(poseRoad(k).pitch)*cos(bankOf(k)));
  if(on!==locked){for(let {o,ratio} of tones){let f=o.frequency;f.cancelScheduledValues(ac.currentTime);f.setValueAtTime((on?360:base)*ratio,ac.currentTime);smooth(f,(on?base:58)*ratio,.07)}smooth(field.gain,on?.19:0,on?.022:.045);locked=on}
