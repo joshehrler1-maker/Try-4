@@ -3440,6 +3440,9 @@ function castPreview(){
 $('driver').addEventListener('change',()=>{$('voiceNote').textContent=names[val('driver')]+' · recorded reactions';castPreview()});
 let nextFace=0,castFrame=0;
 function drawCast(now){if(panel==='setup'&&!active){if(now>=nextFace){castPreview();nextFace=now+40}castFrame=requestAnimationFrame(drawCast)}}
+$('fields').insertAdjacentHTML('afterend','<div id="voiceBar"><canvas id="castFace" width="144" height="144" aria-hidden="true"></canvas><div><button id="hearDriver">Hear driver</button> <span id="voiceNote" role="status">Recorded race reactions</span></div></div>');
+$('studio').insertAdjacentHTML('beforebegin','<label><input type="checkbox" id="racerVoices" checked> Racer voices · with Sound on</label><details><summary>Racer voice credits</summary><p>Recorded performances from <a href="https://lpc.opengameart.org/content/voiceover-pack-40-lines">Kenney.nl</a>, <a href="https://opengameart.org/content/female-rpg-voice-starter-pack">cicifyre</a> and <a href="https://opengameart.org/content/voice-clip-pack-male-adventurer-rpg">Brandon Song</a> (CC0). Edited for timing, level and pitch. Some racers share performers.</p></details>');
+document.head.insertAdjacentHTML('beforeend','<style>#voiceBar{display:flex;align-items:center;gap:12px;margin:8px 0}#castFace{width:64px;height:64px;flex:none}#voiceNote{color:#a6e8ef;font-size:12px;display:block;margin:4px 0}#racerVoices{width:auto}</style>');
 const pitSounds=(()=>{
 const bell=(f,t=0,d=.45,v=.35)=>['bell',t,d,f,f*.998,v],bass=(f=135,d=.22,v=.7,t=0)=>['body',t,d,f,48,v],air=(f,g,d=.32,v=.42,t=0)=>['air',t,d,f,g,v],zap=(f,g,d=.28,t=0,v=.48)=>['reed',t,d,f,g,v],chord=(notes,step=.06,d=.36)=>notes.map((f,j)=>bell(f,j*step,d)),glass=()=>[bell(1175,0,.44),bell(1760,.045,.42,.23),bell(2349,.08,.35,.16)],crack=()=>air(3700,900,.085,.65);
 const patches={
@@ -3474,9 +3477,6 @@ function pcm(key,rate=24000){
 }
 return {pcm,keys:Object.keys(patches)}
 })();
-$('fields').insertAdjacentHTML('afterend','<div id="voiceBar"><canvas id="castFace" width="144" height="144" aria-hidden="true"></canvas><div><button id="hearDriver">Hear driver</button> <span id="voiceNote" role="status">Recorded race reactions</span></div></div>');
-$('studio').insertAdjacentHTML('beforebegin','<label><input type="checkbox" id="racerVoices" checked> Racer voices · with Sound on</label><details><summary>Racer voice credits</summary><p>Recorded performances from <a href="https://lpc.opengameart.org/content/voiceover-pack-40-lines">Kenney.nl</a>, <a href="https://opengameart.org/content/female-rpg-voice-starter-pack">cicifyre</a> and <a href="https://opengameart.org/content/voice-clip-pack-male-adventurer-rpg">Brandon Song</a> (CC0). Edited for timing, level and pitch. Some racers share performers.</p></details>');
-document.head.insertAdjacentHTML('beforeend','<style>#voiceBar{display:flex;align-items:center;gap:12px;margin:8px 0}#castFace{width:64px;height:64px;flex:none}#voiceNote{color:#a6e8ef;font-size:12px;display:block;margin:4px 0}#racerVoices{width:auto}</style>');
 const pitMixer=(()=>{
  let echo,crowd,rival,rivalGain,panNode;let field,tones,locked=false;let ac,master,bus,engine,motor,wind,tyres,enabled=false,track=null,last=0,count=null,lap=0,flags={},version=0,preview=false;
  const buffers=new Map(),voices=new Set(),volume=$('mixVolume');
