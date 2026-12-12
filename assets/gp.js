@@ -349,7 +349,7 @@ function roundEdges(line){
    let changed=false;
    for(let n=0;n<line.length;n++){
      const i=pass%2?n:line.length-1-n,a=line[i],b=line[(i+1)%line.length];
-     if(stunt(a)||stunt(b))continue;
+     if(stunt(a)||stunt(b)||a.magnet||b.magnet)continue;
      const delta=wrap(b.h-a.h),limit=.52*dist(a,b)/(13.5*Math.max(a.width,b.width));
      if(Math.abs(delta)<=limit+1e-6)continue;
      const correction=delta-Math.sign(delta)*limit;
@@ -535,6 +535,14 @@ function routePoints(id,bowl){const N=bowl?120:360;
  }
  addCircuitRamp(circuitPoints,id);
  shapeGroundTurns(circuitPoints,id);
+ // Align the final magnet strip to the actual entry tangent. A straight approach
+ // must not acquire a steering error simply by crossing the seam.
+ for(let i=1;i<circuitPoints.length;i++){
+   const p=circuitPoints[i],m=circuitPoints[i-1];
+   if(!m.magnet||!stunt(p))continue;
+   const h=p.rail??angle(m,p),len=dist(m,p);
+   m.x=p.x-len*sin(h);m.z=p.z-len*cos(h);m.rail=p.rail=h;
+ }
  return circuitPoints;
 }
 const signatures=["Pendulum Spiral","Petal Ribbon","Regatta Wake","Prism Helix","Piston Twist","Scarab Ascent","Avalanche Curl","Fiddlehead Spin","Gale Roll","Voltage Coil","Crown Gyre","Orbital Transfer"];
@@ -896,7 +904,7 @@ function segment(k){let i=trackIndex(k.q??0),a=path[i],b=path[(i+1)%N],dx=b.x-a.
 function poseRoad(k){if(k.cutT!=null){const pts=shortcuts[k.cutIndex].pts,j=Math.min(pts.length-2,Math.floor(k.cutT)),a=pts[j],b=pts[j+1];return {y:a.y+(b.y-a.y)*(k.cutT-j),pitch:Math.atan2(b.y-a.y,dist(a,b))}}if(k.fall)return {y:k.dropY,pitch:k.dropPitch};let {a,b,t}=segment(k),y=a.lip?0:a.y||0,Y=b.y||0;
  if(stunt(a)&&k.railT!=null){
    const roll=(a.bank||0)+wrap((b.bank||0)-(a.bank||0))*t;
-   return {y:y+(Y-y)*t+k.lane*sin(roll),pitch:a.type==='loop'?a.pitch+wrap((b.pitch||0)-a.pitch)*t:Math.atan2(Y-y,dist(a,b))};
+   return {y:y+(Y-y)*t+k.lane*sin(roll),pitch:(a.pitch||0)+wrap((b.pitch||0)-(a.pitch||0))*t};
  }
  let lane=(k.x-a.x)*cos(a.h)-(k.z-a.z)*sin(a.h);return {y:k.air?k.airY:y+(Y-y)*t+lane*Math.tan(a.type==="screw"?0:bankOf(k)),pitch:k.air?Math.atan2(k.vy,Math.max(35,k.v))*.45:a.type==='loop'?a.pitch+wrap((b.pitch||0)-a.pitch)*t:Math.atan2(Y-y,dist(a,b))}}
 function specials(k,dt){
@@ -915,17 +923,38 @@ function chassisBearing(k){
  if(k.railT==null||k.fall)return k.h;
  const {a,b,t}=segment(k);return a.h+wrap(b.h-a.h)*t;
 }
-function stuntDrive(k,dt){
+// Keep position, wheel contact and camera roll at the same instant on
+// both the local 60 Hz simulation and slower multiplayer snapshots.
+function tweenKart(b,a,u){
+ if(!b||dist(a,b)>15)return a;
+ const h=b.h+wrap(a.h-b.h)*u;
+ if(a.railT!=null||b.railT!=null){
+   if(a.fall||b.fall||a.railT==null||b.railT==null||Math.abs(a.q-b.q)>3)return a;
+   const r=b.railT+(a.q-b.q+a.railT-b.railT)*u,n=Math.floor(r);
+   const k={...a,h,q:b.q+n,railT:r-n,lane:b.lane+(a.lane-b.lane)*u};
+   const {a:p,b:q,t}=segment(k);
+   if(!stunt(p))return a;
+   const bearing=p.h+wrap(q.h-p.h)*t,side=k.lane*cos(bankOf(k));
+   k.x=p.x+(q.x-p.x)*t+cos(bearing)*side;
+   k.z=p.z+(q.z-p.z)*t-sin(bearing)*side;
+   return k
+ }
+ return {...a,x:b.x+(a.x-b.x)*u,z:b.z+(a.z-b.z)*u,h}
+}
+function stuntDrive(k,dt,carry=0){
  let {a,b,t}=segment(k);
  if(k.railT==null){
+   if(carry>0)t=0;
    k.railT=t;k.retry=k.q-1;
    while(stunt(path[trackIndex(k.retry)]))k.retry--;
    k.lane=(k.x-a.x-(b.x-a.x)*t)*cos(a.h)-(k.z-a.z-(b.z-a.z)*t)*sin(a.h);
  }
  // Integrate the ordinary driving velocity in longitudinal and lateral surface coordinates.
  const bearing=a.h+wrap(b.h-a.h)*t,relative=wrap(k.h+k.slide-bearing);
+ // Transport the chassis in the rotating track frame, without changing
+ // player yaw relative to the road or applying any lane correction.
  k.lane+=sin(relative)*k.v*dt;
- let travel=cos(relative)*k.v*dt;
+ let travel=carry+cos(relative)*k.v*dt;
  while(Math.abs(travel)>1e-8){
    const len=Math.max(.001,Math.hypot(dist(a,b),(b.y||0)-(a.y||0)));
    const forward=travel>0,available=len*(forward?1-k.railT:k.railT);
@@ -935,6 +964,7 @@ function stuntDrive(k,dt){
    k.q+=forward?1:-1;
    a=path[trackIndex(k.q)];b=path[trackIndex(k.q+1)];
    if(!stunt(a)){
+     k.h+=wrap(exitPoint.h-bearing);
      const p=offset(exitPoint,k.lane);
      k.x=p.x+sin(exitPoint.h)*travel;k.z=p.z+cos(exitPoint.h)*travel;
      k.railT=null;k.assist=0;k.stall=0;return;
@@ -942,6 +972,7 @@ function stuntDrive(k,dt){
    k.railT=forward?0:1;
  }
  t=k.railT;const h=a.h+wrap(b.h-a.h)*t,roll=(a.bank||0)+wrap((b.bank||0)-(a.bank||0))*t;
+ k.h+=wrap(h-bearing);
  k.x=a.x+(b.x-a.x)*t+cos(h)*k.lane*cos(roll);
  k.z=a.z+(b.z-a.z)*t-sin(h)*k.lane*cos(roll);k.stall=0;
  if(Math.abs(k.lane)>13.4*(a.width+(b.width-a.width)*t)||(!k.assist&&cos(poseRoad(k).pitch)*cos(roll)<0)){
@@ -1304,7 +1335,13 @@ const GPScenery = (() => {
 let venueScene={pieces:[],rail:[]};
 function circuit(id,bowl){path=routePoints(id,bowl);N=path.length;
  path.forEach((p,i)=>p.h=p.rail??angle(path[(i+N-1)%N],path[(i+1)%N]));
- if(!bowl)roundEdges(path);
+ if(!bowl){
+   roundEdges(path);
+   for(let i=0;i<N;i++)if(path[i].type==='screw'){
+     const p=path[i-1],q=path[i+1];
+     path[i].pitch=Math.atan2((q.y||0)-(p.y||0),dist(p,path[i])+dist(path[i],q))
+   }
+ }
  makeCut(id,bowl);
  // Reserve room for the full road width, including the outside of the longest detour.
  let extent=1;
@@ -1526,9 +1563,15 @@ function step(dt,inputs){
  if(!k.boost)k.jet=0;if(a.u){fire(k);if(!k.bot)a.u=false}
  if(k.fall){recoverFall(k,dt);continue}
  const onStunt=stunt(p);
- if(!onStunt)k.assist=p.magnet&&!k.air&&Math.abs((k.x-p.x)*cos(p.h)-(k.z-p.z)*sin(p.h))<=12*p.width?1:0;
+ if(!onStunt){
+   if(!p.magnet||k.air)k.assist=0;
+   else if(!k.assist){
+     const u=segment(k).t;
+     if(Math.abs((k.x-p.x)*cos(p.h)-(k.z-p.z)*sin(p.h))<=12*(p.width+(next.width-p.width)*u))k.assist=1;
+   }
+ }
  if(k.bot&&onStunt){
-   const targetHeading=p.h+wrap(path[(q+2)%N].h-p.h)*.7;
+   const targetHeading=k.railT==null?p.h:chassisBearing(k);
    a.s=lim(2.8*wrap(targetHeading-k.h)-.14*(k.railT==null?0:k.lane),-1,1);
  }
  specials(k,dt);const drift=driftInput(k,a,dt,k.air);if(bypass(k,dt,a,drift)){collectBranch(k);continue}
@@ -1553,7 +1596,7 @@ function step(dt,inputs){
  }else k.stall+=dt;
  if(advance<0&&along<-.15&&dist(k,p)<Math.max(24,18*(p.width||1))){
    k.q--;k.stall=0;
- }else if(advance>0&&along>=len&&dist(k,next)<Math.max(24,18*(next.width||1))){k.q++;k.stall=0;if(next.lip){emitFX("launch",11,k);k.air=next.type==='glider'?2:1;k.airY=next.y;k.vy=k.air===2?19:12;if(k.air===2)k.boost=1.1}}
+ }else if(advance>0&&along>=len&&dist(k,next)<Math.max(24,18*(next.width||1))){k.q++;k.stall=0;if(stunt(next)&&!k.air)stuntDrive(k,0,Math.max(0,along-len));if(next.lip){emitFX("launch",11,k);k.air=next.type==='glider'?2:1;k.airY=next.y;k.vy=k.air===2?19:12;if(k.air===2)k.boost=1.1}}
  else if(dist(k,p)>Math.max(50,dist(p,next)+24)||k.stall>7){Object.assign(k,{x:p.x,z:p.z,h:angle(p,next),v:4,stall:0,air:0,airY:0})}
  markLap(k);if(k.q>=(W.trial?1:3)*N){k.end=W.time;W.finish??=W.time;if(!k.bot)W.playerFinish??=W.time}}
  if(!W.bowl&&!k.air)for(let i of [q,(q+1)%N]){let kind=feature(i);if(kind&&(kind==='gate'?hitsCourseHazard(k,i):dist(k,featurePos(i))<3)){if(kind==='pad')k.boost=Math.max(k.boost,.85);else if(!k.immune&&!k.shield){emitFX("bump",13,k);k.v*=.57;k.immune=1;k.stun=.28}}}
@@ -2342,7 +2385,7 @@ let [ground,accent,deep]=gardens[W.id],theme=colors[W.id],pt=(p,d,y)=>{d*=p.widt
  if(W.bowl){block(0,-.24,0,76,.20,76,'#666981');for(let a of islands){block(a.x,1,a.z,4,1,4,dark,.94);block(a.x,5,a.z,2,4,2,white,.65);block(a.x,9,a.z,1.65,.8,1.65,gold);block(a.x,10.4,a.z,2,.65,2,'#dd475b',.1)}}
  let roadMetres=0;
  for(let i=0;i<N;i++){let a=path[i],b=path[(i+1)%N];let strip=(a,b,l,r,y,t,c)=>quad(pt(a,l,y),pt(a,r,t),pt(b,r,t),pt(b,l,y),c);
- let cuts=W.bowl?3:1;for(let j=0;j<cuts;j++){let mix=u=>({width:(a.width||1)+((b.width||1)-(a.width||1))*u,bank:(a.bank||0)+wrap((b.bank||0)-(a.bank||0))*u,y:(a.lip?0:a.y||0)*(1-u)+(b.y||0)*u,pitch:(a.pitch||0)+wrap((b.pitch||0)-(a.pitch||0))*u,x:a.x+(b.x-a.x)*u,z:a.z+(b.z-a.z)*u,h:a.h+wrap(b.h-a.h)*u}),p=mix(j/cuts),q=mix((j+1)/cuts);
+ let cuts=W.bowl?3:a.type==='screw'?Math.max(1,Math.ceil(Math.abs(wrap((b.bank||0)-(a.bank||0)))/.105)):1;for(let j=0;j<cuts;j++){let sampleRoad=u=>({width:(a.width||1)+((b.width||1)-(a.width||1))*u,bank:(a.bank||0)+wrap((b.bank||0)-(a.bank||0))*u,y:(a.lip?0:a.y||0)*(1-u)+(b.y||0)*u,pitch:(a.pitch||0)+wrap((b.pitch||0)-(a.pitch||0))*u,x:a.x+(b.x-a.x)*u,z:a.z+(b.z-a.z)*u,h:a.h+wrap(b.h-a.h)*u}),mix=f=>sampleRoad((j+f)/cuts),p=mix(0),q=mix(1);
  if(!W.bowl){const length=Math.hypot(dist(p,q),q.y-p.y),from=roadMetres%10/10;
  for(let v=-12;v<12;v+=4){
    if(a.pad&&!a.lip)strip(p,q,v,v+4,0,0,a.type==='glider'?aqua:gold);
@@ -3510,10 +3553,10 @@ function frame(now){requestAnimationFrame(frame);let elapsed=Math.max(0,(now-pre
  const drive=input();if(!guest){inputs[0]=drive;clients.forEach(i=>{if(now-stamp[i]>600)inputs[i]=null});if(gridFrame){elapsed=dt=0;gridFrame=false}
  // Use host wall time for the stationary intro and lights, even on slow renderers.
  if(W.time<0){const waiting=Math.min(elapsed,-W.time);step(waiting,inputs);dt=Math.min(.12,elapsed-waiting)}
- acc+=dt;while(acc>=1/60){prior={path,k:W.k.map(a=>({x:a.x,z:a.z,h:a.h}))};step(1/60,inputs);watchLap();queued=0;acc-=1/60}if(W.time>=0&&recordFinish(now))return;if(W.done){finish();return}}
+ acc+=dt;while(acc>=1/60){prior={path,k:W.k.map(a=>({x:a.x,z:a.z,h:a.h,q:a.q,railT:a.railT,lane:a.lane,fall:a.fall}))};step(1/60,inputs);watchLap();queued=0;acc-=1/60}if(W.time>=0&&recordFinish(now))return;if(W.done){finish();return}}
  if(now-lastNet>=(guest?30:48)){lastNet=now;if(guest){if(up?.open&&(up.dataChannel?.bufferedAmount||0)<64000){send(up,drive);queued=0}}else if(clients.size)all(JSON.parse(JSON.stringify(W,(k,v)=>typeof v==='number'?Math.round(v*1000)/1000:v)))}
  if(guest&&now-lastSnap>12000){exit('Host stopped responding');return}
- let from=guest?old:prior?.path===path?prior:null;if(from){let next=W,u=guest?lim((now-lastSnap)/54,0,1):acc*60;W={...next,k:next.k.map((a,i)=>{let b=from.k[i];if(dist(a,b)>15)return a;return {...a,x:b.x+(a.x-b.x)*u,z:b.z+(a.z-b.z)*u,h:b.h+wrap(a.h-b.h)*u}})};draw();W=next}else draw()}
+ let from=guest?old:prior?.path===path?prior:null;if(from){let next=W,u=guest?lim((now-lastSnap)/54,0,1):acc*60;W={...next,k:next.k.map((a,i)=>{let b=from.k[i];return tweenKart(b,a,u)})};draw();W=next}else draw()}
 requestAnimationFrame(frame);
 
 // Patch layers: material, onset, decay length, initial and final frequency, level.

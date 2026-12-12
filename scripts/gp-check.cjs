@@ -1,5 +1,52 @@
 const fs=require('fs'),assert=require('assert');new Function('assert',fs.readFileSync('assets/gp.js','utf8').split('const $=')[0]+`
 
+
+// Full-speed magnet entries, off-centre travel and roll interpolation for human controls.
+for(let id=0;id<12;id++){
+ begin(id,false,2);
+ const starter=W.k[0];
+ for(const type of ['loop','screw']){
+   const j=path.findIndex(p=>p.magnet===type),pad=path[j];
+   for(let c=0;c<8;c++)for(const lane of [-7,0,7]){
+     const k={...starter,...offset(pad,lane),c,q:j,h:pad.h,bot:false,v:MAX,boost:20};
+     W.k=[k];W.time=1;W.done=false;
+     let inverted=false,frames=0;
+     while((k.q===j||path[k.q].type===type)&&frames++<1100){
+       const prev={...k};step(1/60,[{g:1}]);
+       assert(!k.fall&&!k.wallHits&&k.v>=MAX-.001,'unstable '+id+' '+type+' '+c);
+       if(k.railT==null)continue;
+       assert(k.assist&&Math.abs(k.lane-lane)<.01,'lane drift '+id+' '+type+' '+k.lane);
+       if(cos(poseRoad(k).pitch)*cos(bankOf(k))<-.98)inverted=true;
+       if(prev.railT!=null){
+         const mid=tweenKart(prev,k,.5);
+         assert(Math.abs(raceProgress(mid)-(raceProgress(k)+raceProgress(prev))*.5)<.0001);
+         assert(Number.isFinite(poseRoad(mid).y)&&Math.abs(wrap(bankOf(mid)-bankOf(prev)))<.15)
+       }
+     }
+     assert(inverted&&frames<1100&&k.railT==null&&!k.assist&&k.q>j+1,'incomplete '+type);
+   }
+ }
+}
+
+// At the crown, left/right still operate in road coordinates, including reverse.
+for(let id=0;id<12;id++){
+ begin(id,false,1);const driver=W.k[0];
+ for(const type of ['loop','screw']){
+   const i=path.findIndex(p=>p.type===type&&cos(p.pitch||0)*cos(p.bank||0)<-.97);
+   assert(i>0);
+   for(const side of [-1,1]){
+     const k={...driver,...offset(path[i],0),q:i,h:path[i].h,v:65,bot:false,assist:1};
+     W.k=[k];W.time=1;W.done=false;
+     for(let n=0;n<15;n++)step(1/60,[{g:1,s:side}]);
+     assert(k.lane*side>.2&&wrap(k.h-chassisBearing(k))*side>0&&!k.fall,'inverted input');
+     k.turn=k.slide=0;k.h=chassisBearing(k);k.v=2;
+     const before=raceProgress(k);
+     for(let n=0;n<24;n++)step(1/60,[{b:true}]);
+     assert(k.v<0&&raceProgress(k)<before&&!k.fall&&k.assist,'reverse');
+   }
+ }
+}
+
 // Cycle all driver/chassis pairings across the calendar. The driver is cosmetic.
 for(let id=0;id<courses.length;id++){
  begin(id,false,2);
@@ -227,7 +274,7 @@ assert(ordinary&&loops&&screws);return {ordinary,loops,screws}`)(assert);
  const source=fs.readFileSync('assets/gp.js','utf8');
 {
  const deck=source.slice(source.indexOf(' // [id,time,kind,item'),source.indexOf(' function react(a,kind)'));
- const {nextCheer,voiceCue}=new Function('W','me','dist',deck+'return {nextCheer,voiceCue}')({time:1,k:[{slot:0},{slot:1}]},0,()=>1);
+ const {nextCheer,voiceCue}=new Function('W','me','dist','const castLines=new Map();'+deck+'return {nextCheer,voiceCue}')({time:1,k:[{slot:0},{slot:1}]},0,()=>1);
  for(let d=0;d<8;d++)for(const kind of ['pass','strike']){
    let last=-1;
    for(let r=0;r<10;r++){
