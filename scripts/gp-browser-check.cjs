@@ -38,7 +38,9 @@ await p.evaluate(()=>{$('driver').selectedIndex=0;openPanel('title',false)});
      await p.evaluate(d=>{let a=W.k[me];a.d=d;emitFX('pass',-1,a,1)},d);
      await p.waitForFunction(d=>pitMixer.status().recording===d&&pitMixer.status().take===cheers[d].clip,d,{polling:10,timeout:7500})
    }
-   await p.tap('#sound');await p.tap('#musicRace');
+   await p.evaluate(()=>{calling={}});await p.tap('#sound');
+   assert(await p.evaluate(()=>calling===null),'muting should stop commentary');
+   await p.tap('#musicRace');
    assert(await p.evaluate(()=>!pitMixer.status().enabled&&!musicOn&&music.paused));
  }
  await p.tap('#quit')}else assert(await p.locator('#start').isDisabled());await p.tap('#setupPanel [data-back]');await p.tap('#fleetPanel [data-back]');await p.waitForSelector('#eventsPanel')}
@@ -50,6 +52,7 @@ let host=pages[0];await host.tap('#host');await host.waitForFunction(()=>!pendin
  console.log('quick seat',await p.evaluate(()=>[peer.id,room,me,guest,connected,$('status').textContent]));
 }
 await last.waitForFunction(()=>connected&&me===1,null,{polling:50});
+assert.equal(await host.evaluate(()=>room),await last.evaluate(()=>room),'Quick Match split rooms');
 await host.evaluate(()=>$('start').click());await last.waitForFunction(()=>active);
 await last.evaluate(()=>{window.dropped=up;up.close()});
 await last.waitForFunction(()=>active&&up&&up!==window.dropped&&up.open&&me===1&&!W.k[1].bot);
@@ -83,6 +86,13 @@ await host.emulateMedia({reducedMotion:'no-preference'});for(let id of [0,1,11,1
  const k=W.k[0];W.time=0;watchLap();k.v=90;k.boost=1;draw();if($('speedPod').hidden||+$('speedMPH').textContent!==Math.round(90/MPH)||$('chargeLabel').textContent!=='BOOST')throw Error('race instruments');W.time=75;k.q=N;markLap(k);k.end=75;watchLap();finish();
  if($('gpCeremony').hidden||tour.xp<40||tour.times['trial'+W.id]!==75)throw Error('trial record');
  $('start').click();W.time=.05;if(!ghostPose())throw Error('ghost load');
+ const ghostKey='gp.ghost.'+W.id;
+ const savedGhost=JSON.parse(localStorage.getItem(ghostKey));
+ localStorage.setItem(ghostKey,JSON.stringify({...savedGhost,layout:'old-layout'}));
+ resetTiming();if(ghostPose())throw Error('ghost from changed track');
+ watchLap();W.time=80;W.k[0].q=N;markLap(W.k[0]);watchLap();
+ if(tour.times['trial'+W.id]!==75||JSON.parse(localStorage.getItem(ghostKey)).time!==80)throw Error('ghost replacement or record lost');
+ localStorage.setItem(ghostKey,JSON.stringify(savedGhost));$('start').click();W.time=.05;
  tour.xp=120;clubSummary();$('gpVariant').click();$('gpPaint').selectedIndex=1;$('gpPaint').onchange();draw();
  if(!tour.special||tour.paint!==1||$('gp-depth').hidden||$('gp-depth').getContext('webgl').getError())throw Error('garage');
  exit('test');openPanel('fleet',false);pick(1);$('kitrim').selectedIndex=2;$('kitrim').onchange();pick(4);if($('kitrim').selectedIndex)throw Error('rim leaked');pick(1);if($('kitrim').selectedIndex!==2||JSON.parse(localStorage.getItem('gp.club.v1')).kits[1].rim!==2)throw Error('garage save');
