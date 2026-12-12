@@ -3150,6 +3150,15 @@ async function network(join,pool=-1,attempt=0){
    const key=c.metadata?.ticket;
    if(!live()||join||typeof key!=='string'||key.length!==36){c.close();return}
    const reserved=seats.get(key);
+   // A returning driver's new channel may open before the old close reaches the host.
+   // Replace only that same peer's reserved channel; ignore its late close notification.
+   if(active&&reserved!=null){
+     for(const [oldLink,slot] of clients){
+       if(slot!==reserved||oldLink.peer!==c.peer||oldLink.metadata?.ticket!==key)continue;
+       clients.delete(oldLink);grid[slot]=null;inputs[slot]=null;W.k[slot].bot=true;
+       oldLink.close()
+     }
+   }
    if(active&&reserved==null||[...clients.values()].includes(reserved)||clients.size>=11){
      c.on('open',()=>{send(c,{busy:true});setTimeout(()=>c.close(),400)});return
    }
@@ -3187,6 +3196,7 @@ async function network(join,pool=-1,attempt=0){
      if(++attempts>3)return fail();
      say('Reconnecting…');setTimeout(connectSeat,650*attempts)
    }
+   if(connected)setTimeout(()=>{if(live()&&up===link&&attempts&&active){lost();link.close()}},3200);
    link.on('open',()=>send(link,choice()));link.on('error',lost);link.on('close',lost);
    link.on('data',m=>{
      if(!live()||up!==link||!m)return;
