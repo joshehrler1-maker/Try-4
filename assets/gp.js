@@ -1130,7 +1130,7 @@ function circuit(id,bowl){path=routePoints(id,bowl);N=path.length;
  }
  venueScene=bowl?{pieces:[],rail:[]}:GPScenery.layout(id,path,shortcuts);decorate(bowl?12:id,bowl);landscape(id,bowl);
  if(!bowl){for(let a of scenery){let p=path[a.index],r=a.ht*.51;for(let n=0;!clearSite(a,r)&&n<100;n++)Object.assign(a,offset(p,(n%2?-1:1)*(18+r+Math.floor(n/2)*4)))}
- for(let z=0;z<5;z++){for(let i=Math.ceil(N*z/5)+4;i<N*(z+1)/5;i++){let p=path[i];if(p.type)continue;let a=offset(p,z%2?-29:29);if(clearSite(a,13)){exhibits.push({...a,kind:'mural',size:24,r:13,i});break}}}}
+ for(let z=0;z<5;z++){for(let i=Math.ceil(N*z/5)+4;i<N*(z+1)/5;i++){let p=path[i];if(p.type)continue;const a=[1,-1].flatMap(sign=>[17,30,44].map(gap=>offset(p,sign*(z%2?-1:1)*(13.5*p.width+gap)))).find(site=>clearSite(site,13)&&exhibits.every(e=>dist(site,e)>13+(e.r||8)));if(a){exhibits.push({...a,kind:'mural',size:24,r:13,i});break}}}}
  if(!bowl){placeShops(id);placePromenade(id);
    for(let i=0;i<N;i++){
      // Feature layout is deterministic; circuit() runs before the new race state is assigned.
