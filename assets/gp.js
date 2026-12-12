@@ -1654,14 +1654,14 @@ const cast=[
 ];
 // Distinct voice takes and gestures for an overtake, in driver order.
 const cheers=[
- {clip:3,tag:'Yeah!',motion:(f,w)=>[.96*w,.13*f,.06*w,.06*f]},
- {clip:5,tag:'So much better!',motion:(f,w)=>[.21*w,-.82*f,-.08*f,.10*f]},
- {clip:1,tag:'Go, go, go!',motion:(f,w)=>[.12*f,.16*f,.17*w,-.06*w]},
- {clip:4,tag:'Go!',motion:(f,w,t)=>[.66*f,.37*f*sin(t*TAU*2),.11*w,.08*w]},
- {clip:6,tag:'Hurry up!',motion:(f,w)=>[.48*w,.66*f,.04*w,.14*f]},
- {clip:5,tag:'Thank you!',motion:(f,w)=>[.57*w,-.18*f,.18*w,.13*w]},
- {clip:3,tag:'Ha!',motion:(f,w)=>[.94*f,-.32*f,-.10*f,.10*f]},
- {clip:5,tag:"And that's how it's done!",motion:(f,w,t)=>[.82*f,.49*f*sin(t*TAU),.08*w,.14*w]}
+ {motion:(f,w)=>[.96*w,.13*f,.06*w,.06*f]},
+ {motion:(f,w)=>[.21*w,-.82*f,-.08*f,.10*f]},
+ {motion:(f,w)=>[.12*f,.16*f,.17*w,-.06*w]},
+ {motion:(f,w,t)=>[.66*f,.37*f*sin(t*TAU*2),.11*w,.08*w]},
+ {motion:(f,w)=>[.48*w,.66*f,.04*w,.14*f]},
+ {motion:(f,w)=>[.57*w,-.18*f,.18*w,.13*w]},
+ {motion:(f,w)=>[.94*f,-.32*f,-.10*f,.10*f]},
+ {motion:(f,w,t)=>[.82*f,.49*f*sin(t*TAU),.08*w,.14*w]}
 ];
 function passPose(d,age){
  const t=lim(age/1.04,0,1),f=Math.min(1,t*9,(1-t)*5),w=f*(.58-.42*cos(t*TAU*cast[d].beat));
@@ -1679,7 +1679,7 @@ function expression(a,world,stillFrame=false){
      if(e[2]==='block'||e[2]==='pickup')pride=Math.max(pride,weight);
      if(e[2]==='drift'||e[2]==='launch'||e[2]==='use')excitement=Math.max(excitement,weight);
      if(e[2]==='land')landing=Math.max(landing,weight)
-   }else if(e[5]===a.slot&&e[2]==='hit')pride=Math.max(pride,weight)
+   }else if(e[5]===a.slot&&e[2]==='hit'){pride=Math.max(pride,weight);passAge=age}
  }
  const finished=a.end!=null,cheer=finished?lim((t-a.end)*4,0,1):0;
  const grid=lim((-t-3)/1.3,0,1),turn=lim(a.turn||0,-1,1),ready=t<0&&t>=-3;
@@ -2933,11 +2933,12 @@ function reactionInset(k,w,h){
  const r=Math.min(h*.066,w*.055,38);
  const x=Math.round(w*.025+r),y=Math.min(h*.47,141+r);
  drawFace(ctx,k.d,a,x,y,r);
- if(a.passing){
+ const take=talk?pitMixer.status().take:null;
+ if(a.passing||take>=8){
    const width=Math.min(174,w*.37);
    ctx.save();ctx.translate(x+r-2,y);ctx.fillStyle='#081627ed';ctx.fillRect(0,-18,width,36);
-   ctx.font='800 10px system-ui';ctx.textAlign='left';ctx.fillStyle='#68ffdc';ctx.fillText('OVERTAKE',7,-4);
-   ctx.font='italic 800 13px system-ui';ctx.fillStyle='#fff';ctx.fillText(cheers[k.d].tag,7,12,width-12);ctx.restore()
+   ctx.font='800 10px system-ui';ctx.textAlign='left';ctx.fillStyle='#68ffdc';ctx.fillText(take>=20?'DIRECT HIT':take>=8?'OVERTAKE':'NICE MOVE',7,-4);
+   ctx.font='italic 800 13px system-ui';ctx.fillStyle='#fff';ctx.fillText(take>=8?pitMixer.status().line:'★',7,12,width-12);ctx.restore()
  }
 }
 function broadcast(k,w,h){
@@ -3526,11 +3527,11 @@ function castPreview(){
  face.mouth=calm()?.18:Math.max(.15,pitMixer.mouth(-1));face.joy=.45;
  drawFace(g,d,face,72,72,69)
 }
-$('driver').addEventListener('change',()=>{$('voiceNote').textContent=names[val('driver')]+' · recorded reactions';castPreview()});
+$('driver').addEventListener('change',()=>{$('voiceNote').textContent=names[val('driver')]+' · signature cheers';castPreview()});
 let nextFace=0,castFrame=0;
 function drawCast(now){if(panel==='setup'&&!active){if(now>=nextFace){castPreview();nextFace=now+40}castFrame=requestAnimationFrame(drawCast)}}
-$('fields').insertAdjacentHTML('afterend','<div id="voiceBar"><canvas id="castFace" width="144" height="144" aria-hidden="true"></canvas><div><button id="hearDriver">Hear driver</button> <span id="voiceNote" role="status">Recorded race reactions</span></div></div>');
-$('studio').insertAdjacentHTML('beforebegin','<label><input type="checkbox" id="racerVoices" checked> Racer voices · with Sound on</label><details><summary>Racer voice credits</summary><p>Recorded performances from <a href="https://lpc.opengameart.org/content/voiceover-pack-40-lines">Kenney.nl</a>, <a href="https://opengameart.org/content/female-rpg-voice-starter-pack">cicifyre</a> and <a href="https://opengameart.org/content/voice-clip-pack-male-adventurer-rpg">Brandon Song</a> (CC0). Edited for timing, level and pitch. Some racers share performers.</p></details>');
+$('fields').insertAdjacentHTML('afterend','<div id="voiceBar"><canvas id="castFace" width="144" height="144" aria-hidden="true"></canvas><div><button id="hearDriver">Hear driver</button> <span id="voiceNote" role="status">Race celebrations</span></div></div>');
+$('studio').insertAdjacentHTML('beforebegin','<label><input type="checkbox" id="racerVoices" checked> Racer voices · with Sound on</label><details><summary>Racer voice credits</summary><p>Eight distinct synthetic voices created offline with <a href="https://huggingface.co/hexgrad/Kokoro-82M">Kokoro</a>. Original race dialogue for Pawtopia Grand Prix.</p></details>');
 document.head.insertAdjacentHTML('beforeend','<style>#voiceBar{display:flex;align-items:center;gap:12px;margin:8px 0}#castFace{width:64px;height:64px;flex:none}#voiceNote{color:#a6e8ef;font-size:12px;display:block;margin:4px 0}#racerVoices{width:auto}</style>');
 const pitSounds=(()=>{
 const bell=(f,t=0,d=.45,v=.35)=>['bell',t,d,f,f*.998,v],bass=(f=135,d=.22,v=.7,t=0)=>['body',t,d,f,48,v],air=(f,g,d=.32,v=.42,t=0)=>['air',t,d,f,g,v],zap=(f,g,d=.28,t=0,v=.48)=>['reed',t,d,f,g,v],chord=(notes,step=.06,d=.36)=>notes.map((f,j)=>bell(f,j*step,d)),glass=()=>[bell(1175,0,.44),bell(1760,.045,.42,.23),bell(2349,.08,.35,.16)],crack=()=>air(3700,900,.085,.65);
@@ -3574,21 +3575,24 @@ const pitMixer=(()=>{
  function levels(){if(ac)smooth(master.gain,!document.hidden&&(enabled||preview)?Number(volume.value)/100:0,.012)}
  volume.oninput=()=>{if(!Number(volume.value))stopCommentary();levels();try{localStorage.setItem('gp.volume',volume.value)}catch{}};
 // The bank is fetched only on audio opt-in. Decode once per take, not per frame.
- let bankTask=null,dialog=null,voiceVersion=0,voiceGap=0,voiceEnabled=true,voicePath=null;
+ const banks=new Map();let dialog=null,voiceVersion=0,voiceGap=0,voiceEnabled=true,voicePath=null;
  const phrases=new Map(),choices=new Map();
- const delivery=[1.07,1,.93,1.04,1.11,1.03,.96,.94];
- const previewIndex=[0,4,0,0,0,5,4,5];
- function bank(){
-   if(!bankTask)bankTask=fetch('assets/gp-voices.json?v=1').then(r=>{if(!r.ok)throw Error('Recording bank unavailable');return r.json()}).catch(e=>{bankTask=null;throw e});
-   return bankTask
+ const delivery=[1.09,1.04,0.97,1.09,1.04,1.13,1.01,1.02];
+ let previewHit=false;
+ function bank(d){
+   if(!banks.has(d))banks.set(d,fetch('assets/gp-cast-'+d+'.json?v=1').then(r=>{
+     if(!r.ok)throw Error('Voice bank unavailable');return r.json()
+   }).catch(e=>{banks.delete(d);throw e}));
+   return banks.get(d)
  }
  async function decodeLine(d,index){
-   const data=await bank(),key=data.takes[d][index];
+   const data=await bank(d),key=d+':'+index;
    if(!phrases.has(key)){
-     const bytes=Uint8Array.from(atob(data.clips[key]),c=>c.charCodeAt(0));
+     const bytes=Uint8Array.from(atob(data.clips[index]),c=>c.charCodeAt(0));
+     if(phrases.size>=40)phrases.delete(phrases.keys().next().value);
      phrases.set(key,ac.decodeAudioData(bytes.buffer).catch(e=>{phrases.delete(key);throw e}))
    }
-   return phrases.get(key)
+   return {clip:await phrases.get(key),line:data.lines[index]}
  }
  function mouth(slot){
    if(!dialog||dialog.slot!==slot||!ac||ac.state!=='running')return 0;
@@ -3605,12 +3609,20 @@ const pitMixer=(()=>{
    if(!ac||document.hidden||(!listen&&(!enabled||!voiceEnabled||paused||replay)))return false;
    const v=++voiceVersion;
    try{
-     const clip=await decodeLine(d,index);
+     const {clip,line}=await decodeLine(d,index);
      if(v!==voiceVersion||document.hidden||ac.state!=='running'||!listen&&(!active||paused||replay||!enabled||!voiceEnabled))return false;
-     const source=ac.createBufferSource(),gain=ac.createGain(),p=ac.createStereoPanner?.(),rate=delivery[d];
-     source.buffer=clip;source.playbackRate.value=rate;gain.gain.value=listen||slot===me?.93:.47;
+     const source=ac.createBufferSource(),gain=ac.createGain(),p=ac.createStereoPanner?.(),rate=delivery[d]*(index>=8?1.045+Math.random()*.045:1);
+     source.buffer=clip;source.playbackRate.value=rate;
+     // Lift the opening exclamation, then punch the last beat. Each curve has unit mean.
+     if(index>=8){
+       const contour=index>=20?[.98,1.13,.99,.95,1.04,.98,.84]:[.95,1.09,1.01,.93,.98,1.08,.87];
+       const duration=clip.duration/rate,at=ac.currentTime;
+       source.playbackRate.setValueAtTime(rate*contour[0],at);
+       for(let i=1;i<contour.length;i++)source.playbackRate.linearRampToValueAtTime(rate*contour[i],at+duration*i/6)
+     }
+     gain.gain.value=listen||slot===me?.93:.47;
      source.connect(gain);if(p){p.pan.value=pan;gain.connect(p);p.connect(bus)}else gain.connect(bus);
-     const old=dialog;dialog={slot,clip,source,rate,time:ac.currentTime,d,index};
+     const old=dialog;dialog={slot,clip,line,source,rate,time:ac.currentTime,d,index};
      if(old)old.source.stop();
      source.onended=()=>{
        source.disconnect();gain.disconnect();p?.disconnect();
@@ -3622,30 +3634,46 @@ const pitMixer=(()=>{
      return false
    }
  }
- function react(a,kind,item=-1){
+ // [id,time,kind,item,target,owner]. Pickups and item activation use effects only.
+ // Give the scorer first call and combine simultaneous multi-hits into one cheer.
+ function voiceCue(events,last,k){
+ let best=null,priority=-1;
+ for(const e of events){
+   if(!Array.isArray(e)||e[0]<=last||e[1]>W.time)continue;
+   const kind=e[2],slot=e[4],owner=e[5];
+   if(kind==='pickup'||kind==='use'||kind==='land'||W.time-e[1]>=(kind==='pass'||kind==='hit'?.78:.24))continue;
+   const strike=kind==='hit'&&slot!==owner&&W.k[owner];
+   if(strike&&owner!==me&&dist(k,W.k[owner])>13&&slot===me){if(priority<4){priority=4;best=[k,'hit']}continue}
+   const speaker=strike?owner:slot,a=W.k[speaker];
+   if(!a||speaker!==me&&dist(k,a)>13)continue;
+   const rank=(speaker===me?4:0)+(strike?3:kind==='pass'?2:1);
+   if(rank>priority){priority=rank;best=[a,strike?'strike':kind]}
+ }
+ return best
+ }
+ // Separate shuffled decks survive restarts. Never repeat the last line across a reshuffle.
+ const decks=new Map();
+ function nextCheer(d,kind){
+   const key=d+'-'+kind,deck=decks.get(key)||{bag:[]};
+   if(!deck.bag.length){
+     const bag=deck.bag=Array.from({length:12},(_,i)=>(kind==='pass'?8:20)+i);
+     for(let i=bag.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[bag[i],bag[j]]=[bag[j],bag[i]]}
+     if(bag.at(-1)===deck.last)[bag[0],bag[11]]=[bag[11],bag[0]];
+     decks.set(key,deck)
+   }
+   return deck.last=deck.bag.pop()
+ }
+ function react(a,kind){
    if(!voiceEnabled||!enabled||paused||replay||!active||!a||document.hidden||photo)return;
    const k=W.k[me],local=a.slot===me,now=performance.now();
-   const heroPass=local&&kind==='pass';
-   if(!local&&(dist(k,a)>13||now<voiceGap+1450)||!heroPass&&(dialog||now<voiceGap))return;
-   const d=a.d,key=a.slot+'-'+kind,alt=(choices.get(key)||0)%2;
-   const actor=d===0||d===7,caller=[2,3,4].includes(d);
-   let index;
-   switch(kind){
-     case 'pass':index=cheers[d].clip;break;
-     case 'grid':index=0;break;
-     case 'go':index=caller?1:3;break;
-     case 'launch':index=alt&&!actor&&!caller?6:1;break;
-     case 'hit':case 'bump':index=alt&&!caller?7:2;break;
-     case 'drift':index=3;break;
-     case 'use':index=!actor&&!caller&&item!==9?3:4;break;
-     case 'block':case 'pickup':index=caller&&d!==4?3:actor?6:0;break;
-     case 'finish':index=5;break;
-     default:return
-   }
-   if(caller&&kind==='bump'&&!local)return;
-   if(kind!=='pass'&&commentaryOn&&(kind==='go'||kind==='finish'||window.speechSynthesis?.speaking))return;
-   if(heroPass)stopCommentary();
-   choices.set(key,alt+1);voiceGap=now+(local?2200:3000);
+   const cheer=kind==='pass'||kind==='strike',priority=local&&cheer;
+   if(!local&&(dist(k,a)>13||now<voiceGap+1450)||!priority&&(dialog||now<voiceGap))return;
+   const d=a.d;
+   const index=cheer?nextCheer(d,kind):({grid:0,go:1,hit:2,drift:3,launch:4,finish:5,block:6,bump:7})[kind];
+   if(!Number.isInteger(index))return;
+   if(!cheer&&commentaryOn&&(kind==='go'||kind==='finish'||window.speechSynthesis?.speaking))return;
+   if(priority)stopCommentary();
+   voiceGap=now+(local?2200:3000);
    const side=(a.x-k.x)*cos(k.h)-(a.z-k.z)*sin(k.h);
    perform(d,index,a.slot,local?0:lim(side/14,-.64,.64))
  }
@@ -3653,7 +3681,7 @@ const pitMixer=(()=>{
    if(voicePath!==path){hush();voicePath=path;voiceGap=0;choices.clear()}
    if(!voiceEnabled||replay)return;
    if(W.time< -3.5&&!choices.has('intro')){
-     choices.set('intro',1);if([0,2,3,4,7].includes(k.d))react(k,'grid')
+     choices.set('intro',1);react(k,'grid')
    }
    if(W.time>=0&&W.time<.35&&!choices.has('go')){
      choices.set('go',1);react(k,'go')
@@ -3679,7 +3707,7 @@ const pitMixer=(()=>{
      if(!ac)init();await ac.resume();if(token!==version||document.hidden||active)return;
      stop();preview=true;levels();const d=val('driver');
      $('voiceNote').textContent=names[d]+' · voice preview';
-     await perform(d,previewIndex[d],-1,0,true)
+     await perform(d,nextCheer(d,previewHit?'strike':'pass'),-1,0,true);previewHit=!previewHit
    }catch{$('voiceNote').textContent='Audio unavailable';preview=false;levels()}
  }
  try{voiceEnabled=localStorage.getItem('gp.voices')!=='off'}catch{}
@@ -3715,7 +3743,7 @@ const pitMixer=(()=>{
  async function unlock(sample){let token=++version;try{
   if(!ac)init();if(!sample&&enabled){enabled=false;stop();labels();sleep();return}
   await ac.resume();if(token!==version||document.hidden)return;
-  if(sample){stop();preview=true;levels();cue(sample,.44,0,true)}else{enabled=true;labels();levels();cue('ready');if(voiceEnabled)bank().catch(()=>{})}
+  if(sample){stop();preview=true;levels();cue(sample,.44,0,true)}else{enabled=true;labels();levels();cue('ready');if(voiceEnabled)bank(active?W.k[me].d:val("driver")).catch(()=>{})}
  }catch{enabled=false;labels();$('garageSound').textContent='Audio unavailable'}}
  $('sound').onclick=$('garageSound').onclick=()=>unlock(null);
  const titles={pad:'Loop boost',loop:'Loop cleared',wing:'Wings open',land:'Touchdown',block:'Shield block',ready:'Drift ready',tick:'Countdown',go:'Start',bump:'Cone contact'};
@@ -3731,7 +3759,7 @@ const pitMixer=(()=>{
    version++;
    if(on){
      enabled=true;primeAudio();
-     if(voiceEnabled)bank().catch(()=>{})
+     if(voiceEnabled)bank(active?W.k[me].d:val("driver")).catch(()=>{})
    }else{enabled=false;stop();sleep()}
    levels();labels()
  }
@@ -3748,8 +3776,8 @@ const pitMixer=(()=>{
  let rail=stunt(segment(k).a);if(k.fall&&!flags.fall)cue('fall');if(!k.fall&&flags.fall)cue('rescue');else if(flags.rail&&!rail&&!k.fall)cue('loop');if(k.charge>.55&&!flags.charged)cue('ready',.23);
  flags={fall:k.fall,rail,charged:k.charge>.55};
  let events=Array.isArray(W.fx)?W.fx.slice(-32):[],selected=[];
- const fresh=events.filter(e=>Array.isArray(e)&&e[0]>last&&e[1]<=W.time&&W.time-e[1]<(e[2]==='pass'?.78:.24));
- for(const e of fresh.sort((a,b)=>2*(Number(b[4]===me)-Number(a[4]===me))+Number(b[2]==='pass')-Number(a[2]==='pass')))react(W.k[e[4]],e[2],e[3]);
+ const best=voiceCue(events,last,k);
+ if(best)react(...best);
  for(let e of events){if(!Array.isArray(e))continue;let [id,start,kind,i,slot,owner]=e,a=W.k[slot];if(id<=last||!a||W.time-start>.24||start>W.time)continue;
  let local=slot===me,confirm=owner===me,range=dist(a,k);if(!local&&!confirm&&range>45)continue;
  let key=kind==='use'||kind==='hit'?kind+i:kind==='launch'?(a.air===2?'wing':'hop'):kind;
@@ -3767,7 +3795,7 @@ const pitMixer=(()=>{
  smooth(tyres.f.frequency,740+speed*650+Math.abs(k.turn)*280);smooth(tyres.g.gain,(!k.air&&!k.fall&&k.charge?Math.min(.32,Math.abs(k.slide)*.85):0)*duck);
  }
  setInterval(tick,33);
- return {state,mouth,podiumVoice,primeAudio,raceSound,finish:()=>{if(enabled)unlock('finish')},status:()=>({enabled,speakingSlot:dialog?.slot??null,take:dialog?.index??null,recording:dialog?.d??null,decoded:phrases.size,magneticGain:field?.gain.value||0,voices:voices.size,context:ac?.state,loaded:buffers.size})}
+ return {state,mouth,podiumVoice,primeAudio,raceSound,finish:()=>{if(enabled)unlock('finish')},status:()=>({enabled,speakingSlot:dialog?.slot??null,line:dialog?.line,take:dialog?.index??null,recording:dialog?.d??null,decoded:phrases.size,magneticGain:field?.gain.value||0,voices:voices.size,context:ac?.state,loaded:buffers.size})}
 })();
 const cups=['Pawprint Cup','Wildlight Cup','Starlight Cup'],meters=courses.map((_,i)=>{let ps=routePoints(i,false);return ps.reduce((v,p,j)=>v+Math.hypot(dist(p,ps[(j+1)%ps.length]),(ps[(j+1)%ps.length].y||0)-(p.lip?0:p.y||0)),0)});
 function preview(){garage();$('difficulty').hidden=val('eventMode')===3&&$('difficulty').parentElement===$('fields');let mode=val('eventMode'),id=mode===2?8:val('track'),cup=id>>2;gallery(mode===2?12:id);document.querySelector('header').style.backgroundPosition='center,'+(id%3*50)+'% '+(Math.floor(id/3)*100/3)+'%';$('route').textContent=mode===3?'One timed lap · personal ghost · no traffic':mode===2?'Beacon Bowl · 90 seconds · use lighthouse islands for cover':mode===1?cups[cup]+' · '+courses.slice(cup*4,cup*4+4).join(' → '):cups[cup]+' · '+(meters[id]/1609.344).toFixed(2)+' mi × 3 laps · 340 mph boost'}
