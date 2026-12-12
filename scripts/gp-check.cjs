@@ -1,4 +1,32 @@
 const fs=require('fs'),assert=require('assert');new Function('assert',fs.readFileSync('assets/gp.js','utf8').split('const $=')[0]+`
+// Apply identical inputs to every chassis on level pavement and in Battle.
+for(const bowl of [false,true]){
+ begin(0,bowl,1);W.time=1;
+ const results=[];
+ for(let c=0;c<8;c++){
+   const t=handling[c];assert.strictEqual(t.name,cars[c]);
+   const k={...W.k[0],c,bot:false,h:0,v:0};
+   for(let i=0;i<30;i++){driveSpeed(k,{g:1},1/60,bowl?37:cruise(c),false);steerKart(k,{},1/60,false)}
+   const launch=k.v;assert.equal(k.h,0);
+   k.v=36;for(let i=0;i<12;i++)driveSpeed(k,{b:true},1/60,36,false);
+   const braking=36-k.v;
+   k.v=bowl?34:90;
+   for(let i=0;i<12;i++)steerKart(k,{s:1},1/60,false);
+   const angle=k.h;assert(angle>0&&Number.isFinite(k.lean));
+   assert(c===5||c===7?t.roll<0:t.roll>0);
+   k.driftSide=1;for(let i=0;i<45;i++)steerKart(k,{s:1},1/60,true);
+   const slip=Math.abs(k.slide);
+   for(let i=0;i<50;i++)steerKart(k,{s:0},1/60,false);
+   assert(Math.abs(k.slide)<.012&&Math.abs(k.turn)<.002);
+   k.v=87;for(let i=0;i<30;i++)driveSpeed(k,{g:1},1/60,MAX,true);
+   results.push({launch,braking,angle,slip,rough:k.v})
+ }
+ assert(new Set(results.map(v=>v.angle.toFixed(4))).size===8);
+ assert(results[5].angle>results[7].angle&&results[7].angle>results[4].angle);
+ assert(results[1].slip>results[3].slip&&results[3].slip>results[6].slip);
+ assert(results[6].braking>results[4].braking&&results[5].launch>results[7].launch);
+ assert(results[2].rough>results[4].rough&&results[4].rough>results[6].rough);
+}
 for(let id=0;id<12;id++){
  begin(id,false,1);W.time=1;
  assert(shortcuts.length===5);
