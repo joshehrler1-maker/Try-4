@@ -1,5 +1,13 @@
 const fs=require('fs'),assert=require('assert');new Function('assert',fs.readFileSync('assets/gp.js','utf8').split('const $=')[0]+`
-for(let i=0;i<13;i++){begin(i%12,i===12,1);if(i<12){assert(exhibits.length>=200);assert(exhibits.every(a=>clearSite(a,a.r)));for(let z=0;z<5;z++)assert(exhibits.some(a=>Math.floor(a.i*5/N)===z))}assert.equal(new Set(scenery.map(a=>a.tile)).size,30);for(let s of scenery){assert.equal(Math.floor(s.index/(N/5)),Math.floor(s.tile/6));assert(dist(s,path[s.index])>=(i===12?8:16))}}for(let id=0;id<12;id++){begin(id,false,1);let length=path.reduce((v,p,i)=>v+dist(p,path[(i+1)%N]),0);assert(length>=3*[1427,1616,1633,1526,1744,1633,1721,1690,1652,1737,1785,1909][id]-2)}
+for(let i=0;i<13;i++){begin(i%12,i===12,1);
+ const staged=JSON.stringify(W.k),held=W.k.map(()=>({g:1,d:true,s:1,u:true}));
+ for(let tick=0;tick<480;tick++){
+   assert.strictEqual(startSignal(W.time),tick<300?null:Math.ceil((480-tick)/60));
+   step(1/60,held);
+ }
+ assert.strictEqual(W.time,0);assert.strictEqual(startSignal(W.time),0);
+ assert.equal(JSON.stringify(W.k),staged,'grid must stay locked through countdown');
+ if(i<12){assert(exhibits.length>=200);assert(exhibits.every(a=>clearSite(a,a.r)));for(let z=0;z<5;z++)assert(exhibits.some(a=>Math.floor(a.i*5/N)===z))}assert.equal(new Set(scenery.map(a=>a.tile)).size,30);for(let s of scenery){assert.equal(Math.floor(s.index/(N/5)),Math.floor(s.tile/6));assert(dist(s,path[s.index])>=(i===12?8:16))}}for(let id=0;id<12;id++){begin(id,false,1);let length=path.reduce((v,p,i)=>v+dist(p,path[(i+1)%N]),0);assert(length>=3*[1427,1616,1633,1526,1744,1633,1721,1690,1652,1737,1785,1909][id]-2)}
 for(let ch=0;ch<8;ch++){begin(0,false,1);path=path.map((p,i)=>({x:0,z:i*15,h:0,width:1}));Object.assign(W.k[0],{x:0,z:0,h:0,q:0});shortcuts=[];W.time=0;for(let k of W.k.slice(1)){k.end=0;k.x=5000+k.slot*5}let car=W.k[0];car.bot=false;car.c=ch;let sustained=0;
  for(let i=0;i<600;i++){if(i===360){car.item=8;fire(car)}let goal=path[(car.q+3)%N],s=lim(wrap(angle(car,goal)-car.h)*3,-1,1),prev={...car};step(1/60,[{s,g:1}]);assert(car.v<=340*.44704+1e-8);if(Math.abs(dist(car,prev)*60/.44704-340)<.001)sustained++;}assert(sustained>=60,'340 mph displacement chassis '+ch+' frames '+sustained)}
 for(let id=0;id<12;id++){
