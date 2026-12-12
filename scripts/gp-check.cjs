@@ -57,6 +57,21 @@ for(let id=0;id<12;id++){
  begin(id,false,1);assert(scenery.every(a=>clearSite(a,a.ht*.51)));assert.equal(exhibits.filter(a=>a.kind==='mural').length,5);
  let screw=path.filter(a=>a.type==='screw');assert(Math.abs(screw.at(-1).bank)>6.28);assert(path.some(a=>a.type==='hairpin'&&a.bank>.3));
  assert.equal(shortcuts.length,5);
+ for(const p of path)assert(Math.hypot(p.x,p.z)*mapScale<39);
+ for(const [index,c] of shortcuts.entries()){
+   for(const p of c.pts)assert(Math.hypot(p.x,p.z)*mapScale<39);
+   for(let i=c.start;i<c.start+5;i++)for(const ratio of [0,.18,.25,.35]){
+     const a=path[i],b=path[i+1],p=offset(a,12*a.width*ratio*c.side),q=offset(b,12*b.width*ratio*c.side);
+     assert(!enterPath({...p,h:angle(p,q),v:MAX,q:i},i),'main lane captured by '+c.name);
+   }
+   let prev=-Infinity;
+   for(let j=0;j<c.pts.length;j++){
+     const progress=raceProgress({cutIndex:index,cutBase:N+c.start,cutT:j});
+     assert(progress>prev);prev=progress;
+   }
+   assert.equal(prev,N+c.end);
+ }
+
  for(const [index,cut] of shortcuts.entries()){
    for(const ratio of [-.35,0,.85]){
      const start=cut.pts[0],end=cut.pts.at(-1);
@@ -85,6 +100,19 @@ for(let id=0;id<12;id++){
    assert.equal(k.q,N+cut.end);assert(dist(k,cut.pts.at(-1))<MAX/60+.01);assert.equal(k.v,MAX)
  }
 }for(let bowl of [false,true]){begin(0,bowl,1);for(let k of W.k.slice(1)){k.end=0;k.x=5000+k.slot*5}let k=W.k[0];k.bot=false;W.time=0;for(let j=0;j<540;j++)step(1/60,[{}]);assert.equal(k.v,0);for(let j=0;j<40;j++)step(1/60,[{g:1}]);let v=k.v;assert(v>10);step(1/60,[{}]);let drag=v-k.v;assert(drag>0&&drag<.25);v=k.v;step(1/60,[{g:1,b:true}]);assert(v-k.v>drag*2)}
+assert(validCheckpoint(-15)&&validCheckpoint(-300)&&!validCheckpoint(1.5)&&!validCheckpoint(Infinity));
+{
+ begin(0,false,1);W.time=80;W.finish=10;
+ const [a,b]=W.k;a.bot=b.bot=false;
+ for(const k of W.k.slice(2))k.end=10;
+ const completed=W.k[2];completed.x=a.x+.8;completed.z=a.z;
+ const saved={...a};step(1/60,[]);
+ assert(!W.done&&dist(saved,a)<.001,'finished kart must not block or end a solo run');
+ const p=path[N-1],q=path[0],h=angle(p,q);
+ Object.assign(a,{q:3*N-1,v:60,x:q.x-.25*sin(h),z:q.z-.25*cos(h),h});
+ step(1/60,[{g:1}]);assert(a.end!=null&&W.playerFinish===a.end&&!W.done);
+ W.time=W.playerFinish+60;step(1/60,[]);assert(W.done);
+}
 let seed=42;Math.random=()=>((seed=(Math.imul(seed,1664525)+1013904223)>>>0)/4294967296);
 for(let id=0;id<12;id++)for(let level=0;level<3;level++){begin(id,false,level);while(!W.done)step(1/30,[]);assert(W.finish && W.finish<405,'course '+id+' tier '+level);assert(W.k.filter(k=>k.q>1.5*N).length>=9,'bot progress '+id)}
 begin(0,true,1);while(!W.done)step(1/60,[]);assert(order()[0].score>0);
