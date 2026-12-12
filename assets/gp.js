@@ -2582,7 +2582,7 @@ function usableFrame(m){
 }
 let quickRoom=false;
 $('private').insertAdjacentHTML('beforeend','<p>Quick match is public. Direct connections can reveal your IP address to other players. Open seats use bots after 15 seconds.</p><button id="gpQuick">Quick match</button>');
-$('gpQuick').onclick=()=>network(false,0);
+$('gpQuick').onclick=()=>network(true,0);
 async function network(join,pool=-1){
  if(peer||pending)return;
  const quick=pool>=0;
@@ -2594,7 +2594,7 @@ async function network(join,pool=-1){
  const retry=()=>{
    if(!live())return;
    if(!quick||connected||pool>=4)return fail();
-   exit('Looking for an open race…');network(false,pool+1)
+   exit('Looking for an open race…');network(true,pool+1)
  };
  pending=true;say('Connecting…');$('start').disabled=true;
  setTimeout(()=>{if(live()&&pending)retry()},18000);
@@ -2606,10 +2606,11 @@ async function network(join,pool=-1){
  guest=join;
  local.on('error',err=>{
    if(!live())return;
+   if(quick&&join&&!connected&&err.type==='peer-unavailable'){exit('Creating a lobby');network(false,pool);return}
    if(quick&&!join&&err.type==='unavailable-id'){exit('Found a lobby');network(true,pool);return}
    if(!connected||!active)retry()
  });
- local.on('disconnected',()=>{if(live()&&!local.destroyed)try{local.reconnect()}catch{fail()}});
+ local.on('disconnected',()=>{if(live()&&!pending&&!local.destroyed)try{local.reconnect()}catch{fail()}});
  local.on('connection',c=>{
    const key=c.metadata?.ticket;
    if(!live()||join||typeof key!=='string'||key.length!==36){c.close();return}
@@ -2644,6 +2645,9 @@ async function network(join,pool=-1){
    function lost(){
      if(!live()||link!==up)return;
      up=null;
+     if(quick&&!connected){
+       setTimeout(()=>{if(live()&&!connected){exit('Opening a lobby');network(false,pool)}},300);return
+     }
      if(!active||!connected)return retry();
      if(++attempts>3)return fail();
      say('Reconnecting…');setTimeout(connectSeat,650*attempts)
@@ -2651,7 +2655,7 @@ async function network(join,pool=-1){
    link.on('open',()=>send(link,choice()));link.on('error',lost);link.on('close',lost);
    link.on('data',m=>{
      if(!live()||up!==link||!m)return;
-     if(m.busy){lost();link.close();return}
+     if(m.busy){if(!connected){retry();return}lost();link.close();return}
      if(slotOK(m.slot)&&m.slot>0&&(!connected||me===m.slot)){
        me=m.slot;pending=false;connected=true;attempts=0;lastSnap=performance.now();$('driver').disabled=$('car').disabled=true;say('Seat #'+(me+1)+' · waiting for host');return
      }
