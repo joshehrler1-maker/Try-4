@@ -56,7 +56,11 @@ for(let j=0;j<8;j++){await p.locator('#samples button').nth(j).tap();assert(awai
  // Race setup waits for the audio pipeline before entering the grid.
  await p.waitForFunction(()=>active&&!arming);
  assert(await p.evaluate(b=>active&&W.bowl===b,!!mode));
- await p.waitForFunction(()=>musicOn&&playing>=0&&!music.paused&&music.currentTime>0&&pitMixer.status().enabled&&pitMixer.status().context==='running');
+ // Poll audio independently of costly software-rendered frames.
+ await p.waitForFunction(()=>musicOn&&playing>=0&&!music.paused&&music.currentTime>0&&pitMixer.status().enabled&&pitMixer.status().context==='running',null,{polling:50}).catch(async err=>{
+   console.error('Grid audio',await p.evaluate(()=>JSON.stringify({active,paused,musicOn,playing,track:music.currentSrc,position:music.currentTime,stopped:music.paused,ready:music.readyState,error:music.error?.message,mixer:pitMixer.status()})));
+   throw err
+ });
  if(!mode){
    for(let d=0;d<8;d++){
      await p.evaluate(d=>{let a=W.k[me];a.d=d;emitFX('pass',-1,a,1)},d);
