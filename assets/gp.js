@@ -4447,7 +4447,7 @@ const pitMixer=(()=>{
  }
  function introLevel(v){if(introSource)smooth(introGain.gain,v,.02)}
  function gridIntro(){
-   if(!ac||ac.state!=='running'||introSource||document.hidden||paused||!musicOn||music.readyState>=3)return;
+   if(!ac||ac.state!=='running'||introSource||document.hidden||paused||!musicOn||(music.readyState>=3&&playing>=0&&!music.paused))return;
    if(!introBuffer){
      const rate=16000,beat=rate/4;
      introBuffer=ac.createBuffer(1,beat*32,rate);
@@ -4462,7 +4462,7 @@ const pitMixer=(()=>{
      }
    }
    const s=introSource=ac.createBufferSource(),gain=introGain=ac.createGain();
-   gain.gain.value=music.volume;s.buffer=introBuffer;s.connect(gain);gain.connect(ac.destination);
+   gain.gain.value=music.volume;s.buffer=introBuffer;s.loop=true;s.connect(gain);gain.connect(ac.destination);
    s.onended=()=>{if(introSource===s)introSource=null;s.disconnect();gain.disconnect();sleep()};s.start()
  }
  function warmDriver(){
@@ -4491,11 +4491,32 @@ function selectedSong(){
  const format=val('eventMode'),i=val('track');
  return format===2?12:format===1?i-i%4:i
 }
-music.addEventListener('playing',()=>pitMixer.fadeIntro());
+// Cover slow starts and sustained buffering without reacting to brief seeks.
+let bufferingAt=null;
+music.addEventListener('playing',()=>{
+ if(music.paused||music.readyState<3||playing<0)return;
+ bufferingAt=null;pitMixer.fadeIntro()
+});
+function coverBuffering(){
+ if(!active||paused||document.hidden||!musicOn||playing===-1)return;
+ if(playing>=0&&!music.paused&&music.readyState>=3){
+   bufferingAt=null;pitMixer.fadeIntro();return
+ }
+ bufferingAt??=performance.now();
+ if(playing>=0&&performance.now()-bufferingAt<350)return;
+ pitMixer.gridIntro()
+}
+function scoreUnavailable(v){
+ if(token!==v||!musicOn)return;
+ playing=-3;coverBuffering()
+}
+music.addEventListener('error',()=>{
+ if(music.error&&playing>=0&&musicOn)scoreUnavailable(token)
+});
 function prepareSong(i){
  if(i===prepared&&!music.error)return;
  const url='assets/gp-music/'+i+'.mp3';
- prepared=i;playing=-1;token++;opening=null;
+ bufferingAt=null;prepared=i;playing=-1;token++;opening=null;
  if(music.getAttribute('src')!==url||music.error){
    music.pause();music.src=url;music.load()
  }
@@ -4528,7 +4549,7 @@ function primeRoomAudio(){
 function raceAudio(){
  music.loop=true;musicOn=wantMusic;score();
  if(wantEffects)pitMixer.finishEffects();
- if(musicOn&&playing>=0)pitMixer.gridIntro();
+ if(musicOn)pitMixer.gridIntro();
  pitMixer.raceSound(wantEffects);pitMixer.startGrid();warmCup()
 }
 // Start playback from the player's gesture, before synchronous course construction.
@@ -4556,28 +4577,28 @@ async function startWithAudio(){
  if(ticket!==arming)return;
  arming=null;$('setupPanel').inert=false;roomButtons();
  if(wantEffects)pitMixer.finishEffects();
- if(musicOn&&playing>=0)pitMixer.gridIntro();
+ if(musicOn)pitMixer.gridIntro();
  launch()
 }
 function resumeBlockedAudio(event){
  if(!active||paused||document.hidden)return;
  const state=pitMixer.status();
- if(state.enabled&&state.context==='suspended')pitMixer.primeAudio();
+ if((state.enabled||musicOn)&&(state.context==='suspended'||state.context==='interrupted'))pitMixer.primeAudio(state.enabled)?.then(coverBuffering);
  if(musicOn&&playing===-2&&event.target!==$('musicRace')){playing=-1;score()}
 }
 for(const event of ['pointerup','keydown'])window.addEventListener(event,resumeBlockedAudio,true);
-function musicStop(){pitMixer.fadeIntro();musicOn=false;playing=-1;token++;music.pause();opening=null;nextMusic=null}
+function musicStop(){bufferingAt=null;pitMixer.fadeIntro();musicOn=false;playing=-1;token++;music.pause();opening=null;nextMusic=null}
 function score(){let i=active?(W.bowl?12:W.id):selectedSong();
  if($('song').textContent!==tracks[i])$('song').textContent=tracks[i];
- for(let id of ['musicRace','musicGarage']){let b=$(id),s=musicOn?(playing===-2?'Tap for music':'Music on'):'Music off';if(b.textContent!==s)b.textContent=s;b.setAttribute('aria-pressed',String(musicOn))}
+ for(let id of ['musicRace','musicGarage']){let b=$(id),s=musicOn?(playing===-2?'Tap for music':playing===-3?'Backup music':'Music on'):'Music off';if(b.textContent!==s)b.textContent=s;b.setAttribute('aria-pressed',String(musicOn))}
  if(paused||!musicOn||document.hidden)return;music.volume=Number($('musicVolume').value)/100*(pitMixer.status().recording!=null?.38:pitMixer.status().voices?.65:1);
  pitMixer.introLevel(music.volume);
- music.playbackRate=active&&W&&!W.bowl&&W.k[me].q>=2*N?1.06:1;if(i===playing||playing===-2&&prepared===i)return;
+ music.playbackRate=active&&W&&!W.bowl&&W.k[me].q>=2*N?1.06:1;if(i===playing||playing<=-2&&prepared===i){coverBuffering();return}
  prepareSong(i);playing=i;let v=++token;music.loop=true;
  opening=music.play().catch(err=>{
    if(token!==v)return;
-   if(err.name==='NotAllowedError'){playing=-2;return}
-   musicStop()
+   if(err.name==='NotAllowedError'){playing=-2;coverBuffering();return}
+   scoreUnavailable(v)
  })}
 $('musicRace').onclick=$('musicGarage').onclick=()=>{if(musicOn&&playing===-2)playing=-1;else if(musicOn)musicStop();else musicOn=true;wantMusic=musicOn;score()};
 prepareSong(selectedSong());
