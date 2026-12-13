@@ -1,0 +1,121 @@
+{
+  "date": "2026-12-12",
+  "method": "Download literal raster URLs matched directly in the active public runtime and fully decode with Pillow.",
+  "results": [
+    {
+      "path": "assets/scenes/ember-foundry/08-slag-aqueduct.webp",
+      "size": [
+        960,
+        456
+      ],
+      "format": "WEBP",
+      "bytes": 89098,
+      "decoded": true
+    },
+    {
+      "path": "assets/scenes/ember-foundry/09-ashfall-galleries.webp",
+      "size": [
+        960,
+        456
+      ],
+      "format": "WEBP",
+      "bytes": 90876,
+      "decoded": true
+    },
+    {
+      "path": "assets/scenes/platform-combat.webp",
+      "size": [
+        480,
+        320
+      ],
+      "format": "WEBP",
+      "bytes": 67128,
+      "decoded": true
+    },
+    {
+      "path": "assets/scenes/platform-enemies.webp",
+      "size": [
+        640,
+        640
+      ],
+      "format": "WEBP",
+      "bytes": 179854,
+      "decoded": true
+    },
+    {
+      "path": "assets/scenes/platform-heroes.webp",
+      "size": [
+        1024,
+        512
+      ],
+      "format": "WEBP",
+      "bytes": 173626,
+      "decoded": true
+    },
+    {
+      "path": "assets/scenes/platform-landmarks.webp",
+      "size": [
+        640,
+        320
+      ],
+      "format": "WEBP",
+      "bytes": 84944,
+      "decoded": true
+    },
+    {
+      "path": "assets/scenes/platform-levels.webp",
+      "size": [
+        1000,
+        1000
+      ],
+      "format": "WEBP",
+      "bytes": 373112,
+      "decoded": true
+    },
+    {
+      "path": "assets/scenes/platform-sprites.webp",
+      "size": [
+        1024,
+        1024
+      ],
+      "format": "WEBP",
+      "bytes": 258784,
+      "decoded": true
+    },
+    {
+      "path": "assets/scenes/platform-stage-props.webp",
+      "size": [
+        640,
+        320
+      ],
+      "format": "WEBP",
+      "bytes": 103342,
+      "decoded": true
+    },
+    {
+      "path": "assets/scenes/platform-terrain.webp",
+      "size": [
+        640,
+        640
+      ],
+      "format": "WEBP",
+      "bytes": 175298,
+      "decoded": true
+    },
+    {
+      "path": "assets/whisker-luna-master.webp",
+      "size": [
+        1229,
+        1536
+      ],
+      "format": "WEBP",
+      "bytes": 353092,
+      "decoded": true
+    }
+  ],
+  "limits": [
+    "Only 11 literal raster paths matched this scan. This is not the full asset inventory; dynamic, query-versioned and embedded artwork were excluded.",
+    "Image decoding does not establish crop, sprite cell selection, composition, motion or gameplay correctness.",
+    "All 25 games still require runtime stage play and counterpart topology completion."
+  ]
+}
