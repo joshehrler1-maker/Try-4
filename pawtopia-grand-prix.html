@@ -2,4 +2,245 @@
 <div id="titlePanel" class="panel"><img class="cover" src="assets/gp-title.webp" alt="Whisker and Luna drifting side by side in Pawtopia" fetchpriority="high"><div class="ticket"><small>SUPER PAW HEROES</small><h1>Pawtopia<br><em>Grand Prix</em></h1><p class="tourLine">340 MPH STUNT TOUR</p><button class="gold wide" id="enter">Start <span aria-hidden="true">›</span></button><button id="opt" class="wide">Options</button></div></div>
 <div id="eventsPanel" class="panel" hidden><button data-back>← Back</button><small>EVENT SELECT</small><h2>Choose your event</h2><div class="cards"><button data-mode="0"><small>SOLO / 01</small><strong>Solo race</strong><span>Single circuit or four-race cup</span></button><button data-mode="1"><small>SOLO / 02</small><strong>Solo battle</strong><span>Beacon Bowl against bots</span></button><button data-mode="2"><small>PRIVATE ROOM / 03</small><strong>Multiplayer race</strong><span>Host or join a private grid</span></button><button data-mode="3"><small>PRIVATE ROOM / 04</small><strong>Multiplayer battle</strong><span>Play Beacon Bowl with friends</span></button></div><button data-options>Options</button></div>
 <div id="fleetPanel" class="panel" hidden><div class="fleetTop"><button data-back>← Events</button><small>SUPER PAW HEROES / MOTOR CLUB</small><span id="fleetMode"></span></div><div class="exhibit"><div class="bay"><small>◆ COLLECTION &nbsp;/&nbsp; SERIES 01</small><b id="ghost" aria-hidden="true"></b><i></i><canvas id="podium" aria-label="Vehicle preview"></canvas><button id="spin">Pause rotation</button></div><div class="dossier"><small id="serial"></small><h2 id="modelName" aria-live="polite"></h2><p id="modelClass"></p><div id="specs"></div><button id="take"></button></div></div><div class="rack"><button id="leftCar" aria-label="Previous vehicle">‹</button><div id="samples" aria-label="Vehicle collection"></div><button id="rightCar" aria-label="Next vehicle">›</button></div></div><div id="setupPanel" class="panel" hidden><button data-back>← Vehicles</button> <button data-options>Options</button><header><canvas id="garage" width="160" height="140"></canvas><small>SUPER PAW HEROES</small><h2 id="eventName"></h2></header><h2 id="heading">Build your ride</h2><p id="result"></p><section id="fields"><label>Driver<select id="driver"></select></label><label style="display:none">Chassis<select id="car"></select></label><label>Event<select id="eventMode"><option>Single race</option><option>Four-race cup</option><option>Beacon bowl battle</option></select></label><label id="difficulty">Bot difficulty<select id="level"><option>Easy</option><option selected>Normal</option><option>Hard</option></select></label><label>Circuit<select id="track"></select></label><output id="info"></output></section><p id="route"></p><div id="private"><h3>Private multiplayer beta · up to 12</h3><p>Choose your driver first. Share the host code with trusted friends. Uses public PeerJS signaling and direct connections that can reveal your IP to peers. Some networks block connections. Keep the host tab active.</p><button id="host">Host</button> <input aria-label="Room code" maxlength="8" id="code" placeholder="Code"> <button id="join">Join</button> <button id="leave">Leave</button></div><p id="status" role="status"></p><button id="start">Start event</button><button id="switchRoom" hidden>Change room event</button><details><summary>Stunt guide</summary><p>Brake before the banked carousel. A narrow side lane hides a faster route. Cross the cyan and pink magnet strip before each loop and corkscrew. Electric arcs show the field holding your kart to the road through the inversion. It releases automatically on exit. Miss the field and you may need a rescue. Cross the raised bridge and hop the gold ramp. The cyan pad at the high ramp’s lip deploys wings automatically. Steer gently in the air. Wings retract on touchdown.</p></details><p>Hold ↑, W, or GAS to accelerate. Release to coast. Slide from GAS onto Drift to hold both, then slide back for boost. Auto throttle is available in Driving controls. Steer with arrows, press Shift to hop and hold it as you land turning. Steer out, then back into the slide to charge a mini-turbo. Release Shift to boost. Down brakes and reverses. Space uses a pickup. Cyan strips boost. Avoid moving cones. In Beacon Bowl score hits in 90 seconds. Cups run four circuits in the selected group.</p><details><summary>Track art · 30 decorations</summary><p id="tour"></p><img id="art" width="768" height="640" style="width:100%;height:auto" alt="Track art"></details><details><summary>Pickup guide</summary><p>Turbo and Rocket boost speed. Shield blocks one hit. Magnet widens pickup reach. Pulse fires straight, Triple spreads three shots, Seeker tracks a rival, and Slick leaves a trap. Nova hits nearby racers. Frost has a wider radius and a longer stun.</p></details></div>
-<div id="optionsPanel" class="panel" hidden><button data-back>← Done</button><small>PIT SETTINGS</small><h2>Options</h2><p>Changes apply immediately. Music and effects load before the race. Adjust the volume here or mute either during play.</p><div id="botPref"></div><details id="prefs"><summary>Driving controls</summary><label>Throttle<select id="throttle"><option>Manual pedal</option><option>Auto throttle</option></select></label><label>Touch steering<select id="steering"><option>Thumb slider</option><option>Arrow buttons</option></select></label><label>Steering hand<select id="hand"><option>Left</option><option>Right</option></select></label><label>Analog response<select id="response"><option>Balanced</option><option>Fine</option><option>Quick</option></select></label><p>Slide from the center for a gentle turn, reach the edge for full lock, and lift to center. Press Hop / Drift to hop. Hold it and steer into the landing to slide. Steer out and back in once for gold sparks, twice for a stronger boost. Release to boost. Tap the named item to fire once. Keyboard supports arrows or A/D, S to brake, Shift to drift and Space to fire. On a standard gamepad use the left stick or D-pad, right trigger for gas, left trigger to brake, right bumper to drift and the bottom face button for items.</p></details><label style="display:flex;align-items:center;gap:8px"><input style="width:20px" type="checkbox" id="subtle">Subtle item &amp; driving effects</label><details id="studio"><summary>Sound studio · 32 effects</summary><p><button id="garageSound" aria-pressed="false">Sound off</button> <label>Volume <input id="mixVolume" type="range" min="0" max="100" value="70"></label></p><label>Audition a cue<select id="sample"></select></label><button id="listen">Play sample</button><p>Samples play once. Switch sound on for racing and battle.</p></details><details id="score"><summary>Track music · 13 recordings</summary><p><strong id="song"></strong> by Kevin MacLeod</p><button id="musicGarage">Music off</button> <label>Music volume <input id="musicVolume" type="range" value="32"></label><p>Edited loops · <a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a> · <a href="assets/gp-music/credits.txt">Credits and original recordings</a></p></details><button class="gold wide" data-back>Done</button></div></main><div id="play" hidden><canvas id="view"></canvas><aside><output id="hud"></output><button id="musicRace">Music off</button><button id="sound">Sound off</button><button id="quit">Exit</button></aside><span id="district" style="position:absolute;top:60px;left:2%;font:bold 12px system-ui;background:#171930c9;padding:5px 10px;border-left:3px solid #ffe193;border-radius:5px"></span><span id="feedback" style="position:absolute;left:2%;top:92px;color:#fff0a4;font:bold 14px system-ui;text-shadow:0 1px 3px black;background:#141a33d9;border-radius:6px"></span><div id="msg"></div><footer id="deck"><div id="wheel" role="slider" tabindex="0" aria-label="Steering" aria-valuemin="-100" aria-valuemax="100" aria-valuenow="0"><span id="hub">✦</span></div><div id="arrows" hidden><button data-k="ArrowLeft" aria-label="Left">◀</button> <button data-k="ArrowRight" aria-label="Right">▶</button></div><div id="actions"><button data-k="ArrowDown">Brake</button> <button data-k=" " id="use">Item</button><button id="drift" data-k="Shift">Hop / Drift</button><button id="gas" data-k="ArrowUp" aria-label="Gas pedal, hold to accelerate" aria-keyshortcuts="ArrowUp W"><b aria-hidden="true">↑</b>GAS</button></div></footer></div><script src="assets/gp.js?v=audio-0304b543"></script></html>
+<div id="optionsPanel" class="panel" hidden><button data-back>← Done</button><small>PIT SETTINGS</small><h2>Options</h2><p>Changes apply immediately. Music and effects load before the race. Adjust the volume here or mute either during play.</p><div id="botPref"></div><details id="prefs"><summary>Driving controls</summary><label>Throttle<select id="throttle"><option>Manual pedal</option><option>Auto throttle</option></select></label><label>Touch steering<select id="steering"><option>Thumb slider</option><option>Arrow buttons</option></select></label><label>Steering hand<select id="hand"><option>Left</option><option>Right</option></select></label><label>Analog response<select id="response"><option>Balanced</option><option>Fine</option><option>Quick</option></select></label><p>Slide from the center for a gentle turn, reach the edge for full lock, and lift to center. Press Hop / Drift to hop. Hold it and steer into the landing to slide. Steer out and back in once for gold sparks, twice for a stronger boost. Release to boost. Tap the named item to fire once. Keyboard supports arrows or A/D, S to brake, Shift to drift and Space to fire. On a standard gamepad use the left stick or D-pad, right trigger for gas, left trigger to brake, right bumper to drift and the bottom face button for items.</p></details><label style="display:flex;align-items:center;gap:8px"><input style="width:20px" type="checkbox" id="subtle">Subtle item &amp; driving effects</label><details id="studio"><summary>Sound studio · 32 effects</summary><p><button id="garageSound" aria-pressed="false">Sound off</button> <label>Volume <input id="mixVolume" type="range" min="0" max="100" value="70"></label></p><label>Audition a cue<select id="sample"></select></label><button id="listen">Play sample</button><p>Samples play once. Switch sound on for racing and battle.</p></details><details id="score"><summary>Track music · 13 recordings</summary><p><strong id="song"></strong> by Kevin MacLeod</p><button id="musicGarage">Music off</button> <label>Music volume <input id="musicVolume" type="range" value="32"></label><p>Edited loops · <a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a> · <a href="assets/gp-music/credits.txt">Credits and original recordings</a></p></details><button class="gold wide" data-back>Done</button></div></main><div id="play" hidden><canvas id="view"></canvas><aside><output id="hud"></output><button id="musicRace">Music off</button><button id="sound">Sound off</button><button id="quit">Exit</button></aside><span id="district" style="position:absolute;top:60px;left:2%;font:bold 12px system-ui;background:#171930c9;padding:5px 10px;border-left:3px solid #ffe193;border-radius:5px"></span><span id="feedback" style="position:absolute;left:2%;top:92px;color:#fff0a4;font:bold 14px system-ui;text-shadow:0 1px 3px black;background:#141a33d9;border-radius:6px"></span><div id="msg"></div><footer id="deck"><div id="wheel" role="slider" tabindex="0" aria-label="Steering" aria-valuemin="-100" aria-valuemax="100" aria-valuenow="0"><span id="hub">✦</span></div><div id="arrows" hidden><button data-k="ArrowLeft" aria-label="Left">◀</button> <button data-k="ArrowRight" aria-label="Right">▶</button></div><div id="actions"><button data-k="ArrowDown">Brake</button> <button data-k=" " id="use">Item</button><button id="drift" data-k="Shift">Hop / Drift</button><button id="gas" data-k="ArrowUp" aria-label="Gas pedal, hold to accelerate" aria-keyshortcuts="ArrowUp W"><b aria-hidden="true">↑</b>GAS</button></div></footer></div><script src="assets/gp.js?v=audio-0304b543"></script><style>
+/* Pawtopia race weekend */
+#menu{max-width:1140px;isolation:isolate;--checks:repeating-conic-gradient(#fff3 0 25%,transparent 0 50%) 0 0/24px 24px}
+#menu:before,#menu:after{content:"";position:fixed;inset:0;pointer-events:none;z-index:-2}
+#menu:before{background:linear-gradient(115deg,#0a154bbd,#28106380 55%,#08163abf),url(assets/gp-title.webp) center/cover;filter:blur(6px);transform:scale(1.04)}
+#menu:after{background:var(--checks);mask-image:linear-gradient(145deg,#0006,transparent 29% 72%,#0006)}
+#menu nav{align-items:center;text-shadow:0 2px 4px #000}
+#menu nav a{text-decoration:none;color:white;background:#101839ba;padding:7px 14px;border-radius:22px}
+#menu nav span{color:#fff;font-style:italic;font-weight:1000}
+#menu .panel{position:relative;background:radial-gradient(ellipse at 0 0,#2376bd80,transparent 55%),linear-gradient(130deg,#112757f7,#131844fa 75%,#3d1f70f7);border:2px solid #a2deff98;border-radius:25px;box-shadow:inset 0 2px #ffffff35,0 6px #081333,0 22px 55px #06061f99}
+#menu .panel:not(#titlePanel){padding:clamp(13px,2.2vw,26px)}
+#menu .ticket h1,#menu .gpStage h2,#menu #modelName{font-weight:1000;font-style:italic;letter-spacing:-.05em;text-shadow:0 3px #2860b0,0 6px #071536,0 9px 15px #03062377}
+#menu .ticket em{color:#ffde56;text-shadow:0 3px #ed7719,0 6px #6b2424}
+#menu :is(.gold,#take,#start){background:linear-gradient(#ffef74,#ffcd36 54%,#ffad22 55%,#ffcd38);border:2px solid #fff3a5;border-radius:14px;color:#281944;font:1000 italic 18px/1.2 system-ui;box-shadow:0 4px #c8551a,0 7px #150f39;transition:transform .16s}
+#menu :is(.gold,#take,#start):hover{transform:translateY(-2px);filter:brightness(1.08)}
+#menu :is(.gold,#take,#start):active{transform:translateY(3px)}
+#menu :is(.fleetTop,.gpTop){display:grid;grid-template-columns:1fr auto 1fr;gap:4px}
+#menu :is(.fleetTop,.gpTop)>button:first-child{justify-self:start}
+#menu #fleetMode{justify-self:end}
+#menu :is(.fleetTop,.gpTop) small{display:flex;gap:4px;letter-spacing:0;text-transform:uppercase;font:900 italic clamp(10px,1.2vw,14px) system-ui;transform:skew(-10deg);color:#bac8ec}
+#menu :is(.fleetTop,.gpTop) span{background:#09194399;padding:7px 14px;border-radius:5px}
+#menu :is(.fleetTop,.gpTop) .done{color:#74ffeb}
+#menu :is(.fleetTop,.gpTop) .now{background:#ffda43;color:#14193c;box-shadow:0 3px #ee762a}
+#menu .gpStage>h2{text-align:center;margin:14px 0 12px}
+#menu .gpStage>p{text-align:center;color:#e2ecff;font-weight:600}
+#menu .gpTiles{gap:16px}
+#menu .gpTiles button{padding:18px;border:3px solid var(--ink);border-radius:20px;box-shadow:0 5px #060e2c,0 10px 18px #04072b66;min-height:clamp(280px,41vh,395px);color:white}
+#menu .gpTiles button:after{background:linear-gradient(170deg,transparent 48%,var(--ink) 48.3% 49.5%,#091c49ee 49.8%,#121637 92%);border:0}
+#menu .gpTiles canvas{position:absolute;right:4%;top:1%;width:72%;height:63%;object-fit:contain;filter:drop-shadow(0 9px 5px #04082888);transform:rotate(-8deg);transition:transform .28s;z-index:-1}
+#menu .gpTiles svg{width:clamp(42px,5vw,60px);height:auto;left:10px;top:10px}
+#menu .gpTiles small{font-weight:1000;background:var(--ink);color:#091639;padding:4px 9px;transform:skew(-9deg);border-radius:4px}
+#menu .gpTiles strong{font-size:clamp(28px,3.4vw,43px);text-shadow:0 3px #2754a1,0 5px #07102f}
+#menu .gpTiles span{font-weight:600}
+#menu .gpTiles button:is(:hover,:focus-visible){transform:translateY(-5px);box-shadow:0 6px var(--ink),0 0 24px color-mix(in srgb,var(--ink) 45%,transparent)}
+#menu .gpTiles button:is(:hover,:focus-visible) canvas{transform:translateY(-4%) rotate(-3deg) scale(1.09)}
+#menu #gpRooms{margin:12px auto 18px;border:1px solid #a6caff75}
+#menu #gpRooms [aria-pressed=true]{background:linear-gradient(#8affef,#27dadc);box-shadow:0 2px #2289ab}
+#menu #gpEvents button{min-height:clamp(150px,21vh,215px);padding-right:35%;justify-content:center}
+#menu #gpEvents button:after{background:linear-gradient(105deg,#081642 10%,#101947e8 46%,transparent 78%)}
+#menu #gpEvents canvas{right:0;width:42%;height:95%}
+#menu #gpEvents svg{left:auto;right:5px;top:5px;width:38px}
+#menu #gpEvents strong{font-size:clamp(22px,2.6vw,32px)}
+#menu #gpOrbit,#menu .bay{border:2px solid #94e7ff99;border-radius:20px;box-shadow:inset 0 -20px 50px #070e3a88,0 4px #08102e}
+#menu #gpOrbit{background:linear-gradient(#06174115,#0a11469e),url(assets/gp-world.jpg) var(--scene)/300% 400%}
+#menu #gpOrbit:after{background:radial-gradient(ellipse,#f7ffff,var(--accent) 40%,#234981 70%)}
+#menu #gpOrbit [aria-pressed=true]{filter:drop-shadow(0 3px 1px white) drop-shadow(0 6px 8px #081445)}
+#menu #gpQuote{color:#85fff1;font-style:italic;font-weight:800;font-size:18px}
+#menu #gpRoster,#menu #samples{display:grid;grid-template-columns:repeat(8,minmax(0,1fr));max-width:900px;gap:7px}
+#menu #gpRoster button,#menu #samples button{position:relative;overflow:hidden;min-width:0;min-height:0;width:100%;background:linear-gradient(155deg,var(--chip),#162656 80%);border:2px solid #adc7fd76;border-radius:13px;color:white;padding:0;transition:transform .16s}
+#menu :is(#gpRoster,#samples) span{display:block;background:#07112eae;font:800 12px/1.8 system-ui}
+#menu #samples canvas{width:100%;height:auto;display:block;margin:-13% 0;pointer-events:none}
+#menu #gpRoster canvas{width:80%;margin:auto}
+#menu :is(#gpRoster,#samples) button:is(:hover,[aria-pressed=true]){border-color:#ffe661;box-shadow:0 0 0 2px #ff9e28;transform:translateY(-3px)}
+#menu :is(#gpRoster,#samples) [aria-pressed=true] span{color:#0c163a;background:#ffdb48}
+#menu .bay{background:linear-gradient(#14246359,#050f3bc4),url(assets/gp-world.jpg) 0 100%/300% 400%}
+#menu .bay i{box-shadow:0 3px white,0 7px var(--lac),0 13px #101438,0 15px 32px var(--lac)}
+#menu #specs i{height:9px;mask-image:repeating-linear-gradient(105deg,black 0 calc(10% - 3px),transparent calc(10% - 3px) 10%)}
+#menu #serial{color:#ffdd63;font:900 12px system-ui}
+#menu :is(.rack,.gpRail){margin-top:20px}
+#menu :is(.rack,.gpRail,#circuitRail)>button{min-width:36px;background:#0a1942;color:white;border-radius:24px;font:bold 28px/1 system-ui;padding:4px}
+#circuitRail{display:flex;align-items:center;gap:8px;margin:14px 0}
+#circuitRail div{position:relative;display:flex;gap:8px;overflow-x:auto;scroll-snap-type:x proximity;padding:5px;scrollbar-width:thin}
+#circuitRail div button{flex:1 0 clamp(130px,16vw,195px);display:flex;align-items:end;justify-content:center;min-height:105px;background:linear-gradient(transparent 25%,#071438f5),url(assets/gp-world.jpg) var(--scene)/300% 400%;scroll-snap-align:center;text-shadow:0 2px 4px #000;border:2px solid #91baf0}
+#circuitRail div [aria-pressed=true]{border-color:#ffdb47;box-shadow:0 0 0 2px #ff9926;color:#ffed86}
+
+@media(max-width:900px){
+#menu :is(.fleetTop,.gpTop) span{padding:6px}
+#menu :is(.fleetTop,.gpTop) i{display:none}
+#menu :is(#gpRoster,#samples) span{font-size:10px}
+#menu .gpTiles button{padding:12px}
+#menu .gpTiles{gap:10px}
+}
+@media(max-width:680px){
+#menu :is(.fleetTop,.gpTop) span:not(.now){display:none}
+#menu :is(.fleetTop,.gpTop) i{display:inline}
+#menu :is(.fleetTop,.gpTop) .now{white-space:nowrap}
+#menu :is(.fleetTop,.gpTop) button{font-size:11px;padding:6px}
+#menu #gpRoster,#menu #samples{grid-template-columns:repeat(4,minmax(0,1fr));gap:6px}
+#menu :is(.rack,.gpRail,#circuitRail)>button{min-width:30px}
+#menu :is(#gpRoster,#samples) span{font-size:9px}
+}
+@media(max-width:610px) and (orientation:portrait){
+#menu .gpTiles button,#menu #gpEvents button{min-height:clamp(119px,16dvh,160px);padding:10px 36% 10px 12px;justify-content:center}
+#menu .gpTiles button:after{background:linear-gradient(108deg,#091e48 5%,#0b1644ee 46%,transparent 78%)}
+#menu .gpTiles canvas{right:0;width:44%;height:95%}
+#menu .gpTiles svg,#menu #gpEvents svg{width:30px;top:4px;right:4px;left:auto}
+#menu .gpTiles em{top:auto;bottom:4px}
+#menu .gpTiles strong,#menu #gpEvents strong{font-size:23px}
+#menu .gpTiles small{font-size:9px}
+#menu #gpRooms{margin:8px auto 14px}
+#menu .gpStage>p{font-size:12px}
+#menu #gpQuote{font-size:14px}
+#menu #gpOrbit{min-height:clamp(162px,27dvh,250px)}
+#menu #gpRoster canvas{width:72%}
+#menu .exhibit{grid-template-columns:1fr}
+}
+@media(max-height:480px) and (orientation:landscape){
+#menu{padding:6px 12px}
+#menu nav{display:none}
+#menu .panel:not(#titlePanel){padding:7px 12px}
+#menu :is(.gpTop,.fleetTop) button,#menu #gpRooms button{min-height:34px}
+#menu .gpStage>h2{margin:4px 0 8px}
+#menu .gpTiles button{min-height:clamp(159px,55dvh,240px);padding:9px}
+#menu .gpTiles strong{font-size:22px;margin:4px 0}
+#menu .gpTiles small{font-size:8px;padding:2px 6px}
+#menu .gpTiles svg{width:34px}
+#menu #gpEvents button{min-height:clamp(87px,30dvh,138px);padding:6px 34% 6px 10px}
+#menu #gpEvents strong{font-size:19px}
+#menu #gpEvents svg{width:26px}
+#menu #gpRooms{margin:4px 0 9px}
+#menu #eventsPanel h2{top:50px;font-size:18px}
+#menu #gpRoster,#menu #samples{grid-template-columns:repeat(8,minmax(0,1fr));max-width:540px}
+#menu :is(#gpRoster,#samples) span{font-size:9px;line-height:1.4}
+#menu :is(.rack,.gpRail){margin-top:9px}
+#menu #gpQuote{font-size:13px;margin:4px 0}
+#menu #specs i{height:5px}
+#menu #specs div{margin:2px 0;font-size:11px}
+#menu #modelName{font-size:26px}
+#menu #take{min-height:36px;font-size:15px}
+#menu #gpOrbit{min-height:49dvh}
+}
+@media(prefers-reduced-motion:reduce){
+#menu *,#menu *:before,#menu *:after{animation:none!important;transition:none!important}
+}
+#menu #fields label{color:#9eeffc;font-weight:800;font-size:13px}
+#menu #fields select{margin-top:4px;background:#0c1c43;border-color:#6793ca}
+#menu #info{grid-column:1/-1;color:#ffdf75;font-size:14px}
+#menu #route{font-weight:700;font-size:14px;color:#ccedff}
+#menu #circuitRail div{flex:1;scrollbar-width:none}
+#menu #circuitRail div button{font-size:14px;line-height:1.2}
+#menu #circuitRail div button:active{color:#ffed86}
+#menu #setupPanel header{border:1px solid #92d9ffaa;box-shadow:inset 0 -24px 38px #0a103955}
+#menu #setupPanel #heading{font-size:24px;color:#ffdf69}
+#menu #setupPanel #start{position:sticky;bottom:10px;z-index:2}
+@media(min-width:850px){
+#menu #fields{grid-template-columns:repeat(4,minmax(0,1fr))}
+#menu #setupPanel header{min-height:98px;padding:12px 22px}
+#menu #setupPanel #voiceBar{margin:4px 0}
+#menu #circuitRail{clear:both}
+}
+@media(max-width:520px){
+#menu #circuitRail div button{flex:0 0 100%;min-height:115px}
+#menu #circuitRail div{scroll-snap-type:x mandatory;padding:5px 0}
+#menu #circuitRail div [aria-pressed=true]{box-shadow:inset 0 0 0 2px #ff9926}
+#menu #fields select{font-size:13px;padding:6px}
+}
+@media(max-height:480px) and (orientation:landscape){
+#menu #setupPanel #start{position:static}
+#menu #eventsPanel h2{font-size:clamp(14px,2.2vw,18px)}
+}
+</style>
+<script>
+(() => {
+  const menu = $('menu');
+  const scene = i => (i%3*50)+'% '+(Math.floor(i/3)*100/3)+'%';
+  const stages = ['Difficulty','Driver','Vehicle','Event'];
+  ['pace','drivers','fleet','events'].forEach((id,index)=>{
+    const bar = $(id+'Panel').querySelector('.gpTop,.fleetTop');
+    bar.querySelector('small').innerHTML = stages.map((label,i)=>
+      '<span class="'+(i===index?'now':i<index?'done':'')+'"><i>0'+(i+1)+'</i> '+label+'</span>').join('');
+    bar.querySelector('b')?.remove();
+  });
+  function gridArt(){
+    if(!ready)return;
+    menu.querySelectorAll('.gpTiles button').forEach(b=>{
+      if(b.querySelector('canvas'))return;
+      const pace = b.hasAttribute('data-pace');
+      const index = Number(pace?b.dataset.pace:b.dataset.format);
+      const i = (pace?[3,0,2]:[1,4,6,7])[index];
+      const c=document.createElement('canvas');
+      c.width=c.height=192;
+      c.setAttribute('aria-hidden','true');
+      c.getContext('2d').drawImage(sprites,i%4*192,(i>>2)*192,192,192,0,0,192,192);
+      b.prepend(c);
+    });
+  }
+  gridArt();
+  sheet.addEventListener('load',gridArt);
+  new MutationObserver(gridArt).observe($('gpEvents'),{childList:true});
+  [...$('gpRoster').children].forEach((b,i)=>{
+    b.style.setProperty('--chip',cast[i].trim);
+    b.insertAdjacentHTML('beforeend','<span>'+names[i]+'</span>');
+  });
+  function paintGarage(){
+    if($('fleetPanel').hidden)return;
+    [...$('samples').children].forEach((b,i)=>{
+      let c=b.querySelector('canvas');
+      if(!c){
+        c=document.createElement('canvas');
+        c.width=c.height=160;
+        c.setAttribute('aria-hidden','true');
+        b.replaceChildren(c,document.createElement('span'));
+        b.lastChild.textContent=cars[i];
+      }
+      const g=c.getContext('2d');
+      g.clearRect(0,0,160,160);
+      g.drawImage(race3D.thumbnail(-1,i,2.38),0,0,160,160);
+    });
+  }
+  const rail=document.createElement('div');
+  rail.id='circuitRail';
+  rail.innerHTML='<button type="button" aria-label="Previous circuit">‹</button><div role="group" aria-label="Circuit selection"></div><button type="button" aria-label="Next circuit">›</button>';
+  $('fields').after(rail);
+  const list=rail.children[1];
+  function selectCourse(i){
+    if($('track').disabled||active||arming||guest||pending)return;
+    $('track').selectedIndex=i;
+    $('track').dispatchEvent(new Event('change',{bubbles:true}));
+  }
+  function circuits(){
+    const format=val('eventMode'),cup=format===1;
+    const hide=format===2||$('track').disabled;
+    if(rail.hidden!==hide)rail.hidden=hide;
+    if(rail.hidden||$('setupPanel').hidden)return;
+    const items=cup?cups:courses,step=cup?4:1,index=Math.floor(val('track')/step);
+    if(list.children.length!==items.length){
+      list.replaceChildren();
+      items.forEach((name,i)=>{
+        const b=document.createElement('button');
+        b.type='button';
+        b.style.setProperty('--scene',scene(i*step));
+        b.textContent=name;
+        b.onclick=()=>selectCourse(i*step);
+        list.append(b);
+      });
+    }
+    [...list.children].forEach((b,i)=>b.setAttribute('aria-pressed',i===index));
+    const center=list.children[index];
+    list.scrollLeft=center.offsetLeft-(list.clientWidth-center.offsetWidth)/2;
+    rail.firstChild.onclick=()=>selectCourse((index+items.length-1)%items.length*step);
+    rail.lastChild.onclick=()=>selectCourse((index+1)%items.length*step);
+  }
+  new MutationObserver(records=>{
+    if(records.some(r=>r.target===$('fleetPanel')))paintGarage();
+    if(records.some(r=>r.target===$('setupPanel')||r.target===$('track')))circuits();
+  }).observe(menu,{attributes:true,subtree:true,attributeFilter:['hidden','disabled']});
+  ['track','eventMode'].forEach(id=>$(id).addEventListener('change',circuits));
+  $('fleetPanel').addEventListener('change',paintGarage);
+  paintGarage();
+  circuits();
+})();
+</script></html>
