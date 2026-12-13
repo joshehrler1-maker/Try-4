@@ -1,6 +1,34 @@
 const fs=require('fs'),assert=require('assert');new Function('assert',fs.readFileSync('assets/gp.js','utf8').split('const $=')[0]+`
 
 
+// Each race loop throws three times across leader changes. Test the geometry
+// independently of WebGL, and lock impacts to a lane rather than tracking dodges.
+for(let id=0;id<12;id++){
+ begin(id,false,2);W.time=1;
+ const {first,end}=loopStage;
+ assert(end-first>=90);
+ let pieces=0;
+ const check=(...a)=>{assert(a.flat().every(v=>typeof v==='string'||Number.isFinite(v)));pieces++};
+ GPScenery.geometry('guardian-'+id,{block:check,orb:check,quad:check});assert(pieces>15);
+ const pose=(k,q,lane)=>Object.assign(k,{q:Math.floor(q),railT:q%1,lane,assist:1,v:MAX,immune:0});
+ for(let lap=0;lap<3;lap++){
+   for(let n=0;n<3;n++){
+     const leader=W.k[n],q=lap*N+first+[5,36,67][n];
+     pose(leader,q,1);
+     guardLoop();
+     const s=W.volley;
+     assert(s&&s.count===n+1&&s.slot===n&&s.lap===lap&&s.q>q&&s.q<lap*N+end);
+     assert(Object.values(loopMark(s.q,s.lane)).every(Number.isFinite));
+     W.time+=1.3;
+     pose(leader,s.q+.05,n===0?-5:1);leader.shield=n===1?2:0;
+     guardLoop();assert.equal(W.volley.result,['Dodged','Blocked','Hit'][n]);
+     assert.equal(leader.shield,0);assert.equal(leader.v,n===2?MAX*.78:MAX);
+     guardLoop();assert.equal(W.volley.count,n+1);
+   }
+ }
+ begin(id,false,0);W.trial=true;pose(W.k[0],loopStage.first+6,0);guardLoop();assert(!W.volley)
+}
+
 // Full-speed magnet entries, off-centre travel and roll interpolation for human controls.
 for(let id=0;id<12;id++){
  begin(id,false,2);
@@ -297,7 +325,7 @@ assert(ordinary&&loops&&screws);return {ordinary,loops,screws}`)(assert);
  const s=fs.readFileSync('assets/gp.js','utf8');
  const renderer=s.slice(s.indexOf('const runningGear ='),s.indexOf('// Grip height'))+
    s.slice(s.indexOf('// Capture drivable'),s.indexOf('function make(fn)'));
- const noDraw='const foundation=()=>{},mesh={push(){}},aqua=1,silver=1,gold=1,white=1,dark=1,quad=()=>{},block=()=>{},orb=()=>{},groundFace=()=>{};';
+ const noDraw='const foundation=()=>{},mesh={length:0,push(){}},aqua=1,silver=1,gold=1,white=1,dark=1,quad=()=>{},block=()=>{},orb=()=>{},groundFace=()=>{};';
  new Function('assert',s.split('const $=')[0]+noDraw+renderer+`
 
 // Independent wheel check. Project the bottom half of each tread into the
