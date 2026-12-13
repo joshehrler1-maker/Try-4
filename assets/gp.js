@@ -4464,7 +4464,9 @@ const pitMixer=(()=>{
      }
  }
  function gridIntro(){
-   if(!ac||ac.state!=='running'||introSource||document.hidden||paused||!musicOn||(music.readyState>=3&&playing>=0&&!music.paused))return;
+   if(!ac||ac.state==='closed'||introSource||document.hidden||paused||!musicOn||(music.readyState>=3&&playing>=0&&!music.paused))return;
+   // Queue at audio time zero even while the device is waking up.
+   if(ac.state!=='running')ac.resume().catch(()=>{});
    buildIntro();
    const s=introSource=ac.createBufferSource(),gain=introGain=ac.createGain();
    gain.gain.value=music.volume;s.buffer=introBuffer;s.loop=true;s.connect(gain);gain.connect(ac.destination);
