@@ -2574,6 +2574,85 @@ function chassis(ch, far,rig=false,custom=false,driver=-1) {
       }
       ball(0,1.21,.96,.14,.15,.10,white);lamp(0,.93,-1.19,.12,.064);break;
   }
+  // Factory badges are part of the near mesh only. Coordinates follow the body,
+  // independent of the wheel spin and suspension tags.
+  if(!far){
+    const ink='#181a30',ice='#66edff',ruby='#ff3689';
+    const jewel=(x,y,z,r,c)=>orb(x,y,z,r,r,r*.23,c,12,6);
+    const plate=(x,y,z,r,c,points)=>{
+      const norm=[0,0,Math.sign(z)],v=([u,w])=>[x+r*u,y+r*w,z];
+      for(let i=1;i<points.length-1;i++)for(const p of [points[0],points[i],points[i+1]])vert(v(p),norm,c)
+    };
+    const star=(x,y,z,r,c)=>{
+      for(let i=0;i<8;i++){
+        const a=i*TAU/8,b=a+TAU/16,d=a-TAU/16,l=i%2?.64:1;
+        plate(x,y,z,r,c,[[0,0],[.34*cos(d),.34*sin(d)],[l*cos(a),l*sin(a)],[.34*cos(b),.34*sin(b)]])
+      }
+    };
+    const heart=(y,z,r,c)=>{
+      for(const side of sides)jewel(side*r*.41,y+r*.26,z,r*.51,c);
+      plate(0,y,z+Math.sign(z)*.012,r,c,[[-.87,.04],[.87,.04],[0,-.91]])
+    };
+    if(ch===0){
+      for(const side of sides){
+        jewel(side*.53,.81,1.36,.175,gold);jewel(side*.53,.81,1.392,.135,'#fff6ce');
+        jewel(side*.57,.81,-1.34,.135,gold);jewel(side*.57,.81,-1.366,.103,'#ff293a');
+        for(let i=0;i<3;i++)block(side*.15,.842+i*.057,-1.468+i*.012,.096,.012,.014,ink)
+      }
+      bumper(.51,-1.49,.79);star(0,.70,-1.516,.118,gold)
+    }else if(ch===1){
+      for(const side of sides){
+        block(side*.64,1.23,-.94,.035,.036,.46,silver);
+        for(const z of [-.50,-1.38])block(side*.64,1.16,z,.032,.104,.034,silver);
+        block(side*.77,.97,-1.578,.065,.152,.024,'#ff344e')
+      }
+      for(const z of [-1.58,1.58]){
+        jewel(0,.948,z,.155,silver);jewel(.056,.997,z+Math.sign(z)*.032,.133,z<0?paint:ink)
+      }
+    }else if(ch===2){
+      jewel(0,1.04,-1.49,.346,'#1cdcea');jewel(0,1.04,-1.504,.319,ink);
+      plate(0,1.04,-1.59,.275,ice,[[.34,1],[-.72,-.1],[.17,-.1]]);
+      plate(0,1.04,-1.59,.275,ice,[[-.34,-1],[.72,.1],[-.17,.1]]);
+      for(const side of sides){jewel(side*.26,.82,1.337,.141,ink);jewel(side*.26,.82,1.362,.113,'#ffd442')}
+    }else if(ch===3){
+      for(const side of sides){
+        block(side*.115,1.565,-.9,.071,.008,.35,ink);
+        block(side*.765,.89,-1.573,.042,.192,.019,'#ff5338');
+        jewel(side*.091,.84,-1.564,.074,gold)
+      }
+      orb(0,.787,-1.594,.062,.113,.036,ink,10,6);
+      for(let i=0;i<3;i++)block(0,.735+i*.05,-1.633,.052,.009,.007,gold)
+    }else if(ch===4){
+      for(const side of sides){
+        block(side*.62,1.71,-.71,.045,.213,.044,silver);
+        for(const x of [.17,.49]){
+          jewel(side*x,1.928,-.695,.139,ink);jewel(side*x,1.928,-.665,.105,ice);
+          jewel(side*x,1.928,-.72,.101,'#1976bc')
+        }
+        for(let i=0;i<3;i++){
+          let x=side*(.19+.141*i),y=1.73-i*.062;
+          plate(x,y,-1.352,.26,i===1?'#439bff':ice,[[0,-.48],[side*.57,.91],[side*.68,.26],[side*.35,-.44]])
+        }
+      }
+      block(0,1.816,-.71,.662,.043,.05,beam);star(0,1.534,-1.37,.128,silver)
+    }else if(ch===5){
+      heart(1.19,1.155,.15,gold);heart(1.19,1.177,.108,ruby);
+      heart(1.025,-1.16,.094,'#ff539e');
+      for(const side of sides){jewel(side*.18,.829,-1.166,.092,gold);jewel(side*.18,.829,-1.186,.071,ink)}
+    }else if(ch===6){
+      for(const side of sides){
+        jewel(side*.21,.715,-1.542,.134,gold);jewel(side*.21,.715,-1.57,.099,ink);
+        jewel(side*.21,.715,-1.59,.052,ice)
+      }
+    }else if(ch===7){
+      for(const side of sides){
+        block(side*.32,.851,-1.14,.14,.024,.022,silver);
+        block(side*.32,.755,-1.15,.023,.123,.016,gold);
+        jewel(side*.19,1.15,1.038,.052,'#ffad27')
+      }
+      star(0,.8,-1.253,.11,silver);jewel(0,1.21,1.058,.152,silver);jewel(0,1.21,1.091,.124,'#fff3be')
+    }
+  }
   if(!far){
     for(const sign of sides){
       if(!bike){
