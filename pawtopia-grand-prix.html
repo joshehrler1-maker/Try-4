@@ -152,6 +152,28 @@
 #menu #setupPanel #start{position:static}
 #menu #eventsPanel h2{font-size:clamp(14px,2.2vw,18px)}
 }
+@media(max-width:610px) and (orientation:portrait) and (max-height:800px){
+#menu:has(.gpStage:not([hidden]),#fleetPanel:not([hidden])) nav{display:none}
+#menu:has(.gpStage:not([hidden]),#fleetPanel:not([hidden])){padding:6px 9px}
+#menu .panel.gpStage,#menu #fleetPanel{padding:9px}
+#menu .gpTop button,#menu .fleetTop button,#menu #gpRooms button{min-height:35px}
+#menu #eventsPanel h2{margin:5px 0 6px;font-size:23px}
+#menu #gpTicket{margin:2px 0;font-size:11px}
+#menu #gpRooms{margin:6px auto 9px;padding:2px}
+#menu #gpEvents{gap:7px}
+#menu #gpEvents button{min-height:clamp(87px,calc((100dvh - 214px) / 4),140px);padding:6px 34% 6px 10px}
+#menu #gpEvents strong{font-size:20px;margin:3px 0}
+#menu #gpEvents small{font-size:8px;padding:2px 5px}
+#menu #gpEvents span{font-size:11px;line-height:1.2}
+#menu #gpOrbit{min-height:24dvh}
+#menu #gpRoster canvas{width:64%}
+#menu .gpRail,#menu .rack{margin-top:10px}
+#menu #gpBio #voiceBar{margin:3px 0}
+#menu #modelName{font-size:27px}
+#menu #specs div{margin:3px 0}
+#menu #specs i{height:6px}
+#menu .bay{min-height:155px}
+}
 </style>
 <script>
 (() => {
