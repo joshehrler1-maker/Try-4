@@ -3274,7 +3274,7 @@ function drawSentinel(k,model,t){
        for(let j=0;j<6;j++){
          const a=ring(j),b=ring(j+1),tip=[0,id===6?-3.9:-2.45,0];
          quad(a,b,tip,tip,j%2?ink:'#f3feff');
-         quad(b,a,[0,2,0],[0,2,0],j%2?'#fff':ink)
+         quad(b,a,[0,2,0],[0,2,0],j%2?'#ffffff':ink)
        }
        return
      }
