@@ -392,3 +392,28 @@ for(let id=0;id<12;id++){
 
 `)(assert)
 }
+
+{
+ // Exercise the actual vertex encoder for the guardians and their projectiles.
+ const source=fs.readFileSync('assets/gp.js','utf8');
+ const meshCode=source.slice(source.indexOf('const cache=new Map();function vert'),source.indexOf('function decal('));
+ const drawCode=source.slice(source.indexOf('function drawSentinel('),source.indexOf('function render(k,w,h){'));
+ new Function('assert',source.split('const $=')[0]+'let mesh=[],fxCamera={x:50,z:90};'+meshCode+drawCode+`
+let pieces=0;
+function model(key,fn){mesh=[];fn();let idx=mesh.findIndex(v=>!Number.isFinite(v));assert(mesh.length&&mesh.length%27===0&&idx===-1,key);return key}
+function place(name,...p){assert(p.every(Number.isFinite));pieces++}
+for(let id=0;id<12;id++){
+ begin(id,false,2);const k=W.k[0],i=loopStage.first,p=path[i];
+ W.time=2;Object.assign(k,{...offset(p,0),q:i,v:MAX,h:p.h,railT:0,lane:0,assist:1,bot:false}); W.k=W.k.slice(0,2);W.k[1].bot=false;
+ let checks=[];
+ for(let t=0;t<1200&&k.q<loopStage.end;t++){
+    step(1/60,[{g:1},{}]);
+    if(W.volley&&W.volley.time===W.time)drawSentinel(k,model,W.time);
+    if(W.volley?.result&&W.volley.count>checks.length)checks.push(W.volley.result)
+ }
+ assert(!k.fall&&checks.join()==='Hit,Hit,Hit');
+}
+assert.equal(pieces,288)
+
+ `)(assert)
+}
