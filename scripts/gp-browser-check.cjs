@@ -114,6 +114,7 @@ await host.emulateMedia({reducedMotion:'no-preference'});for(let id of [0,1,11,1
 });await host.evaluate(async()=>{
  // Observe the first grid before the next animation frame advances the clock.
  window.testStartGrid=()=>new Promise((resolve,reject)=>{
+   if(active||arming)throw Error('Previous race still active');
    const observer=new MutationObserver(()=>{
      if(!active||arming)return;
      observer.disconnect();clearTimeout(timer);resolve()
@@ -140,6 +141,7 @@ await host.emulateMedia({reducedMotion:'no-preference'});for(let id of [0,1,11,1
  resetTiming();if(ghostPose())throw Error('ghost from changed track');
  watchLap();W.time=80;W.k[0].q=N;markLap(W.k[0]);watchLap();
  if(tour.times['trial'+W.id]!==75||JSON.parse(localStorage.getItem(ghostKey)).time!==80)throw Error('ghost replacement or record lost');
+ W.k[0].end=80;finish();
  localStorage.setItem(ghostKey,JSON.stringify(savedGhost));await window.testStartGrid();W.time=.05;
  tour.xp=120;clubSummary();$('gpVariant').click();$('gpPaint').selectedIndex=1;$('gpPaint').onchange();draw();
  if(!tour.special||tour.paint!==1||$('gp-depth').hidden||$('gp-depth').getContext('webgl').getError())throw Error('garage');
