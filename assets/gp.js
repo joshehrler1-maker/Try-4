@@ -4580,14 +4580,18 @@ async function startWithAudio(){
  musicOn=wantMusic;
  if(musicOn){
    prepareSong(selectedSong());
-   if(music.readyState>=1)music.currentTime=0
+   // A seek to zero on a freshly buffered track can discard its ready state.
+   if(music.readyState>=1&&music.currentTime>0)music.currentTime=0
  }
  score();
  let timer;
  try{
    // A running mixer can cover a slow stream as soon as the grid appears.
    const ready=Promise.resolve(effects).then(()=>{
-     if(musicOn&&pitMixer.status().context!=='running')return opening
+     if(!musicOn||!opening)return;
+     if(pitMixer.status().context!=='running')return opening;
+     // Let the media pipeline begin before scene construction blocks the main thread.
+     if(music.readyState>=3)return Promise.race([opening,new Promise(resolve=>setTimeout(resolve,180))])
    });
    await Promise.race([ready,new Promise(resolve=>{timer=setTimeout(resolve,500)})])
  }finally{clearTimeout(timer)}
