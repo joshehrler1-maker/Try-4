@@ -1110,12 +1110,12 @@ const GPScenery = (() => {
     if(kind.startsWith('guardian-')){
       const id=Number(kind.slice(9)),ink=sentinels[id][1],black='#171533',wine='#902746',sky='#2374cb',violet='#592e99',sea='#157d91',orange='#ef8628';
       const both=fn=>{for(const s of [-1,1])fn(s)};
-      const bead=(x,y,z,r,c)=>O(x,y,z,r,r,r,c,9,5);
+      const bead=(x,y,z,r,c)=>O(x,y,z,r,r,r,c,r>=9?18:10,r>=9?10:6);
       const spike=(x,y,z,dx,dy,dz,r,c)=>rod([x,y,z],[x+dx,y+dy,z+dz],r,c,.15);
       function eyes(x,y,z,r){
         both(s=>{
           bead(s*x,y,z,r,black);bead(s*x,y,z-r*.55,r*.71,ink);
-          bead(s*x,y-1,z-r*.96,r*.43,black);bead(s*x-r*.25,y+r*.22,z-r*1.28,r*.18,white)
+          bead(s*x,y-1,z-r*.96,r*.43,black);bead(s*x-r*.25,y+r*.22,z-r*1.32,r*.23,'#ffffff');bead(s*x+r*.17,y-r*.32,z-r*1.37,r*.105,ice)
         })
       }
       function ray(n,r,fn){for(let i=0;i<n;i++){const a=tau*i/n;fn(S(a)*r,C(a)*r,i)}}
@@ -1247,6 +1247,99 @@ const GPScenery = (() => {
           bar(pt(i),pt(i+1),3,i%2?pink:ice);if(i%7===0)bead(...pt(i),6,gold)
         }
         bead(-45,35,0,12,ice);bead(32,-44,0,8,pink)
+      }
+      // Silhouette trim, enamel inlays and highlights sized to survive the small loop view.
+      const snow='#fffaff',aqua='#75fffb',ruby='#f1415a',deep='#13264a';
+      function jewel(x,y,z,r,color){
+        const point=j=>[x+r*C(j*tau/6),y+r*S(j*tau/6),z];
+        for(let i=0;i<6;i++){
+          const tip=[x-r*.16,y+r*.21,z-r*.72];
+          Q(point(i),point(i+1),tip,tip,i===2?snow:i%2?color:ink)
+        }
+      }
+      function spark(x,y,z,r,c){
+        for(let i=0;i<4;i++)spike(x,y,z,r*C(i*tau/4),r*S(i*tau/4),0,.24*r,c)
+      }
+      if(id===0){
+        hoop(0,-21,-26,19,19,2.2,gold);
+        ray(12,16,(x,y,i)=>bead(x,-21+y,-27,i%3?1.05:1.85,white));
+        bar([0,-21,-28],[-10,-14,-28],1.3,gold);bar([0,-21,-28],[4,-9,-28],1.25,snow);bead(0,-21,-29,2,ruby);
+        both(s=>{spike(5*s,27,-28,30*s,11,1,4.5,gold);
+          for(let j=0;j<4;j++)rod([32*s,5-6*j,-3],[s*(68-6*j),20-15*j,-4],2.4,j%2?ice:gold,.3)})
+      }else if(id===1){
+        both(s=>{
+          for(let j=0;j<3;j++)spike(17*s,-j*3,-22,17*s,4-j*4,2,1.25,wine);
+          hoop(s*19,-24,-16,6,6,1.5,wine);
+          bead(s*19,-24,-20,2,black);
+          for(let j=0;j<3;j++)bead(s*(34+j*8),32-j*13,-5,2.8,gold)
+        });
+        jewel(0,-18,-21,7,ruby);spark(0,23,-30,6,snow)
+      }else if(id===2){
+        hoop(0,-1,-31,6,7,1.6,ink);
+        both(s=>{for(let j=0;j<4;j++)bead(s*(16+j*4),37-5*j,-24,2.6-j*.32,aqua);
+          spike(s*17,42,-12,s*8,15,0,5,gold)});
+        jewel(0,41,-25,8,sky);bar([-20,36,-19],[20,36,-19],2.1,gold)
+      }else if(id===3){
+        both(s=>{for(let i=0;i<4;i++){
+          const x=s*(57-i*6),y=27-16*i;
+          spike(20*s,0,-2,x-20*s,y,0,2.1,pink);bead(x,y,-2,2.4,ice)
+        }
+        spike(13*s,16,-14,7*s,21,0,4,pink)});
+        jewel(0,16,-24,5,pink);jewel(0,-32,-16,10,ice)
+      }else if(id===4){
+        ray(12,19,(x,y,i)=>bead(x,y-1,-26,1.9,i%2?metal:gold));
+        both(s=>{
+          for(let i=0;i<3;i++)B(34*s,11+i*6,-12,7,1.3,1,gold);
+          for(let i=0;i<4;i++)B((6+4*i)*s,19,-18,1,2,1,brass);
+          B(10*s,35,-20,10,1,2,metal)
+        });jewel(0,-1,-40,9,snow)
+      }else if(id===5){
+        both(s=>{for(let j=0;j<6;j++){
+          const y=-5-j*5;bar([s*3,y,-25],[s*(24-j*1.8),y+8,-19],1.3,gold);
+          bead(s*(52-5*j),22-13*j,-3,2.4,ice)
+        }});
+        jewel(0,-4,-27,6,aqua);spark(0,47,-16,10,snow)
+      }else if(id===6){
+        both(s=>{for(let i=0;i<4;i++)jewel(s*(28+10*i),25+8*i,-5,3.7,sky);
+          for(let i=0;i<3;i++)bead(s*(13+i*3),-7+i,-16,1.7,snow);
+          spike(s*9,-29,-13,s*5,-24,0,5,white)});
+        for(let i=0;i<6;i++)spike(0,15,-23,10*C(i*tau/6),10*S(i*tau/6),0,1.65,snow)
+      }else if(id===7){
+        for(let j=-5;j<=5;j++)bead(j*8.6,10+j*j*.12,-37+j*j*.56,2.1,ink);
+        both(s=>{ball(s*14,-18,-15,4,2,1,pink);spark(s*43,-4,-14,6,snow);
+          spike(s*3,-31,-16,s*21,10,0,5,sea)});
+        jewel(0,34,-35,7,gold)
+      }else if(id===8){
+        both(s=>{for(let i=0;i<4;i++){
+          rod([s*(19+i*6),-9+i,-4],[s*(69-i*4),33-i*9,-3],2.1,i%2?ice:aqua,.3)
+        }
+        spike(s*7,13,-22,20*s,6,0,2.6,ice)});
+        jewel(0,11,-28,5,aqua);spark(18*S(13*.42),-52,-2,7,snow)
+      }else if(id===9){
+        both(s=>{for(let y of [-31,31]){
+          bead(s*47,y,-7,5,ink);bead(s*47,y,-11,2.5,snow);
+          for(let i=0;i<8;i++)bead(s*47+18*C(i*tau/8),y+18*S(i*tau/8),-5,1.8,aqua)
+        }
+        for(let i=0;i<3;i++)B(s*(22-5*i),-17,-20,1.65,1,1,aqua)});
+        spark(0,36,-7,7,snow)
+      }else if(id===10){
+        // Filigree, layered beard, gold clasps and a white-hot fork of lightning.
+        both(s=>{
+          for(let j=0;j<4;j++)spike(s*(3+j*4),8+j,-25,3*s,-24+5*j,1,4.5,j%2?white:snow);
+          rod([s*2,14,-27],[s*16,10,-24],3.4,snow,1);
+          hoop(26*s,0,-11,9,9,2,gold);jewel(26*s,0,-14,5,sky);
+          for(let j=0;j<3;j++)bead(s*(16+10*j),-39+(j%2)*4,-15,8-j,white)
+        });
+        bar([-24,3,-23],[9,-39,-21],1.9,gold);bar([-12,7,-22],[20,-34,-20],1.9,gold);
+        jewel(0,39,-21,5,sky);
+        const flash=[[66,59],[43,21],[60,25],[37,-14]];
+        for(let i=1;i<4;i++)bar([...flash[i-1].slice(0,2),-13],[...flash[i].slice(0,2),-13],1.8,snow);
+        spark(65,58,-14,10,white)
+      }else{
+        both(s=>{for(let j=0;j<3;j++)spark(s*(6+j*8),24-j*3,-28,3+j*.8,j%2?pink:ice);
+          ball(s*20,-5,-29,5,2,1,pink)});
+        hoop(0,-2,-34,5,4,1.25,white,Math.PI,2*Math.PI);spark(-45,35,-13,7,snow);
+        spike(-8,32,5,24,32,0,4,gold)
       }
       return
     }
@@ -1552,7 +1645,7 @@ function guardLoop(){
          result='Blocked';target.shield=0;target.immune=.7;emitFX('block',1,target);
        }else{
          // A short speed loss without knocking the kart off the magnetic rail.
-         result='Hit';target.v*=.78;target.boost=0;target.immune=.65;emitFX('bump',13,target);
+         result='Hit';target.v*=.78;target.boost=0;target.immune=.65;emitFX('guardian',W.id,target);
        }
      }
      W.volley={...shot,result,impact:W.time};
@@ -1979,7 +2072,7 @@ function expression(a,world,stillFrame=false){
    const weight=Math.min(1,age*17)*(1-age/1.05)**2;
    if(e[4]===a.slot){
      if(e[2]==='pass')passAge=age;
-     if(e[2]==='hit'||e[2]==='bump')impact=Math.max(impact,weight);
+     if(e[2]==='hit'||e[2]==='bump'||e[2]==='guardian')impact=Math.max(impact,weight);
      if(e[2]==='block'||e[2]==='pickup')pride=Math.max(pride,weight);
      if(e[2]==='drift'||e[2]==='launch'||e[2]==='use')excitement=Math.max(excitement,weight);
      if(e[2]==='land')landing=Math.max(landing,weight)
@@ -3412,11 +3505,65 @@ render.thumbnail=(driver,ch,yaw)=>{
   thumbnails.set(key,tile);return tile;
 };
 // Reuse landmark triangle geometry in the Canvas renderer. Cache a small set of views.
+// Depth-test the actual guardian triangles once per course. Interpolated normals
+// keep the highlights continuous across the curved surfaces in the tiny HUD.
+function guardianPortrait(vertices,accent){
+ const n=320,zbuf=new Float32Array(n*n).fill(Infinity);
+ const rgb=[1,3,5].map(i=>parseInt(accent.slice(i,i+2),16));
+ const tile=document.createElement('canvas');tile.width=tile.height=n;
+ const g=tile.getContext('2d'),image=g.createImageData(n,n),data=image.data;
+ let l=Infinity,r=-l,b=l,t=-l;
+ for(let i=0;i<vertices.length;i+=9){
+   const x=vertices[i],y=vertices[i+1];
+   l=Math.min(l,x);r=Math.max(r,x);b=Math.min(b,y);t=Math.max(t,y)
+ }
+ const scale=(n-12)/Math.max(r-l,t-b);
+ const X=i=>n/2+(vertices[i]-(l+r)*.5)*scale,Y=i=>n/2-(vertices[i+1]-(t+b)*.5)*scale;
+ for(let i=0;i<vertices.length;i+=27){
+   const j=i+9,k=i+18,x=X(i),y=Y(i),u=X(j),v=Y(j),a=X(k),c=Y(k);
+   const det=(v-c)*(x-a)+(a-u)*(y-c);
+   if(Math.abs(det)<.001)continue;
+   const endX=Math.max(x,u,a),endY=Math.max(y,v,c),startX=Math.ceil(Math.min(x,u,a));
+   for(let py=Math.ceil(Math.min(y,v,c));py<=endY;py++)for(let px=startX;px<=endX;px++){
+     const A=((v-c)*(px-a)+(a-u)*(py-c))/det,B=((c-y)*(px-a)+(x-a)*(py-c))/det,D=1-A-B;
+     if(A<-.0001||B<-.0001||D<-.0001)continue;
+     const p=py*n+px,z=A*vertices[i+2]+B*vertices[j+2]+D*vertices[k+2];
+     if(z>=zbuf[p])continue;
+     zbuf[p]=z;
+     const nx=A*vertices[i+3]+B*vertices[j+3]+D*vertices[k+3],
+           ny=A*vertices[i+4]+B*vertices[j+4]+D*vertices[k+4],
+           nz=A*vertices[i+5]+B*vertices[j+5]+D*vertices[k+5];
+     const key=Math.max(0,-.44*nx+.68*ny-.585*nz),rim=(1-Math.min(1,Math.abs(nz)))**3,
+           glint=104*Math.max(0,-.26*nx+.39*ny-.883*nz)**24;
+     for(let ch=0;ch<3;ch++){
+       data[p*4+ch]=vertices[i+6+ch]*255*(.59+key*.59+ch*.035)+glint+rim*rgb[ch]*.26
+     }
+     data[p*4+3]=255
+   }
+ }
+ for(let p=n*2;p<n*n-n*2;p++){
+   const d=zbuf[p];
+   if(!Number.isFinite(d)){
+     if([p-2,p+2,p-n*2,p+n*2].some(q=>zbuf[q]<Infinity))data.set([22,19,53,220],p*4);
+     continue
+   }
+   let shade=1;
+   if(d-zbuf[p-n*2-2]>2)shade-=.21;
+   if(d-zbuf[p-2]>3)shade-=.12;
+   for(let ch=0;ch<3;ch++)data[p*4+ch]*=shade
+ }
+ g.putImageData(image,0,0);
+ return {tile,x:-n/(2*scale),y:-n/(2*scale),w:n/scale,h:n/scale}
+}
 const sceneryTiles=new Map();
 render.sceneryTile=(kind,heading,roll)=>{
  const view=Math.round(heading*8/Math.PI),lean=Math.round(roll*6);
  const key=kind+'/'+view+'/'+lean;if(sceneryTiles.has(key))return sceneryTiles.get(key);
  mesh=[];GPScenery.geometry(kind,{block,orb,quad});
+ if(kind.startsWith('guardian-')){
+   const portrait=guardianPortrait(mesh,sentinels[Number(kind.slice(9))][1]);
+   mesh=[];sceneryTiles.set(key,portrait);return portrait
+ }
  const faces=[];let left=Infinity,right=-Infinity,top=Infinity,bottom=-Infinity;
  for(let i=0;i<mesh.length;i+=27){
    const pts=[];let depth=0;
@@ -3600,6 +3747,19 @@ function effects(k,w,h){
  let duration=small?.34:hit||block?1.02:use?.83:.69,t=age/duration;if(t>=1||budget<=0)continue;
  let p=proj(a,kind==='land'?.16:1.22);if(!p||!local&&remote<=0)continue;if(!local)remote--;budget--;let u=1-(1-t)**3,r=lim(p.s*(hit?3.55:2.85),small?8:local?19:12,limit)*(local?1:.71)*(small?.60:1),wave=r*(.28+u*.94);
  ctx.save();ctx.translate(p.x,p.y);ctx.globalAlpha=Math.min(1,(1-t)*1.75);ctx.strokeStyle=palette[i];ctx.fillStyle=palette[i];ctx.lineWidth=Math.max(1.3,r*.055);
+ if(kind==='guardian'&&sentinels[item]){
+   const ink=sentinels[item][1];
+   ctx.strokeStyle=ink;ctx.lineWidth=Math.max(2,r*.044);
+   ctx.beginPath();ctx.ellipse(0,0,wave,wave*.72,0,0,TAU);ctx.stroke();
+   if(!small)for(let j=0;j<14;j++){
+     const a=j*TAU/14+item,reach=wave*(1.1+.16*(j%4));
+     ctx.strokeStyle=j%2?ink:'#fff9df';ctx.beginPath();
+     ctx.moveTo(cos(a)*wave*.77,sin(a)*wave*.56);
+     ctx.lineTo(cos(a+.065)*reach*.85,sin(a+.065)*reach*.64);
+     ctx.lineTo(cos(a)*reach,sin(a)*reach*.76);ctx.stroke()
+   }
+   ctx.restore();continue
+ }
  if(!small){bloom(i,kind,r,t);let flat=kind==='land'||use&&[4,6,7,9].includes(i);ctx.beginPath();ctx.ellipse(0,flat?r*.39:0,wave*(flat?1.55:1),wave*(flat?.31:.76),0,0,TAU);ctx.stroke();
  let rays=(hit?11:8)+detail*2;for(let j=0;j<rays;j++){let angle=TAU*j/rays+.18*i,range=wave*(.78+(j*7%5)*.12);if(i===7)range=r*(1.4-u);let x=cos(angle)*range,y=flat?r*.39+sin(angle)*range*.29:sin(angle)*range*.75,sz=r*(.06+.05*(j%3))*(1-t*.53);ctx.save();ctx.translate(x,y);ctx.rotate(angle);halo(i,0,0,sz*2.65);ctx.fillStyle=j%3?palette[i]:'#fffbea';if(i===9){ctx.beginPath();ctx.moveTo(-sz*1.7,0);ctx.lineTo(-sz*.35,-sz*.65);ctx.lineTo(sz*2.35,0);ctx.lineTo(-sz*.35,sz*.65);ctx.fill();ctx.fillStyle='white';ctx.beginPath();ctx.moveTo(-sz*.35,-sz*.65);ctx.lineTo(sz*2.35,0);ctx.lineTo(-sz*.7,0);ctx.fill()}else if(i===6&&j%3===0){ctx.rotate(-angle);sigil(6,Math.max(3,sz*1.45))}else if(i===4){ctx.beginPath();ctx.ellipse(0,0,sz,sz*.65,0,0,TAU);ctx.fill()}else{ctx.scale(i===9||hit?2.3:1.3,1);jewel(0,0,sz,block?6:4,block?.84:.37)}ctx.restore()}}
  if(hit||block||use||kind==='pickup'){ctx.translate(-r*.85,-r*(.43+.52*u));let sz=Math.max(6,r*.24);halo(i,0,0,sz*2.45);ctx.fillStyle='#192035';jewel(0,0,sz*1.1,6,.88);sigil(i,sz*.79)}
@@ -3700,11 +3860,16 @@ function sentinelHUD(k,w,h){
    if(fill){ctx.fillStyle=c;ctx.fill()}else{ctx.strokeStyle=c;ctx.stroke()}
  };
  ctx.save();
- ctx.lineWidth=2;disk(x,y,r+3,'#09112bee');disk(x,y,r,ink,false);
+ const aura=ctx.createRadialGradient(x,y,0,x,y,r);
+ aura.addColorStop(0,ink+'9b');aura.addColorStop(.85,'#101636');aura.addColorStop(1,'#050e29');
+ ctx.lineWidth=2;disk(x,y,r+3,'#09112bee');disk(x,y,r,aura);disk(x,y,r,ink,false);
+ for(let j=0;j<12;j++){
+   const a=j*TAU/12+t*.32;disk(x+cos(a)*r*.91,y+sin(a)*r*.91,j%3?1:1.8,ink)
+ }
  ctx.save();ctx.translate(x,y+sin(t*2)*r*.044);
  const cast=live&&t?sin(Math.PI*lim(age/.6,0,1)):0;
  ctx.rotate(-cast*.18);
- const f=r*(1.6+cast*.18)/Math.max(tile.width,tile.height);
+ const f=r*(1.77+cast*.13)/Math.max(tile.width,tile.height);
  ctx.drawImage(tile,-tile.width*f/2,-tile.height*f/2,tile.width*f,tile.height*f);
  ctx.restore();
  if(live){
@@ -4436,6 +4601,26 @@ const patches={
  bump:[bass(148,.16),air(1600,380,.12)],tick:[bell(392,0,.14)],go:[...chord([523,784],.028),air(540,1850)],
  lap:chord([494,659,988]),finish:chord([392,494,587,784,659,784],.104,.51),ready:[bell(740,0,.17),bell(1109,.045,.18)]
 };
+// Each guardian has a different transient and decay. Keep the punch audible on phone speakers.
+const impacts=[
+ [bell(356,0,.68,.55),bell(717,.024,.55,.34),bell(1181,.085,.39,.27),bass(270,.24,.63,.096)],
+ [...chord([1318,988,784,659],.046,.46),air(480,3200,.4,.53,.04),zap(1150,370,.23,.025,.31)],
+ [air(2100,160,.61,.7),...[.045,.11,.16,.24,.29].map((t,j)=>zap(170+j*42,620+j*95,.102,t,.38)),bass(82,.7,.8,.06)],
+ [...chord([1568,2093,2637,3111,3920],.034,.63),zap(770,240,.34,.01),air(5200,900,.22,.51)],
+ [bass(105,.67,1,.065),air(960,95,.78,.89),air(3100,250,.26,.46,.1),bass(166,.29,.64,.183)],
+ [bell(220,.02,.85,.69),bell(332,.035,.91,.45),bell(665,.075,.51,.37),zap(530,88,.31,.04)],
+ [air(6200,2000,.19,.66),...[.01,.043,.065,.1,.148,.22,.31].map((t,j)=>bell([2349,3701,1710,4120,2830,1976,3200][j],t,.29,.33-j*.027))],
+ [zap(360,68,.135,0,.6),zap(530,110,.165,.084,.48),zap(705,135,.15,.164,.41),air(1600,280,.38,.55)],
+ [air(320,2400,.47,.78),air(2450,93,.56,.75,.16),zap(460,60,.62,.03,.41)],
+ [zap(1780,76,.19,0,.67),zap(1030,97,.17,.1,.47),zap(693,78,.18,.2,.35),bell(1568,.05,.43,.28)],
+ [air(5100,510,.13,.9),air(2700,145,.32,.68,.065),bass(112,.72,1,.044),air(460,68,1.21,.87,.11),
+  bass(93,.63,.67,.277),air(335,91,.86,.72,.32),bass(76,.54,.44,.51)],
+ [zap(1850,74,.47,0,.48),bass(99,.83,.92,.09),...chord([587,880,1175,1760],.062,.61)]
+];
+impacts.forEach((layers,i)=>{
+ patches['guardian'+i]=[crack(),bass(248,.172,.94),bass(148,.44,.88,.021),air(1280,144,.29,.43,.01),...layers];
+});
+patches.deflect=[air(3200,660,.17,.57),bass(193,.23,.52),...chord([784,1175,1568,2349],.032,.5),zap(290,940,.23,.025,.24)];
 function pcm(key,rate=24000){
  const patch=patches[key];if(!Array.isArray(patch))return null;
  let out=new Float32Array(Math.ceil(rate*(Math.max(...patch.map(v=>v[1]+v[2]))+.09))),seed=971;
@@ -4448,6 +4633,10 @@ function pcm(key,rate=24000){
  else s=Math.sin(p+1.35*(1-t)*Math.sin(2*p));
  out[idx+j]+=v*env*s}}
  // Short early reflection and peak headroom.
+ if(key.startsWith('guardian')||key==='deflect'){
+   // Saturate only the impact layer, leaving the music and voices untouched.
+   for(let j=0;j<out.length;j++)out[j]=Math.tanh(out[j]*1.35)
+ }
  let peak=.01,delay=Math.floor(.052*rate);for(let j=out.length-1;j>=delay;j--)out[j]+=.10*out[j-delay];for(let v of out)peak=Math.max(peak,Math.abs(v));for(let j=0;j<out.length;j++)out[j]*=.76/peak;
  return out
 }
@@ -4602,7 +4791,7 @@ const pitMixer=(()=>{
  for(const e of events){
    if(!Array.isArray(e)||e[0]<=last||e[1]>W.time)continue;
    const kind=e[2],slot=e[4],owner=e[5];
-   if(kind==='pickup'||kind==='use'||kind==='land'||W.time-e[1]>=(kind==='pass'||kind==='hit'?.78:.24))continue;
+   if(kind==='guardian'||kind==='warning'||kind==='pickup'||kind==='use'||kind==='land'||W.time-e[1]>=(kind==='pass'||kind==='hit'?.78:.24))continue;
    const strike=kind==='hit'&&slot!==owner&&W.k[owner];
    if(strike&&owner!==me&&dist(k,W.k[owner])>13&&slot===me){if(priority<4){priority=4;best=[k,'hit']}continue}
    const speaker=strike?owner:slot,a=W.k[speaker];
@@ -4737,11 +4926,16 @@ const pitMixer=(()=>{
  }
  // Build the opening cues first. Spread the rest across small menu tasks.
  let warming=false;
- function finishEffects(){if(ac)for(const key of pitSounds.keys)prepareCue(key)}
+ function finishEffects(){
+   if(!ac)return;
+   // Other courses can finish warming in the background.
+   const impact='guardian'+(active?W.id:selectedSong());
+   for(const key of pitSounds.keys)if(!key.startsWith('guardian')||key===impact)prepareCue(key)
+ }
  function warmEffects(){
    if(!ac||warming||buffers.size===pitSounds.keys.length)return;
    warming=true;
-   for(const key of ['tick','go','ready'])prepareCue(key);
+   for(const key of ['tick','go','ready','deflect','guardian'+val('track')])prepareCue(key);
    const queue=pitSounds.keys.filter(key=>!buffers.has(key));
    function batch(){
      const start=performance.now();
@@ -4754,7 +4948,9 @@ const pitMixer=(()=>{
   if(!ac||ac.state!=='running'||document.hidden||(!enabled&&!preview))return;
   if(voices.size>=(priority?8:4)){if(!priority)return;let s=voices.values().next().value;s.stop();voices.delete(s)}
   prepareCue(key);if(!buffers.has(key))return;
-  let s=ac.createBufferSource(),g=ac.createGain(),p=ac.createStereoPanner?.();s.buffer=buffers.get(key);g.gain.value=level;s.connect(g);if(p){p.pan.value=pan;g.connect(p);p.connect(bus)}else g.connect(bus);
+  let s=ac.createBufferSource(),g=ac.createGain(),p=ac.createStereoPanner?.();s.buffer=buffers.get(key);
+  if(active&&key.startsWith('guardian'))s.playbackRate.value=[1,1.058,.925][W.volley?.count-1]||1;
+  g.gain.value=level;s.connect(g);if(p){p.pan.value=pan;g.connect(p);p.connect(bus)}else g.connect(bus);
   voices.add(s);s.onended=()=>{voices.delete(s);s.disconnect();g.disconnect();p?.disconnect();if(!voices.size&&!dialog){preview=false;levels();sleep()}};s.start();
  }
  function sleep(){if(ac&&!introSource&&(!enabled||!active||document.hidden)&&!voices.size&&!dialog&&!preview&&ac.state==='running')ac.suspend().catch(()=>{})}
@@ -4765,8 +4961,8 @@ const pitMixer=(()=>{
   if(sample){stop();preview=true;levels();cue(sample,.44,0,true)}else{enabled=true;labels();levels();cue('ready');if(voiceEnabled)bank(active?W.k[me].d:val("driver")).catch(()=>{})}
  }catch{enabled=false;labels();$('garageSound').textContent='Audio unavailable'}}
  $('sound').onclick=$('garageSound').onclick=()=>{wantEffects=!enabled;unlock(null)};
- const titles={pad:'Loop boost',loop:'Loop cleared',wing:'Wings open',land:'Touchdown',block:'Shield block',ready:'Drift ready',tick:'Countdown',go:'Start',bump:'Cone contact'};
- for(let key of pitSounds.keys){let title=key.startsWith('use')?items[+key.slice(3)]+' · activate':key.startsWith('hit')?items[+key.slice(3)]+' · hit':titles[key]||key[0].toUpperCase()+key.slice(1);$('sample').add(new Option(title,key))}
+ const titles={deflect:'Guardian · shield deflect',pad:'Loop boost',loop:'Loop cleared',wing:'Wings open',land:'Touchdown',block:'Shield block',ready:'Drift ready',tick:'Countdown',go:'Start',bump:'Cone contact'};
+ for(let key of pitSounds.keys){let title=key.startsWith('guardian')?sentinels[Number(key.slice(8))][0]+' · impact':key.startsWith('use')?items[+key.slice(3)]+' · activate':key.startsWith('hit')?items[+key.slice(3)]+' · hit':titles[key]||key[0].toUpperCase()+key.slice(1);$('sample').add(new Option(title,key))}
  $('listen').onclick=()=>unlock($('sample').value);
  function primeAudio(effects=true){
    try{
@@ -4801,10 +4997,11 @@ const pitMixer=(()=>{
  if(best)react(...best);
  for(let e of events){if(!Array.isArray(e))continue;let [id,start,kind,i,slot,owner]=e,a=W.k[slot];if(id<=last||!a||W.time-start>.24||start>W.time)continue;
  let local=slot===me,confirm=owner===me,range=dist(a,k);if(!local&&!confirm&&range>45)continue;
- let key=kind==='warning'?'ready':kind==='use'||kind==='hit'?kind+i:kind==='launch'?(a.air===2?'wing':'hop'):kind;
+ const deflected=kind==='block'&&W.volley?.result==='Blocked'&&slot===W.volley.slot&&Math.abs(start-W.volley.impact)<.01;
+ let key=kind==='guardian'?'guardian'+i:deflected?'deflect':kind==='warning'?'ready':kind==='use'||kind==='hit'?kind+i:kind==='launch'?(a.air===2?'wing':'hop'):kind;
  if(!pitSounds.keys.includes(key))continue;
  let dx=(a.x-k.x)*cos(k.h)-(a.z-k.z)*sin(k.h);
- selected.push({key,level:local?.42:confirm?.31:.16/(1+range*.08),pan:local?0:lim(dx/14,-.68,.68),priority:local||confirm})}
+ selected.push({key,level:local?(kind==='guardian'?.68:deflected?.53:.42):confirm?.31:.16/(1+range*.08),pan:local?0:lim(dx/14,-.68,.68),priority:local||confirm})}
  last=Math.max(last,W.fxId||0);let used=new Set();for(let a of selected.sort((a,b)=>b.level-a.level)){if(used.size>=3)break;if(!used.has(a.key)){cue(a.key,a.level,a.pan,a.priority);used.add(a.key)}}
  let speed=lim(Math.abs(k.v)/MAX,0,1),rpm=[43,33,38,35,26,68,52,59][k.c]+speed*[67,54,60,57,44,116,98,88][k.c]+19*((speed*4.8)%1),duck=dialog?.38:voices.size?.56:1;
  let nearest=null,range=38;for(let a of W.k){const d=dist(k,a);if(a!==k&&a.end==null&&d<range){nearest=a;range=d}}
