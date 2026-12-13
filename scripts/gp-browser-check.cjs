@@ -72,6 +72,10 @@ for(let j=0;j<8;j++){await p.locator('#samples button').nth(j).tap();assert(awai
    assert(await p.evaluate(()=>calling===null),'muting should stop commentary');
    await p.tap('#musicRace');
    assert(await p.evaluate(()=>!pitMixer.status().enabled&&!musicOn&&music.paused));
+   // Player preferences persist between events. Restore both for the battle audio check.
+   await p.tap('#sound');
+   await p.tap('#musicRace');
+   assert(await p.evaluate(()=>wantEffects&&wantMusic));
  }
  await p.tap('#quit')}else assert(await p.locator('#start').isDisabled());await p.tap('#setupPanel [data-back]');await p.tap('#eventsPanel [data-back]');await p.tap('#fleetPanel [data-back]');await p.tap('#driversPanel [data-back]');await p.waitForSelector('#pacePanel')}
  await p.setViewportSize({width:640,height:360});
