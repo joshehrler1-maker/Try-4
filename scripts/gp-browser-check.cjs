@@ -111,8 +111,18 @@ await host.emulateMedia({reducedMotion:'no-preference'});for(let id of [0,1,11,1
  function frame(yaw=0,pitch=0,roll=0,x=0){let cam={x,y:x,z:x,F:54,cs:cos(yaw),sn:sin(yaw),co:cos(pitch),si:sin(pitch),roll};if(!pass(cam,96,64,null))throw Error('missing sky');let pixels=new Uint8Array(96*64*4);gl.readPixels(0,0,96,64,gl.RGBA,gl.UNSIGNED_BYTE,pixels);if(gl.getError()||pixels[3]!==255)throw Error('render');return pixels}
  let diff=(a,b)=>a.reduce((s,v,i)=>s+Math.abs(v-b[i]),0)/a.length;
  for(let id=0;id<13;id++){begin(id%12,id===12,1);loadVista(id);await panorama.decode();let a=frame(.42);if(diff(a,frame(.42,0,0,1800))!==0||diff(a,frame(.42+TAU))>.01)throw Error('drift');for(let b of [frame(1.8),frame(.42,.65),frame(.42,0,1.1)])if(diff(a,b)<2)throw Error('orientation');if(diff(frame(Math.PI-.0001),frame(-Math.PI+.0001))>2)throw Error('wrap');frame(.42,Math.PI/2);frame(.42,-Math.PI/2)}
-});await host.evaluate(()=>{
- exit('trial test');mode=0;configure();openPanel('setup',false);$('eventMode').selectedIndex=3;preview();$('start').click();
+});await host.evaluate(async()=>{
+ // Observe the first grid before the next animation frame advances the clock.
+ window.testStartGrid=()=>new Promise((resolve,reject)=>{
+   const observer=new MutationObserver(()=>{
+     if(!active||arming)return;
+     observer.disconnect();clearTimeout(timer);resolve()
+   });
+   const timer=setTimeout(()=>{observer.disconnect();reject(Error('Grid failed to open'))},10000);
+   observer.observe($('play'),{attributes:true,attributeFilter:['hidden']});
+   $('start').click();
+ });
+ exit('trial test');mode=0;configure();openPanel('setup',false);$('eventMode').selectedIndex=3;preview();await window.testStartGrid();
  if(!W.trial||W.k.length!==1||boxes.length||W.time!==-8)throw Error('trial grid');
  $('gpPause').click();if(!paused||$('gpBreak').hidden)throw Error('pause');
  $('snap').click();if(!photo||$('lensTools').hidden||fxCamera.flat)throw Error('photo mode');
@@ -123,20 +133,20 @@ await host.emulateMedia({reducedMotion:'no-preference'});for(let id of [0,1,11,1
  $('gpRestart').click();if(paused||!W.trial||W.time!==-8)throw Error('restart');
  const k=W.k[0];W.time=0;watchLap();k.v=90;k.boost=1;draw();if($('speedPod').hidden||+$('speedMPH').textContent!==Math.round(90/MPH)||$('chargeLabel').textContent!=='BOOST')throw Error('race instruments');W.time=75;k.q=N;markLap(k);k.end=75;watchLap();finish();
  if($('gpCeremony').hidden||tour.xp<40||tour.times['trial'+W.id]!==75)throw Error('trial record');
- $('start').click();W.time=.05;if(!ghostPose())throw Error('ghost load');
+ await window.testStartGrid();W.time=.05;if(!ghostPose())throw Error('ghost load');
  const ghostKey='gp.ghost.'+W.id;
  const savedGhost=JSON.parse(localStorage.getItem(ghostKey));
  localStorage.setItem(ghostKey,JSON.stringify({...savedGhost,layout:'old-layout'}));
  resetTiming();if(ghostPose())throw Error('ghost from changed track');
  watchLap();W.time=80;W.k[0].q=N;markLap(W.k[0]);watchLap();
  if(tour.times['trial'+W.id]!==75||JSON.parse(localStorage.getItem(ghostKey)).time!==80)throw Error('ghost replacement or record lost');
- localStorage.setItem(ghostKey,JSON.stringify(savedGhost));$('start').click();W.time=.05;
+ localStorage.setItem(ghostKey,JSON.stringify(savedGhost));await window.testStartGrid();W.time=.05;
  tour.xp=120;clubSummary();$('gpVariant').click();$('gpPaint').selectedIndex=1;$('gpPaint').onchange();draw();
  if(!tour.special||tour.paint!==1||$('gp-depth').hidden||$('gp-depth').getContext('webgl').getError())throw Error('garage');
  exit('test');openPanel('fleet',false);pick(1);$('kitrim').selectedIndex=2;$('kitrim').onchange();pick(4);if($('kitrim').selectedIndex)throw Error('rim leaked');pick(1);if($('kitrim').selectedIndex!==2||JSON.parse(localStorage.getItem('gp.club.v1')).kits[1].rim!==2)throw Error('garage save');
 });
-const controlsSheet=await host.evaluate(()=>{
- mode=0;configure();openPanel('setup',false);$('start').click();W.time=1;
+const controlsSheet=await host.evaluate(async()=>{
+ mode=0;configure();openPanel('setup',false);await window.testStartGrid();W.time=1;
  $('gpPause').click();$('snap').click();
  const sheet=document.createElement('canvas');sheet.width=900;sheet.height=8*164;
  const g=sheet.getContext('2d'),studio=document.createElement('canvas');studio.width=300;studio.height=164;
