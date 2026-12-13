@@ -2112,8 +2112,7 @@ let texture,uploaded=false,liveryMap,liveryReady=false;let canvas=document.creat
 canvas.style.cssText='position:absolute;inset:0;width:100%;height:100%;pointer-events:none';canvas.id='gp-depth';cv.before(canvas);cv.style.position='relative';
 canvas.onwebglcontextlost=e=>{e.preventDefault();dead=true;canvas.hidden=true};canvas.onwebglcontextrestored=()=>{skyPass=null;gl=null;dead=false;lastPath=null;buffers=[];models.clear()};
 const paints=['#de2945','#8653ed','#19cade','#ffac27','#4489ed','#f45b98','#c75e2e','#555179'],fur=['#f99b43','#eeeafa','#453d54','#f6cd95','#9aaabd','#dfc19a','#efab55','#343449'],gold='#ffe193',dark='#252339',silver='#bee1f3',white='#fff4df',aqua='#52fff4';
-// One 2048² mipmapped texture shared by the field. Keep the legacy decals in
-// the free top right corner for ghost runs and low-memory fallbacks.
+// One 2048² mipmapped texture shared by the field. Separate each row into vehicle, driver and tail regions.
 let painted=false,legacyPreview=false;
 function sheetForRacers(size){
  const sources=window.gpMotorSheets;
@@ -2121,10 +2120,11 @@ function sheetForRacers(size){
  for(let i=0;i<4;i++)if(!sources[i]||!driverArt[i])return;
  const sheet=document.createElement('canvas');sheet.width=sheet.height=size;
  const g=sheet.getContext('2d',{willReadFrequently:size===1024});g.scale(size/2048,size/2048);
- g.drawImage(sprites,1664,0,384,192);
+
  for(let d=0;d<8;d++){
    g.drawImage(sources[d>>1],0,d%2*512,1536,512,0,d*256,768,256);
-   g.drawImage(driverArt[d>>1],0,d%2*627,1254,432,768,d*256,878,256)
+   g.drawImage(driverArt[d>>1],0,d%2*627,1254,432,768,d*256,878,256);
+   g.drawImage(driverArt[d>>1],576,d%2*627+325,249,260,1666,d*256+8,353.58,241.8)
  }
  return sheet
 }
@@ -2159,6 +2159,7 @@ uniform mediump vec3 climate;
 varying mediump vec3 roadLocal;
 void main(){
  vec3 point=pos,normal=norm;
+ if(norm.z< -4.&&norm.z> -6.&&motion.x>0.)normal.z+=4.;
  if(motion.x>0.){
    if(normal.y>7.){
      normal.y-=10.;
@@ -2233,7 +2234,7 @@ void main(){
        normal.yz=tilt*normal.yz;normal.xz=swivel*normal.xz;
        point=pivot+p+vec3(-motion.z*.053,.064*mood.z-.083*mood.w,-.065*mood.w);
      }
-     if(y>1.1&&y<1.7&&point.z<-.29&&(col.b== -2.||col.b== -2.125)){
+     if(y>1.1&&y<1.7&&point.z<-.29&&(col.b== -2.||col.b== -2.125||(norm.z< -4.&&norm.z> -6.))){
        point.y+=motion.x*(-point.z)*(.20+.11*sin(10.*point.z+climate.z*12.));
        point.x+=.14*motion.z*point.z;
        point.y+=motion.x*.061*sin(pos.x*6.+climate.z*16.)*smoothstep(.3,.91,-pos.z);
@@ -2490,7 +2491,7 @@ function portraitMesh(d,rig,far){
  const [cx,back,r,chin,brow,span,tip,shoulder]=coatCuts[d], [w,h,tx,ty,,,fluff]=driverShape[d];
  const width=w+fluff*.77, base=1.535, high=ty-.20;
  const first=mesh.length;
- const mid=[600,600,615,600,610,588,621,620][d];
+ const mid=[620,619,638,633,629,607,647,644][d];
  const size=[102,101,103,100,115,86,87,85][d];
  // Recessed fur backing keeps the temple and jaw closed at oblique views.
  orb(0,2.007,.035,width*.818,.387,.404,fur[d],far?10:22,far?6:12);
@@ -2512,26 +2513,65 @@ function portraitMesh(d,rig,far){
    // Each ear has a convex pinna, a tapered outer edge and a furred reverse.
    for(const side of [-1,1]){
      artGrid(far?4:9,far?4:8,(u,v)=>{
-       const spread=.045+.955*Math.pow(v,.79);
-       const outer=tx+.035*sin(v*2.6),inner=tx-.385*spread;
+       const spread=.013+.987*Math.pow(v,.64);
+       const outer=tx+.046*sin(v*3.2),inner=tx-.402*spread;
        const x=side*(inner+(outer-inner)*u);
-       const y=ty-.47*v+.025*sin(u*Math.PI);
-       const z=.018+front*(.008+.197*v)*sin(u*Math.PI);
-       const py=25+(brow+62-25)*v,px=tip+(span-tip-5)*v-(1-u)*spread*(span*.69);
+       const y=ty-.435*v+.026*sin(u*Math.PI)*(1-v);
+       const z=.018+front*(.007+.205*Math.pow(v,.71))*sin(u*Math.PI);
+       const py=27+(brow+59-27)*v,px=tip+(span-tip-8)*v-(1-u)*v*(span*.66);
        return [x,y,z,center-front*side*px,py,side*.34,(rig?-10:0)+.26,front*.9]
      },true,d)
    }
  }
  // Cheek fur wraps around the seam between the front and rear UV islands.
  for(const side of [-1,1])artGrid(far?4:10,far?7:16,(u,v)=>{
-   const [t,k,depth]=through(rings,v),a=(u-.5)*1.14;
-   const px=mid-size*depth*sin(a)*.83,py=brow+7+(chin-brow-19)*t;
-   return [side*(width*k+.009)*cos(a),high-(high-base)*t,.028+.507*depth*sin(a),px,py,side*cos(a),(rig?-10:0)+.8-1.48*t,sin(a)]
+   const [t,k,depth]=through(rings,v),a=(u-.5)*.74;
+   const px=mid-size*depth*sin(a)*.49,py=brow+19+(chin-brow-47)*t;
+   const calico=d===3&&side>0;
+   return [side*(width*k+.006)*cos(a),high-(high-base)*t,.028+.507*depth*sin(a),calico?back+94*depth:px,py,side*cos(a),(rig?-10:0)+.8-1.48*t,sin(a)]
  },true,d);
  // Short whiskers extend outside the cheek contour.
  if(!far)for(const side of [-1,1])for(let i=-1;i<=1;i++){
-   const a=[side*width*.49,1.867+i*.029,.493],b=[side*width*1.16,1.85+i*.135,.33];
-   quad(a,b,[b[0],b[1]+.003,b[2]],[a[0],a[1]+.007,a[2]],'#fff4e7',[0,rig?-10:0,1])
+   const a=[side*width*.43,1.835+i*.028,.513],b=[side*width*1.19,1.813+i*.122,.29];
+   quad(a,b,[b[0],b[1]+.004,b[2]],[a[0],a[1]+.009,a[2]],'#fff4e7',[0,rig?-10:0,1])
+ }
+}
+// Sample the curled tail in the profile sheet along its centre line.
+// Each landmark includes the available half-width of fur in pixels.
+const tailPath=[
+ [[680,471,8],[711,477,11],[732,464,17],[751,440,20],[760,415,19],[763,390,10]],
+ [[681,488,10],[712,488,12],[741,469,18],[760,434,23],[757,403,20],[744,379,12]],
+ [[658,465,10],[682,488,14],[710,493,17],[731,482,18],[748,459,17],[753,441,8]],
+ [[660,472,9],[684,491,12],[710,495,16],[733,482,15],[749,462,14],[755,445,8]],
+ [[656,506,18],[684,522,24],[710,524,34],[739,521,39],[762,513,32],[786,504,16]],
+ [[636,492,11],[662,501,15],[685,505,19],[704,494,17],[721,479,15],[727,464,9]],
+ [[669,477,9],[683,495,13],[704,513,14],[728,512,15],[751,488,17],[748,468,10]],
+ [[658,477,9],[680,502,13],[704,510,16],[731,514,17],[752,501,17],[762,484,10]]
+];
+function furTail(d,ch,far){
+ const radius=[.113,.137,.09,.105,.163,.105,.102,.109][d],bike=ch===5||ch===7;
+ const extent=bike?.65:ch===4?.98:.876;
+ // The tangent and two perpendicular axes form a swept tube with a round tip.
+ const center=t=>[.202+extent*sin(1.98*t),1.018+(bike?.07:.28)*sin(t*1.57)+.533*t*t,-.315-1.032*t];
+ const unit=a=>{const n=Math.hypot(...a);return a.map(x=>x/n)};
+ const cross=(a,b)=>[a[1]*b[2]-a[2]*b[1],a[2]*b[0]-a[0]*b[2],a[0]*b[1]-a[1]*b[0]];
+ const rings=far?9:20,steps=far?7:14;
+ let prev;
+ for(let j=0;j<=rings;j++){
+   const t=j/rings,p=center(t),q=center(t+.001),dir=unit(q.map((x,i)=>x-p[i]));
+   const axis=unit(cross(dir,[0,1,0])),up=cross(axis,dir);
+   const [u,v,h]=through(tailPath[d],t);
+   const cap=t>.85?Math.asin(Math.min(1,(t-.85)/.15)):0;
+   const ring=[];
+   for(let i=0;i<=steps;i++){
+     const angle=i*TAU/steps;
+     const n=axis.map((x,k)=>cos(cap)*(x*cos(angle)+up[k]*sin(angle))+dir[k]*sin(cap));
+     const pos=p.map((x,k)=>x+radius*(n[k]-dir[k]*sin(cap)));
+     const px=u+h*sin(angle)*t,py=v+h*sin(angle)*(1-t);
+     ring.push([...pos,...n,(1666+(px-576)*1.42)/2048,(d*256+8+(py-325)*.93)/2048,-2.25]);
+     if(i&&j)mesh.push(...prev[i-1],...prev[i],...ring[i],...prev[i-1],...ring[i],...ring[i-1])
+   }
+   prev=ring
  }
 }
 function jacket(d,far){
@@ -2541,10 +2581,19 @@ function jacket(d,far){
     const a=(u-.5)*Math.PI,[y,k,depth]=through(rows,v);
     return [w*k*sin(a),y,face*depth*cos(a), (face>0?cx:back)-face*shoulder*.73*k*sin(a),chin+4+v*146,sin(a),.14,face*cos(a)]
  },true,d);
- artGrid(far?6:16,far?3:9,(u,t)=>{
+ const fold=(x,t)=>[x*(w+.035+.227*t),1.613-.395*t+.045*cos(10*x)*t+.046*x*x,-.202-.821*t-.15*(1-x*x)-.03*t*cos(10*x)];
+ artGrid(far?8:24,far?4:10,(u,t)=>{
     const x=2*u-1;
-    return [x*(w+.035+.224*t),1.613-.42*t+.054*cos(9*x)*t+.04*x*x,-.202-.808*t-.15*(1-x*x),back+x*(shoulder*.64+t*29),chin+4+148*t,.21*x,.79,-.63]
- },true,d,-2.125)
+    return [...fold(x,t),back+x*(shoulder*.64+t*29),chin+4+148*t,.21*x-.31*sin(10*x)*t,.79,-.63]
+ },true,d,-2.125);
+ if(!far){
+   const trim=[gold,silver,'#25edfe',gold,silver,'#ffba79','#e49742',silver][d];
+   const strip=(x,t)=>{const p=fold(x,t);p[1]+=.006;p[2]-=.008;return p};
+   for(let i=0;i<24;i++){
+     const x=i/12-1,z=(i+1)/12-1;
+     quad(strip(x,.969),strip(z,.969),strip(z,1.005),strip(x,1.005),trim,[0,.79,-4.63])
+   }
+ }
 }
 // Pixel landmarks on the front, side and rear of each factory sheet.
 // Front centre, rear centre, half-span, floor, wheel centres, radii, nose,
@@ -2559,6 +2608,56 @@ const bodyCuts=[
  [226,1310,195,402,645,932,315,86,478,1051,.69,.86,.93,.14,.716],
  [225,1317,148,459,545,936,314,116,419,1096,.93,1.50,1.14,.43,.42]
 ];
+// Rounded tread shoulders and alternating chevrons rotate with the axle.
+function rollingRubber(x,z,r,w,ch,steps){
+ const heavy=ch===1||ch===2||ch===4,bike=ch===5||ch===7;
+ const cuts=bike?[[0,1],[.36,.98],[.68,.924],[.91,.826],[1,.695]]:[[0,1],[.51,1],[.84,.975],[.968,.934],[1,.86]];
+ const pt=(a,b,q)=>[x+w*b,r+r*q*cos(a),z+r*q*sin(a)];
+ for(let i=0;i<steps;i++){
+   const a=i*TAU/steps,b=(i+1)*TAU/steps,m=(a+b)/2;
+   for(const side of [-1,1]){
+     for(let j=0;j<4;j++){
+       const [p,u]=cuts[j],[q,v]=cuts[j+1],tilt=Math.atan2((u-v)*r,(q-p)*w);
+       const norm=[side*sin(tilt),cos(tilt)*cos(m),cos(tilt)*sin(m)];
+       const offset=(b-a)*(side===1?.45:0);
+       const corner=(s,h,t)=>pt(s+offset+(bike?-.38:.29)*h*(b-a),side*h,t);
+       quad(corner(a,p,u),corner(a,q,v),corner(b,q,v),corner(b,p,u),j===3?'#1c1c29':'#292934',norm);
+       if(j<2){
+         const h=heavy?.026:.005;
+         quad(corner(a,p,u+h),corner(a,q,v+h),corner(a+(b-a)*.24,q,v+h),corner(a+(b-a)*.24,p,u+h),'#11121b',norm)
+       }
+     }
+   }
+ }
+}
+// Body-coloured struts, fork tubes and exhausts use the same rounded joins.
+function coachRod(a,b,r,col,n=10){
+ const axis=b.map((x,i)=>x-a[i]),len=Math.hypot(...axis)||1;
+ const [x,y,z]=axis.map(v=>v/len),h=Math.hypot(x,z);
+ const u=h>1e-6?[z/h,0,-x/h]:[1,0,0],v=[y*u[2],z*u[0]-x*u[2],-y*u[0]];
+ const normal=t=>u.map((val,k)=>val*cos(t)+v[k]*sin(t));
+ const edge=(center,t)=>normal(t).map((val,k)=>center[k]+val*r);
+ for(let i=0;i<n;i++){
+   const t=i*TAU/n,s=(i+1)*TAU/n;
+   quad(edge(a,t),edge(b,t),edge(b,s),edge(a,s),col,normal((t+s)/2))
+ }
+}
+function bikeLegs(d,ch,far){
+ const metal=[gold,silver,'#32dff3',gold,silver,'#ffe0a6','#ffab66',silver][d];
+ const suit=['#242337','#4f2083','#211e30','#3c2928','#153477','#f7d5b9','#532d25','#191727'][d];
+ const boot=['#ae1023','#792dc1','#201a27','#f68414','#1847a3','#d72872','#833a20','#1f2147'][d];
+ const relaxed=ch===7;
+ for(const side of [-1,1]){
+   const hip=[side*.196,1.027,-.16],knee=[side*.384,.81,relaxed?.319:.24],ankle=[side*.414,.49,relaxed?.207:-.117];
+   coachRod(hip,knee,.117,suit);coachRod(knee,ankle,.091,boot);
+   orb(...knee,.124,.117,.128,metal,10,6);
+   orb(knee[0]+side*.053,knee[1],knee[2],.084,.093,.097,boot,10,6);
+   orb(ankle[0],ankle[1],ankle[2]+.066,.108,.091,.178,boot,12,6);
+   orb(ankle[0],.442,ankle[2]+.078,.107,.036,.174,metal,12,5);
+   coachRod([side*.173,.406,ankle[2]],[side*.483,.406,ankle[2]],.031,'#59677d');
+   if(!far)orb(ankle[0]+side*.093,.52,ankle[2],.016,.041,.043,metal,8,5)
+ }
+}
 function coach(ch,far,rig,paint,alloy,piping,kit,repaint){
  const [fx,bx,span,bottom,fw,rw,wy,wr,nose,tail,sill,fh,bh,low,w]=bodyCuts[ch];
  const [track,rear,front,radius,width]=runningGear[ch],bike=!track,gt=ch===6;
@@ -2576,10 +2675,10 @@ function coach(ch,far,rig,paint,alloy,piping,kit,repaint){
    const top=frontView?cap:bed,full=frontView?fh:bh;
    const extent=frontView?endZ:rearZ;
    const baseY=ch===4?.82:bike?.51:low;
-   const half=bike?(frontView?.347:ch===7?.48:.30):gt?(frontView?.726:.748):w*1.035;
-   const pixWide=bike?(ch===7?132:118):gt?155:span*(w/(track+width));
+   const half=bike?(frontView?.347:ch===7?.48:.30):gt?(frontView?.726:.748):ch===4?w*.91:ch===0?w*1.111:w*1.035;
+   const pixWide=ch===0?span*.924:ch===1||ch===2||ch===3?span*.967:ch===4?span*.727:bike?(ch===7?132:118):gt?155:span*(w/(track+width));
    const py=[112,87,94,89,28,32,95,4][ch];
-   const pixelY=y=>bottom-(bottom-py)*y/full;
+   const pixelY=y=>gt?bottom-(frontView?176:192)*y/full:bottom-(bottom-py)*y/full;
    const radii=frontView?[.90,1,.995,.946,.857]:[.91,.996,1,.976,.898];
    const zAt=(t,x)=>extent-.165*x*x-(frontView?.18:.115)*t*t-.055*(1-t)**3;
    const shape=(x,t)=>{
@@ -2587,6 +2686,18 @@ function coach(ch,far,rig,paint,alloy,piping,kit,repaint){
      return [half*k*x,y-.048*x*x*t,dir*zAt(t,x),mid-dir*pixWide*x*k,pixelY(y),x*.46,.05+.38*t,dir]
    };
    artGrid(far?8:18,far?4:9,(u,v)=>shape(u*2-1,v),false,ch,paintTag);
+   // Continue the grille and bumper around the outside of each wheel well.
+   if(ch===0){
+     for(const side of [-1,1])artGrid(far?3:8,far?4:10,(u,v)=>{
+       const p=shape(side,v),sweep=sin(u*Math.PI*.5),outer=track+width+.009;
+       const bulge=(ch===0?.09:.046)*sin(Math.PI*v);
+       const x=p[0]*(1-sweep)+side*(outer+bulge-.092*v*v)*sweep;
+       const y=p[1]+sweep*(.021-.104*v*v);
+       const stop=Math.max(frontView?front:-rear,.9)+radius*(1.16-.51*v);
+       const z=p[2]*(1-u)+dir*(stop+.012*sin(Math.PI*u))*u;
+       return [x,y,z,mid-dir*side*Math.min(span*.967,Math.abs(p[3]-mid)+.149*span*sweep),p[4]+v*v*12*sweep,side*sweep,v*.4,dir*(1-.76*u)]
+     },false,ch,paintTag)
+   }
    // Sloping deck connects each end to the open cockpit.
    const inner=frontView?(gt?.41:bike?.43:screen):bike?.55:gt?.48:.525;
    artGrid(far?6:14,5,(u,t)=>{
@@ -2601,7 +2712,12 @@ function coach(ch,far,rig,paint,alloy,piping,kit,repaint){
      const start=frontView?screen:ch===2?1.32:ch===3?1.18:.56;
      const high=Math.min(full,frontView?gy+.055:1.49+lift);
      const bottomY=top+(frontView?.05:0);
-     if(high>bottomY)artGrid(12,5,(u,t)=>{
+     if(ch===0&&frontView){
+       // Clear open-cab screen with a curved brass surround.
+       const post=(u,v)=>[(u-.5)*1.274*(1-.085*v),bottomY+v*(.312-.168*(u-.5)**2),start-.126*v-.164*(u-.5)**2];
+       for(let j=0;j<12;j++)coachRod(post(j/12,1),post((j+1)/12,1),.021,gold,7);
+       for(const side of [0,1])coachRod(post(side,0),post(side,1),.025,gold,8)
+     }else if(high>bottomY&&!(ch===2&&!frontView))artGrid(12,5,(u,t)=>{
        const x=u*2-1,y=bottomY+(high-bottomY)*t;
        const k=(ch===0?.76:.87)-.08*t;
        return [x*w*k,y,dir*(start-.11*t-.066*x*x),mid-dir*pixWide*k*x,pixelY(y),x*.28,.22,dir]
@@ -2625,9 +2741,9 @@ function coach(ch,far,rig,paint,alloy,piping,kit,repaint){
       const sy=wy+(radius-y)*wr/radius;
       return [side*x,y,z,Math.max(nose+5,Math.min(tail-5,sx)),Math.max(18,sy),side,.28*(v-.42),z*.15]
    },false,ch,paintTag);
-   if(!bike&&!gt){
+   if(!bike&&!gt&&ch!==4){
      for(const z of [front,rear])artGrid(far?9:18,4,(u,v)=>{
-       const a=.12+u*(Math.PI-.24),r=radius+.038+.048*sin(v*Math.PI);
+       const a=.062+u*(Math.PI-.124),r=radius+.056+.055*sin(v*Math.PI)-.027*v**4;
        return [side*(w*.8+(track+width-w*.8)*v),radius+r*sin(a),z+r*cos(a),
          (z>0?fw:rw)-(wr+9)*cos(a),wy-(wr+6+9*v)*sin(a),side*v,sin(a),cos(a)]
      },false,ch,paintTag)
@@ -2637,9 +2753,9 @@ function coach(ch,far,rig,paint,alloy,piping,kit,repaint){
      const first=mesh.length;
      for(const sign of bike?[-1,1]:[side]){
        artGrid(far?12:28,2,(u,t)=>{
-         const a=u*TAU,k=t*.946;
+         const a=u*TAU,k=t*(bike?.747:.868);
          return [side*track+sign*(width+.004+.013*(1-t)),radius+radius*k*cos(a),z+radius*k*sin(a),
-          (z>0?fw:rw)-wr*k*sin(a),wy-wr*k*cos(a),sign,.14*cos(a),.14*sin(a)]
+          (z>0?fw:rw)-wr*t*.913*sin(a),wy-wr*t*.913*cos(a),sign,.14*cos(a),.14*sin(a)]
        },false,ch)
      }
      if(rig)for(let j=first+4;j<mesh.length;j+=9)mesh[j]+=10
@@ -2657,6 +2773,10 @@ function coach(ch,far,rig,paint,alloy,piping,kit,repaint){
    }
    for(const dir of [-1,1]){
      const top=dir>0?cap:bed,end=dir>0?endZ:rearZ;
+     if(ch!==0&&!gt)for(const side of [-1,1]){
+        const a=side*w*.796;
+        orb(a,(base+top)*.5,dir*(end-.312),w*.114,(top-base)*.458,.196,panelInk,far?6:14,far?4:8)
+     }
      block(0,(base+top)/2-.03,dir*(end-.36),w*.824,(top-base)*.46,.17,panelInk,.97)
    }
  }
@@ -2666,7 +2786,11 @@ function coach(ch,far,rig,paint,alloy,piping,kit,repaint){
      block(side*w*.805,.5*(low+sill),0,.046,(sill-low)*.46,1.23,panelInk,.96);
      if(!gt){
        block(side*w*.898,sill,0,.03,.016,.77,fleck);
-       orb(side*w*1.04,sill+.127,screen,.107,.071,.087,paint,10,6)
+       if(!far){
+         coachRod([side*w*.83,sill-.012,screen],[side*w*1.036,sill+.134,screen],.023,fleck);
+         orb(side*w*1.049,sill+.143,screen,.106,.069,.068,paint,12,7);
+         orb(side*w*1.049,sill+.144,screen-.049,.082,.049,.024,'#bcdce5',10,6)
+       }
      }
    }
  }
@@ -2681,7 +2805,32 @@ function coach(ch,far,rig,paint,alloy,piping,kit,repaint){
    orb(0,.99,.31,.285,.206,.343,paint,14,7);
    orb(0,.93,-.241,.241,.116,.437,ink,14,7)
  }
+ if(!bike&&!gt&&!far&&ch!==4){
+   const tipZ=ch===4?-1.561:gt?-1.409:ch===2?-1.408:-1.563;
+   const tipY=ch===4?.914:gt?.484:ch===0?.264:low+.031;
+   const tipX=[.116,.515,.534,.558,.458,.0,.192,0][ch];
+   for(const side of [-1,1]){
+     const x=side*tipX,pipe=gt?.093:.071;
+     coachRod([x,tipY,tipZ+.222],[x,tipY,tipZ],pipe,silver,14);
+     orb(x,tipY,tipZ,pipe,pipe,.015,fleck,16,6);
+     orb(x,tipY,tipZ-.009,pipe*.791,pipe*.791,.016,ink,16,6)
+   }
+   if(ch===0){
+     for(const dir of [-1,1]){
+       const post=u=>[u*.908,.346+.034*u*u,dir*(1.556-.153*u*u)];
+       for(let i=-7;i<7;i++)coachRod(post(i/7),post((i+1)/7),.037,silver,8);
+       for(const side of [-1,1]){
+         const [x,y,z]=post(side*.61);
+         orb(x,y,z,.053,.112,.057,gold,10,7)
+       }
+     }
+   }
+ }
  if(gt){
+   for(const z of [front,rear])for(const side of [-1,1]){
+     coachRod([side*.4,.278,z-.184],[side*.92,.405,z],.03,silver);
+     coachRod([side*.4,.427,z+.186],[side*.92,.405,z],.027,ink)
+   }
    for(const side of [-1,1]){
      block(side*.62,.972,-1.12,.047,.214,.04,fleck);
      block(side*.89,1.14,-1.14,.043,.135,.176,fleck,.87)
@@ -2691,20 +2840,34 @@ function coach(ch,far,rig,paint,alloy,piping,kit,repaint){
    block(0,1.135,-1.337,.86,.032,.016,fleck)
  }
  if(ch===2){
+   for(const side of [-1,1]){
+     const p=[side*.705,1.218,-1.175],q=[side*.68,1.54,-.71],r=[side*.68,1.54,.444];
+     coachRod(p,q,.041,ink);coachRod(q,r,.042,ink);coachRod(r,[side*.707,1.2,.795],.038,ink)
+   }
    orb(0,1.10,-1.422,.436,.44,.103,ink,16,8);
    artGrid(20,3,(u,t)=>[.428*t*cos(u*TAU),1.10+.428*t*sin(u*TAU),-1.54+.02*t,
       bx+91*t*cos(u*TAU),269-91*t*sin(u*TAU),0,0,-1],false,ch)
  }
  if(ch===4){
-   for(const z of [front,rear])block(0,.737,z,1.08,.104,.09,ink);
-   for(const side of [-1,1])for(const z of [front,rear])for(let i=0;i<6;i++)
+   for(const z of [front,rear]){
+     coachRod([-1.12,.712,z],[1.12,.712,z],.09,'#4b566f');
+     orb(0,.707,z,.194,.156,.157,'#46546e',12,8);
+     for(const side of [-1,1]){
+       coachRod([side*.32,1.36,z],[side*.794,.699,z],.059,silver);
+       if(!far)for(let i=0;i<24;i++){
+         const p=t=>[side*(.745+.112*cos(t*TAU/6)),.77+.013*t,z+.112*sin(t*TAU/6)];
+         coachRod(p(i),p(i+1),.018,'#259af6',5)
+       }
+     }
+   }
+   if(far)for(const side of [-1,1])for(const z of [front,rear])for(let i=0;i<6;i++)
       block(side*.745,.77+i*.063,z,.082,.024,.084,i%2?fleck:silver)
  }
  if(bike){
    for(const side of [-1,1]){
-     block(side*.187,.797,front,.037,.42,.052,silver);
-     block(side*.282,.54,-.34,.047,.051,.642,silver);
-     if(ch===7)block(side*.303,.741,-.72,.104,.16,.27,panelInk,.89)
+     coachRod([side*.182,radius,front],[side*.182,1.245,.754],.043,silver);
+     coachRod([side*.293,.529,.134],[side*.293,.601,-.985],.056,silver);
+     if(ch===7)block(side*.283,.741,-.72,.083,.16,.27,panelInk,.89)
    }
  }
  if(!far){
@@ -2723,20 +2886,22 @@ function chassis(ch, far,rig=false,custom=false,driver=-1) {
   const piping=[silver,'#ff5079','#ffce53','#5ffff1','#a185ff'][kit.trim]||silver;
   const ball=(x,y,z,w,h,l,color)=>orb(x,y,z,w,h,l,color,far?8:16,far?4:8);
   const wheel=(x,z)=>{
-    const first=mesh.length,segments=far?10:24;
+    const round=painted&&!legacyPreview&&!far;
+    const first=mesh.length,segments=far?12:round?32:24;
+    if(round)rollingRubber(x,z,radius,width,ch,segments);
     const rim=(side,r,a)=>[x+side*width,radius+r*cos(a),z+r*sin(a)];
     for(let i=0;i<segments;i++){
       const a=i*TAU/segments,b=(i+1)*TAU/segments;
       const treadNormal=[0,cos((a+b)/2),sin((a+b)/2)];
       if(far)quad(rim(-1,radius,a),rim(1,radius,a),rim(1,radius,b),rim(-1,radius,b),dark,treadNormal);
-      else for(const side of sides){
+      else if(!round)for(const side of sides){
         const toe=a+(b-a)*.32;
         quad(rim(side,radius,a),rim(0,radius,toe),rim(0,radius,b),rim(side,radius,b),'#292939',treadNormal);
         quad(rim(side,radius,a),rim(0,radius,a),rim(0,radius,toe),rim(side,radius,a+(b-a)*.18),'#111322',treadNormal);
       }
       for(const side of sides){
         const band=(outer,inner,color)=>quad(rim(side,outer*radius,a),rim(side,outer*radius,b),rim(side,inner*radius,b),rim(side,inner*radius,a),color,[side,0,0]);
-        if(far)band(1,.64,dark);else{band(1,.9,'#202134');band(.90,.86,i%6===0?piping:'#424250');band(.86,.64,dark)}band(.64,.53,alloy);band(.53,.19,i%2?beam:alloy);band(.19,0,piping);
+        if(far)band(1,.64,dark);else if(round)band(bike?.707:.87,.64,dark);else{band(1,.9,'#202134');band(.90,.86,i%6===0?piping:'#424250');band(.86,.64,dark)}band(.64,.53,alloy);band(.53,.19,i%2?beam:alloy);band(.19,0,piping);
       }
     }
     if(rig)for(let j=first+4;j<mesh.length;j+=9)mesh[j]+=10;
@@ -3097,7 +3262,7 @@ function kart(d,ch,far=false,rig=false,custom=false){
  const width=driverShape[d][5],cloth=hero?(d?'#301861':'#14203f'):paints[d];
  const piping=hero?(d?silver:gold):trim;
  if(painted&&!legacyPreview){
-   jacket(d,far);
+   jacket(d,far);if(ch===5||ch===7)bikeLegs(d,ch,far);
    if(!far)for(const side of [-1,1]){
      const sleeve=['#961c23','#51238b','#182131','#fff0df','#243f9a','#eeccac','#6b3526','#18182b'][d];
      const metal=[gold,silver,'#23e1f0',gold,silver,'#ffbc97','#f89343',silver][d];
@@ -3136,13 +3301,7 @@ function kart(d,ch,far=false,rig=false,custom=false){
  }
  const tail=mesh.length;
  if(painted&&!legacyPreview){
-   const col=[f,'#f6f3ff','#302737','#cc732c','#968fa2','#ffe1c2','#e9a055','#272936'][d];
-   for(let j=0;j<12;j++){
-     const tip=j>=10,c=d===0?(tip?'#fff1d7':j%4<2?'#a54916':f):d===3?(tip?'#fbe5d2':j<6?col:dark):d===5&&j>7?'#633a2b':d===4&&j%4<2?'#646072':d===6&&j%3===1?'#763523':d===7&&tip?'#f8f6ed':col;
-     const p=(n,i)=>{let t=n/12,a=i*TAU/8,r=(d===4?.148:d===1?.12:.094)*(n===12?.16:n===11?.85:1);
-       return [.22+.515*sin(t*2.34)+r*cos(a),1.1+.526*t*t+r*sin(a),-.355-t*1.23+r*sin(a)*t*.73]};
-     for(let i=0;i<8;i++)quad(p(j,i),p(j,i+1),p(j+1,i+1),p(j+1,i),c,[cos((i+.5)*TAU/8),sin((i+.5)*TAU/8),0])
-   }
+   furTail(d,ch,far)
  }else for(let j=0;j<=10;j++){
    const t=j/10;
    const size=(d===4?.15:d===1?.128:.112)*(1-.22*t*t);
