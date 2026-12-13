@@ -4195,6 +4195,7 @@ const pitMixer=(()=>{
    try{
      const {clip,line}=await decodeLine(d,index);
      if(v!==voiceVersion||document.hidden||ac.state!=='running'||!listen&&(!active||paused||replay||!enabled||!voiceEnabled))return false;
+     if(!listen&&((index===0&&W.time>=-3.5)||(index===1&&W.time>.75)))return false;
      const source=ac.createBufferSource(),gain=ac.createGain(),p=ac.createStereoPanner?.(),points=expression(clip,d,index);
      const level=listen||slot===me?.87:.44,at=ac.currentTime;
      source.buffer=clip;
@@ -4394,7 +4395,9 @@ const pitMixer=(()=>{
  function primeAudio(effects=true){
    try{
      if(!ac)init();
-     const resumed=ac.resume().catch(()=>{});if(effects)warmEffects();return resumed
+     const resumed=ac.resume().catch(()=>{});if(effects)warmEffects();
+     if(wantMusic&&!introBuffer)setTimeout(buildIntro,0);
+     return resumed
    }catch{enabled=false;labels()}
  }
  function raceSound(on){
@@ -4446,9 +4449,8 @@ const pitMixer=(()=>{
    smooth(introGain.gain,0,.018);s.stop(ac.currentTime+.10)
  }
  function introLevel(v){if(introSource)smooth(introGain.gain,v,.02)}
- function gridIntro(){
-   if(!ac||ac.state!=='running'||introSource||document.hidden||paused||!musicOn||(music.readyState>=3&&playing>=0&&!music.paused))return;
-   if(!introBuffer){
+ function buildIntro(){
+   if(!ac||introBuffer)return;
      const rate=16000,beat=rate/4;
      introBuffer=ac.createBuffer(1,beat*32,rate);
      const data=introBuffer.getChannelData(0);
@@ -4460,13 +4462,24 @@ const pitMixer=(()=>{
          data[n*beat+j]=env*(.23*sin(high*t)+.055*sin(high*t*2)+.26*sin(low*t)+(n%2?0:.23*sin(TAU*(123*t-158*t*t))))
        }
      }
-   }
+ }
+ function gridIntro(){
+   if(!ac||ac.state!=='running'||introSource||document.hidden||paused||!musicOn||(music.readyState>=3&&playing>=0&&!music.paused))return;
+   buildIntro();
    const s=introSource=ac.createBufferSource(),gain=introGain=ac.createGain();
    gain.gain.value=music.volume;s.buffer=introBuffer;s.loop=true;s.connect(gain);gain.connect(ac.destination);
    s.onended=()=>{if(introSource===s)introSource=null;s.disconnect();gain.disconnect();sleep()};s.start()
  }
  function warmDriver(){
-   if(voiceEnabled&&Number(volume.value)>0)bank(val('driver')).catch(()=>{})
+   if(!ac||!voiceEnabled||!Number(volume.value))return;
+   const d=val('driver');
+   bank(d).then(()=>{
+     if(!voiceEnabled||!wantEffects||!Number(volume.value)||d!==val('driver'))return;
+     // Warm just the two opening lines without advancing the cheer rotation.
+     for(const index of [0,1]){
+       if(!phrases.has(d+':'+index))decodeLine(d,index).then(({clip})=>speechBeats(clip)).catch(()=>{})
+     }
+   }).catch(()=>{})
  }
  function startGrid(){
    if(!enabled||!ac)return;
@@ -4572,7 +4585,11 @@ async function startWithAudio(){
  score();
  let timer;
  try{
-   await Promise.race([Promise.allSettled([effects,opening]),new Promise(resolve=>{timer=setTimeout(resolve,500)})])
+   // A running mixer can cover a slow stream as soon as the grid appears.
+   const ready=Promise.resolve(effects).then(()=>{
+     if(musicOn&&pitMixer.status().context!=='running')return opening
+   });
+   await Promise.race([ready,new Promise(resolve=>{timer=setTimeout(resolve,500)})])
  }finally{clearTimeout(timer)}
  if(ticket!==arming)return;
  arming=null;$('setupPanel').inert=false;roomButtons();
@@ -4821,7 +4838,10 @@ $('gpOrbit').onpointerup=e=>{
 };
 $('gpPrev').onclick=()=>gpSelect(val('driver')-1);$('gpNext').onclick=()=>gpSelect(val('driver')+1);
 $('driversPanel').onkeydown=e=>{if(['ArrowLeft','ArrowRight'].includes(e.key)){e.preventDefault();gpSelect(val('driver')+(e.key==='ArrowRight'?1:-1))}};
-$('gpConfirm').onclick=()=>openPanel('fleet');
+$('gpConfirm').onclick=()=>{
+ if(wantEffects)pitMixer.warmDriver();
+ openPanel('fleet')
+};
 let gpBattleStats=false;
 $('fleetMode').onclick=()=>{gpBattleStats=!gpBattleStats;pick(highlight)};
 document.querySelectorAll('[data-pace]').forEach(b=>b.onclick=()=>{
@@ -4873,7 +4893,7 @@ window.addEventListener('popstate',e=>{
  openPanel(e.state?.gpMenu||'title',false,trail[menuIndex])
 });
 window.addEventListener('keydown',e=>{if(e.key==='Escape'&&!active&&panel!=='title'){e.preventDefault();back()}});
-$('enter').onclick=()=>{if(wantEffects)pitMixer.primeAudio();openPanel('pace')};$('opt').onclick=()=>openPanel('options');
+$('enter').onclick=()=>{if(wantEffects||wantMusic)pitMixer.primeAudio(wantEffects);openPanel('pace')};$('opt').onclick=()=>openPanel('options');
 document.querySelectorAll('[data-options]').forEach(b=>b.onclick=()=>openPanel('options'));document.querySelectorAll('[data-back]').forEach(b=>b.onclick=back);
 
 $('switchRoom').onclick=()=>{mode=mode===2?3:2;configure()};
