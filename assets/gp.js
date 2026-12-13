@@ -2115,18 +2115,22 @@ const paints=['#de2945','#8653ed','#19cade','#ffac27','#4489ed','#f45b98','#c75e
 // One 2048² mipmapped texture shared by the field. Keep the legacy decals in
 // the free top right corner for ghost runs and low-memory fallbacks.
 let painted=false,legacyPreview=false;
-function bindPaint(){
- if(painted||!gl)return;
+function sheetForRacers(size){
  const sources=window.gpMotorSheets;
  if(!sources||!ready)return;
  for(let i=0;i<4;i++)if(!sources[i]||!driverArt[i])return;
- const sheet=document.createElement('canvas');sheet.width=sheet.height=2048;
- const g=sheet.getContext('2d');
+ const sheet=document.createElement('canvas');sheet.width=sheet.height=size;
+ const g=sheet.getContext('2d',{willReadFrequently:size===1024});g.scale(size/2048,size/2048);
  g.drawImage(sprites,1664,0,384,192);
  for(let d=0;d<8;d++){
    g.drawImage(sources[d>>1],0,d%2*512,1536,512,0,d*256,768,256);
    g.drawImage(driverArt[d>>1],0,d%2*627,1254,432,768,d*256,878,256)
  }
+ return sheet
+}
+function bindPaint(){
+ if(painted||!gl)return;
+ const sheet=sheetForRacers(2048);if(!sheet)return;
  gl.activeTexture(gl.TEXTURE1);gl.bindTexture(gl.TEXTURE_2D,liveryMap);
  gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,gl.RGBA,gl.UNSIGNED_BYTE,sheet);
  gl.generateMipmap(gl.TEXTURE_2D);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,gl.LINEAR_MIPMAP_LINEAR);
@@ -2579,7 +2583,7 @@ function coach(ch,far,rig,paint,alloy,piping,kit,repaint){
    const radii=frontView?[.90,1,.995,.946,.857]:[.91,.996,1,.976,.898];
    const zAt=(t,x)=>extent-.165*x*x-(frontView?.18:.115)*t*t-.055*(1-t)**3;
    const shape=(x,t)=>{
-     const k=through(radii.map(n=>[n]),t)[0],y=baseY+(top-baseY)*t;
+     const index=Math.min(3,Math.floor(t*4)),k=radii[index]+(radii[index+1]-radii[index])*(t*4-index),y=baseY+(top-baseY)*t;
      return [half*k*x,y-.048*x*x*t,dir*zAt(t,x),mid-dir*pixWide*x*k,pixelY(y),x*.46,.05+.38*t,dir]
    };
    artGrid(far?8:18,far?4:9,(u,v)=>shape(u*2-1,v),false,ch,paintTag);
@@ -3097,7 +3101,13 @@ function kart(d,ch,far=false,rig=false,custom=false){
    if(!far)for(const side of [-1,1]){
      const sleeve=['#961c23','#51238b','#182131','#fff0df','#243f9a','#eeccac','#6b3526','#18182b'][d];
      const metal=[gold,silver,'#23e1f0',gold,silver,'#ffbc97','#f89343',silver][d];
-     orb(side*width*.89,1.401,.018,.16,.124,.167,metal,14,7);
+     // Rounded pauldrons carry the embossed plate from the suit front.
+     const [cx,,,chin,,,,shoulder]=coatCuts[d];
+     artGrid(18,8,(u,v)=>{
+       const a=TAU*u,b=Math.PI*v,dx=cos(a)*sin(b),dy=cos(b),dz=sin(a)*sin(b);
+       return [side*width*.89+.167*dx,1.404+.119*dy,.019+.17*dz,cx-side*shoulder*.745-dx*shoulder*.203,chin+29-15*dy,dx,dy,dz]
+     },true,d);
+     orb(side*width*.89,1.37,.014,.148,.087,.163,metal,12,6);
      holdGrip(ch,side,sleeve,[paints[0],'#ab68ef','#262132','#ec8122','#2343ae','#cf386b','#5a281d','#171830'][d],rig,metal)
    }
    portraitMesh(d,rig,far)
@@ -4000,9 +4010,33 @@ const speed=lim(k.v/MAX,0,1),subdued=calm()||!!photo,intro=subdued?0:lim((-W.tim
  }catch(e){console.warn(e);dead=true;canvas.hidden=true;return false}}
 // Cache small orthographic renders of the same chassis for Canvas-only devices.
 const thumbnails=new Map();
+let cpuPaint=null;
+function cachedRacer(driver,ch,step){
+ const wasPainted=painted;
+ try{
+   painted=true;mesh=[];kart(driver,ch,true);
+   const a=step*Math.PI/12,c=cos(a),s=sin(a);
+   for(let i=0;i<mesh.length;i+=9){
+     for(const j of [i,i+3]){
+       const x=mesh[j],y=mesh[j+1],z=mesh[j+2],v=z*c-x*s;
+       mesh[j]=x*c+z*s;mesh[j+1]=.949*y+.315*v;mesh[j+2]=.949*v-.315*y
+     }
+   }
+   return guardianPortrait(mesh,'#cce7ff',cpuPaint).tile
+ }finally{mesh=[];painted=wasPainted}
+}
 render.thumbnail=(driver,ch,yaw)=>{
-  const step=Math.round(yaw*12/Math.PI),key=[driver,ch,step].join('/');
+  if(!cpuPaint&&driver>=0){
+    const sheet=sheetForRacers(1024);
+    if(sheet){cpuPaint=sheet.getContext('2d').getImageData(0,0,1024,1024).data;sheet.width=sheet.height=1}
+  }
+  const step=Math.round(yaw*12/Math.PI),key=[driver,ch,step,!!cpuPaint].join('/');
   if(thumbnails.has(key))return thumbnails.get(key);
+  if(cpuPaint&&driver>=0){
+    const tile=cachedRacer(driver,ch,step);
+    if(thumbnails.size>=96)thumbnails.delete(thumbnails.keys().next().value);
+    thumbnails.set(key,tile);return tile
+  }
   const tile=document.createElement('canvas');tile.width=tile.height=176;
   const ctx=tile.getContext('2d'),a=step*Math.PI/12,faces=[];
   mesh=[];legacyPreview=true;try{kart(driver,ch,true)}finally{legacyPreview=false}
@@ -4024,8 +4058,8 @@ render.thumbnail=(driver,ch,yaw)=>{
 // Reuse landmark triangle geometry in the Canvas renderer. Cache a small set of views.
 // Depth-test the actual guardian triangles once per course. Interpolated normals
 // keep the highlights continuous across the curved surfaces in the tiny HUD.
-function guardianPortrait(vertices,accent){
- const n=320,zbuf=new Float32Array(n*n).fill(Infinity);
+function guardianPortrait(vertices,accent,atlas=null){
+ const n=atlas?192:320,zbuf=new Float32Array(n*n).fill(Infinity);
  const rgb=[1,3,5].map(i=>parseInt(accent.slice(i,i+2),16));
  const tile=document.createElement('canvas');tile.width=tile.height=n;
  const g=tile.getContext('2d'),image=g.createImageData(n,n),data=image.data;
@@ -4046,6 +4080,15 @@ function guardianPortrait(vertices,accent){
      if(A<-.0001||B<-.0001||D<-.0001)continue;
      const p=py*n+px,z=A*vertices[i+2]+B*vertices[j+2]+D*vertices[k+2];
      if(z>=zbuf[p])continue;
+     if(atlas&&vertices[i+8]<-1.5){
+       const tx=Math.floor((A*vertices[i+6]+B*vertices[j+6]+D*vertices[k+6])*1024),
+             ty=Math.floor((A*vertices[i+7]+B*vertices[j+7]+D*vertices[k+7])*1024),
+             offset=(ty*1024+tx)*4;
+       if(atlas[offset+3]<100)continue;
+       zbuf[p]=z;
+       for(let band=0;band<3;band++)data[p*4+band]=atlas[offset+band];
+       data[p*4+3]=255;continue
+     }
      zbuf[p]=z;
      const nx=A*vertices[i+3]+B*vertices[j+3]+D*vertices[k+3],
            ny=A*vertices[i+4]+B*vertices[j+4]+D*vertices[k+4],
