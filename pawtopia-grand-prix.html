@@ -191,9 +191,9 @@
 #menu #gpEvents{grid-template-columns:repeat(3,minmax(0,1fr));gap:12px}
 #menu #gpEvents button{min-width:0;padding:12px 32% 12px 12px;grid-column:auto}
 #menu #gpEvents button:last-child:nth-child(5){grid-column:span 2}
-#menu #gpEvents button[data-cup="0"]{--scene:0% 0%}
-#menu #gpEvents button[data-cup="1"]{--scene:50% 33.33%;--ink:#6cfac5}
-#menu #gpEvents button[data-cup="2"]{--scene:100% 66.67%;--ink:#daacff}
+
+
+
 #menu #gpEvents button strong{font-size:clamp(18px,2.25vw,30px);line-height:1.03}
 #menu #gpEvents button small{font-size:clamp(8px,.84vw,11px);padding:3px 5px;letter-spacing:.05em}
 #menu #gpEvents button span{font-size:clamp(11px,1vw,14px)}
@@ -230,6 +230,11 @@
     if(!ready)return;
     menu.querySelectorAll('.gpTiles button').forEach(b=>{
       if(b.querySelector('canvas'))return;
+      if(b.hasAttribute('data-cup')){
+        const cup=Number(b.dataset.cup);
+        b.style.setProperty('--scene',scene(cup*4));
+        b.style.setProperty('--ink',['#ffdb75','#6cfac5','#daacff'][cup]);
+      }
       const pace = b.hasAttribute('data-pace');
       const index = Number(pace?b.dataset.pace:b.dataset.format);
       const i = b.hasAttribute('data-cup')?[0,4,3][Number(b.dataset.cup)]:(pace?[3,0,2]:[1,4,6,7])[index];
