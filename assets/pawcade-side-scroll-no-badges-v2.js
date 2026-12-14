@@ -2427,7 +2427,7 @@
       p.jumpCut=false;
     }
     p.techCooldown=Math.max(0,(p.techCooldown||0)-dt);
-    if(index===12 && technique==='drop' && held('down') && !p.on && !p.pogo && p.techCooldown<=0){
+    if(index===12 && technique==='drop' && held('down') && !p.on && p.vy>=0 && !p.pogo && p.techCooldown<=0){
       useTechnique();
     }
     p.sonar=Math.max(0,(p.sonar||0)-dt);
