@@ -95,6 +95,14 @@ for(let j=0;j<8;j++){await p.locator('#samples button').nth(j).tap();assert(awai
  console.log('DISTANT'+id+'_'+(await p.screenshot({type:'jpeg',quality:88})).toString('base64'));
  await p.evaluate(id=>{
    begin(id,false,1);
+   const c=shortcuts[id%2?4:3],p=c.pts[2];
+   Object.assign(W.k[0],{q:c.start,x:p.x,z:p.z,h:p.h,v:80,cutIndex:c.design,cutBase:c.start,cutT:2});
+   W.time=4;draw();
+   if(fxCamera.flat||$('gp-depth').getContext('webgl').getError())throw Error('split entrance '+id);
+ },id);
+ if([0,3,6,9,11].includes(id))console.log('FORK'+id+'_'+(await p.screenshot({type:'jpeg',quality:80})).toString('base64'));
+ await p.evaluate(id=>{
+   begin(id,false,1);
    const i=loopStage.first-5,p=path[i],k=W.k[0];
    Object.assign(k,{q:i,x:p.x,z:p.z,h:p.h,v:95});
    W.time=4;for(let frame=0;frame<8;frame++)draw();
