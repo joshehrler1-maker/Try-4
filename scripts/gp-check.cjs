@@ -414,7 +414,17 @@ for(let id=0;id<12;id++){
    near=Math.min(near,mesh[i+2]);far=Math.max(far,mesh[i+2])
  }
  assert(Math.abs(top-bottom-2*p.radius)<.001&&far-near>H*.15);
- for(let j=0;j<3;j++)model('joint',()=>titanLimb(id,j,H,.5));
+ const [,,, ,u,v]=giantRig[id];
+ const weights=giantWeights(id,u,v);
+ assert(weights.every(w=>w===(id===8||id===9?0:1)));
+ // Rest pose must preserve both sides of the entire uncut artwork.
+ assert(mesh.length===(112*112*2+112*4)*54);
+ const idle=giantPose(id,loopStage,2,site.face);
+ assert(idle.yaw===site.face&&idle.up===0&&idle.bend===0);
+ for(let i=0;i<mesh.length;i+=9){
+   assert(mesh[i+6]>=0&&mesh[i+6]<=1&&mesh[i+7]>=0&&mesh[i+7]<=1);
+   assert(Math.abs(mesh[i+1]/H+mesh[i+7]-.5)<1e-6)
+ }
  model('elemental aura',()=>titanAura(id,H));
  for(let j=0;j<=105;j++){
    const arm=giantPose(id,loopStage,j*.01,site.face+.7);
