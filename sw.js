@@ -1,6 +1,6 @@
 /* Static public content only. Never cache accounts, money, or private operations. */
 'use strict';
-const CACHE = 'try4-public-fighter-sculpt-20261205';
+const CACHE = 'try4-public-rebound-20261214';
 const FILES = ['crystal-professional.js','crystal-professional.css','face-review.js','assets/super-paw-rig.js','assets/whisker-luna-master.webp','assets/heroes-master.json','hero-models.html','approved-voices.js','voice-test.html','index.html','studio.html','studio.css','studio.js?v=creative-workspace-1','core.js','3d-games.html','super-paw-3d.html','cross-platform.css','cross-platform.js','app.js','manifest.webmanifest','app-icon.svg','offline.html','readiness.html','readiness.js','release-policy.json','super-paw-heroes.png','super-paw-wallpaper.png'];
 FILES.push("pawtopia-battle-art-gallery.html","assets/pawtopia-battle-art-gallery.css","assets/pawtopia-battle-art-gallery.css?v=fighter-designs-1",
   "assets/pawtopia-battle-art-gallery.js","assets/pawtopia-fighter-showcase.js?v=1");
@@ -238,7 +238,7 @@ FILES.push('assets/pawtopia-real-time.js?v=arena-footwork-1','assets/pawtopia-re
   'assets/pawtopia-battle-3d.js?v=fighter-sculpt-1');
 FILES.push('assets/pawtopia-battle-arena.js?v=solo-counter-1','assets/pawtopia-battle-engine.js?v=solo-counter-1',
   'assets/pawtopia-battle-arena.css?v=solo-counter-1','assets/pawtopia-battle-watch.js?v=solo-counter-1');
-FILES.push('assets/pawcade-side-scroll-no-badges-v2.js?v=thunder-down-20261210');
+FILES.push('assets/pawcade-side-scroll-no-badges-v2.js?v=thunder-rebound-20261213');
 const allowed = new Set(FILES.map(file => new URL(file, self.registration.scope).href));
 self.addEventListener('install', event => {
   event.waitUntil(caches.open(CACHE).then(cache => cache.addAll([...allowed])));
