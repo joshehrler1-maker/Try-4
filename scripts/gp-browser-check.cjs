@@ -104,6 +104,16 @@ for(let j=0;j<8;j++){await p.locator('#samples button').nth(j).tap();assert(awai
  if([0,3,6,9,11].includes(id))console.log('FORK'+id+'_'+(await p.screenshot({type:'jpeg',quality:80})).toString('base64'));
  await p.evaluate(id=>{
    begin(id,false,1);
+   const rail=railPlan(),bend=path.findIndex((a,i)=>i>3&&i%4===1&&Math.abs(rail[i])===1&&!a.glideZone&&!a.gridZone&&!a.junction);
+   if(bend<0)throw Error('missing turn board '+id);
+   const i=bend-3,p=path[i];
+   Object.assign(W.k[0],{q:i,x:p.x,z:p.z,h:p.h,v:80});
+   W.time=4;draw();
+   if(fxCamera.flat||$('gp-depth').getContext('webgl').getError())throw Error('bend render '+id);
+ },id);
+ if([0,6,11].includes(id))console.log('BEND'+id+'_'+(await p.screenshot({type:'jpeg',quality:80})).toString('base64'));
+ await p.evaluate(id=>{
+   begin(id,false,1);
    const i=loopStage.first-5,p=path[i],k=W.k[0];
    Object.assign(k,{q:i,x:p.x,z:p.z,h:p.h,v:95});
    W.time=4;for(let frame=0;frame<8;frame++)draw();
