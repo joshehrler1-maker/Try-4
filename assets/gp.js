@@ -1006,7 +1006,9 @@ function tweenKart(b,a,u){
    k.z=p.z+(q.z-p.z)*t-sin(bearing)*side;
    return k
  }
- return {...a,x:b.x+(a.x-b.x)*u,z:b.z+(a.z-b.z)*u,h}
+ const sample={...a,x:b.x+(a.x-b.x)*u,z:b.z+(a.z-b.z)*u,h};
+ if(a.air===2&&b.air===2)sample.turn=b.turn+(a.turn-b.turn)*u;
+ return sample
 }
 function stuntDrive(k,dt,carry=0){
  let {a,b,t}=segment(k);
@@ -2127,6 +2129,47 @@ function wingSweep(a){
  const t=lim((19-a.vy)/5.4,0,1);
  return 1.04*(1-t)**3-.055*sin(t*Math.PI)+.025*sin(W.time*4+a.slot)*t
 }
+// k.turn is already damped by steerKart. Use it directly so replays and
+// remote racers get the same response without a second animation clock.
+function flightPose(a,side,quiet){
+ const turn=lim(a.turn||0,-1,1),load=Math.abs(turn),inside=turn*side;
+ const pose={bank:-turn*.065,sweep:0,lift:0,bend:0,twist:0};
+ if(quiet||!load)return pose;
+ const open=lim((19-a.vy)/5.4,0,1),gain=open*open*(3-2*open);
+ const t=W.time+(a.slot||0)*.13,s=inside*gain,m=load*gain;
+ const tuck=Math.max(0,s),spread=Math.max(0,-s);
+ switch(a.d){
+   case 0: // Phoenix primaries fan apart as the outer wing climbs.
+     pose.lift=-.12*s;pose.twist=.08*s;pose.sweep=.21*tuck-.07*spread;
+     pose.bend=.019*m*sin(10*t)-.015*s;break;
+   case 1: // Long, smooth rising arc concentrated at the crescent tips.
+     pose.bend=-.056*s;pose.lift=.04*m;pose.sweep=.115*s;break;
+   case 2: // The inside blade snaps aft early in the turn.
+     pose.sweep=.39*(1-(1-tuck)**3)-.05*spread;
+     pose.lift=-.095*s;pose.twist=-.052*s;break;
+   case 3: // Shallow rapid beats, stronger on the outside.
+     pose.lift=-.114*s+(.063*m-.026*s)*sin(31*t);
+     pose.twist=.034*m*cos(31*t);pose.sweep=.11*tuck;break;
+   case 4: // Ice fan pitches like a set of stiff vanes.
+     pose.lift=-.16*s;pose.twist=-.09*s;pose.bend=-.012*s;
+     pose.sweep=.18*s;break;
+   case 5: // Butterfly upstroke and a delayed curl at the ribbon edge.
+     pose.lift=-.11*s+.115*m*sin(8*t);pose.bend=-.017*s;
+     pose.twist=.054*m*cos(8*t);pose.sweep=.16*tuck+.055*m*sin(8*t-.7);break;
+   case 6: // Both decks bank together, preserving the gap and struts.
+     pose.bank-=turn*.16*gain;break;
+   case 7: // Manta wave rolls from the root to the tips.
+     pose.lift=-.122*s+.065*m*sin(6*t);
+     pose.bend=-.019*s+.025*m*sin(6*t-1.8);
+     pose.sweep=.14*s+.04*m*cos(6*t);break;
+ }
+ return pose
+}
+// Same surface equation as wingFlex in the vertex shader.
+function flexTip([x,y,z],pose){
+ const reach=Math.max(0,x-1.08);
+ return [x,y+reach*(pose.lift+pose.bend*reach+pose.twist*(z+.7)),z]
+}
 // Timing, gaze, ear energy and celebration beats for each racer.
 const cast=[
  {pace:1.1,look:.48,ears:.9,beat:2,fur:'#f69a40',trim:'#f94356',iris:'#8fbd27'},
@@ -2276,6 +2319,7 @@ function init(){
  uniform mediump vec3 spill;
  uniform vec4 cabin;
  vec3 turn(vec3 v){v.xz=vec2(v.x*localYaw.x+v.z*localYaw.y,v.z*localYaw.x-v.x*localYaw.y);v.xy=vec2(cos(roll)*v.x-sin(roll)*v.y,cos(roll)*v.y+sin(roll)*v.x);vec2 yz=vec2(rot.z*v.y+rot.w*v.z,-rot.w*v.y+rot.z*v.z);return vec3(v.x*rot.x+yz.y*rot.y,yz.x,-v.x*rot.y+yz.y*rot.x);}
+ uniform vec3 wingFlex;
  uniform vec4 motion,axles,driver,ride,contactFrame;
 uniform mediump vec3 keyLight,gradeColor;
 uniform vec3 rigging,controls;
@@ -2286,6 +2330,14 @@ uniform mediump vec3 climate;
 varying mediump vec3 roadLocal;
 void main(){
  vec3 point=pos,normal=norm;
+ if(any(notEqual(wingFlex,vec3(0.0)))&&abs(pos.x)>1.08){
+   float reach=abs(pos.x)-1.08;
+   float slope=wingFlex.x+wingFlex.y*reach+wingFlex.z*(pos.z+.7);
+   point.y+=reach*slope;
+   normal.x-=sign(pos.x)*(slope+wingFlex.y*reach)*norm.y;
+   normal.z-=wingFlex.z*reach*norm.y;
+   normal=normalize(normal);
+ }
  if(col.b< -7.5&&col.b> -8.8){
    float r=lowerJoint.w*norm.y;
    vec2 d=point.yz-lowerJoint.yz;
@@ -2536,7 +2588,7 @@ uniform sampler2D groundFloor;uniform sampler2D raceFloor;uniform sampler2D cutF
    color=mix(color,reflected(mirrorRay),gloss*reflectionPower);
  }gl_FragColor=vec4(mix(color,haze,fog*(.74-.61*airlight)),1.);}`]]){
  let s=gl.createShader(type);gl.shaderSource(s,src);gl.compileShader(s);if(!gl.getShaderParameter(s,gl.COMPILE_STATUS))throw Error(gl.getShaderInfoLog(s));gl.attachShader(program,s);gl.deleteShader(s)}
- ['pos','norm','col'].forEach((k,i)=>gl.bindAttribLocation(program,i,k));gl.linkProgram(program);if(!gl.getProgramParameter(program,gl.LINK_STATUS))throw Error('shader link');gl.useProgram(program);for(let k of ['sweep','upperJoint','lowerJoint','elementTint','titan','eye','origin','rot','cam','lens','roll','localYaw','horizon','airlight','haze','motion','axles','driver','ride','contactFrame','climate','rigging','controls','bodyTilt','acting','mood','keyLight','gradeColor','reflectionPower','casters[0]','spill','cabin','tirePair'])u[k]=gl.getUniformLocation(program,k);
+ ['pos','norm','col'].forEach((k,i)=>gl.bindAttribLocation(program,i,k));gl.linkProgram(program);if(!gl.getProgramParameter(program,gl.LINK_STATUS))throw Error('shader link');gl.useProgram(program);for(let k of ['wingFlex','sweep','upperJoint','lowerJoint','elementTint','titan','eye','origin','rot','cam','lens','roll','localYaw','horizon','airlight','haze','motion','axles','driver','ride','contactFrame','climate','rigging','controls','bodyTilt','acting','mood','keyLight','gradeColor','reflectionPower','casters[0]','spill','cabin','tirePair'])u[k]=gl.getUniformLocation(program,k);
  gl.uniform1i(gl.getUniformLocation(program,'panoramaMap'),3);
  gl.uniform3f(u.keyLight,-.45,.85,-.3);gl.uniform3f(u.gradeColor,1,1,1);
  floorTextures=['raceFloor','cutFloor','groundFloor'].map((name,i)=>{
@@ -4872,19 +4924,21 @@ const speed=lim(k.v/MAX,0,1),subdued=calm()||!!photo,intro=subdued?0:lim((-W.tim
    spin=yaw+wallYaw(a),hop=hopHeight(a),lateral=-hop*sin(roadRoll),along=-hop*cos(roadRoll)*sin(tilt),
    px=a.x+lateral*cos(surfaceH)+along*sin(surfaceH),pz=a.z-lateral*sin(surfaceH)+along*cos(surfaceH),
    lifted=py+hop*cos(roadRoll)*cos(tilt);if(a.air===2){
-     const sweep=wingSweep(a),bank=calm()?0:-a.turn*.075;
+     const sweep=wingSweep(a),gentle=calm();
      for(const side of [-1,1]){
-       const yaw=spin+side*sweep,roll=bodyRoll+bank;
+       const pose=flightPose(a,side,gentle),yaw=spin+side*(sweep+pose.sweep),roll=bodyRoll+pose.bank;
+       gl.uniform3f(u.wingFlex,pose.lift,pose.bend,pose.twist);
        place(model('wing/'+a.d+'/'+side,()=>wings(a.d,side)),px,lifted,pz,surfaceH,tilt,roll,yaw);
        if(subdued||photo)continue;
        // Match the vertex shader's hinge, bank and pitch before projecting the wake.
-       const [span,y,z]=wingTips[a.d],x=span*side;
+       const [span,y,z]=flexTip(wingTips[a.d],pose),x=span*side;
        const u=x*cos(yaw)+z*sin(yaw),v=z*cos(yaw)-x*sin(yaw);
        const across=u*cos(roll)-y*sin(roll),up=y*cos(roll)+u*sin(roll);
        const forward=v*cos(tilt)-up*sin(tilt);
        const tip={x:px+across*cos(surfaceH)+forward*sin(surfaceH),z:pz-across*sin(surfaceH)+forward*cos(surfaceH),y:lifted+up*cos(tilt)+v*sin(tilt)};
        (fxCamera.tips??=new Map()).set(a.slot*2+(side>0),tip)
      }
+     gl.uniform3f(u.wingFlex,0,0,0)
    }
    if(a!==k&&!a.fall&&detail&&dist(a,k)<50){
  gl.enable(gl.BLEND);gl.blendFunc(gl.CONSTANT_ALPHA,gl.ONE_MINUS_CONSTANT_ALPHA);gl.blendColor(0,0,0,.38);gl.depthMask(false);
@@ -4922,7 +4976,15 @@ render.glider=(ctx,a)=>{
    }finally{mesh=saved}
  }
  const t=wingTiles.get(a.d);
- ctx.save();ctx.translate(0,-hopHeight(a));ctx.scale(cos(wingSweep(a)),1);ctx.drawImage(t.tile,t.x,t.y,t.w,t.h);ctx.restore()
+ const sweep=wingSweep(a),gentle=calm(),half=t.tile.width/2;
+ for(const side of [-1,1]){
+   const pose=flightPose(a,side,gentle),tip=wingTips[a.d];
+   const offset=flexTip(tip,pose)[1]-tip[1];
+   ctx.save();ctx.translate(0,-hopHeight(a));ctx.rotate(-pose.bank);
+   ctx.transform(cos(sweep+pose.sweep),-side*offset/tip[0],0,1,0,0);
+   ctx.drawImage(t.tile,side<0?0:half,0,half,t.tile.height,side<0?t.x:0,t.y,t.w/2,t.h);
+   ctx.restore()
+ }
 };
 function cachedRacer(driver,ch,step){
  const wasPainted=painted;
