@@ -561,7 +561,7 @@ function routePoints(id,bowl){const N=bowl?120:360;
  }
  out.push(...base.slice(end,(district+1)*72));
  }
- let hs=out.findIndex(a=>a.type==='hairpin');for(let j=0;j<48;j++){let t=j/48;out[hs+j].bank=(.32+.022*id)*sin(Math.PI*t)**4;out[hs+j].y=(8+id)*sin(Math.PI*t)**2}
+ let hs=out.findIndex(a=>a.type==='hairpin');for(let j=0;j<48;j++){let t=lim((j-9)/30,0,1);out[hs+j].bank=(.32+.022*id)*sin(Math.PI*t)**4;out[hs+j].y=(8+id)*sin(Math.PI*t)**2}
  let entry=out.findIndex(p=>p.type==='loop');
  for(let n=1;n<=9;n++){let a=out[entry-n];a.runway=n;}
  for(let j=1;j<out.length;j++)if(['loop','screw'].includes(out[j].type)&&out[j-1].type!==out[j].type){out[j-1].magnet=out[j].type;out[j-1].runway=1}
@@ -653,7 +653,7 @@ function makeCut(id,bowl){
      let x,z;
      if(outer){
        const at=start+(end-start)*t,k=Math.min(end-1,Math.floor(at)),v=at-k,p=path[k],q=path[k+1],heading=p.h+wrap(q.h-p.h)*v;
-       const lateral=side*((12*a.width-joinHalf(a))*u+(12*b.width-joinHalf(b))*t+amp);
+       const lateral=side*((12*a.width-joinHalf(a))*u+(12*b.width-joinHalf(b))*t+amp+36);
        x=p.x+(q.x-p.x)*v+cos(heading)*lateral;z=p.z+(q.z-p.z)*v-sin(heading)*lateral;
      }else{
        const handle=Math.min(span*.32,165),axis=(v,w,l,r)=>u*u*u*v+3*u*u*t*(v+handle*l)+3*u*t*t*(w-handle*r)+t*t*t*w;
@@ -670,6 +670,13 @@ function makeCut(id,bowl){
         x=axis(p.x,first?exit.x:entry.x,sin(road.h),cos(h),sin(h));
         z=axis(p.z,first?exit.z:entry.z,cos(road.h),-sin(h),cos(h));
       }
+      if(!outer&&start!==hair){
+        const t0=lim(Math.min(t,u)/.38,0,1),spread=t0*t0*(3-2*t0);
+        // Additional lateral clearance in metres for the tighter city blocks.
+        const clearance={2:[18,18,0],3:[0,0,0,0],6:[0,18,46],7:[46],11:[48,66]};
+        const reach=(clearance[id]?.[index]??18)*spread;
+        x+=side*cos(h)*reach;z-=side*sin(h)*reach;
+      }
       const hill=sin(Math.PI*t)**2*(.8+.2*cos(TAU*t+index));
      pts.push({x,z,y:(a.y||0)*u+(b.y||0)*t+shape[4]*hill,roadHalf:shape[5]+1.3*sin(Math.PI*t+index)**2+1.8*(1-4*t*u)**3});
    }
@@ -678,7 +685,7 @@ function makeCut(id,bowl){
    for(let i=0;i<=count;i++){
      const k=i/count,inlet=k<.5,anchor=inlet?entry:exit,road=inlet?a:b;
 
-     let f=lim(Math.min(k,1-k)/.20,0,1);f=f*f*(3-2*f);
+     let f=lim(Math.min(k,1-k)/(outer?.255:.20),0,1);f=f*f*(3-2*f);
      if(outer){const travel=(inlet?i:i-count)*28;pts[i].x+=(anchor.x+travel*sin(road.h)-pts[i].x)*(1-f);pts[i].z+=(anchor.z+travel*cos(road.h)-pts[i].z)*(1-f)}
 
      pts[i].roadHalf=joinHalf(road)*(1-f)+(pts[i].roadHalf*1.65)*f;
@@ -723,6 +730,29 @@ function makeCut(id,bowl){
  }
  sites.forEach(([a,b],i)=>branch(a,b,i,false));
  branch(hair,hair+48,4,true);
+ // Keep both decks at the same level wherever their pavement overlaps.
+ // Sample each cross-section against the entire parent route, including long merges.
+ function levelFork(c){
+   const pts=c.pts,last=pts.length-1;
+   const shared=pts.map(p=>{
+     for(let i=c.start;i<c.end;i++){
+       const a=path[i],b=path[i+1],dx=b.x-a.x,dz=b.z-a.z;
+       const u=lim(((p.x-a.x)*dx+(p.z-a.z)*dz)/(dx*dx+dz*dz||1),0,1);
+       const radius=13.5*(a.width+(b.width-a.width)*u)+p.roadHalf+2;
+       if((p.x-a.x-u*dx)**2+(p.z-a.z-u*dz)**2<radius*radius)return true;
+     }
+     return false
+   });
+   // Leave one extra segment flush for the wheels straddling the seam.
+   const free=pts.map((p,j)=>shared[j]||shared[j-1]||shared[j+1]?0:Infinity);
+   for(let j=1;j<=last;j++)free[j]=Math.min(free[j],free[j-1]+dist(pts[j-1],pts[j]));
+   for(let j=last-1;j>=0;j--)free[j]=Math.min(free[j],free[j+1]+dist(pts[j+1],pts[j]));
+   for(let j=0;j<=last;j++){
+     const f=lim(free[j]/105,0,1);
+     pts[j].y*=f*f*(3-2*f)
+   }
+   return shared
+ }
  // Use the actual travel distance of each approach rather than a fixed sample count.
  const bit=side=>side<0?1:2;
  function touches(a,b,c,d,w,v){
@@ -735,20 +765,19 @@ function makeCut(id,bowl){
    return false;
  }
  for(const c of shortcuts){
-   const pts=c.pts,last=pts.length-1;
+   const pts=c.pts,last=pts.length-1,shared=levelFork(c);
    for(const entry of [true,false]){
      const start=entry?c.start:c.end,dir=entry?1:-1;
      let distance=0,count=0;
-     while(count<last/3&&distance<108){
+     while(count<last/2-1&&(distance<108||shared[entry?count:last-count])){
        const j=entry?count:last-count,p=pts[j],q=pts[j+dir];
-       // Leave the shared apron level and ease the grade into the branch.
-       const t=lim((distance-16)/88,0,1);p.y*=t*t*(3-2*t);
        distance+=dist(p,q);count++;
      }
+     count=Math.min(last/2,count+1);
      const window={lo:entry?0:last-count,hi:entry?count:last,roads:[]};
      if(entry)c.inlet=window;else c.merge=window;
      let metres=0;
-     for(let n=-1;n<Math.ceil((c.end-c.start)/2)&&metres<distance+36;n++){
+     for(let n=-1;n<c.end-c.start&&metres<distance+36;n++){
        const i=start+(entry?n:-1-n),p=path[i],q=path[i+1];
        if(!p||!q||stunt(p)||stunt(q)||p.lip)continue;
        if(n>=0)metres+=dist(p,q);
@@ -3952,6 +3981,29 @@ if(a.type){strip(p,q,s*13.4,s*13.4,-.7,.12,theme);if(a.type==='bridge'){strip(p,
 
  if(!W.bowl&&i%12===0&&clearSite(offset(a,-(37+i%9)),6)){let [x,y,z]=pt(a,(i%4?1:-1)*(37+i%9),0),ht=6+(i*17%13);if([1,2,6,7].includes(W.id)){block(x,y+3,z,.46,3,.46,'#775344');if(W.id===6)for(let n=0;n<3;n++)block(x,y+4+n*2,z,3-n*.48,2,3-n*.48,n===2?white:'#5e999d',.03);else orb(x,y+6,z,4,W.id===7?2:4,3.8,theme,7,4)}else{block(x,y+ht*.5,z,2.4,ht*.5,2.4,theme,.73);block(x,y+ht+1.7,z,1.84,1.7,1.84,gold,.04);block(x,y+ht*.81,z,2,.19,2,dark)}}
  sector.end=mesh.length/9;}
+ // At a fork the front and rear wheels may be on different decks. Share
+ // only nearby faces at the two joins, keeping overpasses independent.
+ const sharedFaces=new Map();
+ function link(key,faces){
+   if(!sharedFaces.has(key))sharedFaces.set(key,new Set());
+   const targets=sharedFaces.get(key);
+   for(const face of faces)targets.add(face)
+ }
+ for(const [index,c] of shortcuts.entries())for(const window of [c.inlet,c.merge]){
+   for(let j=window.lo;j<window.hi;j++){
+     const key='b'+index+'/'+j,branch=contactDeck.get(key);
+     if(!branch||c.pts[j].y>0&&c.pts[j+1].y>0)continue;
+     for(const i of window.roads){
+       const main=contactDeck.get(i);if(!main)continue;
+       const p=c.pts[j],q=c.pts[j+1];
+       if(dist(path[i],p)>dist(path[i],path[i+1])+dist(p,q)+13.5*Math.max(path[i].width,path[i+1].width)+Math.max(p.roadHalf,q.roadHalf)+4)continue;
+       const near=(f,g)=>f.x0<=g.x1+3&&g.x0<=f.x1+3&&f.z0<=g.z1+3&&g.z0<=f.z1+3&&f.y0<=g.y1+.4&&g.y0<=f.y1+.4;
+       link(i,branch.filter(f=>main.some(g=>near(f,g))));
+       link(key,main.filter(f=>branch.some(g=>near(f,g))));
+     }
+   }
+ }
+ for(const [key,faces] of sharedFaces)contactDeck.get(key).push(...faces);
  sectionBounds();
 }
 function make(fn){mesh=[];fn();
