@@ -419,6 +419,21 @@ for(let id=0;id<12;id++){
  assert(weights.every(w=>w===(id===8||id===9?0:1)));
  // Rest pose must preserve both sides of the entire uncut artwork.
  assert(mesh.length===(112*112*2+112*4)*54);
+ // Approach gestures follow race order, including an overtake and a new lap.
+ const saved=W.k.slice(0,2).map(k=>({...k}));
+ W.time=4;
+ const put=(k,q,lane)=>Object.assign(k,{q,...offset(path[trackIndex(q)],lane),lane});
+ put(k,i-challengeSpan[id],0);assert(!challenge(loopStage,id,4));
+ put(k,i-6,-3);put(W.k[1],i-7,3);
+ const pose=challenge(loopStage,id,4);
+ assert(pose.slot===0&&Object.values(pose).every(Number.isFinite));
+ assert(!challenge(loopStage,id,0));
+ assert(JSON.stringify(pose)!==JSON.stringify(challenge(loopStage,id,4.3)));
+ put(W.k[1],i-5,3);assert(challenge(loopStage,id,4).slot===1);
+ put(k,i,0);assert(!challenge(loopStage,id,4));
+ put(k,N+i-6,-3);assert(challenge(loopStage,id,4).slot===0);
+ W.trial=true;assert(!challenge(loopStage,id,4));W.trial=false;
+ W.k[0]=Object.assign(k,saved[0]);W.k[1]=saved[1];
  const idle=giantPose(id,loopStage,2,site.face);
  assert(idle.yaw===site.face&&idle.up===0&&idle.bend===0);
  for(let i=0;i<mesh.length;i+=9){
