@@ -419,7 +419,7 @@ for(let id=0;id<12;id++){
  const source=fs.readFileSync('assets/gp.js','utf8');
  const meshCode=source.slice(source.indexOf('const cache=new Map();function vert'),source.indexOf('function decal('));
  const drawCode=source.slice(source.indexOf('let titanMap=null'),source.indexOf('function render(k,w,h){'));
- new Function('assert',source.split('const $=')[0]+'let mesh=[],fxCamera={x:50,y:6,z:90};const giants=new Map(),giantLoads=new Map([[0,1],[1,1],[2,1]]);'+meshCode+drawCode+`
+ new Function('assert',source.split('const $=')[0]+'let frustum=null,mesh=[],fxCamera={x:50,y:6,z:90};const giants=new Map(),giantLoads=new Map([[0,1],[1,1],[2,1]]);'+meshCode+drawCode+`
 let pieces=0,bursts=0,tails=0,casts=0,launch;
 function model(key,fn){mesh=[];fn();let idx=mesh.findIndex(v=>!Number.isFinite(v));assert(mesh.length&&mesh.length%27===0&&idx===-1,key);return key}
 function place(name,...p){assert(p.every(Number.isFinite));pieces++;if(name.startsWith('burst-'))bursts++;if(name.startsWith('loop-tail-'))tails++;if(name.startsWith('loop-cast-')){casts++;launch=p.slice(0,3)}}
@@ -427,6 +427,12 @@ for(let id=0;id<12;id++){
  begin(id,false,2);const k=W.k[0],i=loopStage.first,p=path[i];
  const site=loopStage.site,H=site.size;
  assert(roadRoom(site,site.room));assert(dist(site,p)<950);
+ // A camera at the far end of every course must still submit the guardian.
+ const distant=path.reduce((far,p)=>dist(p,site)>dist(far,site)?p:far);
+ assert(dist(distant,site)>1250);
+ const before=pieces;
+ drawSentinel(distant,model,0);
+ assert.equal(pieces,before+1);
  const pixels=new Uint8Array(64*64*4).fill(255);
  model('solid giant',()=>titanBody(id,{width:64,height:64,getContext:()=>({getImageData:()=>({data:pixels})})},H));
  let bottom=Infinity,top=-Infinity,near=Infinity,far=-Infinity;
@@ -483,7 +489,7 @@ for(let id=0;id<12;id++){
  }
  assert(!k.fall&&checks.join()==='Hit,Hit,Hit');
 }
-assert.equal(casts,144);assert.equal(tails,648);assert.equal(bursts,792);assert.equal(pieces,2556)
+assert.equal(casts,144);assert.equal(tails,648);assert.equal(bursts,792);assert.equal(pieces,2568)
 
  `)(assert)
 }
