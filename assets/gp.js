@@ -4878,9 +4878,10 @@ const speed=lim(k.v/MAX,0,1),subdued=calm()||!!photo,intro=subdued?0:lim((-W.tim
  const spread=liftView&&loopStage.site?liftView*lim((720-dist(k,loopStage.site))/1040+.055,0,.285):0;
  // Ramp out of the wider framing before touchdown. Keep photo mode independent.
  const glideFrame=k.air===2&&!replay&&!subdued?lim(Math.min((19-k.vy)/6,k.airY/12),0,1):0;
- const extraBack=glideFrame*glideFrame*(3-2*glideFrame)*lim(1.66*h/w,1.08,3.4);
+ const glideEase=glideFrame*glideFrame*(3-2*glideFrame);
+ const extraBack=glideEase*lim(1.8*h/w,1.55,3.4);
  const shake=subdued?0:(k.stun?.016:0)+(k.boost?.0035:0),view=heading+orbit+shake*sin(W.time*69);
- let sn=sin(view),cs=cos(view),g=grade(k.x,k.z,view),back=photo?photo.distance:7.3+extraBack+travel*18+(replay&&!subdued?(cut<.52?2:-1.4):0),F=Math.min(h*.84,w*.93)*(1-spread)*(subdued?1:1-.093*speed*speed-.055*chaseBoost),high=(photo?photo.lift:h*.34*back/F+travel*3.1)-(subdued?0:landed*sin(landed*21));
+ let sn=sin(view),cs=cos(view),g=grade(k.x,k.z,view),back=photo?photo.distance:7.3+extraBack+travel*18+(replay&&!subdued?(cut<.52?2:-1.4):0),F=Math.min(h*.84,w*.93)*(1-spread)*(subdued?1:1-.093*speed*speed-.055*chaseBoost),high=(photo?photo.lift:h*(.34-.088*glideEase)*back/F+travel*3.1)-(subdued?0:landed*sin(landed*21));
  let own=poseRoad(k),desired=(k.air?-.105:own.pitch)+g*cos(own.pitch);
  if(liftView&&loopStage.site){
    const a=loopStage.site;
