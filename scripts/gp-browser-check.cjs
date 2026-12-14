@@ -162,17 +162,21 @@ for(let n=0;n<3;n++){
  await host.tap('[data-cup="'+n+'"]');
  await host.waitForSelector('#setupPanel');
  assert(await host.evaluate(n=>val('eventMode')===1&&val('track')===4*n&&$('start').textContent.includes(cups[n])&&courses.slice(n*4,n*4+4).every(c=>$('route').textContent.includes(c)),n));
+ if(n===1)console.log('PLAN_'+(await host.locator('#route').screenshot({type:'jpeg',quality:85})).toString('base64'));
  await host.tap('#start');
  await host.waitForFunction(()=>active&&!arming);
  cupTracks.push(...await host.evaluate(n=>{
    const ids=[];
    for(let i=0;i<4;i++){
      if(!active||!W.cup||W.id!==n*4+i||round!==i)throw Error('cup course '+n+' / '+i);
+     if(i&&(!W.cupBoard||W.cupBoard.length!==12||W.cupBoard.some(([rank,last,total],slot)=>rank<1||rank>12||last<1||total!==points[slot])))throw Error('cup update');
      ids.push(W.id);finish()
    }
    if(active||!$('result').textContent.includes(cups[n]+' · Cup final')||points.reduce((a,b)=>a+b,0)!==312)throw Error('cup result '+n);
+   if(document.querySelectorAll('.cupTable tbody tr').length!==12||document.querySelectorAll('.cupTable .ownFinish').length!==1)throw Error('cup standings');
    return ids
  },n))
+ if(n===1)console.log('RESULTS_'+(await host.locator('#result').screenshot({type:'jpeg',quality:85})).toString('base64'));
 }
 assert.deepEqual(cupTracks,Array.from({length:12},(_,i)=>i));
 console.log('Cup coverage',cupTracks.join(','));
