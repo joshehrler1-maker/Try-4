@@ -4932,8 +4932,8 @@ const speed=lim(k.v/MAX,0,1),subdued=calm()||!!photo,intro=subdued?0:lim((-W.tim
        if(subdued||photo)continue;
        // Match the vertex shader's hinge, bank and pitch before projecting the wake.
        const [span,y,z]=flexTip(wingTips[a.d],pose),x=span*side;
-       const u=x*cos(yaw)+z*sin(yaw),v=z*cos(yaw)-x*sin(yaw);
-       const across=u*cos(roll)-y*sin(roll),up=y*cos(roll)+u*sin(roll);
+       const lateralTip=x*cos(yaw)+z*sin(yaw),v=z*cos(yaw)-x*sin(yaw);
+       const across=lateralTip*cos(roll)-y*sin(roll),up=y*cos(roll)+lateralTip*sin(roll);
        const forward=v*cos(tilt)-up*sin(tilt);
        const tip={x:px+across*cos(surfaceH)+forward*sin(surfaceH),z:pz-across*sin(surfaceH)+forward*cos(surfaceH),y:lifted+up*cos(tilt)+v*sin(tilt)};
        (fxCamera.tips??=new Map()).set(a.slot*2+(side>0),tip)
