@@ -2215,7 +2215,7 @@ function init(){
  for(let [type,src] of [[gl.VERTEX_SHADER,`
  attribute vec3 pos,norm,col;uniform vec3 eye,origin;uniform vec4 rot,cam;uniform vec2 lens;uniform float roll;uniform vec2 horizon;
  varying mediump vec3 facade;varying vec3 shade;varying float depth;varying vec3 tex;
- uniform vec2 localYaw,titan;uniform vec3 elementTint;
+ uniform vec2 localYaw,titan;uniform vec4 upperJoint,lowerJoint;uniform vec3 elementTint;
  uniform vec4 casters[4];
  uniform mediump vec3 spill;
  uniform vec4 cabin;
@@ -2230,6 +2230,15 @@ uniform mediump vec3 climate;
 varying mediump vec3 roadLocal;
 void main(){
  vec3 point=pos,normal=norm;
+ if(col.b< -7.5&&col.b> -8.8){
+   float r=lowerJoint.w*norm.y;
+   vec2 d=point.yz-lowerJoint.yz;
+   point.yz=lowerJoint.yz+vec2(d.x*cos(r)+d.y*sin(r),d.y*cos(r)-d.x*sin(r));
+   r=upperJoint.w*norm.x;
+   d=point.yz-upperJoint.yz;
+   point.yz=upperJoint.yz+vec2(d.x*cos(r)+d.y*sin(r),d.y*cos(r)-d.x*sin(r));
+   normal=vec3(0.,0.,norm.z);
+ }
  if(col.b< -8.8){
    float a=titan.x,phase=norm.z*2.31;
    if(col.b< -10.5){
@@ -2393,16 +2402,11 @@ void main(){
    float power=col.b< -10.5?.21+.84*pow(wave,5.):col.b< -9.5?sin(f*3.14159):.23+.12*wave;
    shade=power*elementTint;
  }else if(col.b< -7.5){
-   shade=vec3(.83+.27*light)+edge*.35*elementTint;
-   if(col.b< -8.3)shade*=.59;
+   shade=vec3(col.b< -8.3?.59:1.,titan.y,0.);
  }else if(titan.y>.5){
    shade+=elementTint*edge*.29;
    tex=vec3(0.,0.,-12.);
-   if(titan.y>2.5){
-     tex=vec3(vec2(.315,.495)+vec2(pos.x*.0023+pos.y*.0019,pos.z*.0021+pos.y*.0008),-13.);
-     float shine=pow(max(dot(n,normalize(sun+sight)),0.),28.);
-     shade+=vec3(1.,.88,.64)*shine*.32;
-   }else if(titan.y>1.5)shade=col*1.27+elementTint*.19;
+   if(titan.y>1.5)shade=col*1.27+elementTint*.19;
  }
  }`],[gl.FRAGMENT_SHADER,`precision mediump float;varying mediump vec3 roadLocal;uniform mediump vec3 climate;uniform float airlight;uniform vec3 haze;varying mediump vec3 mirrorRay;
 uniform sampler2D panoramaMap;
@@ -2414,11 +2418,6 @@ vec3 reflected(vec3 ray){
  return texture2D(panoramaMap,vec2(.5+lng*.159154943,.5-atan(ray.y,max(.001,length(ray.xz)))*.318309886)).rgb;
 }
 uniform sampler2D groundFloor;uniform sampler2D raceFloor;uniform sampler2D cutFloor;uniform sampler2D shops;uniform sampler2D hall;uniform sampler2D art;uniform sampler2D livery;varying mediump vec3 facade;varying vec3 shade;varying float depth;varying vec3 tex;void main(){float fog=smoothstep(48.-climate.y*18.,225.-climate.y*65.,depth);vec3 color=shade;
- if(tex.b< -12.5){
-   vec4 grain=texture2D(art,tex.xy);
-   float relief=dot(grain.rgb,vec3(.28,.56,.16))-.39;
-   gl_FragColor=vec4(shade*(1.+.86*relief*grain.a)+grain.rgb*.09*grain.a,1.);return;
- }
  if(tex.b< -11.5){gl_FragColor=vec4(shade,1.);return;}
  if(tex.b< -8.8){
    float r=dot(tex.xy,tex.xy);
@@ -2438,8 +2437,14 @@ uniform sampler2D groundFloor;uniform sampler2D raceFloor;uniform sampler2D cutF
  }
  if(tex.b< -7.5){
    vec4 giant=texture2D(art,tex.xy);
-   giant.rgb=mix(vec3(.15,.11,.16),giant.rgb,smoothstep(.03,.36,giant.a));
-   gl_FragColor=vec4(mix(giant.rgb*shade,haze,.26*smoothstep(250.,1050.,depth)),1.);
+   if(giant.a<.21)discard;
+   // Only the loose lightning leaves Zeus's grip. Keep the fingers and crown.
+   if(shade.y>3.5){
+     vec2 p=tex.xy;
+     bool fist=length((p-vec2(.214,.113))*vec2(10.9,15.))<1.;
+     if(!fist && p.y<.204-.211*p.x && (p.x>.31 || p.y<.125 || p.x<.111))discard;
+   }
+   gl_FragColor=vec4(giant.rgb*shade.x,1.);
    return;
  }
  if(facade.z>.5){vec2 grid=facade.xy/vec2(4.,5.);vec2 a=abs(fract(grid)-.5);float win=(1.-smoothstep(.19,.29,a.x))*(1.-smoothstep(.21,.32,a.y));vec3 pane=mod(floor(grid.x)*3.+floor(grid.y)*7.,5.)<1.?vec3(1.,.83,.51):vec3(.19,.24,.36)+.18*fract(grid.y);color=mix(color,pane,win*(1.-smoothstep(105.,220.,depth)));}if(tex.b< -4.5){vec3 stone;if(tex.b< -6.5)stone=texture2D(groundFloor,tex.xy).rgb;else if(tex.b< -5.5)stone=texture2D(cutFloor,tex.xy).rgb;else stone=texture2D(raceFloor,tex.xy).rgb;color=stone*shade;
@@ -2469,7 +2474,7 @@ uniform sampler2D groundFloor;uniform sampler2D raceFloor;uniform sampler2D cutF
    color=mix(color,reflected(mirrorRay),gloss*reflectionPower);
  }gl_FragColor=vec4(mix(color,haze,fog*(.74-.61*airlight)),1.);}`]]){
  let s=gl.createShader(type);gl.shaderSource(s,src);gl.compileShader(s);if(!gl.getShaderParameter(s,gl.COMPILE_STATUS))throw Error(gl.getShaderInfoLog(s));gl.attachShader(program,s);gl.deleteShader(s)}
- ['pos','norm','col'].forEach((k,i)=>gl.bindAttribLocation(program,i,k));gl.linkProgram(program);if(!gl.getProgramParameter(program,gl.LINK_STATUS))throw Error('shader link');gl.useProgram(program);for(let k of ['elementTint','titan','eye','origin','rot','cam','lens','roll','localYaw','horizon','airlight','haze','motion','axles','driver','ride','contactFrame','climate','rigging','controls','bodyTilt','acting','mood','keyLight','gradeColor','reflectionPower','casters[0]','spill','cabin','tirePair'])u[k]=gl.getUniformLocation(program,k);
+ ['pos','norm','col'].forEach((k,i)=>gl.bindAttribLocation(program,i,k));gl.linkProgram(program);if(!gl.getProgramParameter(program,gl.LINK_STATUS))throw Error('shader link');gl.useProgram(program);for(let k of ['upperJoint','lowerJoint','elementTint','titan','eye','origin','rot','cam','lens','roll','localYaw','horizon','airlight','haze','motion','axles','driver','ride','contactFrame','climate','rigging','controls','bodyTilt','acting','mood','keyLight','gradeColor','reflectionPower','casters[0]','spill','cabin','tirePair'])u[k]=gl.getUniformLocation(program,k);
  gl.uniform1i(gl.getUniformLocation(program,'panoramaMap'),3);
  gl.uniform3f(u.keyLight,-.45,.85,-.3);gl.uniform3f(u.gradeColor,1,1,1);
  floorTextures=['raceFloor','cutFloor','groundFloor'].map((name,i)=>{
@@ -4202,33 +4207,80 @@ function animateKart(a,dt,y,h,pitch,roll,yaw){
 }
 let wheelSpin=[],chaseBoost=0,landed=0,wasFlying=false;
 let titanMap=null,titanSource=null;
-// Body-space coordinates in fractions of one loop height. Each family has
-// a different casting side, shoulder, surface material and hand.
+// UV landmarks on the original sheets, from shoulder to elbow to grip.
+// The manta and drone emit from the vortex and reactor in their artwork.
 const giantRig=[
- [1,.231,.055,'#714120','#e7aa43','talon'],[1,.213,.042,'#ebafb9','#ffc675','talon'],
- [-1,.249,.012,'#195659','#63d9bd','coil'],[1,.225,.007,'#462558','#db96ff','talon'],
- [-1,.255,.088,'#552823','#ff9832','fist'],[1,.215,.040,'#976124','#ffdf66','claw'],
- [-1,.227,.050,'#8ab4d6','#e7ffff','fist'],[1,.227,.004,'#556029','#adcf44','fist'],
- [1,.194,.058,'#194478','#67dcff','coil'],[-1,.197,.051,'#372546','#fc49ba','claw'],
- [-1,.245,-.015,'#b9734d','#ffc452','fist'],[-1,.237,.037,'#473060','#ba96ff','fist']
+ [.749,.382,.812,.564,.818,.746],
+ [.727,.417,.784,.580,.865,.738],
+ [.249,.407,.191,.561,.169,.728],
+ [.71,.394,.784,.568,.84,.762],
+ [.242,.322,.167,.494,.155,.746],
+ [.694,.425,.80,.565,.870,.766],
+ [.264,.388,.176,.578,.153,.778],
+ [.715,.422,.811,.617,.85,.789],
+ [.5,.15,.5,.29,.5,.407],
+ [.5,.18,.5,.29,.5,.395],
+ [.303,.497,.119,.401,.214,.113],
+ [.248,.386,.174,.579,.217,.744]
 ];
+function giantWeights(id,u,v){
+ const [x,y,ex,ey,hx,hy]=giantRig[id];
+ if(id===8||id===9)return [0,0];
+ const ramp=(f)=>{const t=lim(f,0,1);return t*t*(3-2*t)};
+ if(id===10){
+   // Keep the crown and beard attached to the torso during the wind-up.
+   const bolt=ramp((.19-v-.16*(u-.23))/.058);
+   const arm=ramp((.35-u)/.12)*ramp((.615-v)/.145);
+   const bind=Math.max(arm,bolt);
+   return [bind,bind*ramp((.451-v)/.144)]
+ }
+ const sign=Math.sign(hx-.5);
+ const band=ramp(((u-x)*sign+.108)/.133);
+ const upper=band*ramp((v-y+.097)/.205);
+ return [upper,upper*ramp((v-ey+.075)/.166)]
+}
+function titanDepth(id,u,v){
+ const x=u-.5,y=.5-v;
+ const bell=(a,b,w,h)=>Math.exp(-((a/w)**2+(b/h)**2));
+ const fy=[.294,.315,.287,.301,.35,.25,.284,.306,.23,.117,.286,.294][id];
+ const head=bell(x,y-fy,.132,.127),chest=bell(x,y-.008,.265,.26);
+ const muzzle=bell(x,y-fy+.038,.044,.049),brow=bell(Math.abs(x)-.046,y-fy-.012,.038,.026);
+ const muscle=bell(Math.abs(x)-.115,y-.016,.087,.063);
+ const [,grip]=giantWeights(id,u,v);
+ return .036+.08*chest+(id===8||id===9?.06:.115)*head+.028*muscle+.042*muzzle+.015*brow+.092*grip
+}
+function giantJoint(id,H,u,v){
+ return [(u-.5)*H*(id<8?1:id<10?625/595:625/655),(.5-v)*H,-.38*titanDepth(id,u,v)*H]
+}
+function giantPose(id,stage,age,bearing){
+ const a=stage.site,H=a.size;
+ const ease=(lo,hi)=>{const f=lim((age-lo)/(hi-lo),0,1);return f*f*(3-2*f)};
+ const wind=ease(0,.18),drive=ease(.145,.395),snap=ease(.21,.424),recover=1-ease(.47,1.06);
+ const [x,y,ex,ey,hx,hy]=giantRig[id],side=Math.sign(hx-.5),raise=id===10?1:-1;
+ const yaw=a.face+(wrap(bearing-a.face)*.66*ease(.02,.33)+side*(.116*wind-.19*drive))*recover;
+ const shoulder=giantJoint(id,H,x,y),joint=giantJoint(id,H,ex,ey),grip=giantJoint(id,H,hx,hy);
+ const up=side?raise*(-.24*wind+.61*drive)*recover:0;
+ const bend=side?raise*(-.31*wind+.74*snap)*recover:0;
+ const pitch=(p,q,r)=>{
+   const dy=p[1]-q[1],dz=p[2]-q[2];
+   return [p[0],q[1]+dy*cos(r)+dz*sin(r),q[2]-dy*sin(r)+dz*cos(r)]
+ };
+ const world=([i,j,k])=>[a.x+i*cos(yaw)+k*sin(yaw),a.y+height(a.x,a.z)+j,a.z-i*sin(yaw)+k*cos(yaw)];
+ const elbow=world(pitch(joint,shoulder,up));
+ const socket=world(pitch(pitch(grip,joint,bend),shoulder,up));
+ const wrist=world(pitch(pitch(grip.map((p,i)=>.72*p+.28*joint[i]),joint,bend),shoulder,up));
+ return {yaw,up,bend,shoulder,joint,elbow,wrist,socket}
+}
 function titanBody(id,art,H){
- const [side,sx,sy]=giantRig[id],n=112,m=n+1;
+ const n=112,m=n+1;
  const w=art.width,h=art.height,data=art.getContext('2d').getImageData(0,0,w,h).data;
  const cells=new Uint8Array(n*n),depths=new Float32Array(m*m);
  const solid=(x,y)=>x>=0&&x<n&&y>=0&&y<n&&cells[y*n+x];
- // Free the casting arm from the original illustration, retaining the mantle.
- function cut(x,y){
-   if(id===10)return (x<-.115&&y>.275)||(x<-.176+.08*y&&y>-.10+1.4*(x+.22))||(y>.411&&x<.32);
-   if(id===8||id===9)return false;
-   return x*side>sx-.063+Math.max(0,y-sy)*.43&&y<sy+.072-1.45*(x*side-sx)
- }
- let lo=n,hi=0;
+
  for(let j=0;j<n;j++)for(let i=0;i<n;i++){
    const u=(i+.5)/n,v=(j+.5)/n;
    const a=data[(Math.floor(v*h)*w+Math.floor(u*w))*4+3];
-   if(a<112||cut(u-.5,.5-v))continue;
-   cells[j*n+i]=1;lo=Math.min(lo,j);hi=Math.max(hi,j+1)
+   if(a>=50)cells[j*n+i]=1
  }
  // Chamfer distances bevel the perimeter of each horn, feather and wisp.
  for(let j=1;j<n;j++)for(let i=1;i<n;i++)if(solid(i,j)&&solid(i-1,j)&&solid(i,j-1)&&solid(i-1,j-1))depths[j*m+i]=200;
@@ -4236,23 +4288,11 @@ function titanBody(id,art,H){
    const k=j*m+i;
    depths[k]=Math.min(depths[k],1+depths[k-d],1+depths[k-d*m],1.414+depths[k-d*m-d],1.414+depths[k-d*m+d])
  }
- const bell=(x,y,w,h)=>Math.exp(-((x/w)**2+(y/h)**2));
- const fy=[.294,.315,.287,.301,.35,.25,.284,.306,.23,.117,.256,.294][id];
- const rx=id===8?.5:id===9?.48:.437;
- for(let j=0;j<=n;j++)for(let i=0;i<=n;i++){
-   const x=i/n-.5,y=.5-j/n,k=j*m+i;
-   const head=bell(x,y-fy,.132,.127),chest=bell(x,y-.008,.265,.26);
-   const muzzle=bell(x,y-fy+.038,.044,.049),brow=bell(Math.abs(x)-.046,y-fy-.012,.038,.026);
-   const muscle=bell(Math.abs(x)-.115,y-.016,.087,.063);
-   const crown=id===8||id===9?.06:.115;
-   const mass=.037+.08*chest+crown*head+.028*muscle+.042*muzzle+.015*brow;
-   depths[k]=.006+mass*Math.sqrt(Math.min(1,depths[k]/12))
- }
- const span=Math.max(1,hi-lo);
  function point(i,j,back){
-   const k=j*m+i,u=i/n,v=j/n,d=depths[k];
-   const a=(depths[k+1]||d)-(depths[k-1]||d),b=(depths[k+m]||d)-(depths[k-m]||d);
-   return [(2*u-1)*rx*H,(.5-(j-lo)/span)*H,(back?.68:-1)*d*H,-a*n*.5,b*n*.5,back?1:-1,u,v,back?-8.5:-8]
+   const k=j*m+i,u=i/n,v=j/n;
+   const [x,y,z]=giantJoint(id,H,u,v),[a,b]=giantWeights(id,u,v);
+   const bevel=Math.sqrt(Math.min(1,depths[k]/10));
+   return [x,y,back?(.009*H-z*1.8*bevel):z,a,b,back?1:-1,u,v,back?-8.5:-8]
  }
  let front=[],rear=[];
  for(let j=0;j<=n;j++)for(let i=0;i<=n;i++){front.push(point(i,j,false));rear.push(point(i,j,true))}
@@ -4269,92 +4309,6 @@ function titanBody(id,art,H){
  }
 }
 
-// A shared two-joint rig drives the hand and the projectile socket.
-// Angles are absolute so the elbow can lead before the wrist snaps forward.
-function giantPose(id,stage,age,bearing){
- const [s,x,y,,,hand]=giantRig[id],a=stage.site,H=a.size;
- const ease=(lo,hi)=>{const f=lim((age-lo)/(hi-lo),0,1);return f*f*(3-2*f)};
- const wind=ease(0,.19),drive=ease(.16,.39),snap=ease(.22,.42),returning=ease(.48,1.05);
- const flex=(start,back,end,f)=>start+((back-start)*wind+(end-back)*f)*(1-returning);
- const turn=wrap(bearing-a.face);
- const yaw=a.face+turn*.72*ease(0,.30)*(1-returning)+s*(.115*(wind-drive)-.06*(drive-returning));
- const up=flex(id===10?.42:-.88,.39,-.17,drive),bend=flex(id===10?1.42:-.26,1.77,-.34,snap);
- const upper=flex(.68,1.34,.22,drive),lower=flex(-.17,.56,-.16,snap);
- const shoulder=[a.x+s*x*H*cos(yaw)-.033*H*sin(yaw),a.y+height(a.x,a.z)+H*y,a.z-s*x*H*sin(yaw)-.033*H*cos(yaw)];
- const next=(p,l,dir,pitch)=>[p[0]+l*H*sin(dir)*cos(pitch),p[1]+l*H*sin(pitch),p[2]+l*H*cos(dir)*cos(pitch)];
- const u=yaw+Math.PI-s*upper,v=yaw+Math.PI-s*lower;
- const elbow=next(shoulder,.154,u,up),wrist=next(elbow,.164,v,bend);
- const palm=next(wrist,.052,v,bend),socket=next(wrist,.109,v,bend);
- return {yaw,up,bend,u,v,shoulder,elbow,wrist,palm,socket,open:snap*(1-returning),hand}
-}
-function titanLimb(id,part,H,open=0){
- const [s,,,skin,trim,type]=giantRig[id],ink=sentinels[id][1];
- const metal=type==='claw'||id===0,claw=type==='talon',coil=type==='coil';
- const shade=(c,t)=>'#'+[1,3,5].map(n=>lim(Math.round(parseInt(c.slice(n,n+2),16)*t),0,255).toString(16).padStart(2,'0')).join('');
- const dark=shade(skin,.62),lit=shade(skin,1.22),edge=shade(trim,1.26);
- const pebble=(x,y,z,r,h,d,c)=>orb(x*H,y*H,z*H,r*H,h*H,d*H,c,12,7);
- function tube(rows,n=18){
-   let prev;
-   for(const [z,w,r,c,dx=0,dy=0] of rows){
-     const pts=[];
-     for(let j=0;j<=n;j++){
-       const a=j*TAU/n,flute=metal?1+.042*cos(8*a):1+.032*sin(5*a);
-       const p=[(dx+cos(a)*w*flute)*H,(dy+sin(a)*r*flute)*H,z*H];
-       pts.push(p);
-       if(prev&&j){
-         const q=a-Math.PI/n;
-         quad(prev[j-1],prev[j],p,pts[j-1],c,[cos(q),sin(q),-.16])
-       }
-     }
-     prev=pts
-   }
- }
- if(part<2){
-   const len=part?.164:.154,w=part?.047:.061;
-   pebble(0,0,0,w,w,w,part?dark:skin);
-   if(!part){
-     pebble(0,.004,-.015,.093,.096,.093,dark);
-     pebble(0,.017,-.012,.094,.091,.091,skin);
-     for(let j=-3;j<=3;j++){
-       const a=j*.40;
-       pebble(.083*sin(a),.008+.089*cos(a),.002,.023,.021,.07,j%2?trim:dark)
-     }
-   }
-   tube([[0,w,w,skin],[.03,w*1.08,w*1.04,skin],[.069,w,w*1.04,skin],[.119,w*.77,w*.74,skin],[len,w*.64,w*.65,skin]]);
-   pebble(0,.018,.074,w*.87,w*.87,.063,skin);
-   if(!part)pebble(0,-.025,.063,.052,.048,.077,skin);
-   // Fluted bracer, cuff, bezel and hot inset. Coils use pearl suckers.
-   if(!coil){
-     const at=part?.045:.011,R=part?.063:.084;
-     tube([[at-.008,R*.67,R*.67,dark],[at,R,R,trim],[at+.009,R,R,edge],
-       [at+.017,R*.96,R*.96,trim],[at+.026,R*.92,R*.92,dark],
-       [at+.069,R*.82,R*.82,metal?skin:dark],[at+.073,R*.88,R*.88,trim],
-       [at+.08,R*.88,R*.88,edge],[at+.086,R*.71,R*.71,trim],[at+.088,R*.56,R*.56,dark]],24);
-     for(let j=0;j<10;j++){
-       const a=TAU*j/10,x=cos(a)*R*.88,y=sin(a)*R*.88;
-       pebble(x,y,at+.045,.008,.008,.024,j%2?trim:lit)
-     }
-     pebble(-s*R*.84,0,at+.04,.012,.025,.027,trim);
-     pebble(-s*R*.91,0,at+.04,.011,.017,.02,ink)
-   }else for(let j=0;j<8;j++)pebble(0,-w*.81,j*.018,.014,.011,.012,j%2?trim:ink);
-   return
- }
- pebble(0,0,.035,.052,.039,.063,skin);
- const count=metal?3:4;
- for(let j=0;j<count;j++){
-   const t=(j-(count-1)*.5)*.023;
-   const x=t*(1+.64*open),z=.124-.33*Math.abs(t)+(claw?.017:0);
-   pebble(t,.018,.065,.015,.018,.022,lit);
-   pebble(x,.035,.089,.014,.017,.018,skin);
-   pebble(x*1.18,.04+.024*open,z,.013,.015,.016,lit);
-   tube([[.056,.014,.015,skin,t,.017],[.089,.013,.016,skin,x,.035],
-     [z,.012,.014,metal?trim:lit,x*1.18,.04+.024*open],
-     [z+.018,.009,.011,skin,x*1.23,.01+.067*open],
-     [z+.02+.014*open,.001,.001,claw||metal?edge:lit,x*1.28,-.011+.10*open]],10)
- }
- tube([[.027,.023,.022,skin,s*.023,0],[.068,.02,.02,lit,s*.041,-.025],[.096,.016,.017,skin,s*(.025+.034*open),-.042],[.115,.004,.005,metal?edge:lit,s*(.007+.058*open),-.036-.021*open]],12)
-}
-
 // World-space clouds and rising particles, drawn additively with depth testing.
 function titanAura(id,H){
  const lightning=id===10||id===8,halo=id===5||id===9||id===11;
@@ -4364,18 +4318,18 @@ function titanAura(id,H){
      mesh.push(x*H,y*H,z*H,u*w*H,v*h*H,j,u,v,tag)
  }
  for(let j=0;j<48;j++){
-   const a=j*TAU/48,r=.40+.04*seed(j);
-   mote(cos(a)*r,sin(a)*.45,.055*sin(3*a),.14,.14,j,-9)
+   const a=j*TAU/48,r=.455+.04*seed(j);
+   mote(cos(a)*r,sin(a)*.47,.135+.055*sin(3*a),.115,.115,j,-9)
  }
  for(let j=0;j<136;j++){
    const a=j*2.4,w=.005+.015*seed(j);
-   mote((.26+.25*seed(j+2))*cos(a),.52*sin(a),-.17+.28*seed(j+1),w,w*(id===4?3.7:id===1?.58:1),j,-9.6-id*.068)
+   mote((.26+.25*seed(j+2))*cos(a),.52*sin(a),-.045+.26*seed(j+1),w,w*(id===4?3.7:id===1?.58:1),j,-9.6-id*.068)
  }
  if(halo||lightning||id===0||id===3||id===6){
    for(let i=0;i<(lightning?5:2);i++)for(let j=0;j<48;j++){
      function p(k,v){
        const a=TAU*k/48,r=(lightning?.393+.082*seed(k+i*17):.45+i*.034)+.003*v;
-       return [H*r*cos(a),H*(r*sin(a)*(halo?.34:1)+.095*cos(a)*(i?1:-1)+.045),H*(halo?.25*sin(a):.06)]
+       return [H*r*cos(a),H*(r*sin(a)*(halo?.34:1)+.095*cos(a)*(i?1:-1)+.045),H*(halo?.17*sin(a)+.105:.1)]
      }
      for(const [k,v] of [[j,-1],[j,1],[j+1,1],[j,-1],[j+1,1],[j+1,-1]])mesh.push(...p(k,v),0,0,k*.13+i*9,0,v*.5,-11)
    }
@@ -4401,14 +4355,10 @@ function drawSentinel(k,model,t){
      gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,gl.LINEAR);titanSource=art
    }
    gl.uniform3fv(u.elementTint,[1,3,5].map(i=>parseInt(ink.slice(i,i+2),16)/255));
-   gl.uniform2f(u.titan,t,1);
+   gl.uniform2f(u.titan,t,id===10&&age>=.335&&age<1.05?4:1);
+   gl.uniform4f(u.upperJoint,...rig.shoulder,rig.up);
+   gl.uniform4f(u.lowerJoint,...rig.joint,rig.bend);
    place(model('titan'+id,()=>titanBody(id,art,H)),x,y,z,rig.yaw);
-   // Keep the matching surface bound through the articulated arm pass.
-   gl.uniform2f(u.titan,t,3);
-   const limb=(i,grip=0)=>model('arm'+id+'/'+i+'/'+grip,()=>titanLimb(id,i,H,grip));
-   place(limb(0),...rig.shoulder,rig.u,rig.up);
-   place(limb(1),...rig.elbow,rig.v,rig.bend);
-   place(limb(2,Math.round(rig.open*5)/5),...rig.wrist,rig.v,rig.bend);
    gl.bindTexture(gl.TEXTURE_2D,texture);
    gl.uniform2f(u.titan,t,1);
    gl.enable(gl.BLEND);gl.blendFuncSeparate(gl.SRC_ALPHA,gl.ONE,gl.ONE,gl.ONE_MINUS_SRC_ALPHA);gl.depthMask(false);
@@ -4430,6 +4380,7 @@ function drawSentinel(k,model,t){
  }
  // Both sides of the release evaluate the very same skeleton and timestamp.
  const release=.335;
+ if(art&&id===10&&age<release)return;
  const u0=lim((age-release)/(shot.flight-release),0,1);
  const origin=age<=release?rig:giantPose(id,stage,release,bearing);
  const [ox,oy,oz]=origin.socket;
