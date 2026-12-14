@@ -397,23 +397,26 @@ for(let id=0;id<12;id++){
  // Exercise the actual vertex encoder for the guardians and their projectiles.
  const source=fs.readFileSync('assets/gp.js','utf8');
  const meshCode=source.slice(source.indexOf('const cache=new Map();function vert'),source.indexOf('function decal('));
- const drawCode=source.slice(source.indexOf('function drawSentinel('),source.indexOf('function render(k,w,h){'));
- new Function('assert',source.split('const $=')[0]+'let mesh=[],fxCamera={x:50,z:90};'+meshCode+drawCode+`
-let pieces=0;
+ const drawCode=source.slice(source.indexOf('let titanMap=null'),source.indexOf('function render(k,w,h){'));
+ new Function('assert',source.split('const $=')[0]+'let mesh=[],fxCamera={x:50,y:6,z:90};const giants=new Map(),giantLoads=new Map([[0,1],[1,1],[2,1]]);'+meshCode+drawCode+`
+let pieces=0,bursts=0,tails=0,casts=0;
 function model(key,fn){mesh=[];fn();let idx=mesh.findIndex(v=>!Number.isFinite(v));assert(mesh.length&&mesh.length%27===0&&idx===-1,key);return key}
-function place(name,...p){assert(p.every(Number.isFinite));pieces++}
+function place(name,...p){assert(p.every(Number.isFinite));pieces++;if(name.startsWith('burst-'))bursts++;if(name.startsWith('loop-tail-'))tails++;if(name.startsWith('loop-cast-'))casts++}
 for(let id=0;id<12;id++){
  begin(id,false,2);const k=W.k[0],i=loopStage.first,p=path[i];
+ assert(roadRoom(loopStage.site,123));assert(dist(loopStage.site,p)<390);
+ model('raised relief',()=>titanBody(id));
  W.time=2;Object.assign(k,{...offset(p,0),q:i,v:MAX,h:p.h,railT:0,lane:0,assist:1,bot:false}); W.k=W.k.slice(0,2);W.k[1].bot=false;
  let checks=[];
  for(let t=0;t<1200&&k.q<loopStage.end;t++){
     step(1/60,[{g:1},{}]);
-    if(W.volley&&W.volley.time===W.time)drawSentinel(k,model,W.time);
+    if(W.volley&&[0,32,64].includes(Math.round((W.time-W.volley.time)*60)))drawSentinel(k,model,W.time);
+    if(W.volley?.impact===W.time)drawSentinel(k,model,W.time);
     if(W.volley?.result&&W.volley.count>checks.length)checks.push(W.volley.result)
  }
  assert(!k.fall&&checks.join()==='Hit,Hit,Hit');
 }
-assert.equal(pieces,288)
+assert.equal(casts,108);assert.equal(tails,648);assert.equal(bursts,792);assert.equal(pieces,2484)
 
  `)(assert)
 }
