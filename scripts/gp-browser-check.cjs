@@ -112,6 +112,18 @@ for(let j=0;j<8;j++){await p.locator('#samples button').nth(j).tap();assert(awai
    if(fxCamera.flat||$('gp-depth').getContext('webgl').getError())throw Error('bend render '+id);
  },id);
  if([0,6,11].includes(id))console.log('BEND'+id+'_'+(await p.screenshot({type:'jpeg',quality:80})).toString('base64'));
+ if(id<8){
+   await p.evaluate(d=>{
+     const i=path.findIndex(a=>a.lip&&a.type==='glider')+7,a=path[i],k=W.k[0];
+     Object.assign(k,{d,c:(d+3)%8,q:i,x:a.x,z:a.z,h:a.h,air:2,airY:24,v:108,vy:4});
+     draw();
+     if(fxCamera.flat||$('gp-depth').getContext('webgl').getError())throw Error('wing WebGL '+d);
+     const tile=document.createElement('canvas');tile.width=320;tile.height=160;
+     const g=tile.getContext('2d');g.translate(160,115);g.scale(30,30);race3D.glider(g,k);
+     for(const x of [0,235])if(!g.getImageData(x,0,85,160).data.some((n,j)=>j%4===3&&n))throw Error('missing wing '+d);
+   },id);
+   console.log('WING'+id+'_'+(await p.screenshot({type:'jpeg',quality:90})).toString('base64'))
+ }
  await p.evaluate(id=>{
    begin(id,false,1);
    const i=loopStage.first-5,p=path[i],k=W.k[0];
