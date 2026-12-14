@@ -78,7 +78,7 @@ for(let j=0;j<8;j++){await p.locator('#samples button').nth(j).tap();assert(awai
    assert(await p.evaluate(()=>wantEffects&&wantMusic));
    const priorSize=p.viewportSize();
    await p.setViewportSize({width:640,height:360});
-   for(const id of [0,4,10]){
+   for(const id of [0,4,8,10]){
  await p.evaluate(async id=>{
    await loadGiant(id);
    if(!giants.has(id))throw Error('missing giant family '+id);
@@ -88,7 +88,15 @@ for(let j=0;j<8;j++){await p.locator('#samples button').nth(j).tap();assert(awai
    W.time=4;for(let frame=0;frame<8;frame++)draw();
    if($('gp-depth').hidden||fxCamera.flat||$('gp-depth').getContext('webgl').getError())throw Error('guardian render');
  },id);
- console.log('GIANT'+id+'_'+(await p.screenshot({type:'jpeg',quality:88})).toString('base64'))
+ console.log('GIANT'+id+'_'+(await p.screenshot({type:'jpeg',quality:88})).toString('base64'));
+ if(id===10)for(const age of [.16,.34,.6]){
+   await p.evaluate(age=>{
+     W.volley={lap:0,count:1,slot:0,lane:1,q:loopStage.first+13,time:4,flight:1.14,bearing:loopStage.site.face};
+     W.time=4+age;draw();
+     if(fxCamera.flat||$('gp-depth').getContext('webgl').getError())throw Error('giant throw')
+   },age);
+   console.log('GRIP'+age+'_'+(await p.screenshot({type:'jpeg',quality:88})).toString('base64'))
+ }
 }
 
    await p.setViewportSize(priorSize);
