@@ -29,6 +29,27 @@ for(let id=0;id<12;id++){
  begin(id,false,0);W.trial=true;pose(W.k[0],loopStage.first+6,0);guardLoop();assert(!W.volley)
 }
 
+// Moving power-ups must be equally fast at every compass heading.
+for(const bowl of [false,true]){
+ begin(0,bowl,1);W.time=1;
+ W.k.length=1;W.k[0].bot=false;
+ for(const h of [0,Math.PI/4,Math.PI/2,Math.PI,-Math.PI/3]){
+   const s={i:2,owner:0,x:0,z:0,h,life:2};W.shots=[s];
+   step(1/60,[{}]);
+   assert(Math.abs(Math.hypot(s.x,s.z)*60-(bowl?68:MAX+42))<1e-6);
+   assert(Math.abs(wrap(angle({x:0,z:0},s)-h))<1e-6);
+ }
+}
+// Reversing off the loop cancels the warning while preserving the throw count.
+begin(0,false,1);W.time=1;
+{
+ const a=W.k[0];
+ Object.assign(a,{q:loopStage.first+6,railT:.5,lane:0,v:MAX});
+ guardLoop();assert(W.volley&&!W.volley.result);
+ Object.assign(a,{q:loopStage.first-1,railT:null});
+ guardLoop();assert.equal(W.volley.result,'Miss');assert.equal(W.volley.count,1)
+}
+
 // Full-speed magnet entries, off-centre travel and roll interpolation for human controls.
 for(let id=0;id<12;id++){
  begin(id,false,2);
