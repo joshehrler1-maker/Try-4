@@ -2111,6 +2111,22 @@ function createSkyPass(gl){
 }
 const gradients=['#d4ad84','#efbac7','#74c8c3','#7963a7','#bf795e','#edca89','#c4e1f4','#789d81','#89a9bb','#72509c','#e3cbae','#7969ac','#e7a784'];
 
+// Driver livery: enamel, highlight, edge, energy core.
+const flightKits=[
+ ['#d51938','#ff6820','#ffbf38','#fff1a6'],
+ ['#7540d8','#bd94ff','#fff2da','#84faff'],
+ ['#142544','#0086aa','#2afff6','#d4ffff'],
+ ['#ffb021','#fff2a3','#49253b','#ff8023'],
+ ['#246ddf','#66dbff','#e4ffff','#a5fffb'],
+ ['#ff4693','#ffb8d3','#812a92','#fff6bd'],
+ ['#aa4528','#ea8746','#ffd67c','#9affec'],
+ ['#191936','#605acf','#a4affe','#62fff3']
+];
+function wingSweep(a){
+ if(calm())return 0;
+ const t=lim((19-a.vy)/5.4,0,1);
+ return 1.04*(1-t)**3-.055*sin(t*Math.PI)+.025*sin(W.time*4+a.slot)*t
+}
 // Timing, gaze, ear energy and celebration beats for each racer.
 const cast=[
  {pace:1.1,look:.48,ears:.9,beat:2,fur:'#f69a40',trim:'#f94356',iris:'#8fbd27'},
@@ -4070,12 +4086,122 @@ function fluxMesh(frame,glow){
  line(tip,[tip[0],.018,tip[2]-.36],glow?.075:.023);
  }
 }
-function wings(ch){
- for(let s of [-1,1]){
- let v=(x,y,z)=>[s*x,y,z],r=v(.65,.86,.15),t=v(3.85,1.81,-1.28),m=v(2.35,1.19,-1.49),b=v(.65,.75,-.96);
- quad(r,t,m,b,paints[ch]);quad(r,t,v(3.68,1.75,-1.34),v(.68,.88,-.15),gold);
- quad(b,m,t,v(2.15,1.10,-1.65),aqua);
- quad(v(3.35,1.53,-1.25),t,v(4.02,2.24,-1.57),v(3.71,1.66,-1.55),white);
+// One rigid half per draw, swept back around the centre hinge at launch.
+// Each loft station gives span, height, sweep, half chord and rise to the nose.
+function wings(d,side){
+ const V=(x,y,z)=>[side*x,y,z],alloy='#33415c',rim='#fff7da';
+ const [base,light,edge,hot]=flightKits[d];
+ function face(a,b,c,color){
+   const u=b.map((x,i)=>x-a[i]),v=c.map((x,i)=>x-a[i]);
+   const n=[u[1]*v[2]-u[2]*v[1],u[2]*v[0]-u[0]*v[2],u[0]*v[1]-u[1]*v[0]];
+   const len=Math.hypot(...n);if(len<1e-7)return;
+   for(let i=0;i<3;i++)n[i]*=side/len;
+   for(const p of [a,b,c])vert(p,n,color)
+ }
+ function skin(a,b,c,e,color){face(a,b,c,color);face(a,c,e,color)}
+ function gem(x,y,z,r,color=hot){
+   orb(side*x,y,z,r,r,r*.68,edge,8,4);
+   orb(side*x,y,z-r*.53,r*.72,r*.72,r*.46,color,8,4)
+ }
+ // Closed underside, bright leading bevel, raised spine and contrasting inlay.
+ function foil(rows,paint=base,shine=light,trim=edge){
+   let prev;
+   for(const [x,y,z,w,r] of rows){
+     const h=.022+Math.min(w*.18,.14);
+     const point=(t,k)=>V(x,y+r*t+h*k,z+w*t);
+     const ring=[point(1,0),point(.83,.63),point(.25,1),point(.08,1.12),point(-.55,.71),point(-.77,.47),point(-1,0),point(-.9,-.46),point(.18,-.72),point(.92,-.42)];
+     const colors=[trim,shine,hot,paint,shine,trim,alloy,paint,base,trim];
+     for(let i=0;i<10;i++){
+       const j=(i+1)%10;
+       if(prev)skin(prev[i],ring[i],ring[j],prev[j],colors[i]);
+       else face(V(x,y,z),ring[j],ring[i],alloy)
+     }
+     prev=ring
+   }
+   const [x,y,z]=rows.at(-1);
+   for(let i=0;i<10;i++)face(V(x,y,z),prev[i],prev[(i+1)%10],trim)
+ }
+ // Telescoping pylon connects narrow bikes and wide karts to the same joint.
+ foil([[0,1,0,.19,.02],[.65,1.08,-.12,.28,.06],[1.26,1.19,-.28,.35,.13]],alloy,silver,edge);
+ gem(1.19,1.16,-.58,.23);
+ switch(d){
+ case 0: // Phoenix — shingled scarlet primaries with a rising flame crest.
+   for(let i=0;i<5;i++){
+     const x=4.57-i*.42,y=2.74-i*.43,z=-1.14-i*.39;
+     foil([[1.04,1.21,-.24,.21,.12],[1.74,1.5-i*.13,-.45-i*.29,.47,.29],
+       [x-.87,y-.43+i*.105,z+.54,.46-i*.037,.27],[x-.31,y-.31+i*.037,z+.19,.23,.19],[x,y,z,.012,0]],
+       i%2?'#ff771c':base,i%2?gold:light,edge)
+   }
+   foil([[1,1.29,-.16,.24,.14],[2.05,1.78,-.38,.61,.32],[2.95,1.96,-.74,.36,.21],[3.84,2.42,-1.18,.02,.02]]);
+   break;
+ case 1: // Lunar arc — swept crescent, floating star set into the inner curve.
+   foil([[1,1.2,-.18,.31,.18],[1.57,1.51,-.28,.71,.36],[2.28,1.83,-.4,.86,.47],
+     [2.99,2,-.54,.75,.39],[3.54,2.2,-.64,.51,.28],[3.96,2.53,-.77,.28,.18],[4.21,3.07,-1.09,.016,.02]]);
+   foil([[1.23,1.16,-.38,.29,.15],[1.73,1.02,-1.09,.49,.22],[2.37,.98,-1.69,.37,.15],[3.1,1.21,-2.32,.02,0]],light,white);
+   gem(2.84,1.62,-1.38,.205);
+   for(let i=0;i<4;i++)gem(1.64+i*.5,1.42+i*.14,-1.03-i*.11,.063);
+   break;
+ case 2: // Volt — interlocking angular lightning blades and twin ion nacelles.
+   foil([[1,1.16,-.15,.22,.11],[2.24,1.93,-.43,.66,.4],[2.05,1.54,-1.06,.36,.23],
+     [3.48,2.34,-1.12,.57,.34],[3.14,1.87,-1.57,.22,.15],[4.76,2.64,-1.94,.01,0]]);
+   foil([[1.19,1.14,-.47,.24,.1],[2.06,1.21,-1.13,.53,.28],[3.64,1.56,-2.52,.02,0]],alloy,light);
+   for(const x of [1.6,1.99]){
+     orb(side*x,1.23,-1.24,.18,.18,.69,alloy,8,5);gem(x,1.23,-1.86,.15)
+   }
+   break;
+ case 3: // Honeybee — two lobes per side with dark veins and honeycomb spots.
+   for(let k=0;k<2;k++){
+     const rows=[];
+     for(let i=0;i<=10;i++){
+       const t=i/10,a=Math.PI*t,w=Math.pow(Math.max(0,sin(a)),.65);
+       rows.push([1.02+(k?2.27:3.22)*(.5-.5*cos(a)),1.2+(k?.14:1.07)*t,-.29-(k?2.24:.45)*t,.027+w*(k?.6:.93),w*(k?.35:.59)])
+     }
+     foil(rows,k?'#e98412':base,light,edge);
+     for(const i of [3,5,7]){
+       const vein=(j,t)=>{
+         const [x,y,z,w,r]=rows[j];return V(x,y+r*t+.027+(.022+w*.18)*(t<0?.55:1.14),z+t*w)
+       };
+       skin(vein(i,.08),vein(i,.19),vein(i+1,-.61),vein(i+1,-.75),edge)
+     }
+   }
+   for(let i=0;i<3;i++)gem(2.35+i*.51,1.6+i*.16,-1.53,.135+i*.016,light);
+   break;
+ case 4: // Nimbus — faceted ice fan with alternating long and short shards.
+   for(let i=0;i<6;i++){
+     const x=4.46-i*.32-(i%2)*.48,y=2.41-i*.28+(i%2)*.36,z=-.56-i*.43;
+     foil([[1.04,1.21,-.22,.18,.12],[1.82,1.56-i*.1,-.39-i*.27,.32,.2],
+       [x-.66,y-.24,z+.37,.42,.36],[x,y,z,.01,0]],i%2?light:base,i%2?white:light)
+   }
+   gem(1.82,1.47,-1.36,.22);
+   break;
+ case 5: // Mochi — scalloped butterfly panels with pearl eyes and ribbon tails.
+   foil([[1,1.18,-.21,.32,.12],[1.76,1.53,-.45,.73,.41],[2.72,1.99,-.66,1.04,.78],
+     [3.62,2.32,-.84,.9,.71],[4.01,2.58,-.91,.48,.43],[4.13,2.79,-1.13,.024,.02]]);
+   foil([[1.1,1.13,-.41,.17,.11],[1.85,1.08,-1.45,.68,.39],[2.56,1.19,-1.95,.78,.49],[3.2,1.4,-2.03,.46,.32],[3.55,1.76,-1.97,.02,.01]],'#9c49d4',light);
+   foil([[1.67,1.04,-1.71,.25,.09],[2.45,.79,-2.69,.35,.12],[3.05,.99,-3.03,.17,.12],[3.54,.73,-3.11,.01,0]],base,white);
+   gem(3.21,2.11,-1.62,.31);gem(2.53,1.21,-2.57,.18);
+   for(let i=0;i<4;i++)gem(2.17+i*.39,1.48+.29*i,-1.61,.084,white);
+   break;
+ case 6: // Saffron — copper biplane with cambered decks and cross braces.
+   for(const k of [0,1]){
+     foil([[1,1.16,-.28,.32,.13],[1.57,1.13+.82*k,-.53,.74,.24],[3.76,1.38+.87*k,-.7,.71,.22],
+       [4.09,1.56+.87*k,-.82,.49,.19],[4.28,1.78+.87*k,-.93,.06,.04]],k?base:'#90401f',light);
+     foil([[1.71,1.17+.84*k,-.89,.1,.04],[3.57,2.23-.84*k,-1.04,.09,.04]],alloy,gold);
+   }
+   for(const x of [1.69,3.62]){
+     block(side*x,1.57+(x-1.69)*.13,-.87,.066,.47,.075,edge);
+     gem(x,1.57+(x-1.69)*.13,-.96,.12)
+   }
+   break;
+ case 7: // Domino — swept manta with a sawtooth trailing edge and racing checks.
+   foil([[1,1.21,-.23,.28,.13],[1.84,1.52,-.67,.97,.53],[2.55,1.72,-1.11,1.29,.75],
+     [3.17,1.85,-.94,.62,.39],[3.92,2.04,-1.51,.71,.42],[4.63,2.19,-2.76,.016,.01]]);
+   foil([[1.17,1.14,-.49,.22,.14],[1.87,1.23,-1.62,.55,.32],[2.09,1.04,-2.99,.012,0]],light,base);
+   for(let j=0;j<2;j++)for(let i=0;i<5;i++){
+     const cell=(a,b)=>V(2.1+a*.195,1.61+b*.18+a*.058,-1.98+b*.21+a*.023);
+     skin(cell(i,j),cell(i+1,j),cell(i+1,j+1),cell(i,j+1),(i+j)%2?base:white)
+   }
+   break;
  }
 }
 function itemModel(i){
@@ -4739,7 +4865,11 @@ const speed=lim(k.v/MAX,0,1),subdued=calm()||!!photo,intro=subdued?0:lim((-W.tim
    bodyRoll=roadRoll+(calm()||handling[a.c].roll>0?0:(a.lean||0)*handling[a.c].roll),
    spin=yaw+wallYaw(a),hop=hopHeight(a),lateral=-hop*sin(roadRoll),along=-hop*cos(roadRoll)*sin(tilt),
    px=a.x+lateral*cos(surfaceH)+along*sin(surfaceH),pz=a.z-lateral*sin(surfaceH)+along*cos(surfaceH),
-   lifted=py+hop*cos(roadRoll)*cos(tilt);if(a.air===2)place(model('wings'+a.c,()=>wings(a.c)),a.x,py,a.z,a.h,tilt,-a.turn*.13);if(a!==k&&!a.fall&&detail&&dist(a,k)<50){
+   lifted=py+hop*cos(roadRoll)*cos(tilt);if(a.air===2){
+     const sweep=wingSweep(a),bank=calm()?0:-a.turn*.075;
+     for(const side of [-1,1])place(model('wing/'+a.d+'/'+side,()=>wings(a.d,side)),px,lifted,pz,surfaceH,tilt,bodyRoll+bank,spin+side*sweep)
+   }
+   if(a!==k&&!a.fall&&detail&&dist(a,k)<50){
  gl.enable(gl.BLEND);gl.blendFunc(gl.CONSTANT_ALPHA,gl.ONE_MINUS_CONSTANT_ALPHA);gl.blendColor(0,0,0,.38);gl.depthMask(false);
  place(model('shade',()=>orb(0,0,0,1.18,.01,1.87,'#0a1129',12,2)),a.x-.55*cos(az),py+.026,a.z-.55*sin(az),surfaceH,tilt,bankOf(a)+grade(a.x,a.z,surfaceH+Math.PI/2));
  gl.depthMask(true);gl.disable(gl.BLEND)
@@ -4756,6 +4886,27 @@ const speed=lim(k.v/MAX,0,1),subdued=calm()||!!photo,intro=subdued?0:lim((-W.tim
 // Cache small orthographic renders of the same chassis for Canvas-only devices.
 const thumbnails=new Map();
 let cpuPaint=null;
+const wingTiles=new Map();
+render.glider=(ctx,a)=>{
+ if(!wingTiles.has(a.d)){
+   const saved=mesh;mesh=[];
+   try{
+     wings(a.d,-1);wings(a.d,1);
+     let min=Infinity,max=-Infinity;
+     for(let i=0;i<mesh.length;i+=9){
+       for(const j of [i,i+3]){
+         const y=mesh[j+1],z=mesh[j+2];
+         mesh[j+1]=.966*y+.259*z;mesh[j+2]=.966*z-.259*y
+       }
+       min=Math.min(min,mesh[i+1]);max=Math.max(max,mesh[i+1])
+     }
+     const tile=guardianPortrait(mesh,flightKits[a.d][3]);
+     tile.y-=(min+max)*.5;wingTiles.set(a.d,tile)
+   }finally{mesh=saved}
+ }
+ const t=wingTiles.get(a.d);
+ ctx.save();ctx.translate(0,-hopHeight(a));ctx.scale(cos(wingSweep(a)),1);ctx.drawImage(t.tile,t.x,t.y,t.w,t.h);ctx.restore()
+};
 function cachedRacer(driver,ch,step){
  const wasPainted=painted;
  try{
@@ -5040,7 +5191,7 @@ function effects(k,w,h){
  }
 
  if(a.charge>.1){let c=a.charge>1.2?'#ff79cf':a.charge>.55?'#ffcd47':'#50ebff';for(let j=0;j<7;j++){let u=(W.time*2.8+j*.143)%1;shard(side*r*(.67+u*.59),r*(.22+u*.27-.24*sin(u*3.14+j)),side>0?.41:2.73,r*.19*(1-u*.66),r*.029,c)}}
- if(a.air===2){let x=side*r*1.75;filament([[x,-r*.54],[x+side*r*.15,-r*.34],[x+side*r*.48,r*.05],[x+side*r*.67,r*.18]],palette[11],Math.max(1.6,r*.045))}
+ if(a.air===2){let x=side*r*1.75;filament([[x,-r*.54],[x+side*r*.15,-r*.34],[x+side*r*.48,r*.05],[x+side*r*.67,r*.18]],flightKits[a.d][3],Math.max(1.6,r*.045))}
  }ctx.restore()}
  if(fxPath!==path){fxPath=path;fxLast=0}
  let notice='',badge='',budget=small?3:6,remote=small?1:3,sounded=false,events=Array.isArray(W.fx)?W.fx:[];
@@ -5392,7 +5543,7 @@ function draw(){
  if(type==='flag'){ctx.fillStyle='#333451';ctx.fillRect(-.07,-6,.14,6);ctx.fillStyle=o%2?theme:'#ffcd59';ctx.beginPath();ctx.moveTo(0,-6);ctx.lineTo(2,-5.4);ctx.lineTo(0,-4.6);ctx.fill()}
  if(type==='box'){ctx.translate(0,-1.65-.18*sin(W.time*3+o));ctx.rotate(.785);ctx.fillStyle='#76ffed';ctx.fillRect(-.86,-.86,1.72,1.72);ctx.fillStyle='#533bac';ctx.fillRect(-.70,-.70,1.4,1.4);ctx.rotate(-.785);ctx.fillStyle='white';ctx.font='bold 1.3px system-ui';ctx.fillText('?',-.33,.48)}
  if(type==='shot'){ctx.fillStyle=o.i===4?'#15122b':'#ff9044';ctx.beginPath();ctx.arc(0,-.6,.78,0,TAU);ctx.fill()}
- if(type==='echo'){ctx.globalAlpha=.4;sprite(ctx,ghostRun.d,ghostRun.c,0,.34,4.15,.45)}if(type==='kart'){ctx.fillStyle='#14142677';ctx.beginPath();ctx.ellipse(0,0,1.55,.30,0,0,TAU);ctx.fill();ctx.rotate(o.stun?.24:calm()?0:-(o.lean||0)*handling[o.c].roll);if(o.air)ctx.translate(0,-Math.min(1.4,o.airY*.09));if(o.air===2){for(let s of [-1,1]){ctx.fillStyle='#6bfaff';ctx.beginPath();ctx.moveTo(s*.7,-1);ctx.lineTo(s*3.9,-2.5);ctx.lineTo(s*2,-.65);ctx.fill()}}sprite(ctx,o.d,o.c,0,.34-hopHeight(o),4.15,.45+wallYaw(o));if(o.shield){ctx.strokeStyle='#59ffff';ctx.lineWidth=.06;ctx.beginPath();ctx.arc(0,-1.3,2,0,TAU);ctx.stroke()}if(o.charge||o.boost)for(let sign of [-1,1]){ctx.fillStyle=o.boost?'#ffc74c':'#65faff';ctx.beginPath();ctx.moveTo(sign*.9,-.35);ctx.lineTo(sign*1.2,.6+.18*sin(W.time*26));ctx.lineTo(sign*1.3,-.26);ctx.fill()}}
+ if(type==='echo'){ctx.globalAlpha=.4;sprite(ctx,ghostRun.d,ghostRun.c,0,.34,4.15,.45)}if(type==='kart'){ctx.fillStyle='#14142677';ctx.beginPath();ctx.ellipse(0,0,1.55,.30,0,0,TAU);ctx.fill();ctx.rotate(o.stun?.24:calm()?0:-(o.lean||0)*handling[o.c].roll);if(o.air)ctx.translate(0,-Math.min(1.4,o.airY*.09));if(o.air===2)race3D.glider(ctx,o);sprite(ctx,o.d,o.c,0,.34-hopHeight(o),4.15,.45+wallYaw(o));if(o.shield){ctx.strokeStyle='#59ffff';ctx.lineWidth=.06;ctx.beginPath();ctx.arc(0,-1.3,2,0,TAU);ctx.stroke()}if(o.charge||o.boost)for(let sign of [-1,1]){ctx.fillStyle=o.boost?'#ffc74c':'#65faff';ctx.beginPath();ctx.moveTo(sign*.9,-.35);ctx.lineTo(sign*1.2,.6+.18*sin(W.time*26));ctx.lineTo(sign*1.3,-.26);ctx.fill()}}
  ctx.restore()}
  }
  atmosphere(k,w,h);raceLighting(k,w,h);effects(k,w,h);if(photo)return;broadcast(k,w,h);if(loopStage&&trackIndex(k.q)>=loopStage.first-6&&trackIndex(k.q)<loopStage.end)sentinelHUD(k,w,h);else reactionInset(k,w,h);raceInfo(k);
