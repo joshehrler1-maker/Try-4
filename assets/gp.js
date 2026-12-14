@@ -4088,6 +4088,7 @@ function fluxMesh(frame,glow){
 }
 // One rigid half per draw, swept back around the centre hinge at launch.
 // Each loft station gives span, height, sweep, half chord and rise to the nose.
+const wingTips=[];
 function wings(d,side){
  const V=(x,y,z)=>[side*x,y,z],alloy='#33415c',rim='#fff7da';
  const [base,light,edge,hot]=flightKits[d];
@@ -4106,6 +4107,8 @@ function wings(d,side){
  // Closed underside, bright leading bevel, raised spine and contrasting inlay.
  function foil(rows,paint=base,shine=light,trim=edge){
    let prev;
+   const end=rows.at(-1);
+   if(!wingTips[d]||wingTips[d][0]<end[0])wingTips[d]=end;
    for(const [x,y,z,w,r] of rows){
      const h=.022+Math.min(w*.18,.14);
      const point=(t,k)=>V(x,y+r*t+h*k,z+w*t);
@@ -4821,8 +4824,11 @@ const speed=lim(k.v/MAX,0,1),subdued=calm()||!!photo,intro=subdued?0:lim((-W.tim
  const liftView=approach>0&&approach<17&&!k.air&&!photo&&!replay&&k.cutT==null?
    Math.min(1,(17-approach)/6,approach/3):0;
  const spread=liftView&&loopStage.site?liftView*lim((720-dist(k,loopStage.site))/1040+.055,0,.285):0;
+ // Ramp out of the wider framing before touchdown. Keep photo mode independent.
+ const glideFrame=k.air===2&&!replay&&!subdued?lim(Math.min((19-k.vy)/6,k.airY/12),0,1):0;
+ const extraBack=glideFrame*glideFrame*(3-2*glideFrame)*lim(1.66*h/w,1.08,3.4);
  const shake=subdued?0:(k.stun?.016:0)+(k.boost?.0035:0),view=heading+orbit+shake*sin(W.time*69);
- let sn=sin(view),cs=cos(view),g=grade(k.x,k.z,view),back=photo?photo.distance:7.3+travel*18+(replay&&!subdued?(cut<.52?2:-1.4):0),F=Math.min(h*.84,w*.93)*(1-spread)*(subdued?1:1-.093*speed*speed-.055*chaseBoost),high=(photo?photo.lift:h*.34*back/F+travel*3.1)-(subdued?0:landed*sin(landed*21));
+ let sn=sin(view),cs=cos(view),g=grade(k.x,k.z,view),back=photo?photo.distance:7.3+extraBack+travel*18+(replay&&!subdued?(cut<.52?2:-1.4):0),F=Math.min(h*.84,w*.93)*(1-spread)*(subdued?1:1-.093*speed*speed-.055*chaseBoost),high=(photo?photo.lift:h*.34*back/F+travel*3.1)-(subdued?0:landed*sin(landed*21));
  let own=poseRoad(k),desired=(k.air?-.105:own.pitch)+g*cos(own.pitch);
  if(liftView&&loopStage.site){
    const a=loopStage.site;
@@ -4867,7 +4873,18 @@ const speed=lim(k.v/MAX,0,1),subdued=calm()||!!photo,intro=subdued?0:lim((-W.tim
    px=a.x+lateral*cos(surfaceH)+along*sin(surfaceH),pz=a.z-lateral*sin(surfaceH)+along*cos(surfaceH),
    lifted=py+hop*cos(roadRoll)*cos(tilt);if(a.air===2){
      const sweep=wingSweep(a),bank=calm()?0:-a.turn*.075;
-     for(const side of [-1,1])place(model('wing/'+a.d+'/'+side,()=>wings(a.d,side)),px,lifted,pz,surfaceH,tilt,bodyRoll+bank,spin+side*sweep)
+     for(const side of [-1,1]){
+       const yaw=spin+side*sweep,roll=bodyRoll+bank;
+       place(model('wing/'+a.d+'/'+side,()=>wings(a.d,side)),px,lifted,pz,surfaceH,tilt,roll,yaw);
+       if(subdued||photo)continue;
+       // Match the vertex shader's hinge, bank and pitch before projecting the wake.
+       const [span,y,z]=wingTips[a.d],x=span*side;
+       const u=x*cos(yaw)+z*sin(yaw),v=z*cos(yaw)-x*sin(yaw);
+       const across=u*cos(roll)-y*sin(roll),up=y*cos(roll)+u*sin(roll);
+       const forward=v*cos(tilt)-up*sin(tilt);
+       const tip={x:px+across*cos(surfaceH)+forward*sin(surfaceH),z:pz-across*sin(surfaceH)+forward*cos(surfaceH),y:lifted+up*cos(tilt)+v*sin(tilt)};
+       (fxCamera.tips??=new Map()).set(a.slot*2+(side>0),tip)
+     }
    }
    if(a!==k&&!a.fall&&detail&&dist(a,k)<50){
  gl.enable(gl.BLEND);gl.blendFunc(gl.CONSTANT_ALPHA,gl.ONE_MINUS_CONSTANT_ALPHA);gl.blendColor(0,0,0,.38);gl.depthMask(false);
@@ -5191,7 +5208,31 @@ function effects(k,w,h){
  }
 
  if(a.charge>.1){let c=a.charge>1.2?'#ff79cf':a.charge>.55?'#ffcd47':'#50ebff';for(let j=0;j<7;j++){let u=(W.time*2.8+j*.143)%1;shard(side*r*(.67+u*.59),r*(.22+u*.27-.24*sin(u*3.14+j)),side>0?.41:2.73,r*.19*(1-u*.66),r*.029,c)}}
- if(a.air===2){let x=side*r*1.75;filament([[x,-r*.54],[x+side*r*.15,-r*.34],[x+side*r*.48,r*.05],[x+side*r*.67,r*.18]],flightKits[a.d][3],Math.max(1.6,r*.045))}
+ if(a.air===2){
+   const tip=cam.tips?.get(a.slot*2+(side>0)),color=flightKits[a.d][3];
+   if(tip){
+     const points=[];
+     for(let i=0;i<6;i++){
+       const t=i/5,trail={x:tip.x+side*t*.22*cos(a.h)-t*1.42*sin(a.h),z:tip.z-side*t*.22*sin(a.h)-t*1.42*cos(a.h)};
+       const q=proj(trail,tip.y-height(trail.x,trail.z)+t*(.06*sin(W.time*9+i)-.13));
+       if(!q)break;
+       points.push([q.x-p.x,q.y-p.y])
+     }
+     if(points.length>1){
+       ctx.save();ctx.lineCap='round';
+       for(let i=1;i<points.length;i++){
+         ctx.beginPath();ctx.moveTo(...points[i-1]);ctx.lineTo(...points[i]);
+         const power=1-i/6;
+         for(const [size,alpha,ink] of [[.115,.33,color],[.046,.92,color],[.018,1,'#fffcee']]){
+           ctx.strokeStyle=ink;ctx.lineWidth=Math.max(1,r*size*power);ctx.globalAlpha=power*alpha;ctx.stroke()
+         }
+       }
+       ctx.restore()
+     }
+   }else if(cam.flat||!cam.tips){
+     const x=side*r*2.42*cos(wingSweep(a));shard(x,-r*.75,side>0?.9:2.24,r*.32,r*.048,color)
+   }
+ }
  }ctx.restore()}
  if(fxPath!==path){fxPath=path;fxLast=0}
  let notice='',badge='',budget=small?3:6,remote=small?1:3,sounded=false,events=Array.isArray(W.fx)?W.fx:[];
