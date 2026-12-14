@@ -399,24 +399,45 @@ for(let id=0;id<12;id++){
  const meshCode=source.slice(source.indexOf('const cache=new Map();function vert'),source.indexOf('function decal('));
  const drawCode=source.slice(source.indexOf('let titanMap=null'),source.indexOf('function render(k,w,h){'));
  new Function('assert',source.split('const $=')[0]+'let mesh=[],fxCamera={x:50,y:6,z:90};const giants=new Map(),giantLoads=new Map([[0,1],[1,1],[2,1]]);'+meshCode+drawCode+`
-let pieces=0,bursts=0,tails=0,casts=0;
+let pieces=0,bursts=0,tails=0,casts=0,launch;
 function model(key,fn){mesh=[];fn();let idx=mesh.findIndex(v=>!Number.isFinite(v));assert(mesh.length&&mesh.length%27===0&&idx===-1,key);return key}
-function place(name,...p){assert(p.every(Number.isFinite));pieces++;if(name.startsWith('burst-'))bursts++;if(name.startsWith('loop-tail-'))tails++;if(name.startsWith('loop-cast-'))casts++}
+function place(name,...p){assert(p.every(Number.isFinite));pieces++;if(name.startsWith('burst-'))bursts++;if(name.startsWith('loop-tail-'))tails++;if(name.startsWith('loop-cast-')){casts++;launch=p.slice(0,3)}}
 for(let id=0;id<12;id++){
  begin(id,false,2);const k=W.k[0],i=loopStage.first,p=path[i];
- assert(roadRoom(loopStage.site,123));assert(dist(loopStage.site,p)<390);
- model('raised relief',()=>titanBody(id));
+ const site=loopStage.site,H=site.size;
+ assert(roadRoom(site,site.room));assert(dist(site,p)<950);
+ const pixels=new Uint8Array(64*64*4).fill(255);
+ model('solid giant',()=>titanBody(id,{width:64,height:64,getContext:()=>({getImageData:()=>({data:pixels})})},H));
+ let bottom=Infinity,top=-Infinity,near=Infinity,far=-Infinity;
+ for(let i=0;i<mesh.length;i+=9){
+   bottom=Math.min(bottom,mesh[i+1]);top=Math.max(top,mesh[i+1]);
+   near=Math.min(near,mesh[i+2]);far=Math.max(far,mesh[i+2])
+ }
+ assert(Math.abs(top-bottom-2*p.radius)<.001&&far-near>H*.15);
+ for(let j=0;j<3;j++)model('joint',()=>titanLimb(id,j,H,.5));
+ model('elemental aura',()=>titanAura(id,H));
+ for(let j=0;j<=105;j++){
+   const arm=giantPose(id,loopStage,j*.01,site.face+.7);
+   for(const pos of [arm.elbow,arm.wrist,arm.socket])assert(Math.hypot(pos[0]-site.x,pos[2]-site.z)<site.room)
+ }
  W.time=2;Object.assign(k,{...offset(p,0),q:i,v:MAX,h:p.h,railT:0,lane:0,assist:1,bot:false}); W.k=W.k.slice(0,2);W.k[1].bot=false;
  let checks=[];
  for(let t=0;t<1200&&k.q<loopStage.end;t++){
     step(1/60,[{g:1},{}]);
-    if(W.volley&&[0,32,64].includes(Math.round((W.time-W.volley.time)*60)))drawSentinel(k,model,W.time);
+    if(W.volley&&[0,12,32,64].includes(Math.round((W.time-W.volley.time)*60))){
+      drawSentinel(k,model,W.time);
+      const age=W.time-W.volley.time;
+      if(age<.335){
+        const grip=giantPose(id,loopStage,age,W.volley.bearing).socket;
+        assert(launch.every((n,i)=>Math.abs(n-grip[i])<.00001))
+      }
+    }
     if(W.volley?.impact===W.time)drawSentinel(k,model,W.time);
     if(W.volley?.result&&W.volley.count>checks.length)checks.push(W.volley.result)
  }
  assert(!k.fall&&checks.join()==='Hit,Hit,Hit');
 }
-assert.equal(casts,108);assert.equal(tails,648);assert.equal(bursts,792);assert.equal(pieces,2484)
+assert.equal(casts,144);assert.equal(tails,648);assert.equal(bursts,792);assert.equal(pieces,2556)
 
  `)(assert)
 }
