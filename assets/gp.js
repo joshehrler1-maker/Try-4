@@ -4366,7 +4366,7 @@ function challenge(stage,id,t){
    case 0: // Owl dips its head and curls a talon twice.
      lean=-.17*curl;bank=.095*wave;up=-.48;bend=-.65*curl;flick=-.26*curl;break;
    case 1: // Fox waves the raised paw from side to side.
-     up=-.74;bend=-.49;swing=.24;flick=.48*wave;bank=-.08*wave;break;
+     up=-.74;bend=-.49;swing=.34+.17*wave;flick=.44*wave;bank=-.08*wave;break;
    case 2: // Kraken sweeps a claw across its chest.
      up=-.73*reach;bend=-.62;swing=.32*wave;flick=.29;turn=.17*wave;break;
    case 3: // Bat banks, then jabs downward.
@@ -4384,11 +4384,13 @@ function challenge(stage,id,t){
    case 9: // Drone snaps its scanner left and right before locking on.
      turn=.29*Math.tanh(3*wave)*(1-reach*.72);bank=-.17*wave;lean=-.19*curl;break;
    case 10: // Zeus levels the bolt at the driver, then raises it again.
-     up=.68*reach;bend=.39+.19*curl;swing=.18*wave;flick=-.23*accent;lean=-.1*accent;break;
+     up=.48*reach;bend=.19+.12*curl;swing=.23*wave;flick=-.23*accent;lean=-.1*accent;break;
    case 11: // Comet winds a wide circle with its fist.
      up=-.65-.34*cos(beat);bend=-.5;swing=.34*wave;flick=.23*cos(beat);bank=-.1*wave;break;
  }
- return {slot:leader.slot,yaw:site.face+weight*(aim+turn),up:up*weight,bend:bend*weight,
+ // Keep the painted fingers facing the road even at the peak of a wave.
+ const pitchScale=id===10?1:.39;
+ return {slot:leader.slot,yaw:site.face+weight*(aim+turn),up:up*weight*pitchScale,bend:bend*weight*pitchScale,
    swing:swing*weight,flick:flick*weight,lean:lean*weight,bank:bank*weight}
 }
 function drawSentinel(k,model,t){
