@@ -78,7 +78,7 @@ for(let j=0;j<8;j++){await p.locator('#samples button').nth(j).tap();assert(awai
    assert(await p.evaluate(()=>wantEffects&&wantMusic));
    const priorSize=p.viewportSize();
    await p.setViewportSize({width:640,height:360});
-   for(const id of [0,4,8,10]){
+   for(let id=0;id<12;id++){
  await p.evaluate(async id=>{
    await loadGiant(id);
    if(!giants.has(id))throw Error('missing giant family '+id);
