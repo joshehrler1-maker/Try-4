@@ -116,8 +116,16 @@ for(let j=0;j<8;j++){await p.locator('#samples button').nth(j).tap();assert(awai
    await p.evaluate(d=>{
      const i=path.findIndex(a=>a.lip&&a.type==='glider')+7,a=path[i],k=W.k[0];
      Object.assign(k,{d,c:(d+3)%8,q:i,x:a.x,z:a.z,h:a.h,air:2,airY:24,v:108,vy:4});
-     draw();
-     if(fxCamera.flat||$('gp-depth').getContext('webgl').getError())throw Error('wing WebGL '+d);
+     const gl=$('gp-depth').getContext('webgl');
+     function bank(turn){
+       k.turn=turn;draw();
+       if(fxCamera.flat||gl.getError())throw Error('wing WebGL '+d);
+       const tips=fxCamera.tips;
+       return tips.get(k.slot*2).y-tips.get(k.slot*2+1).y
+     }
+     const level=bank(0),left=bank(-1),right=bank(1);
+     if(!(left<level-.3&&right>level+.3&&Math.abs(bank(0)-level)<.01))throw Error('wing direction '+[d,level,left,right]);
+     bank(d%2?-.82:.82);
      const tile=document.createElement('canvas');tile.width=320;tile.height=160;
      const g=tile.getContext('2d');g.translate(160,115);g.scale(30,30);race3D.glider(g,k);
      for(const x of [0,235])if(!g.getImageData(x,0,85,160).data.some((n,j)=>j%4===3&&n))throw Error('missing wing '+d);
