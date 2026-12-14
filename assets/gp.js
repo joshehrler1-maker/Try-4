@@ -63,6 +63,17 @@ function placePromenade(id){
    }
  }
 }
+// Keep a fan of open sightlines through the skyline approaching the magnet.
+function masksGiant(o){
+ const a=loopStage?.site;
+ if(!a||dist(o,a)>660)return false;
+ for(let i=0;i<=13;i+=2){
+   const p=path[trackIndex(loopStage.first-i)],dx=a.x-p.x,dz=a.z-p.z;
+   const f=((o.x-p.x)*dx+(o.z-p.z)*dz)/(dx*dx+dz*dz);
+   if(f>0&&f<1.08&&Math.hypot(o.x-p.x-f*dx,o.z-p.z-f*dz)<28+f*70)return true
+ }
+ return false
+}
 function cityLots(){
  let sites=new Map(),id=W.bowl?12:W.id;
  for(let a of path)for(let side of [-1,1])for(let d of [49,85,124,165,208]){
@@ -71,7 +82,7 @@ function cityLots(){
  let h=(Math.imul(u,73856093)^Math.imul(v,19349663)^Math.imul(id+1,83492791))>>>0;
  sites.set(key,{x:u*40+(h%5)-2,z:v*40+((h>>>4)%5)-2,t:(h>>>8)%12,angle:(h%4)*Math.PI/2});
  }
- return [...sites.values()].filter(o=>(!W.bowl||Math.max(Math.abs(o.x),Math.abs(o.z))>108)&&clearSite(o,30)&&!exhibits.some(e=>dist(e,o)<24));
+ return [...sites.values()].filter(o=>(!W.bowl||Math.max(Math.abs(o.x),Math.abs(o.z))>108)&&clearSite(o,30)&&!masksGiant(o)&&!exhibits.some(e=>dist(e,o)<24));
 }
 // Static road envelopes for scenery placement. Keep the exact segment test
 // after broad-phase rejection so intersections and alternate routes agree.
@@ -1627,14 +1638,15 @@ function mapLoop(){
 function giantSite(stage){
  const gate=path[stage.first],h=gate.h;
  let best=null,score=Infinity;
- for(let r=138;r<=380;r+=24)for(const d of [205,248,288,331,157,96])for(const sign of [1,-1]){
+ for(let r=138;r<=380;r+=24)for(const d of [205,248,288,314,180])for(const sign of [1,-1]){
    const o={x:gate.x+r*sign*cos(h)+d*sin(h),z:gate.z-r*sign*sin(h)+d*cos(h)};
    let cost=Math.abs(d-235)*.002+r*.004;
    for(const n of [11,7,4,2,0]){
      const p=path[trackIndex(stage.first-n)];
-     cost+=Math.abs(Math.abs(wrap(angle(p,o)-p.h))-.22)
+     const a=angle(p,o),delta=wrap(a-p.h),side=n?wrap(a-angle(p,gate)):delta;
+     cost+=Math.abs(Math.abs(delta)-.31)+Math.max(0,.31-Math.abs(side))*1.8+Math.max(0,Math.abs(delta)-.49)*2
    }
-   if(cost<score&&roadRoom(o,123)){best={...o,y:96};score=cost}
+   if(cost<score&&roadRoom(o,123)){best={...o,y:89};score=cost}
  }
  return best
 }
@@ -4339,7 +4351,11 @@ const speed=lim(k.v/MAX,0,1),subdued=calm()||!!photo,intro=subdued?0:lim((-W.tim
  if(wasFlying&&!k.air)landed=.28;wasFlying=!!k.air;landed=Math.max(0,landed-dt);
  const shake=subdued?0:(k.stun?.016:0)+(k.boost?.0035:0),view=heading+orbit+shake*sin(W.time*69);
  let sn=sin(view),cs=cos(view),g=grade(k.x,k.z,view),back=photo?photo.distance:7.3+travel*18+(replay&&!subdued?(cut<.52?2:-1.4):0),F=Math.min(h*.84,w*.93)*(subdued?1:1-.093*speed*speed-.055*chaseBoost),high=(photo?photo.lift:h*.34*back/F+travel*3.1)-(subdued?0:landed*sin(landed*21));
- let own=poseRoad(k),desired=(k.air?-.105:own.pitch)+g*cos(own.pitch);camPitch+=wrap(desired-camPitch)*(1-Math.exp(-dt*(segment(k).a.type==="loop"?29:11)));let pitch=wrap(photo?-.09:camPitch*(1-travel)-travel*.78),co=cos(pitch),si=sin(pitch),roll=bankOf(k),side=-high*sin(roll);high*=cos(roll);let behind=back*co+high*si;gl.uniform2f(u.horizon,cos(roll),sin(roll));
+ // Frame the giant beneath the controls while the chassis stays anchored.
+ const approach=loopStage?loopStage.first-trackIndex(k.q):99;
+ const liftView=approach>0&&approach<17&&!k.air&&!photo&&!replay&&k.cutT==null?
+   .165*Math.min(1,(17-approach)/6,approach/3):0;
+ let own=poseRoad(k),desired=(k.air?-.105:own.pitch)+g*cos(own.pitch)+liftView;camPitch+=wrap(desired-camPitch)*(1-Math.exp(-dt*(segment(k).a.type==="loop"?29:11)));let pitch=wrap(photo?-.09:camPitch*(1-travel)-travel*.78),co=cos(pitch),si=sin(pitch),roll=bankOf(k),side=-high*sin(roll);high*=cos(roll);let behind=back*co+high*si;gl.uniform2f(u.horizon,cos(roll),sin(roll));
  const targetY=height(k.x,k.z)+own.y+(photo?hopHeight(k):0);
  fxCamera={x:k.x-sn*behind+cs*side,y:targetY+high*co-back*si,z:k.z-cs*behind-sn*side,sn,cs,si,co,F,roll};
  gl.uniform3f(u.eye,fxCamera.x,fxCamera.y,fxCamera.z);gl.uniform4f(u.cam,cs,sn,si,co);gl.uniform2f(u.lens,2*F/w,2*F/h);
