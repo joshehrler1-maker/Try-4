@@ -1660,14 +1660,18 @@ function loopMark(q,lane){
  const x=a.x+(b.x-a.x)*t+cos(a.h)*lane,z=a.z+(b.z-a.z)*t-sin(a.h)*lane;
  return {x,z,y:height(x,z)+(a.y||0)*(1-t)+(b.y||0)*t,pitch:a.pitch||0,h:a.h};
 }
-function guardLoop(){
- if(!loopStage||W.bowl||W.trial||W.k.length<2||W.finish!=null)return;
+function loopLeader(){
  let leader=null,front=-Infinity;
  for(const k of W.k){
    if(k.q+1<=front&&k.cutT==null)continue;
    const q=raceProgress(k);
    if(q>front){front=q;leader=k}
  }
+ return {front,leader}
+}
+function guardLoop(){
+ if(!loopStage||W.bowl||W.trial||W.k.length<2||W.finish!=null)return;
+ const {front,leader}=loopLeader();
  const lap=Math.floor(front/N),at=front-lap*N,{first,end}=loopStage;
  const shot=W.volley;
  if(shot&&shot.result==null){
@@ -2215,7 +2219,7 @@ function init(){
  for(let [type,src] of [[gl.VERTEX_SHADER,`
  attribute vec3 pos,norm,col;uniform vec3 eye,origin;uniform vec4 rot,cam;uniform vec2 lens;uniform float roll;uniform vec2 horizon;
  varying mediump vec3 facade;varying vec3 shade;varying float depth;varying vec3 tex;
- uniform vec2 localYaw,titan;uniform vec4 upperJoint,lowerJoint;uniform vec3 elementTint;
+ uniform vec2 localYaw,titan;uniform vec4 upperJoint,lowerJoint;uniform vec2 sweep;uniform vec3 elementTint;
  uniform vec4 casters[4];
  uniform mediump vec3 spill;
  uniform vec4 cabin;
@@ -2234,9 +2238,15 @@ void main(){
    float r=lowerJoint.w*norm.y;
    vec2 d=point.yz-lowerJoint.yz;
    point.yz=lowerJoint.yz+vec2(d.x*cos(r)+d.y*sin(r),d.y*cos(r)-d.x*sin(r));
+   r=sweep.y*norm.y;
+   d=point.xy-lowerJoint.xy;
+   point.xy=lowerJoint.xy+vec2(d.x*cos(r)-d.y*sin(r),d.y*cos(r)+d.x*sin(r));
    r=upperJoint.w*norm.x;
    d=point.yz-upperJoint.yz;
    point.yz=upperJoint.yz+vec2(d.x*cos(r)+d.y*sin(r),d.y*cos(r)-d.x*sin(r));
+   r=sweep.x*norm.x;
+   d=point.xy-upperJoint.xy;
+   point.xy=upperJoint.xy+vec2(d.x*cos(r)-d.y*sin(r),d.y*cos(r)+d.x*sin(r));
    normal=vec3(0.,0.,norm.z);
  }
  if(col.b< -8.8){
@@ -2474,7 +2484,7 @@ uniform sampler2D groundFloor;uniform sampler2D raceFloor;uniform sampler2D cutF
    color=mix(color,reflected(mirrorRay),gloss*reflectionPower);
  }gl_FragColor=vec4(mix(color,haze,fog*(.74-.61*airlight)),1.);}`]]){
  let s=gl.createShader(type);gl.shaderSource(s,src);gl.compileShader(s);if(!gl.getShaderParameter(s,gl.COMPILE_STATUS))throw Error(gl.getShaderInfoLog(s));gl.attachShader(program,s);gl.deleteShader(s)}
- ['pos','norm','col'].forEach((k,i)=>gl.bindAttribLocation(program,i,k));gl.linkProgram(program);if(!gl.getProgramParameter(program,gl.LINK_STATUS))throw Error('shader link');gl.useProgram(program);for(let k of ['upperJoint','lowerJoint','elementTint','titan','eye','origin','rot','cam','lens','roll','localYaw','horizon','airlight','haze','motion','axles','driver','ride','contactFrame','climate','rigging','controls','bodyTilt','acting','mood','keyLight','gradeColor','reflectionPower','casters[0]','spill','cabin','tirePair'])u[k]=gl.getUniformLocation(program,k);
+ ['pos','norm','col'].forEach((k,i)=>gl.bindAttribLocation(program,i,k));gl.linkProgram(program);if(!gl.getProgramParameter(program,gl.LINK_STATUS))throw Error('shader link');gl.useProgram(program);for(let k of ['sweep','upperJoint','lowerJoint','elementTint','titan','eye','origin','rot','cam','lens','roll','localYaw','horizon','airlight','haze','motion','axles','driver','ride','contactFrame','climate','rigging','controls','bodyTilt','acting','mood','keyLight','gradeColor','reflectionPower','casters[0]','spill','cabin','tirePair'])u[k]=gl.getUniformLocation(program,k);
  gl.uniform1i(gl.getUniformLocation(program,'panoramaMap'),3);
  gl.uniform3f(u.keyLight,-.45,.85,-.3);gl.uniform3f(u.gradeColor,1,1,1);
  floorTextures=['raceFloor','cutFloor','groundFloor'].map((name,i)=>{
@@ -4336,6 +4346,51 @@ function titanAura(id,H){
  }
 }
 
+// Last bend on each circuit, measured back from the first loop rail.
+const challengeSpan=[18,21,23,17,22,19,22,19,19,20,17,21];
+function challenge(stage,id,t){
+ if(!t||W.time<0||W.done||W.finish!=null||W.bowl||W.trial||W.k.length<2||
+    (W.volley&&W.volley.result==null))return null;
+ const {front,leader}=loopLeader(),gap=stage.first-trackIndex(front);
+ const span=challengeSpan[id];
+ if(front<0||gap<=0||gap>=span||leader.fall||leader.end!=null)return null;
+ const smooth=x=>{x=lim(x,0,1);return x*x*(3-2*x)};
+ const weight=smooth((span-gap)/3)*smooth(gap/2.2);
+ const lap=Math.floor(front/N),site=stage.site;
+ const aim=lim(wrap(angle(leader,site)-site.face),-.65,.65);
+ // Race time keeps the motion alive at low speed. Distance shapes the final flourish.
+ const beat=t*4.6+lap*2.09, wave=sin(beat),curl=.5+.5*cos(beat*1.65);
+ const reach=smooth((span-gap)/6),accent=sin(Math.PI*gap/span);
+ let up=0,bend=0,swing=0,flick=0,lean=0,bank=0,turn=0;
+ switch(id){
+   case 0: // Owl dips its head and curls a talon twice.
+     lean=-.17*curl;bank=.095*wave;up=-.48;bend=-.65*curl;flick=-.26*curl;break;
+   case 1: // Fox waves the raised paw from side to side.
+     up=-.74;bend=-.49;swing=.24;flick=.48*wave;bank=-.08*wave;break;
+   case 2: // Kraken sweeps a claw across its chest.
+     up=-.73*reach;bend=-.62;swing=.32*wave;flick=.29;turn=.17*wave;break;
+   case 3: // Bat banks, then jabs downward.
+     bank=.21*wave;lean=-.15*accent;up=-.92*curl;bend=-.31;swing=.28;break;
+   case 4: // Furnace Titan pounds its chest.
+     up=-.38-.48*curl;bend=-.55;swing=.17+.34*curl;flick=.44*curl;lean=-.13*curl;break;
+   case 5: // Scarab presents its claw with a regal bow.
+     lean=-.24*accent;up=-.87*reach;bend=-.4;swing=.38*accent;flick=-.28*wave;break;
+   case 6: // Stag shakes its antlers and challenges the leader.
+     turn=.24*sin(beat*1.5);lean=-.16*curl;up=-.87*reach;bend=-.41;swing=.24;break;
+   case 7: // Monarch beckons with a rolling wrist.
+     up=-.71;bend=-.26-.66*curl;swing=-.21;flick=.42*wave;bank=.075*wave;break;
+   case 8: // Manta rocks wingtip to wingtip and dives.
+     bank=.28*wave;lean=-.24*accent;turn=.11*cos(beat);break;
+   case 9: // Drone snaps its scanner left and right before locking on.
+     turn=.29*Math.tanh(3*wave)*(1-reach*.72);bank=-.17*wave;lean=-.19*curl;break;
+   case 10: // Zeus levels the bolt at the driver, then raises it again.
+     up=.68*reach;bend=.39+.19*curl;swing=.18*wave;flick=-.23*accent;lean=-.1*accent;break;
+   case 11: // Comet winds a wide circle with its fist.
+     up=-.65-.34*cos(beat);bend=-.5;swing=.34*wave;flick=.23*cos(beat);bank=-.1*wave;break;
+ }
+ return {slot:leader.slot,yaw:site.face+weight*(aim+turn),up:up*weight,bend:bend*weight,
+   swing:swing*weight,flick:flick*weight,lean:lean*weight,bank:bank*weight}
+}
 function drawSentinel(k,model,t){
  const stage=loopStage;
  if(!stage||W.bowl||!stage.site||dist(k,stage.site)>1170)return;
@@ -4344,6 +4399,8 @@ function drawSentinel(k,model,t){
  const y=stage.site.y+height(x,z);
  const art=giants.get(id),bearing=shot?.bearing??face;
  const rig=giantPose(id,stage,age,bearing);
+ const gesture=challenge(stage,id,t);
+ if(gesture)Object.assign(rig,gesture);
  if(art){
    gl.activeTexture(gl.TEXTURE0);
    if(!titanMap||!gl.isTexture(titanMap)){titanMap=gl.createTexture();titanSource=null}
@@ -4356,13 +4413,14 @@ function drawSentinel(k,model,t){
    }
    gl.uniform3fv(u.elementTint,[1,3,5].map(i=>parseInt(ink.slice(i,i+2),16)/255));
    gl.uniform2f(u.titan,t,id===10&&age>=.335&&age<1.05?4:1);
+   gl.uniform2f(u.sweep,rig.swing||0,rig.flick||0);
    gl.uniform4f(u.upperJoint,...rig.shoulder,rig.up);
    gl.uniform4f(u.lowerJoint,...rig.joint,rig.bend);
-   place(model('titan'+id,()=>titanBody(id,art,H)),x,y,z,rig.yaw);
+   place(model('titan'+id,()=>titanBody(id,art,H)),x,y,z,rig.yaw,rig.lean||0,rig.bank||0);
    gl.bindTexture(gl.TEXTURE_2D,texture);
    gl.uniform2f(u.titan,t,1);
    gl.enable(gl.BLEND);gl.blendFuncSeparate(gl.SRC_ALPHA,gl.ONE,gl.ONE,gl.ONE_MINUS_SRC_ALPHA);gl.depthMask(false);
-   place(model('aura'+id,()=>titanAura(id,H)),x,y,z,rig.yaw);
+   place(model('aura'+id,()=>titanAura(id,H)),x,y,z,rig.yaw,rig.lean||0,rig.bank||0);
    gl.depthMask(true);gl.disable(gl.BLEND);
    gl.uniform2f(u.titan,0,0)
  }else{
