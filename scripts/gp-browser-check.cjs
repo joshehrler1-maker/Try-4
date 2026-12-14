@@ -124,6 +124,10 @@ for(let p of [host,last]){
 await last.waitForFunction(()=>connected&&me===1,null,{polling:50});
 assert.equal(await host.evaluate(()=>room),await last.evaluate(()=>room),'Quick Match split rooms');
 await host.waitForFunction(()=>!$('start').disabled&&!pending&&!guest&&ready&&bg.naturalWidth&&clients.size===1&&grid[1],null,{polling:50});
+// Drop the guest in the lobby as well as during the race.
+await last.evaluate(()=>{window.lobbyLink=up;up.close()});
+await last.waitForFunction(()=>connected&&!reclaiming&&up&&up!==window.lobbyLink&&up.open&&me===1);
+await host.waitForFunction(()=>clients.size===1&&grid[1]);
 await host.evaluate(()=>$('start').click());await Promise.all([host,last].map(p=>p.waitForFunction(()=>active,null,{polling:50}).catch(async e=>{
  console.error('Quick launch',await p.evaluate(()=>[active,!!arming,guest,connected,!!peer,$('status').textContent]));throw e
 })));
