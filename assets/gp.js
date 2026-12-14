@@ -3846,6 +3846,24 @@ let [ground,accent,deep]=gardens[W.id],theme=colors[W.id],pt=(p,d,y)=>{d*=p.widt
    const len=Math.hypot(...normal)||1;for(let i=0;i<3;i++)normal[i]/=len;
    for(const n of [0,1,2,0,2,3])mesh.push(...corners[n],...normal,lateral[n],n<2?from:to,cut?-6:-5);
  }
+ // Mount signs behind the outside rail. Follow the bank at the foot only
+ // so both chevrons remain upright and easy to read from the approach.
+ function bendBoard(p,side){
+   const [x,y,z]=pt(p,side*13.55,1.1),h=p.h+side*.39;
+   const at=(u,v,d=0)=>[x+u*cos(h)-d*sin(h),y+v,z-u*sin(h)-d*cos(h)];
+   function panel(l,b,r,t,d,color){quad(at(l,b,d),at(l,t,d),at(r,t,d),at(r,b,d),color)}
+   for(const u of [-1.85,1.85])block(...at(u,.47),.115,.67,.115,deep);
+   panel(-2.85,.72,2.85,3.94,0,'#ffe28b');
+   panel(-2.7,.87,2.7,3.79,.04,'#10182e');
+   for(const u of [-1.12,1.12])for(const k of [-1,1]){
+     const edge=2.33+k*1.18;
+     quad(at(u+side*1.06,edge,.09),at(u+side*.04,edge,.09),at(u-side*1.08,2.33,.09),at(u-side*.06,2.33,.09),'#ffbf31');
+   }
+ }
+ function alongDeck(p,q,a,b,t,y){
+   const end=pt(q,b,y);
+   return pt(p,a,y).map((x,i)=>x+t*(end[i]-x));
+ }
  // A flared mouth and exit surround a recessed-color racing surface. The paired
  // chevrons share the direction of travel used by the shortcut controller.
  sections=[];baseCount=mesh.length/9;
@@ -3867,6 +3885,14 @@ let [ground,accent,deep]=gardens[W.id],theme=colors[W.id],pt=(p,d,y)=>{d*=p.widt
      }
      metres+=length;
      const junction=p.junction||0;
+     if(j<10||j>=pts.length-11){
+       const color=j<10?'#43ffea':'#ffbc40';
+       for(const side of [-1,1]){
+         const line=(a,b,t,y)=>alongDeck(p,q,a*side,b*side,t,y);
+         const dash=(d,t,y,c)=>quad(line(w-d,v-d,0,y),line(w-.62,v-.62,0,y),line(w-.62,v-.62,t,y),line(w-d,v-d,t,y),c);
+         dash(1.34,.84,.12,'#19213a');dash(1.15,.75,.16,color);
+       }
+     }
      if(!junction&&j%3===0)ribbon(-.085,.085,-.085,.085,.06,'#c7c4cd');
      for(const side of [-1,1]){
        if(junction&(side<0?1:2))continue;
@@ -3891,8 +3917,16 @@ let [ground,accent,deep]=gardens[W.id],theme=colors[W.id],pt=(p,d,y)=>{d*=p.widt
        }
      }
      if(j===1||j===4||j===pts.length-6||j===pts.length-3||!junction&&(j===6||j===30||j===54)){
-       const tip={...p,x:p.x+sin(p.h)*2.1,z:p.z+cos(p.h)*2.1};
-       for(const side of [-1,1])quad(pt(p,.72*side,.24),pt(p,1.38*side,.24),pt(tip,.24*side,.24),pt(tip,0,.24),white);
+       // Follow the actual fork tangent, even on a banked rejoin.
+       const color=j<6?'#43ffea':j>=pts.length-6?'#ffbc40':ink;
+       const at=(x,t,y)=>alongDeck(p,q,x,x,t,y);
+       const span=Math.min(1,5/Math.max(length,.1));
+       for(const side of [-1,1]){
+         const wing=(a,b,c,y,col)=>quad(at(side*a,0,y),at(side*b,0,y),at(0,span*c,y),at(0,span*(c-.36),y),col);
+         wing(1.05,3,1,.18,'#172139');
+         wing(1.39,2.68,.93,.22,color);
+         wing(1.44,1.84,.74,.24,white);
+       }
      }
      sections.at(-1).end=mesh.length/9;
    }
@@ -3928,6 +3962,11 @@ let [ground,accent,deep]=gardens[W.id],theme=colors[W.id],pt=(p,d,y)=>{d*=p.widt
    }
    let top=12+W.id%4*1.4,roof=t=>Math.max(0,sin(t))**profiles[W.id][1];for(let j=0;j<10;j++){let A=j*Math.PI/10,B=(j+1)*Math.PI/10;strip(p,q,15*cos(A),15*cos(B),top*roof(A),top*roof(B),j===2||j===7?deep:dark);strip(p,mix(.06),14.85*cos(A),14.85*cos(B),top*.99*roof(A),top*.99*roof(B),i%3?deep:accent)}}
  if(a.landingLight){
+   for(const s of [-1,1]){
+     for(const k of [0,.42]){
+       quad(pt(mix(k),s*7.1,.086),pt(mix(k+.12),s*7.1,.086),pt(mix(k+.46),s*9.35,.086),pt(mix(k+.34),s*9.35,.086),k?white:'#55ffe1');
+     }
+   }
    for(const side of [-1,1]){
      strip(p,mix(.34),side*9.7,side*11.1,.12,.12,'#e6fff4');
      const [x,y,z]=pt(p,side*13.8,.36);block(x,y,z,.42,.28,.58,deep);block(x,y+.28,z,.33,.10,.44,'#98f5df');
@@ -3947,7 +3986,10 @@ let [ground,accent,deep]=gardens[W.id],theme=colors[W.id],pt=(p,d,y)=>{d*=p.widt
  }
  if(a.type==='loop')for(let s of [-1,1])strip(p,q,s*10.7,s*11.2,.065,.065,accent);
  if(j===0)strip(p,mix(.32),-.085,.085,.03,.03,'#c7c4cd');
- if(i===0&&j===0)for(let v=-12;v<12;v+=2)strip(p,mix(.16),v,v+2,.04,.04,v%4?white:dark);
+ if(i===0&&j===0)for(let row=0;row<2;row++)for(let v=-12;v<12;v+=2){
+   const t=Math.min(.42,1.65/Math.max(.1,dist(p,q)));
+   strip(mix(row*t),mix((row+1)*t),v,v+2,.06,.06,(v/2+row)%2?white:dark);
+ }
  for(let s of [-1,1]){if((a.junction||0)&(s<0?1:2)){strip(p,q,s*12,s*13.4,.005,.005,roadFinishes[W.id][0]);
    if(!a.type){
      groundFace(pt(p,s*13.4,-.05),pt(q,s*13.4,-.05),pt(q,s*27,-.42),pt(p,s*27,-.42));
@@ -3957,6 +3999,7 @@ let [ground,accent,deep]=gardens[W.id],theme=colors[W.id],pt=(p,d,y)=>{d*=p.widt
    continue}strip(p,q,s*11.6,s*11.8,.026,.026,white);if(i%2===0)strip(p,mix(.34),s*12.32,s*12.51,.265,.265,'#60fffc');let paint=roadFinishes[W.id][2],n=Math.max(2,Math.min(6,2*Math.round(dist(p,q)/9)));
  for(let m=0;m<n;m++){let u=mix(m/n),v=mix((m+1)/n),c=m%2?white:paint;strip(u,v,s*11.92,s*12.25,.035,.24,c);strip(u,v,s*12.25,s*13.4,.24,.21,c);strip(u,v,s*12.25,s*12.32,.25,.25,'#e3f4ff');strip(u,v,s*13.4,s*13.4,.21,-.08,deep)}
  if(railPlan()[i]===s||rails[i]===2){let d=s*13.25;
+ if(rails[i]===s&&j===0&&i%4===1&&!a.glideZone&&!a.gridZone&&!a.junction)bendBoard(p,s);
  strip(p,q,d,d,.43,.55,deep);strip(p,q,d,d,.52,1.14,'#68798d');
  strip(p,q,d-s*.04,d-s*.04,.59,.67,'#38475f');strip(p,q,d,d-s*.09,.79,.92,'#cedfe7');strip(p,q,d,d+s*.27,1.14,1.14,white);
  for(let m=0;m<n;m++){let u=mix(m/n);block(...pt(u,d+s*.19,.57),.105,.65,.105,deep);strip(u,mix((m+.18)/n),d-s*.11,d-s*.11,.86,1.09,'#ffac41')}}
