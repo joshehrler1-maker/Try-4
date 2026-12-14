@@ -2410,9 +2410,9 @@ function steeringAssembly(ch,rig,accent){
    block(0,y-.035,z+.097,.112,.06,.047,metal);
    block(0,y-.015,z+.046,.088,.032,.009,'#80fff0');
  }else{
-   const deck=y-.245;
+   const deck=ch===6?.827:y-.245;
    block(0,deck-.088,screen,ch===6?.44:.55,.14,.125,metal,.87);
-   block(0,deck+.058,screen,.495,.025,.132,rubber,.95);
+   block(0,deck+.058,screen,ch===6?.414:.495,.025,.132,rubber,.95);
    rod([0,deck,screen],axle,.059,metal);
    rod([0,y-.078,z+.094],axle,.080,silver);
    for(let j=-1;j<=1;j++)block(.165*j,deck+.004,screen-.128,.053,.015,.009,j?accent:'#54ffef')
@@ -2678,7 +2678,7 @@ function coach(ch,far,rig,paint,alloy,piping,kit,repaint){
    const half=bike?(frontView?.347:ch===7?.48:.30):gt?(frontView?.726:.748):ch===4?w*.91:ch===0?w*1.111:w*1.035;
    const pixWide=ch===0?span*.924:ch===1||ch===2||ch===3?span*.967:ch===4?span*.727:bike?(ch===7?132:118):gt?155:span*(w/(track+width));
    const py=[112,87,94,89,28,32,95,4][ch];
-   const pixelY=y=>gt?bottom-(frontView?176:192)*y/full:bottom-(bottom-py)*y/full;
+   const pixelY=y=>gt?bottom-(frontView?142:192)*y/full:bottom-(bottom-py)*y/full;
    const radii=frontView?[.90,1,.995,.946,.857]:[.91,.996,1,.976,.898];
    const zAt=(t,x)=>extent-.165*x*x-(frontView?.18:.115)*t*t-.055*(1-t)**3;
    const shape=(x,t)=>{
@@ -2700,12 +2700,42 @@ function coach(ch,far,rig,paint,alloy,piping,kit,repaint){
    }
    // Sloping deck connects each end to the open cockpit.
    const inner=frontView?(gt?.41:bike?.43:screen):bike?.55:gt?.48:.525;
-   artGrid(far?6:14,5,(u,t)=>{
+   const deck=(u,t)=>{
      const x=u*2-1,a=shape(x,1),s=frontView?1:-1;
      const endWidth=bike?.235:gt?.44:w*.865;
      return [a[0]*(1-t)+endWidth*x*t,a[1]+t*(frontView?.078:.018)+.045*sin(Math.PI*t),a[2]*(1-t)+s*inner*t,
-       mid-dir*pixWide*x*(.86-.19*t),pixelY(top)-t*(gt?36:27),.3*x,1,dir*.33]
-   },false,ch,paintTag);
+       a[3]+dir*pixWide*x*.19*t,pixelY(top)-t*(gt?(frontView?29:18):27),.3*x,1,dir*.33]
+   };
+   artGrid(far?6:14,5,deck,false,ch,paintTag);
+   if(!bike)for(const side of [-1,1]){
+     // Follow the actual deck boundary. Round the return into the doors.
+     const edge=t=>deck(side>0?1:0,t);
+     const join=(p,q,t,bow)=>[
+       p[0]+(q[0]-p[0])*t+side*bow*sin(Math.PI*t),
+       p[1]+(q[1]-p[1])*t+.012*sin(Math.PI*t),
+       p[2]+(q[2]-p[2])*t,
+       p[3]+dir*side*span*.048*t,p[4]+13*t,
+       side*(.32+.68*t),1-t,dir*.23
+     ];
+     artGrid(5,far?2:4,(u,v)=>{
+       const p=edge(u);
+       return join(p,flank(side,p[2],1),v,.031)
+     },false,ch,paintTag);
+     // Roll the cut edge into a recessed dashboard or seat back.
+     artGrid(far?3:7,2,(u,v)=>{
+       const p=deck(side>0?.5+u*.5:.5-u*.5,1);
+       return [p[0]*(1-.07*v),p[1]+(sill-.12-p[1])*v,p[2]-dir*.044*v,
+         p[3],p[4]+12*v,.23*side,.22,-dir]
+     },false,ch,paintTag);
+     const corner=edge(0);
+     artGrid(far?4:9,far?2:4,(v,u)=>{
+       const p=shape(side,v),q=flank(side,corner[2],v);
+       const r=join(p,q,u,.031);
+       r[2]+=dir*.047*sin(Math.PI*u)*(1-v);
+       r[5]=side*(.46+.54*u);r[6]=.09;r[7]=dir*(1-u);
+       return r
+     },false,ch,paintTag)
+   }
    // Split the windscreen and rear window from the deck. Preserve a clear
    // sightline to the rider above the lower edge of the glass.
    if(!bike&&!gt){
@@ -2725,27 +2755,37 @@ function coach(ch,far,rig,paint,alloy,piping,kit,repaint){
    }
  }
  const panelInk=['#7f1625','#422171','#145165','#79451e','#163b78','#982553','#81331b','#211c35'][ch];
+ function flank(side,z,v){
+   const near=Math.min(1,Math.abs(z)/1.32);
+   const ht=sill+(z>0?cap-sill:bed-sill)*near;
+   const arc=radius**2-Math.min((z-front)**2,(z-rear)**2);
+   const floor=Math.min(ht-.034,Math.max(low,arc>0?radius+Math.sqrt(arc)-.043:low));
+   const y=floor+(ht-floor)*v;
+   const x=w*(.91+.086*sin(v*Math.PI)-.07*near**4);
+   const sx=fw+(front-z)/(front-rear)*(rw-fw);
+   const sy=wy+(radius-y)*wr/radius;
+   return [side*x,y,z,Math.max(nose+5,Math.min(tail-5,sx)),Math.max(18,sy),side,.28*(v-.42),z*.15]
+ }
  // Continuous side panels shaped around the suspension. Tire pictures never
  // stay fixed on the body. Each wheel below has its own spinning UV disc.
  for(const side of [-1,1]){
 
-   const end=gt?1.34:bike?1.04:endZ-.14,back=gt?1.25:bike?1.04:rearZ-.14;
-   const arc=z=>Math.max(0,radius**2-Math.min((z-front)**2,(z-rear)**2));
-   artGrid(far?16:38,far?4:9,(u,v)=>{
-      const z=end-u*(back+end),near=Math.min(1,Math.abs(z)/1.32);
-      const ht=sill+(z>0?cap-sill:bed-sill)*near;
-      const floor=Math.min(ht-.034,Math.max(low,arc(z)>0?radius+Math.sqrt(arc(z))-.043:low));
-      const y=floor+(ht-floor)*v;
-      const x=w*(.91+.086*sin(v*3.14)-.07*near**4);
-      const sx=fw+(front-z)/(front-rear)*(rw-fw);
-      const sy=wy+(radius-y)*wr/radius;
-      return [side*x,y,z,Math.max(nose+5,Math.min(tail-5,sx)),Math.max(18,sy),side,.28*(v-.42),z*.15]
-   },false,ch,paintTag);
+   const end=bike?1.04:endZ-.345,back=bike?1.04:rearZ-.28;
+   artGrid(far?16:38,far?4:9,(u,v)=>flank(side,end-u*(back+end),v),false,ch,paintTag);
+   if(!bike){
+     const fore=gt?.41:screen,aft=gt?.48:.525;
+     artGrid(far?6:14,3,(u,v)=>{
+       const z=fore-(fore+aft)*u,p=flank(side,z,1);
+       const rise=(cap+.03-sill)*(1-u)+(bed-.03-sill)*u;
+       return [p[0]*(1-v)+side*w*.78*v,p[1]*(1-v)+(sill+rise)*v+.022*sin(Math.PI*v),z,
+         p[3],p[4]+v*8,side*(1-v),.35+v,0]
+     },false,ch,paintTag)
+   }
    if(!bike&&!gt&&ch!==4){
      for(const z of [front,rear])artGrid(far?9:18,4,(u,v)=>{
        const a=.062+u*(Math.PI-.124),r=radius+.056+.055*sin(v*Math.PI)-.027*v**4;
        return [side*(w*.8+(track+width-w*.8)*v),radius+r*sin(a),z+r*cos(a),
-         (z>0?fw:rw)-(wr+9)*cos(a),wy-(wr+6+9*v)*sin(a),side*v,sin(a),cos(a)]
+         (z>0?fw:rw)-(wr+9)*cos(a),wy-(wr+[12,10,15,11][ch]+10*v)*sin(a),side*v,sin(a),cos(a)]
      },false,ch,paintTag)
    }
    if(bike&&side===-1)continue;
@@ -2824,6 +2864,16 @@ function coach(ch,far,rig,paint,alloy,piping,kit,repaint){
          orb(x,y,z,.053,.112,.057,gold,10,7)
        }
      }
+   }
+ }
+ if(ch===1||ch===2||ch===3){
+   // Raised lamp lenses wrap the outer corners of the tailgate.
+   for(const side of [-1,1]){
+     const x=side*w*.904,y=bed-(ch===3?.32:.204),z=rearZ-.137;
+     const h=ch===3?.19:ch===1?.159:.092,b=ch===2?.122:.066;
+     orb(x,y,z,b+.012,h+.015,.066,ink,12,7);
+     orb(x,y,z-.022,b,h,.061,'#ec1837',12,7);
+     if(!far)orb(x,y+.014,z-.073,b*.55,h*.70,.018,'#ff9b70',10,6)
    }
  }
  if(gt){
