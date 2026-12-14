@@ -2397,8 +2397,12 @@ void main(){
    if(col.b< -8.3)shade*=.59;
  }else if(titan.y>.5){
    shade+=elementTint*edge*.29;
-   if(titan.y>1.5)shade=col*1.27+elementTint*.19;
    tex=vec3(0.,0.,-12.);
+   if(titan.y>2.5){
+     tex=vec3(vec2(.315,.495)+vec2(pos.x*.0023+pos.y*.0019,pos.z*.0021+pos.y*.0008),-13.);
+     float shine=pow(max(dot(n,normalize(sun+sight)),0.),28.);
+     shade+=vec3(1.,.88,.64)*shine*.32;
+   }else if(titan.y>1.5)shade=col*1.27+elementTint*.19;
  }
  }`],[gl.FRAGMENT_SHADER,`precision mediump float;varying mediump vec3 roadLocal;uniform mediump vec3 climate;uniform float airlight;uniform vec3 haze;varying mediump vec3 mirrorRay;
 uniform sampler2D panoramaMap;
@@ -2410,6 +2414,11 @@ vec3 reflected(vec3 ray){
  return texture2D(panoramaMap,vec2(.5+lng*.159154943,.5-atan(ray.y,max(.001,length(ray.xz)))*.318309886)).rgb;
 }
 uniform sampler2D groundFloor;uniform sampler2D raceFloor;uniform sampler2D cutFloor;uniform sampler2D shops;uniform sampler2D hall;uniform sampler2D art;uniform sampler2D livery;varying mediump vec3 facade;varying vec3 shade;varying float depth;varying vec3 tex;void main(){float fog=smoothstep(48.-climate.y*18.,225.-climate.y*65.,depth);vec3 color=shade;
+ if(tex.b< -12.5){
+   vec4 grain=texture2D(art,tex.xy);
+   float relief=dot(grain.rgb,vec3(.28,.56,.16))-.39;
+   gl_FragColor=vec4(shade*(1.+.86*relief*grain.a)+grain.rgb*.09*grain.a,1.);return;
+ }
  if(tex.b< -11.5){gl_FragColor=vec4(shade,1.);return;}
  if(tex.b< -8.8){
    float r=dot(tex.xy,tex.xy);
@@ -4336,6 +4345,8 @@ function titanLimb(id,part,H,open=0){
    const t=(j-(count-1)*.5)*.023;
    const x=t*(1+.64*open),z=.124-.33*Math.abs(t)+(claw?.017:0);
    pebble(t,.018,.065,.015,.018,.022,lit);
+   pebble(x,.035,.089,.014,.017,.018,skin);
+   pebble(x*1.18,.04+.024*open,z,.013,.015,.016,lit);
    tube([[.056,.014,.015,skin,t,.017],[.089,.013,.016,skin,x,.035],
      [z,.012,.014,metal?trim:lit,x*1.18,.04+.024*open],
      [z+.018,.009,.011,skin,x*1.23,.01+.067*open],
@@ -4392,11 +4403,14 @@ function drawSentinel(k,model,t){
    gl.uniform3fv(u.elementTint,[1,3,5].map(i=>parseInt(ink.slice(i,i+2),16)/255));
    gl.uniform2f(u.titan,t,1);
    place(model('titan'+id,()=>titanBody(id,art,H)),x,y,z,rig.yaw);
-   gl.bindTexture(gl.TEXTURE_2D,texture);
+   // Keep the matching surface bound through the articulated arm pass.
+   gl.uniform2f(u.titan,t,3);
    const limb=(i,grip=0)=>model('arm'+id+'/'+i+'/'+grip,()=>titanLimb(id,i,H,grip));
    place(limb(0),...rig.shoulder,rig.u,rig.up);
    place(limb(1),...rig.elbow,rig.v,rig.bend);
    place(limb(2,Math.round(rig.open*5)/5),...rig.wrist,rig.v,rig.bend);
+   gl.bindTexture(gl.TEXTURE_2D,texture);
+   gl.uniform2f(u.titan,t,1);
    gl.enable(gl.BLEND);gl.blendFuncSeparate(gl.SRC_ALPHA,gl.ONE,gl.ONE,gl.ONE_MINUS_SRC_ALPHA);gl.depthMask(false);
    place(model('aura'+id,()=>titanAura(id,H)),x,y,z,rig.yaw);
    gl.depthMask(true);gl.disable(gl.BLEND);
@@ -5065,7 +5079,7 @@ function sentinelHUD(k,w,h){
  if(!W.trial)label(impact<.8&&mine?s.result.toUpperCase():attack+'  '+(s?.count||0)+'/3',y+r+15,ink);
  if(live&&mine){
    const lane=k.lane||0,danger=Math.abs(lane-s.lane)<2.65;
-   const width=Math.min(210,w*.31),cx=w*.5,cy=h*.285,unit=width/26;
+   const width=Math.min(210,w*.31),cx=w*.5,cy=h*.455,unit=width/26;
    ctx.fillStyle='#061127dd';ctx.fillRect(cx-width/2,cy-5,width,10);
    ctx.fillStyle='#ff525b';ctx.fillRect(cx+(s.lane-2.65)*unit,cy-5,5.3*unit,10);
    disk(cx+lane*unit,cy,5,'white');
