@@ -93,6 +93,9 @@ function indexRoads(){
 }
 function clearSite(o,r){
  if(venueScene.pieces.some(p=>!(o.kind==='shop'&&p.kind.startsWith('shop-')&&p.phase===o.seed*.93)&&dist(o,p)<r+({ship:40,planet:18,cherry:9,elderCap:10}[p.kind]||6)))return false;
+ return roadRoom(o,r)
+}
+function roadRoom(o,r){
  if(!siteIndex||siteIndex.path!==path)indexRoads();
  for(let x=Math.floor((o.x-r)/64);x<=Math.floor((o.x+r)/64);x++)
  for(let z=Math.floor((o.z-r)/64);z<=Math.floor((o.z+r)/64);z++){
@@ -1619,6 +1622,22 @@ function mapLoop(){
  const mid=f=>{const a=points.map(f);return (Math.max(...a)+Math.min(...a))/2};
  return {first,end,x:mid(p=>p.x),z:mid(p=>p.z),y:mid(p=>p.y||0)};
 }
+// Score both sides from the sightlines on the actual approach. Test the full
+// turning radius against all road segments, including the returning lane.
+function giantSite(stage){
+ const gate=path[stage.first],h=gate.h;
+ let best=null,score=Infinity;
+ for(let r=138;r<=380;r+=24)for(const d of [205,248,288,331,157,96])for(const sign of [1,-1]){
+   const o={x:gate.x+r*sign*cos(h)+d*sin(h),z:gate.z-r*sign*sin(h)+d*cos(h)};
+   let cost=Math.abs(d-235)*.002+r*.004;
+   for(const n of [11,7,4,2,0]){
+     const p=path[trackIndex(stage.first-n)];
+     cost+=Math.abs(Math.abs(wrap(angle(p,o)-p.h))-.22)
+   }
+   if(cost<score&&roadRoom(o,123)){best={...o,y:96};score=cost}
+ }
+ return best
+}
 function loopMark(q,lane){
  const i=Math.floor(q),a=path[trackIndex(i)],b=path[trackIndex(i+1)],t=q-i;
  const x=a.x+(b.x-a.x)*t+cos(a.h)*lane,z=a.z+(b.z-a.z)*t-sin(a.h)*lane;
@@ -1664,7 +1683,10 @@ function guardLoop(){
    q+=step;left-=step*len;
  }
  if(left>1)return;
- W.volley={lap,count:count+1,slot:leader.slot,lane:leader.lane,q,time:W.time,flight:.86};
+ const origin=loopStage.site||loopStage,start=loopMark(front,leader.lane);
+ const bearing=Math.atan2(origin.x-start.x,origin.z-start.z);
+ const elevation=.72*Math.atan2(origin.y+height(origin.x,origin.z)-start.y,dist(origin,start));
+ W.volley={lap,count:count+1,slot:leader.slot,lane:leader.lane,q,time:W.time,flight:1.14,bearing,elevation};
  emitFX("warning",W.id,leader);
 }
 function circuit(id,bowl){path=routePoints(id,bowl);N=path.length;
@@ -1678,6 +1700,7 @@ function circuit(id,bowl){path=routePoints(id,bowl);N=path.length;
  }
  loopStage=bowl?null:mapLoop();
  makeCut(id,bowl);
+ if(loopStage)loopStage.site=giantSite(loopStage);
  // Reserve room for the full road width, including the outside of the longest detour.
  let extent=1;
  for(const p of path)extent=Math.max(extent,Math.hypot(p.x,p.z)+13.5*(p.width||1));
@@ -2107,6 +2130,37 @@ function expression(a,world,stillFrame=false){
    lift:stillFrame?0:Math.max(arm,cheer*(.81+.18*sin((t-a.end)*p.beat*3)))};
 }
 
+// Fetch only the selected family of four, shared by the menu and course.
+const giants=new Map(),giantLoads=new Map();
+function loadGiant(id){
+ if(id<0||id>=12)return;
+ const family=id>>2;
+ if(!giantLoads.has(family)){
+   const job=fetch('assets/gp-giants/atlas-'+family+'.txt').then(r=>{
+     if(!r.ok)throw Error('Guardian art unavailable');
+     return r.text()
+   }).then(async payload=>{
+     const img=new Image();img.src='data:image/webp;base64,'+payload.trim();await img.decode();
+     for(let j=0;j<4;j++){
+       const tile=document.createElement('canvas'),g=tile.getContext('2d'),n=family*4+j;
+       const split=family===2?597:627,x=(j%2)*627,y=j<2?0:split;
+       tile.width=625;tile.height=(j<2?split:1254-split)-2;
+       g.drawImage(img,x+1,y+1,tile.width,tile.height,0,0,tile.width,tile.height);
+       giants.set(n,tile)
+     }
+     const crest=$('loopCrest');
+     if(crest&&giants.has(+crest.dataset.giant))paintCrest(crest,+crest.dataset.giant)
+   }).catch(()=>giantLoads.delete(family));
+   giantLoads.set(family,job)
+ }
+ return giantLoads.get(family)
+}
+function giantTile(id){return giants.get(id)||race3D.sceneryTile('guardian-'+id,0,0).tile}
+function paintCrest(crest,id){
+ const sprite=giantTile(id),g=crest.getContext('2d'),s=210/Math.max(sprite.width,sprite.height);
+ g.clearRect(0,0,220,220);
+ g.drawImage(sprite,110-sprite.width*s/2,110-sprite.height*s/2,sprite.width*s,sprite.height*s)
+}
 const race3D=(()=>{let skyPass=null;
 let texture,uploaded=false,liveryMap,liveryReady=false;let canvas=document.createElement('canvas'),gl,program,u={},buffers=[],road,models=new Map(),lastPath,heading,camPitch=0,time=0,scale=1,avg=16,dead=false,mesh=[],frameCount=0;
 canvas.style.cssText='position:absolute;inset:0;width:100%;height:100%;pointer-events:none';canvas.id='gp-depth';cv.before(canvas);cv.style.position='relative';
@@ -2144,7 +2198,7 @@ function init(){
  for(let [type,src] of [[gl.VERTEX_SHADER,`
  attribute vec3 pos,norm,col;uniform vec3 eye,origin;uniform vec4 rot,cam;uniform vec2 lens;uniform float roll;uniform vec2 horizon;
  varying mediump vec3 facade;varying vec3 shade;varying float depth;varying vec3 tex;
- uniform vec2 localYaw;
+ uniform vec2 localYaw,titan;
  uniform vec4 casters[4];
  uniform mediump vec3 spill;
  uniform vec4 cabin;
@@ -2159,6 +2213,12 @@ uniform mediump vec3 climate;
 varying mediump vec3 roadLocal;
 void main(){
  vec3 point=pos,normal=norm;
+ if(col.b< -7.5){
+   float reach=norm.x*titan.x;
+   point.z-=17.*reach;
+   point.y+=titan.y*norm.y*abs(pos.x)/79.-reach*7.;
+   normal=vec3(0.,0.,-1.);
+ }
  if(norm.z< -4.&&norm.z> -6.&&motion.x>0.)normal.z+=4.;
  if(motion.x>0.){
    if(normal.y>7.){
@@ -2309,7 +2369,14 @@ vec3 reflected(vec3 ray){
  float lng=atan(ray.x,ray.z+.0001);
  return texture2D(panoramaMap,vec2(.5+lng*.159154943,.5-atan(ray.y,max(.001,length(ray.xz)))*.318309886)).rgb;
 }
-uniform sampler2D groundFloor;uniform sampler2D raceFloor;uniform sampler2D cutFloor;uniform sampler2D shops;uniform sampler2D hall;uniform sampler2D art;uniform sampler2D livery;varying mediump vec3 facade;varying vec3 shade;varying float depth;varying vec3 tex;void main(){float fog=smoothstep(48.-climate.y*18.,225.-climate.y*65.,depth);vec3 color=shade;if(facade.z>.5){vec2 grid=facade.xy/vec2(4.,5.);vec2 a=abs(fract(grid)-.5);float win=(1.-smoothstep(.19,.29,a.x))*(1.-smoothstep(.21,.32,a.y));vec3 pane=mod(floor(grid.x)*3.+floor(grid.y)*7.,5.)<1.?vec3(1.,.83,.51):vec3(.19,.24,.36)+.18*fract(grid.y);color=mix(color,pane,win*(1.-smoothstep(105.,220.,depth)));}if(tex.b< -4.5){vec3 stone;if(tex.b< -6.5)stone=texture2D(groundFloor,tex.xy).rgb;else if(tex.b< -5.5)stone=texture2D(cutFloor,tex.xy).rgb;else stone=texture2D(raceFloor,tex.xy).rgb;color=stone*shade;
+uniform sampler2D groundFloor;uniform sampler2D raceFloor;uniform sampler2D cutFloor;uniform sampler2D shops;uniform sampler2D hall;uniform sampler2D art;uniform sampler2D livery;varying mediump vec3 facade;varying vec3 shade;varying float depth;varying vec3 tex;void main(){float fog=smoothstep(48.-climate.y*18.,225.-climate.y*65.,depth);vec3 color=shade;
+ if(tex.b< -7.5){
+   vec4 giant=texture2D(art,tex.xy);
+   if(giant.a<.31)discard;
+   gl_FragColor=vec4(mix(giant.rgb,haze,.52*smoothstep(150.,630.,depth)),1.);
+   return;
+ }
+ if(facade.z>.5){vec2 grid=facade.xy/vec2(4.,5.);vec2 a=abs(fract(grid)-.5);float win=(1.-smoothstep(.19,.29,a.x))*(1.-smoothstep(.21,.32,a.y));vec3 pane=mod(floor(grid.x)*3.+floor(grid.y)*7.,5.)<1.?vec3(1.,.83,.51):vec3(.19,.24,.36)+.18*fract(grid.y);color=mix(color,pane,win*(1.-smoothstep(105.,220.,depth)));}if(tex.b< -4.5){vec3 stone;if(tex.b< -6.5)stone=texture2D(groundFloor,tex.xy).rgb;else if(tex.b< -5.5)stone=texture2D(cutFloor,tex.xy).rgb;else stone=texture2D(raceFloor,tex.xy).rgb;color=stone*shade;
  if(tex.b> -6.5&&depth<85.){
    float z=roadLocal.z,x=abs(roadLocal.x),dy=abs(roadLocal.y);
    float light=(1.-smoothstep(1.2,3.4+.19*max(z,0.),x))*smoothstep(.8,3.,z)*(1.-smoothstep(5.,32.,z));
@@ -2336,7 +2403,7 @@ uniform sampler2D groundFloor;uniform sampler2D raceFloor;uniform sampler2D cutF
    color=mix(color,reflected(mirrorRay),gloss*reflectionPower);
  }gl_FragColor=vec4(mix(color,haze,fog*(.74-.61*airlight)),1.);}`]]){
  let s=gl.createShader(type);gl.shaderSource(s,src);gl.compileShader(s);if(!gl.getShaderParameter(s,gl.COMPILE_STATUS))throw Error(gl.getShaderInfoLog(s));gl.attachShader(program,s);gl.deleteShader(s)}
- ['pos','norm','col'].forEach((k,i)=>gl.bindAttribLocation(program,i,k));gl.linkProgram(program);if(!gl.getProgramParameter(program,gl.LINK_STATUS))throw Error('shader link');gl.useProgram(program);for(let k of ['eye','origin','rot','cam','lens','roll','localYaw','horizon','airlight','haze','motion','axles','driver','ride','contactFrame','climate','rigging','controls','bodyTilt','acting','mood','keyLight','gradeColor','reflectionPower','casters[0]','spill','cabin','tirePair'])u[k]=gl.getUniformLocation(program,k);
+ ['pos','norm','col'].forEach((k,i)=>gl.bindAttribLocation(program,i,k));gl.linkProgram(program);if(!gl.getProgramParameter(program,gl.LINK_STATUS))throw Error('shader link');gl.useProgram(program);for(let k of ['titan','eye','origin','rot','cam','lens','roll','localYaw','horizon','airlight','haze','motion','axles','driver','ride','contactFrame','climate','rigging','controls','bodyTilt','acting','mood','keyLight','gradeColor','reflectionPower','casters[0]','spill','cabin','tirePair'])u[k]=gl.getUniformLocation(program,k);
  gl.uniform1i(gl.getUniformLocation(program,'panoramaMap'),3);
  gl.uniform3f(u.keyLight,-.45,.85,-.3);gl.uniform3f(u.gradeColor,1,1,1);
  floorTextures=['raceFloor','cutFloor','groundFloor'].map((name,i)=>{
@@ -4068,26 +4135,107 @@ function animateKart(a,dt,y,h,pitch,roll,yaw){
  gl.uniform2f(u.bodyTilt,sw*(a.lean||0)*Math.max(0,profile.roll),sw*(a.dive||0)*profile.pitch);
 }
 let wheelSpin=[],chaseBoost=0,landed=0,wasFlying=false;
-// Float at the geometric centre of the loop, and launch into the fixed target lane.
+let titanMap=null,titanSource=null;
+// Local coordinates for each emitter, measured from the artwork centre.
+const palms=[[-48,-32],[50,-37],[-55,-35],[49,-46],[-56,-44],[58,-38],[-57,-46],[57,-43],[0,17],[0,18],[-42,58],[-49,-40]];
+function titanBody(id){
+ const [hx,hy]=palms[id],wing=id===8||id===9;
+ const point=(i,j)=>{
+   const x=(i/16-1)*79,y=(1-j/16)*79;
+   const mass=(cx,cy,w,h)=>Math.exp(-(((x-cx)/w)**2+((y-cy)/h)**2));
+   const arm=mass(hx,hy,24,25),other=mass(-hx,id===10?-52:hy,24,25);
+   const depth=wing?32*mass(0,6,33,64)-x*x*.003:
+     24*mass(0,-5,40,54)+22*mass(0,47,21,23)+32*arm+24*other-12*(x/79)**2;
+   return [x,y,-depth,arm,wing?1:0,-1,i/32,j/32,-8]
+ };
+ let row;
+ for(let j=0;j<=32;j++){
+   const next=[];
+   for(let i=0;i<=32;i++){
+     next.push(point(i,j));
+     if(i&&j)mesh.push(...row[i-1],...row[i],...next[i],...row[i-1],...next[i],...next[i-1])
+   }
+   row=next
+ }
+}
 function drawSentinel(k,model,t){
  const stage=loopStage;
- if(!stage||W.bowl||dist(k,stage)>650)return;
- const {x,z}=stage,id=W.id,ink=sentinels[id][1],shot=W.volley;
- const age=shot?W.time-shot.time:99,throwing=age>=0&&age<.86;
- const y=stage.y+height(x,z)+5*sin(t*1.55);
+ if(!stage||W.bowl||!stage.site||dist(k,stage.site)>760)return;
+ const {x,z}=stage.site,id=W.id,ink=sentinels[id][1],shot=W.volley;
+ const age=shot?W.time-shot.time:99,casting=shot&&shot.result==null&&age>=0;
+ const y=stage.site.y+height(x,z)+3*sin(t*1.55);
  const face=Math.atan2(x-fxCamera.x,z-fxCamera.z);
- const kind='guardian-'+id;
- place(model(kind,()=>GPScenery.geometry(kind,{block,orb,quad})),x,y,z,face,
-   (t&&throwing) ? .21*sin(age*7.3):0,.046*sin(t*1.35));
- if(!shot||shot.result!=null||age<0)return;
- const mark=loopMark(shot.q,shot.lane),u=lim(age/shot.flight,0,1);
- // Falling projectiles are real depth-tested meshes, including on the inverted road.
+ const tilt=Math.atan2(y-fxCamera.y,Math.hypot(x-fxCamera.x,z-fxCamera.z))*.72;
+ const art=giants.get(id),kind='guardian-'+id;
+ if(art){
+   gl.activeTexture(gl.TEXTURE0);
+   if(!titanMap||!gl.isTexture(titanMap)){titanMap=gl.createTexture();titanSource=null}
+   gl.bindTexture(gl.TEXTURE_2D,titanMap);
+   if(titanSource!==art){
+     gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,gl.RGBA,gl.UNSIGNED_BYTE,art);
+     gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_S,gl.CLAMP_TO_EDGE);
+     gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_T,gl.CLAMP_TO_EDGE);
+     gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,gl.LINEAR);titanSource=art
+   }
+   const thrust=casting&&t?sin(Math.PI*Math.min(1,age/.52)):0;
+   gl.uniform2f(u.titan,thrust,2.8*sin(t*2));
+   place(model('titan'+id,()=>titanBody(id)),x,y,z,face,tilt);
+   gl.bindTexture(gl.TEXTURE_2D,texture)
+ }else{
+   if(!giantLoads.has(id>>2))loadGiant(id);
+   place(model(kind,()=>GPScenery.geometry(kind,{block,orb,quad})),x,y,z,face,tilt)
+ }
+ if(!shot||age<0)return;
+ const mark=loopMark(shot.q,shot.lane);
  const tx=mark.x-sin(mark.h)*sin(mark.pitch)*1.6,ty=mark.y+cos(mark.pitch)*1.6,tz=mark.z-cos(mark.h)*sin(mark.pitch)*1.6;
- // Zeus releases from his raised hand. The other guardians cast from their cores.
- const hand=id===10?46:0,depth=id===10?-6:-23;
- const ox=x+hand*cos(face)+depth*sin(face),oy=y+(id===10?13:0),oz=z-hand*sin(face)+depth*cos(face);
- const X=ox+(tx-ox)*u,Y=oy+(ty-oy)*u,Z=oz+(tz-oz)*u;
- const projectile=model('loop-cast-'+id,()=>{
+ if(!casting){
+   const dt=W.time-shot.impact;
+   if(dt>=0&&dt<1.12&&shot.result!=='Miss')impactCrown(model,id,shot.result==='Blocked'?'#88faff':ink,mark,dt,!!t);
+   return
+ }
+ // Lock the release point in world space so a moving camera cannot steer a throw.
+ const u0=lim((age-.16)/(shot.flight-.16),0,1);
+ const [hand,high]=palms[id];
+ const a=shot.bearing??face,b=shot.elevation??tilt;
+ const reach=-49*cos(b)-high*sin(b);
+ const ox=x+hand*cos(a)+reach*sin(a),oy=stage.site.y+height(x,z)+high*cos(b)-49*sin(b),oz=z-hand*sin(a)+reach*cos(a);
+ const flight=f=>[ox+(tx-ox)*f,oy+(ty-oy)*f+4*f*(1-f)*(id===10?12:48),oz+(tz-oz)*f];
+ const [X,Y,Z]=flight(u0);
+ const phase=Math.min(4,Math.floor(u0*4.35));
+ const projectile=model('loop-cast-'+id+'-'+phase,()=>{
+   const first=mesh.length;
+   buildCast(id,ink);
+   // Collapse the elemental shell onto its marked core just before contact.
+   const factor=[1,1,.86,.55,.25][phase]*(id===10?6.4:5.6);
+   for(let j=first;j<mesh.length;j+=9)for(let n=0;n<3;n++)mesh[j+n]*=factor
+ });
+ place(projectile,X,Y,Z,face,id===10?-.28:age*2,id===10?-.79:age*3);
+ if(u0<1&&t){
+   const pearl=model('loop-tail-'+id,()=>orb(0,0,0,1.55,1.55,1.55,ink,8,4));
+   for(let i=1;i<=9&&i*.014<u0;i++)place(pearl,...flight(u0-i*.014))
+ }
+}
+function buildCast(id,ink){
+   if(id===10){
+     // White-hot forks surrounding the thick amber lightning spine.
+     for(const sign of [-1,1])for(let j=0;j<2;j++){
+       let p=[0,.4+j*.75,sign*.24];
+       for(let k=1;k<=6;k++){
+         const q=[sign*(.27*k+.18*sin(14*k+j)),p[1]-.38,sign*(.25+.09*cos(k))];
+         const rim=a=>[a[0]+.11,a[1],a[2]];
+         quad(p,q,rim(q),rim(p),j?'#fff4a3':'#fffcee');p=q
+       }
+     }
+   }
+   if(id===4||id===11){
+     orb(0,0,0,1.61,1.61,1.61,id===4?'#ffbc3f':'#dbaaff',14,8);
+     for(let i=0;i<30;i++){
+       const a=i*2.4,y=1-2*i/29,r=Math.sqrt(1-y*y);
+       orb(r*cos(a)*1.43,y*1.43,r*sin(a)*1.43,.54,.59,.54,
+         i%5===0?ink:id===4?'#662319':'#432463',6,4)
+     }
+     return
+   }
    if(id===10){
      const v=[[1.3,4],[.6,4],[-1,.1],[.15,.1],[-1,-3.6],[1.55,.75],[.45,.75]];
      for(let i=1;i<v.length;i++){
@@ -4123,14 +4271,38 @@ function drawSentinel(k,model,t){
      }
      orb(0,0,-1,.58,.58,.58,'#fffadc',8,5)
    }
- });
- place(projectile,X,Y,Z,mark.h,mark.pitch,id===10?-.32:t*2);
- if(u<1){
-   const pearl=model('loop-tail-'+id,()=>orb(0,0,0,.58,.58,.58,ink,7,4));
-   for(let i=1;i<=6;i++){
-     const f=Math.min(u,i*.019);
-     place(pearl,X+(ox-tx)*f,Y+(oy-ty)*f,Z+(oz-tz)*f)
+
+}
+
+// Fragments fly outward along the loop tangent and away from its local surface.
+// Leave an open centre so riders can see the bend and the next warning.
+function impactCrown(model,id,ink,p,dt,moving){
+ const h=p.h,b=p.pitch,life=dt/1.12;
+ const point=(r,a,y)=>{
+   const x=r*cos(a),z=r*sin(a)*cos(b)-y*sin(b);
+   return [p.x+x*cos(h)+z*sin(h),p.y+y*cos(b)+r*sin(a)*sin(b),p.z-x*sin(h)+z*cos(h)]
+ };
+ const n=moving?22:10;
+ const shard=model('burst-'+id+ink,()=>{
+   const len=id===10?5:id===3||id===6?3:1.65;
+   for(let j=0;j<5;j++){
+     const a=j*TAU/5,c=(j+1)*TAU/5;
+     const A=[.63*cos(a),0,.63*sin(a)],B=[.63*cos(c),0,.63*sin(c)];
+     for(const y of [len,-len*.45])quad(A,B,[0,y,0],[0,y,0],j%2?ink:'#fff9d1')
    }
+ });
+ const pulse=model('pulse-'+id+ink,()=>{
+   orb(0,0,0,1.22,.47,1.22,ink,7,4);
+   for(let j=-1;j<=1;j++){
+     const y=j*.32,w=j===0?.23:.11,z=j*.53;
+     quad([-5,y,z],[0,y+w,z+.5],[5,y,z],[0,y-w,z+.35],j===0?'#fffee7':ink)
+   }
+ });
+ for(let j=0;j<n;j++){
+   const a=j*TAU/n,r=3+life*(29+16*sin(37*j)**2),v=life*(1-life);
+   if(life<.75)place(pulse,...point(3+life*53,a,.77),h,b,a+Math.PI/2);
+   if(moving&&life<.76+.235*cos(j*7)**2)
+     place(shard,...point(r,a,1+v*(33+58*sin(13*j)**2)),h+a,b+life*6,a+life*4)
  }
 }
 function render(k,w,h){if(dead)return false;try{
@@ -4623,7 +4795,7 @@ function sentinelHUD(k,w,h){
  const live=s&&s.result==null,mine=s?.slot===k.slot;
  const r=Math.min(64,w*.098,h*.116),x=r+Math.max(13,w*.024),y=h*.44;
  const turn=TAU*((q-first)+(k.railT||0))/(end-first);
- const tile=race3D.sceneryTile('guardian-'+W.id,0,0).tile;
+ const tile=giantTile(W.id);
  const disk=(x,y,r,c,fill=true)=>{
    ctx.beginPath();ctx.arc(x,y,r,0,TAU);
    if(fill){ctx.fillStyle=c;ctx.fill()}else{ctx.strokeStyle=c;ctx.stroke()}
@@ -4879,9 +5051,7 @@ function circuitCard(id){
  crest.hidden=bowl;
  if(!bowl){
    const [name,ink,attack]=sentinels[id];
-   const sprite=race3D.sceneryTile('guardian-'+id,0,0).tile,g=crest.getContext('2d'),s=202/Math.max(sprite.width,sprite.height);
-   g.clearRect(0,0,220,220);
-   g.drawImage(sprite,110-sprite.width*s/2,110-sprite.height*s/2,sprite.width*s,sprite.height*s);
+   crest.dataset.giant=id;paintCrest(crest,id);loadGiant(id);
    crest.setAttribute('aria-label',name);
    const note=document.createElement('b');note.style.cssText='display:block;margin-top:4px;font-size:12px;color:'+ink;
    note.textContent=name+(val('eventMode')===3?' · Time trial': ' · '+attack+' ×3');
@@ -4968,7 +5138,7 @@ const say=s=>$('status').textContent=s,send=(c,m)=>{if(c?.open&&(c.dataChannel?.
 function lobby(){say((quickRoom?'Quick match':'Room '+room)+' · '+grid.filter(Boolean).length+' drivers · remaining seats use bots')}
 function exit(reason){cancelOpening();if(active)pitMixer.raceSound(false);endFilm();seq++;let p=peer;peer=null;clients.clear();up=null;guest=pending=connected=false;grid=[];inputs=[];me=0;old=null;show(false);p?.destroy();say(reason);$('start').disabled=false;$('driver').disabled=$('car').disabled=false}
 $('leave').onclick=$('quit').onclick=()=>exit('Event closed');
-function launch(){endFilm();acc=0;prior=null;gridFrame=true;begin(settings.id+round,settings.bowl,settings.level);W.trial=!!settings.trial;if(W.trial){W.k.length=1;boxes=[];W.cool=[]}resetTiming();const entering=!active;show(true);if(entering)raceAudio();else{pitMixer.startGrid();score();if(playing>=0)pitMixer.gridIntro();warmCup()}lastNet=0}
+function launch(){if(!settings.bowl)loadGiant(settings.id+round);endFilm();acc=0;prior=null;gridFrame=true;begin(settings.id+round,settings.bowl,settings.level);W.trial=!!settings.trial;if(W.trial){W.k.length=1;boxes=[];W.cool=[]}resetTiming();const entering=!active;show(true);if(entering)raceAudio();else{pitMixer.startGrid();score();if(playing>=0)pitMixer.gridIntro();warmCup()}lastNet=0}
 $('start').onclick=()=>{if(active||arming||mode>=2&&!peer)return;if(guest||pending||!ready||!bg.naturalWidth){say('Waiting for artwork or room');return}let format=val('eventMode'),id=val('track');grid[0]=choice();settings={trial:mode===0&&format===3,id:format===1?id-id%4:id,bowl:format===2,cup:format===1,level:val('level')};points=Array(12).fill(0);round=0;startWithAudio()};
 function result(str){show(false);pitMixer.finish();$('heading').textContent='Standings';$('result').textContent=str;openPanel('setup',false);roomButtons()}
 function finish(){let sorted=order();sorted.forEach((k,i)=>points[k.slot]+=12-i);if(settings.cup&&round<3){round++;launch();return}
@@ -4978,7 +5148,7 @@ const slotOK=x=>Number.isInteger(x)&&x>=0&&x<12;
 function usableFrame(m){
  const finite=v=>Number.isFinite(v)&&Math.abs(v)<1e7;
  return Array.isArray(m.k)&&m.k.length===12&&slotOK(m.id)&&typeof m.bowl==='boolean'&&!m.trial&&finite(m.time)
- &&(!m.volley||slotOK(m.volley.slot)&&[m.volley.time,m.volley.flight,m.volley.lane,m.volley.q,m.volley.lap,m.volley.count].every(finite)&&m.volley.flight>0&&(!m.volley.result||['Miss','Hit','Blocked','Dodged'].includes(m.volley.result)&&finite(m.volley.impact)))
+ &&(!m.volley||slotOK(m.volley.slot)&&[m.volley.time,m.volley.flight,m.volley.lane,m.volley.q,m.volley.lap,m.volley.count,m.volley.bearing??0,m.volley.elevation??0].every(finite)&&m.volley.flight>0&&(!m.volley.result||['Miss','Hit','Blocked','Dodged'].includes(m.volley.result)&&finite(m.volley.impact)))
  &&Array.isArray(m.shots)&&m.shots.length<=160&&m.shots.every(s=>s&&[s.x,s.z,s.h].every(finite)&&slotOK(s.i)&&slotOK(s.owner))
  &&Array.isArray(m.cool)&&m.cool.length<=4096&&m.cool.every(finite)
  &&(!m.fx||Array.isArray(m.fx)&&m.fx.length<=32&&m.fx.every(f=>Array.isArray(f)&&f.length===6&&slotOK(f[4])&&slotOK(f[5])&&typeof f[2]==='string'&&[f[0],f[1],f[3]].every(finite)))
