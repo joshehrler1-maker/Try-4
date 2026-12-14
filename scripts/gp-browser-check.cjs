@@ -85,7 +85,7 @@ for(let j=0;j<8;j++){await p.locator('#samples button').nth(j).tap();assert(awai
    begin(id,false,1);show(true);active=false;
    const i=loopStage.first-5,p=path[i],k=W.k[0];
    Object.assign(k,{q:i,x:p.x,z:p.z,h:p.h,v:95});
-   W.time=4;draw();draw();
+   W.time=4;for(let frame=0;frame<8;frame++)draw();
    if($('gp-depth').hidden||fxCamera.flat||$('gp-depth').getContext('webgl').getError())throw Error('guardian render');
  },id);
  console.log('GIANT'+id+'_'+(await p.screenshot({type:'jpeg',quality:88})).toString('base64'))
@@ -105,7 +105,10 @@ let host=pages[0];await host.tap('#host');await host.waitForFunction(()=>!pendin
    console.log('Retrying disconnected seat',pages.indexOf(p));
    await p.fill('#code',code);await p.tap('#join')
  }
- await p.waitForFunction(()=>connected).catch(async e=>{console.error('seat',pages.indexOf(p),await p.locator('#status').textContent(),await host.locator('#status').textContent(),errors);throw e})}await host.tap('#start');await Promise.all(pages.map(p=>p.waitForFunction(()=>active&&W.k.every(a=>!a.bot))));await host.waitForFunction(()=>{let c=$('gp-depth');return !c.hidden&&c.width>300&&c.getContext('webgl').getError()===0});console.log('FRAME'+(await host.screenshot({type:'jpeg',quality:65})).toString('base64'));let last=pages[11];await host.evaluate(()=>{W.k[0].item=1;fire(W.k[0])});await last.waitForFunction(()=>W.fx?.some(e=>e[2]==="use"&&e[3]===1));await last.keyboard.down("ArrowUp");await host.waitForFunction(()=>inputs[11]?.g===1&&W.k[11].v>2);await last.keyboard.up("ArrowUp");await host.waitForFunction(()=>inputs[11]?.g===0);let box=await last.locator('#wheel').boundingBox();await last.mouse.move(box.x+box.width*.5+30,box.y+25);await last.mouse.down();await host.waitForFunction(()=>inputs[11]?.s>.2&&inputs[11].s<.7&&W.k[11].turn>.15);await last.mouse.up();await host.waitForFunction(()=>inputs[11]?.s===0);await host.evaluate(()=>W.done=true);await last.waitForFunction(()=>!active&&$('result').textContent);await host.bringToFront();await host.tap('#switchRoom');await host.locator('#start').scrollIntoViewIfNeeded();await host.tap('#start');await Promise.all(pages.map(p=>p.waitForFunction(()=>active&&W.bowl))).catch(async e=>{console.error(errors.slice(0,3),await host.evaluate(()=>[active,W.bowl,$('status').textContent,clients.size]));throw e});await last.evaluate(()=>exit('test'));await host.waitForFunction(()=>W.k[11].bot);for(let p of [host,last]){
+ await p.waitForFunction(()=>connected).catch(async e=>{console.error('seat',pages.indexOf(p),await p.locator('#status').textContent(),await host.locator('#status').textContent(),errors);throw e})}await host.tap('#start');await Promise.all(pages.map(p=>p.waitForFunction(()=>active&&W.k.every(a=>!a.bot))));await host.waitForFunction(()=>{let c=$('gp-depth');return !c.hidden&&c.width>300&&c.getContext('webgl').getError()===0});console.log('FRAME'+(await host.screenshot({type:'jpeg',quality:65})).toString('base64'));let last=pages[11];await host.evaluate(()=>{W.k[0].item=1;fire(W.k[0])});await last.waitForFunction(()=>W.fx?.some(e=>e[2]==="use"&&e[3]===1));await last.keyboard.down("ArrowUp");await host.waitForFunction(()=>inputs[11]?.g===1&&W.k[11].v>2);await last.keyboard.up("ArrowUp");await host.waitForFunction(()=>inputs[11]?.g===0);let box=await last.locator('#wheel').boundingBox();await last.mouse.move(box.x+box.width*.5+30,box.y+25);await last.mouse.down();await host.waitForFunction(()=>inputs[11]?.s>.2&&inputs[11].s<.7&&W.k[11].turn>.15);await last.mouse.up();await host.waitForFunction(()=>inputs[11]?.s===0);await host.evaluate(()=>W.done=true);await last.waitForFunction(()=>!active&&$('result').textContent);await host.bringToFront();await host.tap('#switchRoom');await host.locator('#start').scrollIntoViewIfNeeded();await host.tap('#start');await Promise.all(pages.map(p=>p.waitForFunction(()=>active&&W.bowl))).catch(async e=>{console.error(errors.slice(0,3),await host.evaluate(()=>[active,W.bowl,$('status').textContent,clients.size]));throw e});await last.evaluate(()=>exit('test'));await host.waitForFunction(()=>W.k[11].bot);
+// Release the ten clients from the completed full-grid test before Quick Match.
+await Promise.all(pages.slice(1,11).map(p=>p.close()));
+for(let p of [host,last]){
  await p.evaluate(()=>{exit('test');mode=2;configure();openPanel('setup',false);$('gpQuick').click()});
  await p.waitForFunction(()=>peer&&!pending,null,{polling:50}).catch(async err=>{console.error('quick failed',await p.evaluate(()=>[room,guest,connected,pending,$('status').textContent]),errors.slice(0,3));throw err});
  console.log('quick seat',await p.evaluate(()=>[peer.id,room,me,guest,connected,$('status').textContent]));
@@ -113,7 +116,9 @@ let host=pages[0];await host.tap('#host');await host.waitForFunction(()=>!pendin
 await last.waitForFunction(()=>connected&&me===1,null,{polling:50});
 assert.equal(await host.evaluate(()=>room),await last.evaluate(()=>room),'Quick Match split rooms');
 await host.waitForFunction(()=>!$('start').disabled&&!pending&&!guest&&ready&&bg.naturalWidth&&clients.size===1&&grid[1],null,{polling:50});
-await host.evaluate(()=>$('start').click());await Promise.all([host,last].map(p=>p.waitForFunction(()=>active)));
+await host.evaluate(()=>$('start').click());await Promise.all([host,last].map(p=>p.waitForFunction(()=>active,null,{polling:50}).catch(async e=>{
+ console.error('Quick launch',await p.evaluate(()=>[active,!!arming,guest,connected,!!peer,$('status').textContent]));throw e
+})));
 await last.evaluate(()=>{window.dropped=up;up.close()});
 await last.waitForFunction(()=>active&&up&&up!==window.dropped&&up.open&&me===1&&!W.k[1].bot);
 await host.waitForFunction(()=>clients.size===1&&grid[1]&&!W.k[1].bot);
