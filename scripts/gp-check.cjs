@@ -245,6 +245,23 @@ for(let id=0;id<12;id++){
      const a=path[i],b=path[i+1],p=offset(a,12*a.width*ratio*c.side),q=offset(b,12*b.width*ratio*c.side);
      assert(!enterPath({...p,h:angle(p,q),v:MAX,q:i},i),'main lane captured by '+c.name);
    }
+   // The shared pavement must stay level over the full overlap, even on banked turns.
+   let separated=false;
+   for(const p of c.pts){
+     let shared=false;
+     for(let i=c.start;i<c.end;i++){
+       const a=path[i],b=path[i+1];
+       for(const side of [-1,-.5,0,.5,1]){
+         const sample=roadSample(offset(p,p.roadHalf*side),a,b);
+         if(!sample||Math.abs(sample.lane)>13*(a.width+(b.width-a.width)*sample.u))continue;
+         shared=true;
+         const surface=(a.y||0)*(1-sample.u)+(b.y||0)*sample.u+sample.lane*Math.tan((a.bank||0)+sample.u*wrap((b.bank||0)-(a.bank||0)));
+         assert(Math.abs(p.y-surface)<.02,'uneven split '+id+' '+c.name+' '+(p.y-surface))
+       }
+     }
+     if(!shared)separated=true
+   }
+   assert(separated,'overlapping alternate road '+c.name);
    let prev=-Infinity;
    for(let j=0;j<c.pts.length;j++){
      const progress=raceProgress({cutIndex:index,cutBase:N+c.start,cutT:j});
@@ -374,7 +391,8 @@ function verifyContact(k){
      samples.push([k.x+X*cos(h)+Z*sin(h),y+Y,k.z+Z*cos(h)-X*sin(h)])
    }
    let nearest=Infinity;
-   for(let i=k.q-1;i<=k.q+1;i++)for(const face of contactDeck.get(trackIndex(i))||[]){
+   const onBranch=k.cutT!=null,segmentId=onBranch?Math.floor(k.cutT):k.q;
+   for(let i=segmentId-1;i<=segmentId+1;i++)for(const face of contactDeck.get(onBranch?'b'+k.cutIndex+'/'+i:trackIndex(i))||[]){
      if(k.x<face.x0-3||k.x>face.x1+3||k.z<face.z0-3||k.z>face.z1+3||y<face.y0-3||y>face.y1+3)continue;
      const pts=face.points;
      for(let j=1;j<3;j++){
@@ -388,7 +406,8 @@ function verifyContact(k){
          const d=[pt[0]-A[0],pt[1]-A[1],pt[2]-A[2]],du=dot(d,u),dv=dot(d,v);
          const l=(vv*du-uv*dv)/(len*len),m=(uu*dv-uv*du)/(len*len);
          if(l<0||m<0||l+m>1)continue;
-         const gap=dot(d,normal)/len;
+         // Left-side curb strips can wind in reverse. Split roads are upright.
+         const gap=dot(d,normal)/len*(onBranch&&normal[1]<0?-1:1);
          nearest=Math.min(nearest,gap)
        }
      }
@@ -400,6 +419,17 @@ function verifyContact(k){
 }
 for(let id=0;id<12;id++){
  begin(id,false,2);build();
+ for(const [index,c] of shortcuts.entries()){
+   for(const j of [0,1,70,71]){
+     const a=c.pts[j],b=c.pts[j+1];
+     const p={x:(a.x+b.x)/2,z:(a.z+b.z)/2,h:a.h+.5*wrap(b.h-a.h)};
+     for(const lane of [-.5,0,.5]){
+       const k={...W.k[0],...offset(p,a.roadHalf*lane),h:p.h,c:(id+j+index)%8,
+          q:j<2?c.start:c.end-1,cutIndex:index,cutBase:c.start,cutT:j+.5};
+       verifyContact(k)
+     }
+   }
+ }
  for(const kind of ['loop','screw']){
    let i=path.findIndex(p=>p.type===kind),j=i;
    while(path[j].type===kind)j++;
