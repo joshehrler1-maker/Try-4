@@ -1644,9 +1644,10 @@ function giantSite(stage){
    for(const n of [11,7,4,2,0]){
      const p=path[trackIndex(stage.first-n)];
      const a=angle(p,o),delta=wrap(a-p.h),side=n?wrap(a-angle(p,gate)):delta;
+     if(n===4||n===7){const returning=path[stage.end-6];cost+=Math.max(0,.36-Math.abs(wrap(a-angle(p,returning))))*9}
      cost+=Math.abs(Math.abs(delta)-.31)+Math.max(0,.31-Math.abs(side))*1.8+Math.max(0,Math.abs(delta)-.49)*2
    }
-   if(cost<score&&roadRoom(o,123)){best={...o,y:89};score=cost}
+   if(Math.hypot(r,d)<389&&cost<score&&roadRoom(o,123)){best={...o,y:89};score=cost}
  }
  return best
 }
@@ -4354,8 +4355,14 @@ const speed=lim(k.v/MAX,0,1),subdued=calm()||!!photo,intro=subdued?0:lim((-W.tim
  // Frame the giant beneath the controls while the chassis stays anchored.
  const approach=loopStage?loopStage.first-trackIndex(k.q):99;
  const liftView=approach>0&&approach<17&&!k.air&&!photo&&!replay&&k.cutT==null?
-   .165*Math.min(1,(17-approach)/6,approach/3):0;
- let own=poseRoad(k),desired=(k.air?-.105:own.pitch)+g*cos(own.pitch)+liftView;camPitch+=wrap(desired-camPitch)*(1-Math.exp(-dt*(segment(k).a.type==="loop"?29:11)));let pitch=wrap(photo?-.09:camPitch*(1-travel)-travel*.78),co=cos(pitch),si=sin(pitch),roll=bankOf(k),side=-high*sin(roll);high*=cos(roll);let behind=back*co+high*si;gl.uniform2f(u.horizon,cos(roll),sin(roll));
+   Math.min(1,(17-approach)/6,approach/3):0;
+ let own=poseRoad(k),desired=(k.air?-.105:own.pitch)+g*cos(own.pitch);
+ if(liftView&&loopStage.site){
+   const a=loopStage.site;
+   const frame=Math.atan2(a.y+height(a.x,a.z)+54-height(k.x,k.z),Math.max(1,dist(k,a)))-.153;
+   desired+=liftView*lim(frame-desired,0,.265)
+ }
+ camPitch+=wrap(desired-camPitch)*(1-Math.exp(-dt*(segment(k).a.type==="loop"?29:11)));let pitch=wrap(photo?-.09:camPitch*(1-travel)-travel*.78),co=cos(pitch),si=sin(pitch),roll=bankOf(k),side=-high*sin(roll);high*=cos(roll);let behind=back*co+high*si;gl.uniform2f(u.horizon,cos(roll),sin(roll));
  const targetY=height(k.x,k.z)+own.y+(photo?hopHeight(k):0);
  fxCamera={x:k.x-sn*behind+cs*side,y:targetY+high*co-back*si,z:k.z-cs*behind-sn*side,sn,cs,si,co,F,roll};
  gl.uniform3f(u.eye,fxCamera.x,fxCamera.y,fxCamera.z);gl.uniform4f(u.cam,cs,sn,si,co);gl.uniform2f(u.lens,2*F/w,2*F/h);
