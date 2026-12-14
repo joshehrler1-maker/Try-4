@@ -1676,7 +1676,7 @@ function guardLoop(){
  const shot=W.volley;
  if(shot&&shot.result==null){
    const target=W.k[shot.slot];
-   if(!target||target.fall||target.end!=null||W.time-shot.time>4){
+   if(!target||target.fall||target.end!=null||W.time-shot.time>4||target.railT==null&&front<shot.q){
      W.volley={...shot,result:'Miss',impact:W.time};
    }else if(front>=shot.q){
      let result=target===leader?'Dodged':'Miss';
@@ -1984,7 +1984,7 @@ function step(dt,inputs){
  for(let k of W.k)for(let j=k.slot+1;j<W.k.length;j++){let b=W.k[j],d=dist(k,b);if(k.end==null&&b.end==null&&!k.fall&&!b.fall&&d>0&&d<2.8&&Math.abs(poseRoad(k).y-poseRoad(b).y)<2.5){let v=(2.8-d)*.5/d,x=(k.x-b.x)*v,z=(k.z-b.z)*v;k.x+=x;k.z+=z;b.x-=x;b.z-=z}}
  // Resolve kart-to-kart pushes and segment changes before the next snapshot.
  if(!W.bowl)for(let k of W.k)roadEdge(k,trackIndex(k.q));
- for(let s of W.shots){s.life-=dt;if(s.i===3){let a=W.k.filter(k=>k.slot!==s.owner&&k.end==null).sort((a,b)=>dist(a,s)-dist(b,s))[0];if(a)s.h+=lim(wrap(angle(s,a)-s.h),-3*dt,3*dt)}if(s.i!==4){s.x+=sin(s.h)*(W.bowl?68:MAX+42)*dt;s.z+=cos(s.h)*(W.bowl?68:148)*dt}if(W.bowl&&islands.some(a=>dist(a,s)<5))s.life=0;for(let k of W.k)if(s.life>0&&k.slot!==s.owner&&k.end==null&&!k.fall&&dist(k,s)<3.2&&poseRoad(k).y<3){hit(k,s.owner,s.i);s.life=0}}
+ for(let s of W.shots){s.life-=dt;if(s.i===3){let a=W.k.filter(k=>k.slot!==s.owner&&k.end==null).sort((a,b)=>dist(a,s)-dist(b,s))[0];if(a)s.h+=lim(wrap(angle(s,a)-s.h),-3*dt,3*dt)}if(s.i!==4){const travel=(W.bowl?68:MAX+42)*dt;s.x+=sin(s.h)*travel;s.z+=cos(s.h)*travel}if(W.bowl&&islands.some(a=>dist(a,s)<5))s.life=0;for(let k of W.k)if(s.life>0&&k.slot!==s.owner&&k.end==null&&!k.fall&&dist(k,s)<3.2&&poseRoad(k).y<3){hit(k,s.owner,s.i);s.life=0}}
  W.shots=W.shots.filter(s=>s.life>0);
  guardLoop();
  checkPasses();
@@ -2152,11 +2152,12 @@ function expression(a,world,stillFrame=false){
 }
 
 // Fetch only the selected family of four, shared by the menu and course.
-const giants=new Map(),giantLoads=new Map();
+const giants=new Map(),giantLoads=new Map(),giantRetries=new Map();
 function loadGiant(id){
  if(id<0||id>=12)return;
  const family=id>>2;
  if(!giantLoads.has(family)){
+   if(performance.now()<(giantRetries.get(family)?.until||0))return;
    const job=fetch('assets/gp-giants/atlas-'+family+'.txt').then(r=>{
      if(!r.ok)throw Error('Guardian art unavailable');
      return r.text()
@@ -2169,9 +2170,15 @@ function loadGiant(id){
        g.drawImage(img,x+1,y+1,tile.width,tile.height,0,0,tile.width,tile.height);
        giants.set(n,tile)
      }
+     giantRetries.delete(family);
      const crest=$('loopCrest');
      if(crest&&giants.has(+crest.dataset.giant))paintCrest(crest,+crest.dataset.giant)
-   }).catch(()=>giantLoads.delete(family));
+   }).catch(()=>{
+     // A missing atlas must not trigger another download on every frame.
+     const delay=Math.min(30000,(giantRetries.get(family)?.delay||500)*2);
+     giantRetries.set(family,{delay,until:performance.now()+delay});
+     giantLoads.delete(family)
+   });
    giantLoads.set(family,job)
  }
  return giantLoads.get(family)
@@ -2185,7 +2192,7 @@ function paintCrest(crest,id){
 const race3D=(()=>{let skyPass=null;
 let texture,uploaded=false,liveryMap,liveryReady=false;let canvas=document.createElement('canvas'),gl,program,u={},buffers=[],road,models=new Map(),lastPath,heading,camPitch=0,time=0,scale=1,avg=16,dead=false,mesh=[],frameCount=0;
 canvas.style.cssText='position:absolute;inset:0;width:100%;height:100%;pointer-events:none';canvas.id='gp-depth';cv.before(canvas);cv.style.position='relative';
-canvas.onwebglcontextlost=e=>{e.preventDefault();dead=true;canvas.hidden=true};canvas.onwebglcontextrestored=()=>{skyPass=null;gl=null;dead=false;lastPath=null;buffers=[];models.clear()};
+canvas.onwebglcontextlost=e=>{e.preventDefault();dead=true;canvas.hidden=true};canvas.onwebglcontextrestored=()=>{skyPass=null;titanMap=titanSource=null;gl=null;dead=false;lastPath=null;buffers=[];models.clear()};
 const paints=['#de2945','#8653ed','#19cade','#ffac27','#4489ed','#f45b98','#c75e2e','#555179'],fur=['#f99b43','#eeeafa','#453d54','#f6cd95','#9aaabd','#dfc19a','#efab55','#343449'],gold='#ffe193',dark='#252339',silver='#bee1f3',white='#fff4df',aqua='#52fff4';
 // One 2048² mipmapped texture shared by the field. Separate each row into vehicle, driver and tail regions.
 let painted=false,legacyPreview=false;
@@ -2214,7 +2221,7 @@ function bindPaint(){
 }
 function init(){
  painted=false;
- gl=canvas.getContext('webgl',{antialias:true,alpha:true,powerPreference:'high-performance'});if(!gl)throw Error('WebGL unavailable');
+ gl=canvas.getContext('webgl',{antialias:true,alpha:true,powerPreference:'high-performance'});if(!gl)return;
  program=gl.createProgram();
  for(let [type,src] of [[gl.VERTEX_SHADER,`
  attribute vec3 pos,norm,col;uniform vec3 eye,origin;uniform vec4 rot,cam;uniform vec2 lens;uniform float roll;uniform vec2 horizon;
@@ -4397,7 +4404,7 @@ function drawSentinel(k,model,t){
  const stage=loopStage;
  if(!stage||W.bowl||!stage.site||dist(k,stage.site)>1170)return;
  const {x,z,size:H,face}=stage.site,id=W.id,ink=sentinels[id][1],shot=W.volley;
- const age=shot?W.time-shot.time:99,casting=shot&&shot.result==null&&age>=0;
+ const age=shot&&shot.result!=='Miss'?W.time-shot.time:99,casting=shot&&shot.result==null&&age>=0;
  const y=stage.site.y+height(x,z);
  const art=giants.get(id),bearing=shot?.bearing??face;
  const rig=giantPose(id,stage,age,bearing);
@@ -4430,7 +4437,7 @@ function drawSentinel(k,model,t){
    const kind='guardian-'+id;
    place(model(kind,()=>GPScenery.geometry(kind,{block,orb,quad})),x,y,z,face)
  }
- if(!shot||age<0)return;
+ if(!shot||age<0||shot.result==='Miss')return;
  const mark=loopMark(shot.q,shot.lane);
  const tx=mark.x-sin(mark.h)*sin(mark.pitch)*1.6,ty=mark.y+cos(mark.pitch)*1.6,tz=mark.z-cos(mark.h)*sin(mark.pitch)*1.6;
  if(!casting){
@@ -4552,7 +4559,10 @@ function impactCrown(model,id,ink,p,dt,moving){
  }
 }
 function render(k,w,h){if(dead)return false;try{
- if(!gl)init();
+ if(!gl){
+   init();
+   if(!gl){dead=true;canvas.hidden=true;return false}
+ }
  bindPaint();
  if(!liveryReady&&ready){
    gl.activeTexture(gl.TEXTURE1);gl.bindTexture(gl.TEXTURE_2D,liveryMap);
@@ -4779,7 +4789,7 @@ render.sceneryTile=(kind,heading,roll)=>{
  mesh=[];const result={tile,x:left-1/scale,y:top-1/scale,w:tile.width/scale,h:tile.height/scale};
  if(sceneryTiles.size>=120)sceneryTiles.delete(sceneryTiles.keys().next().value);sceneryTiles.set(key,result);return result;
 };
-render.studio=(out,ch,yaw,driver=-1)=>{frustum=null;try{if(!gl)init();if(gl.isContextLost())return false;let w=out.width,h=out.height;if(canvas.width!==w||canvas.height!==h){canvas.width=w;canvas.height=h}gl.useProgram(program);gl.viewport(0,0,w,h);gl.clearColor(0,0,0,0);gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT);gl.uniform3f(u.keyLight,-.45,.85,-.3);gl.uniform3f(u.gradeColor,1,1,1);gl.uniform1f(u.reflectionPower,0);gl.uniform1f(u.airlight,0);gl.uniform2f(u.bodyTilt,0,0);gl.uniform3f(u.eye,0,driver<0?3.2:ch===4?3.76:3.59,-7);gl.uniform4f(u.cam,1,0,-.29,.957);gl.uniform2f(u.horizon,1,0);let f=Math.min(h*(driver<0?2.08:ch===4?1.63:1.81),w*1.42);gl.uniform2f(u.lens,2*f/w,2*f/h);bindPaint();let key='studio'+painted+driver+'/'+ch+tour.paint+!!tour.special+kitKey(ch);if(!models.has(key))models.set(key,make(()=>kart(driver,ch,false,false,true)));// A display stand has a level contact plane. Never inherit a race pose.
+render.studio=(out,ch,yaw,driver=-1)=>{frustum=null;try{if(dead)return false;if(!gl)init();if(!gl||gl.isContextLost())return false;let w=out.width,h=out.height;if(canvas.width!==w||canvas.height!==h){canvas.width=w;canvas.height=h}gl.useProgram(program);gl.viewport(0,0,w,h);gl.clearColor(0,0,0,0);gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT);gl.uniform3f(u.keyLight,-.45,.85,-.3);gl.uniform3f(u.gradeColor,1,1,1);gl.uniform1f(u.reflectionPower,0);gl.uniform1f(u.airlight,0);gl.uniform2f(u.bodyTilt,0,0);gl.uniform3f(u.eye,0,driver<0?3.2:ch===4?3.76:3.59,-7);gl.uniform4f(u.cam,1,0,-.29,.957);gl.uniform2f(u.horizon,1,0);let f=Math.min(h*(driver<0?2.08:ch===4?1.63:1.81),w*1.42);gl.uniform2f(u.lens,2*f/w,2*f/h);bindPaint();let key='studio'+painted+driver+'/'+ch+tour.paint+!!tour.special+kitKey(ch);if(!models.has(key))models.set(key,make(()=>kart(driver,ch,false,false,true)));// A display stand has a level contact plane. Never inherit a race pose.
 gl.uniform4f(u.contactFrame,1,0,1,0);gl.uniform4f(u.ride,0,0,0,0);
 gl.uniform4f(u.axles,0,0,0,ch===4?.48:0);gl.uniform3f(u.rigging,0,0,0);
 gl.uniform3f(u.climate,0,0,0);gl.uniform4f(u.acting,0,0,0,0);gl.uniform4f(u.mood,0,0,0,0);gl.uniform4f(u.cabin,0,0,0,0);gl.uniform4f(u.motion,.001,0,0,0);place(models.get(key),0,0,0,yaw);gl.uniform4f(u.motion,0,0,0,0);out.getContext('2d').drawImage(canvas,0,0);return true}catch{return false}};return render})();
@@ -5071,7 +5081,7 @@ function sentinelHUD(k,w,h){
  ctx.drawImage(tile,-tile.width*f/2,-tile.height*f/2,tile.width*f,tile.height*f);
  ctx.restore();
  if(live){
-   const a=TAU*(s.q-lap*N-first)/(end-first),u=lim(age/s.flight,0,1);
+   const a=TAU*(s.q-lap*N-first)/(end-first),u=lim((age-.335)/(s.flight-.335),0,1);
    const dx=r*sin(a),dy=r*cos(a);
    ctx.strokeStyle=ink;ctx.beginPath();ctx.moveTo(x,y);
    for(let j=1;j<=8;j++){
@@ -5090,7 +5100,8 @@ function sentinelHUD(k,w,h){
  if(!W.trial)label(impact<.8&&mine?s.result.toUpperCase():attack+'  '+(s?.count||0)+'/3',y+r+15,ink);
  if(live&&mine){
    const lane=k.lane||0,danger=Math.abs(lane-s.lane)<2.65;
-   const width=Math.min(210,w*.31),cx=w*.5,cy=h*.455,unit=width/26;
+   const width=Math.min(210,w*.31),cx=w*.5,cy=h*.455;
+   const unit=width/(2*Math.max(13,Math.abs(s.lane)+2.65,Math.abs(lane)+.7));
    ctx.fillStyle='#061127dd';ctx.fillRect(cx-width/2,cy-5,width,10);
    ctx.fillStyle='#ff525b';ctx.fillRect(cx+(s.lane-2.65)*unit,cy-5,5.3*unit,10);
    disk(cx+lane*unit,cy,5,'white');
@@ -5099,7 +5110,7 @@ function sentinelHUD(k,w,h){
    const msg=danger?(s.lane>0?'◀  DODGE':'DODGE  ▶'):'CLEAR';
    ctx.strokeText(msg,cx,cy-12);ctx.fillText(msg,cx,cy-12)
  }
- if(s&&(live||impact<.44)&&Math.abs(k.q-s.q)<16){
+ if(s&&s.result!=='Miss'&&(live||impact<.44)&&Math.abs(k.q-s.q)<16){
    const m=loopMark(s.q,s.lane);
    const pt=screenPoint(fxCamera,w,h,90,m,fxCamera.flat?0:m.y-height(m.x,m.z)+.25*cos(m.pitch));
    if(pt){
@@ -5360,7 +5371,7 @@ function playFilm(now){
 const val=id=>$(id).selectedIndex,choice=()=>({d:val('driver'),c:val('car')});
 function garage(){let c=$('garage').getContext('2d');c.clearRect(0,0,160,140);sprite(c,val('driver'),val('car'),80,138,145);$('info').textContent=cars[val('car')]+' · '+Math.round((val('eventMode')===2?37+val('car')*.65:cruise(val('car')))/MPH)+' mph · '+handling[val('car')].feel;$('track').disabled=val('eventMode')===2}
 $('driver').onchange=garage;$('car').onchange=$('eventMode').onchange=garage;garage();
-let active=false,keys=new Set(),touch=new Map(),peer=null,up=null,clients=new Map(),inputs=[],stamp=[],guest=false,room='',seq=0,lastNet=0,pending=false,connected=false,lastSnap=0,old=null;
+let active=false,keys=new Set(),touch=new Map(),peer=null,up=null,clients=new Map(),inputs=[],stamp=[],guest=false,room='',seq=0,lastNet=0,pending=false,connected=false,reclaiming=false,lastSnap=0,old=null;
 const wheel=$('wheel'),buttons=[...document.querySelectorAll('[data-k]')];
 let pointer=null,analog=0,reach=40,mid=0,displayed=null,queued=0,padHeld=false,pausedInput=false;
 function pulse(){if(active&&W.time>=0)queued=performance.now()+240}
@@ -5393,9 +5404,9 @@ function input(){
 function show(v){if(!v){cancelAnimationFrame(castFrame);castFrame=requestAnimationFrame(drawCast)}if(photo)leavePhoto();$('speedPod').hidden=true;paused=false;$('gpBreak').hidden=true;$('gpPause').hidden=!!peer;$('gpTiming').hidden=true;if(active!==v){clear();active=v;pitMixer.state(v);if(!v)musicStop()}$('play').hidden=!v;$('menu').hidden=v;if(v&&panel!=='setup')openPanel('setup',false);}
 const say=s=>$('status').textContent=s,send=(c,m)=>{if(c?.open&&(c.dataChannel?.bufferedAmount||0)<64000)c.send(m)},all=m=>clients.forEach((i,c)=>send(c,m));
 function lobby(){say((quickRoom?'Quick match':'Room '+room)+' · '+grid.filter(Boolean).length+' drivers · remaining seats use bots')}
-function exit(reason){cancelOpening();if(active)pitMixer.raceSound(false);endFilm();seq++;let p=peer;peer=null;clients.clear();up=null;guest=pending=connected=false;grid=[];inputs=[];me=0;old=null;show(false);p?.destroy();say(reason);$('start').disabled=false;$('driver').disabled=$('car').disabled=false}
+function exit(reason){cancelOpening();if(active)pitMixer.raceSound(false);endFilm();seq++;let p=peer;peer=null;clients.clear();up=null;guest=pending=connected=reclaiming=false;grid=[];inputs=[];me=0;old=null;show(false);p?.destroy();say(reason);$('start').disabled=false;$('driver').disabled=$('car').disabled=false}
 $('leave').onclick=$('quit').onclick=()=>exit('Event closed');
-function launch(){if(!settings.bowl)loadGiant(settings.id+round);endFilm();acc=0;prior=null;gridFrame=true;begin(settings.id+round,settings.bowl,settings.level);W.trial=!!settings.trial;if(W.trial){W.k.length=1;boxes=[];W.cool=[]}resetTiming();const entering=!active;show(true);if(entering)raceAudio();else{pitMixer.startGrid();score();if(playing>=0)pitMixer.gridIntro();warmCup()}lastNet=0}
+function launch(){inputs=[];stamp=[];if(!settings.bowl)loadGiant(settings.id+round);endFilm();acc=0;prior=null;gridFrame=true;begin(settings.id+round,settings.bowl,settings.level);W.trial=!!settings.trial;if(W.trial){W.k.length=1;boxes=[];W.cool=[]}resetTiming();const entering=!active;show(true);if(entering)raceAudio();else{pitMixer.startGrid();score();if(playing>=0)pitMixer.gridIntro();warmCup()}lastNet=0}
 $('start').onclick=()=>{if(active||arming||mode>=2&&!peer)return;if(guest||pending||!ready||!bg.naturalWidth){say('Waiting for artwork or room');return}let format=val('eventMode'),id=val('track');grid[0]=choice();settings={trial:mode===0&&format===3,id:format===1?id-id%4:id,bowl:format===2,cup:format===1,level:val('level')};points=Array(12).fill(0);round=0;startWithAudio()};
 function result(str){show(false);pitMixer.finish();$('heading').textContent='Standings';$('result').textContent=str;openPanel('setup',false);roomButtons()}
 function finish(){let sorted=order();sorted.forEach((k,i)=>points[k.slot]+=12-i);if(settings.cup&&round<3){round++;launch();return}
@@ -5405,7 +5416,7 @@ const slotOK=x=>Number.isInteger(x)&&x>=0&&x<12;
 function usableFrame(m){
  const finite=v=>Number.isFinite(v)&&Math.abs(v)<1e7;
  return Array.isArray(m.k)&&m.k.length===12&&slotOK(m.id)&&typeof m.bowl==='boolean'&&!m.trial&&finite(m.time)
- &&(!m.volley||slotOK(m.volley.slot)&&[m.volley.time,m.volley.flight,m.volley.lane,m.volley.q,m.volley.lap,m.volley.count,m.volley.bearing??0,m.volley.elevation??0].every(finite)&&m.volley.flight>0&&(!m.volley.result||['Miss','Hit','Blocked','Dodged'].includes(m.volley.result)&&finite(m.volley.impact)))
+ &&(!m.volley||slotOK(m.volley.slot)&&[m.volley.time,m.volley.flight,m.volley.lane,m.volley.q,m.volley.lap,m.volley.count,m.volley.bearing??0,m.volley.elevation??0].every(finite)&&m.volley.flight>.335&&(!m.volley.result||['Miss','Hit','Blocked','Dodged'].includes(m.volley.result)&&finite(m.volley.impact)))
  &&Array.isArray(m.shots)&&m.shots.length<=160&&m.shots.every(s=>s&&[s.x,s.z,s.h].every(finite)&&slotOK(s.i)&&slotOK(s.owner))
  &&Array.isArray(m.cool)&&m.cool.length<=4096&&m.cool.every(finite)
  &&(!m.fx||Array.isArray(m.fx)&&m.fx.length<=32&&m.fx.every(f=>Array.isArray(f)&&f.length===6&&slotOK(f[4])&&slotOK(f[5])&&typeof f[2]==='string'&&[f[0],f[1],f[3]].every(finite)))
@@ -5446,7 +5457,7 @@ async function network(join,pool=-1,attempt=0){
    if(!join&&!pending&&!local.destroyed)return;
    if(quick&&join&&!connected&&err.type==='peer-unavailable'){exit('Creating a lobby');network(false,pool,attempt);return}
    if(quick&&!join&&err.type==='unavailable-id'){if(attempt>=3)return retry(true);exit('Found a lobby');network(true,pool,attempt+1);return}
-   if(!connected||!active)retry()
+   if(!connected)retry()
  });
  local.on('disconnected',()=>{if(live()&&!pending&&!local.destroyed)try{local.reconnect()}catch{fail()}});
  local.on('connection',c=>{
@@ -5455,10 +5466,10 @@ async function network(join,pool=-1,attempt=0){
    const reserved=seats.get(key);
    // A returning driver's new channel may open before the old close reaches the host.
    // Replace only that same peer's reserved channel; ignore its late close notification.
-   if(active&&reserved!=null){
+   if(reserved!=null){
      for(const [oldLink,slot] of clients){
        if(slot!==reserved||oldLink.peer!==c.peer||oldLink.metadata?.ticket!==key)continue;
-       clients.delete(oldLink);grid[slot]=null;inputs[slot]=null;W.k[slot].bot=true;
+       clients.delete(oldLink);grid[slot]=null;inputs[slot]=null;if(active)W.k[slot].bot=true;
        oldLink.close()
      }
    }
@@ -5495,18 +5506,18 @@ async function network(join,pool=-1,attempt=0){
      if(quick&&!connected){
        setTimeout(()=>{if(live()&&!connected)retry()},400);return
      }
-     if(!active||!connected)return retry();
+     if(!connected)return retry();
      if(++attempts>3)return fail();
-     say('Reconnecting…');setTimeout(connectSeat,650*attempts)
+     reclaiming=true;say('Reconnecting…');setTimeout(connectSeat,650*attempts)
    }
-   if(connected)setTimeout(()=>{if(live()&&up===link&&attempts&&active){lost();link.close()}},3200);
+   if(connected)setTimeout(()=>{if(live()&&up===link&&attempts){lost();link.close()}},3200);
    link.on('open',()=>send(link,choice()));link.on('error',lost);link.on('close',lost);
    link.on('data',m=>{
      if(!live()||up!==link||!m)return;
      if(!active&&!musicOn&&wantMusic&&Number.isInteger(m.soundtrack)&&m.soundtrack>=0&&m.soundtrack<=12)prepareSong(m.soundtrack);
      if(m.busy){if(!connected){retry(true);return}lost();link.close();return}
-     if(slotOK(m.slot)&&m.slot>0&&(!connected||me===m.slot)){
-       me=m.slot;pending=false;connected=true;attempts=0;lastSnap=performance.now();$('driver').disabled=$('car').disabled=true;say('Seat #'+(me+1)+' · waiting for host');return
+     if(slotOK(m.slot)&&m.slot>0&&(!active||!connected||me===m.slot)){
+       me=m.slot;pending=reclaiming=false;connected=true;attempts=0;lastSnap=performance.now();$('driver').disabled=$('car').disabled=true;say('Seat #'+(me+1)+' · waiting for host');return
      }
      if(!connected)return;
      if(typeof m.result==='string'){
@@ -5517,7 +5528,7 @@ async function network(join,pool=-1,attempt=0){
      }
      if(!usableFrame(m))return;
      const entering=!active,changed=entering||m.id!==W.id||m.bowl!==W.bowl;
-     if(changed){mode=m.bowl?3:2;configure(false);circuit(m.id,m.bowl);show(true);old=null}else old=W;
+     if(changed){if(!m.bowl)loadGiant(m.id);mode=m.bowl?3:2;configure(false);circuit(m.id,m.bowl);show(true);old=null}else old=W;
      W=m;if(changed){resetTiming();if(entering)raceAudio();else{score();if(playing>=0)pitMixer.gridIntro()}}watchLap();lastSnap=performance.now()
    })
  }
@@ -5758,9 +5769,9 @@ function frame(now){requestAnimationFrame(frame);let elapsed=Math.max(0,(now-pre
  // Use host wall time for the stationary intro and lights, even on slow renderers.
  if(W.time<0){const waiting=Math.min(elapsed,-W.time);step(waiting,inputs);dt=Math.min(.12,elapsed-waiting)}
  acc+=dt;while(acc>=1/60){prior={path,k:W.k.map(a=>({x:a.x,z:a.z,h:a.h,q:a.q,railT:a.railT,lane:a.lane,fall:a.fall}))};step(1/60,inputs);watchLap();queued=0;acc-=1/60}if(W.time>=0&&recordFinish(now))return;if(W.done){finish();return}}
- if(now-lastNet>=(guest?30:48)){lastNet=now;if(guest){if(up?.open&&(up.dataChannel?.bufferedAmount||0)<64000){send(up,drive);queued=0}}else if(clients.size)all(JSON.parse(JSON.stringify(W,(k,v)=>typeof v==='number'?Math.round(v*1000)/1000:v)))}
- if(guest&&now-lastSnap>12000){exit('Host stopped responding');return}
- let from=guest?old:prior?.path===path?prior:null;if(from){let next=W,u=guest?lim((now-lastSnap)/54,0,1):acc*60;W={...next,k:next.k.map((a,i)=>{let b=from.k[i];return tweenKart(b,a,u)})};draw();W=next}else draw()}
+ if(now-lastNet>=(guest?30:48)){lastNet=now;if(guest){if(up?.open&&!reclaiming&&(up.dataChannel?.bufferedAmount||0)<64000){send(up,drive);queued=0}}else if(clients.size)all(JSON.parse(JSON.stringify(W,(k,v)=>typeof v==='number'?Math.round(v*1000)/1000:v)))}
+ if(guest&&now-lastSnap>12000&&elapsed<1){exit('Host stopped responding');return}
+ let from=guest?old:prior?.path===path?prior:null;if(from){let next=W,u=guest?lim((now-lastSnap)/54,0,1):acc*60;W={...next,k:next.k.map((a,i)=>{let b=from.k[i];return tweenKart(b,a,u)})};try{draw()}finally{W=next}}else draw()}
 requestAnimationFrame(frame);
 
 // Patch layers: material, onset, decay length, initial and final frequency, level.
