@@ -2366,7 +2366,7 @@ void main(){
  }
  vec3 rel=origin+turn(point)-driver.xyz;
  roadLocal=vec3(rel.x*cos(driver.w)-rel.z*sin(driver.w),rel.y,rel.x*sin(driver.w)+rel.z*cos(driver.w));
- facade=vec3(abs(norm.x)>3.?pos.z:pos.x,pos.y,(col.b>=0.&&max(abs(normal.x),abs(normal.z))>3.)?1.:0.);tex=col;vec3 p=origin+turn(point)-eye;if(col.b== -1.||col.b== -3.||col.b< -8.8)p+=vec3(cam.x*norm.x,norm.y,-cam.y*norm.x);float fw=p.z*cam.x+p.x*cam.y;float z=fw*cam.w+p.y*cam.z;depth=z;vec2 v=vec2(p.x*cam.x-p.z*cam.y,p.y*cam.w-cam.z*fw);gl_Position=vec4(dot(v,horizon)*lens.x,(v.y*horizon.x-v.x*horizon.y)*lens.y+.19*z,1.00044*z-.55,z);
+ facade=vec3(abs(norm.x)>3.?pos.z:pos.x,pos.y,(col.b>=0.&&max(abs(normal.x),abs(normal.z))>3.)?1.:0.);tex=col;vec3 p=origin+turn(point)-eye;if(col.b== -1.||col.b== -3.||col.b< -8.8)p+=vec3(cam.x*norm.x,norm.y,-cam.y*norm.x);float fw=p.z*cam.x+p.x*cam.y;float z=fw*cam.w+p.y*cam.z;depth=z;vec2 v=vec2(p.x*cam.x-p.z*cam.y,p.y*cam.w-cam.z*fw);gl_Position=vec4(dot(v,horizon)*lens.x,(v.y*horizon.x-v.x*horizon.y)*lens.y+.19*z,1.00010*z-.55,z); // 5.5 km far plane, shared by scenery and guardians.
  vec3 n=normalize(turn(normal)),sun=normalize(keyLight),sight=normalize(-p);
  mirrorRay=vec3(0.);
   if(motion.x>0.&&col.b>=0.&&point.y<1.65+axles.w)mirrorRay=reflect(-sight,n);
@@ -4402,10 +4402,12 @@ function challenge(stage,id,t){
 }
 function drawSentinel(k,model,t){
  const stage=loopStage;
- if(!stage||W.bowl||!stage.site||dist(k,stage.site)>1170)return;
+ if(!stage||W.bowl||!stage.site)return;
  const {x,z,size:H,face}=stage.site,id=W.id,ink=sentinels[id][1],shot=W.volley;
  const age=shot&&shot.result!=='Miss'?W.time-shot.time:99,casting=shot&&shot.result==null&&age>=0;
  const y=stage.site.y+height(x,z);
+ // Cull the whole aura only when it is off camera. A throw can still cross the view.
+ if(!casting&&(!shot||W.time-shot.impact>1.12)&&frustum&&outside(x,y,z,H*1.05))return;
  const art=giants.get(id),bearing=shot?.bearing??face;
  const rig=giantPose(id,stage,age,bearing);
  const gesture=challenge(stage,id,t);
@@ -5234,6 +5236,18 @@ function draw(){
    const depth=[1,3,6,12,24,48,96,180,320];
    const row=z=>({x:k.x+sn*(z-back),z:k.z+cs*(z-back),h:head,width:z*(w/(2*F)+.05),floorMetres:0});
    for(let i=1;i<depth.length;i++)floorStrip(row(depth[i-1]),row(depth[i]),-1,1,false,true);
+ }
+ // In the canvas renderer the guardian sits above the ground, behind the road and props.
+ if(!W.bowl&&loopStage?.site){
+   const site=loopStage.site,v=local(site);
+   if(v.z>3){
+     const [x,base,scale]=project(v),size=scale*site.size;
+     if(x+size*.56>0&&x-size*.56<w){
+       if(!giantLoads.has(id>>2))loadGiant(id);
+       const art=giantTile(id),width=size*art.width/art.height;
+       ctx.drawImage(art,x-width*.5,base-size,width,size)
+     }
+   }
  }
  let objects=[];function add(a,type,o){let v=local(a);if(v.z>3&&v.z<250)objects.push({v,type,o})}
  for(let i=0;i<N;i++){let a=path[i],b=path[(i+1)%N],v=local(a);if(v.z< -28||v.z>260)continue;if(!W.bowl){const [surface,shoulder,curb]=roadFinishes[id];if(!a.type)for(const side of [-1,1])strip(a,b,side*13.4,side*15.8,surroundings[id][3]);strip(a,b,-13.4,13.4,surface);for(const side of [-1,1])if(!((a.junction||0)&(side<0?1:2)))strip(a,b,side*12,side*13.4,i%2?'#fbebca':curb);strip(a,b,-12,12,shoulder);strip(a,b,-8,8,a.pad&&!a.lip?'#f8c554':surface);
