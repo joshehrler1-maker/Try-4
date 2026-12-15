@@ -57,6 +57,8 @@ jobs:
       - uses: actions/checkout@v6
         with:
           persist-credentials: false
+      - name: Item visual geometry checks
+        run: node tests/gp-item-art.test.cjs
       - name: Multiplayer browser test
         run: |
           npm install --no-save --package-lock=false --ignore-scripts playwright@1.57.0 peer@1.0.2 peerjs@1.5.5
