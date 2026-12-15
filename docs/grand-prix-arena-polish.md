@@ -19,4 +19,9 @@ Local verification:
 - Twelve racing circuit smoke simulations and existing broad gp-check simulation suite.
 - Stadium/crowd/canopy geometry, downcast light raycasts, FFT wiring, silence/reduced motion, Canvas laser occlusion and network interpolation regression tests.
 
-Live verification pending. No physical-phone FPS or live multi-device multiplayer claim. New sound mix is implemented and not yet subjectively auditioned.
+Live verification, December 15, 2026:
+- Published commit `7637b503e36b8dd4bcca32f2db46a3b69d5f56ae`; Pages run 49600875804 succeeded.
+- Live runtime `assets/gp.js?v=arena-polish-1` matches Git blob `b289483688abe5cae0e95197711dea789abb0d6b`; browser HTML references that version.
+- Cloud Chrome: started Solo Skydeck Clash, viewed new gold/rubber ramp and numbered hub sign during startup, then drove Up to the lower deck. WebGL displayed new panel materials, trim, stadium audience and canopy. Inspected a second angle in photo mode. No game-origin errors in the last 100 error entries; extension metadata errors excluded.
+- Physics and presentation geometry passed the tests listed above. Roof cue animation, scoreboard text readability at racing distance and the new crowd mix were not individually visually/audibly reviewed in this live drive. Downward music light functionality remains covered by the module regression suite.
+- No physical-phone FPS or live multi-device multiplayer verification. New sound mix has not been subjectively auditioned. Repository source/Android workflow 49600878108 was still in progress at this checkpoint; this report does not claim that whole workflow passed.
