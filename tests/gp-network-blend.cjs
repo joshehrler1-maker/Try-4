@@ -28,3 +28,5 @@ console.log('PASS guest continuity, burst/jitter timing, span bounds, course res
 const wireCtx={};vm.createContext(wireCtx);vm.runInContext(extract('wireState'),wireCtx);const state=wireCtx.wireState({time:1.23456,k:[{x:2.34567,bot:false}],fx:[[1,1.23456,'use',6,0,0]]});assert.equal(state.time,1.235);assert.equal(state.k[0].x,2.346);assert.equal(state.k[0].bot,false);assert.equal(state.fx[0][2],'use');
 assert.ok(source.includes('if(active)send(c,wireState(W))'),'reclaimed seat receives a fresh authoritative state immediately');assert.ok(source.includes('guest&&!reclaiming&&now-lastSnap>12000'),'snapshot timeout must not compete with active reclaim retries');
 console.log('PASS immediate reclaim snapshots, compatible wire serialization and reconnect watchdog exclusion');
+
+assert.ok(source.includes('if(connected)setTimeout(()=>{if(live()&&up===link&&attempts){lost();link.close()}},12000)'),'active reclaim must allow the full host handshake deadline');

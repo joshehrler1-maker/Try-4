@@ -6567,7 +6567,8 @@ async function network(join,pool=-1,attempt=0){
      if(++attempts>3)return fail();
      reclaiming=true;say('Reconnecting…');setTimeout(connectSeat,650*attempts)
    }
-   if(connected)setTimeout(()=>{if(live()&&up===link&&attempts){lost();link.close()}},3200);
+   // Match the host handshake window: cold scene work can delay channel-open callbacks.
+   if(connected)setTimeout(()=>{if(live()&&up===link&&attempts){lost();link.close()}},12000);
    link.on('open',()=>{trace('open');send(link,choice())});link.on('error',lost);link.on('close',lost);
    link.on('data',m=>{
      if(!live()||up!==link||!m)return;
