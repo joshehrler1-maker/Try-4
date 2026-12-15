@@ -11,12 +11,12 @@ vm.runInContext(`
 begin(0,true,1);W.time=0;
 assert.ok(cityLots().every(o=>Math.max(Math.abs(o.x),Math.abs(o.z))>140*GPStadium.scale+32),'exterior buildings must clear the expanded canopy');
 let maxima=Array(12).fill(0),launches=0;
-for(let n=0;n<5401;n++){
+for(let n=0;n<18001;n++){
  step(1/60,[]);
  W.k.forEach((k,i)=>{maxima[i]=Math.max(maxima[i],k.battleY);if(k.air===3&&k.vy>20)launches++;assert.ok([k.x,k.z,k.battleY,k.h,k.v].every(Number.isFinite));assert.ok(Math.max(Math.abs(k.x),Math.abs(k.z))<=GPBattleDecks.bound+1.5);});
 }
 assert.ok(W.done);assert.ok(maxima.filter(y=>y>=28).length>=10);assert.ok(launches>5);
-console.log('PASS 90-second twelve-bot battle',JSON.stringify({rooftops:maxima.filter(y=>y>=28).length,launchFrames:launches}));
+console.log('PASS five-minute twelve-bot battle',JSON.stringify({rooftops:maxima.filter(y=>y>=28).length,launchFrames:launches}));
 // Exercise the real step(), acceleration, collision and pose paths on all chassis.
 let jumps=0;
 for(let c=0;c<8;c++)for(const pad of GPBattleDecks.pads){

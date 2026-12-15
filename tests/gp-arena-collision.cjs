@@ -25,7 +25,7 @@ for(const difficulty of [0,1,2]){
  while(!W.done&&frames++<5402){step(1/60,[]);for(const k of W.k){stuck[k.slot]=Math.abs(k.v)<1.5?stuck[k.slot]+1:0;worst=Math.max(worst,stuck[k.slot]);assert.ok(Number.isFinite(k.x)&&Number.isFinite(k.z));if(k.battleY>=28)roof.add(k.slot);if(k.battleLaunch||k.air===3&&k.vy>20)launches++;
  for(const r of GPBattleDecks.rails)if(k.battleY>=r.y-.45&&k.battleY<r.y+1.9)assert.ok(Math.abs(k.x-r.x)>=r.w+1.8-.001||Math.abs(k.z-r.z)>=r.l+1.8-.001,'bot embedded in rail');
  if(k.battleY<27)for(const t of GPBattleDecks.towers)for(const u of [-20,20])for(const v of [-12,12])assert.ok(Math.abs(k.x-t.x-u*1.5)>=.85*1.5+1.8-.001||Math.abs(k.z-t.z-v*1.5)>=.85*1.5+1.8-.001,'bot embedded in column');
- }}assert.ok(W.done);assert.ok(roof.size>=10,'bots still reach rooftops');assert.ok(launches>5,'bots still jump between hubs');console.log('PASS 90-second battle difficulty',difficulty,'rooftops',roof.size,'launch frames',launches,'longest low-speed seconds',worst/60);assert.ok(worst<300,'bots must not remain stalled for five seconds');
+ }}assert.ok(!W.done,'90-second collision sample must not end a five-minute battle');assert.ok(roof.size>=10,'bots still reach rooftops');assert.ok(launches>5,'bots still jump between hubs');console.log('PASS 90-second battle difficulty',difficulty,'rooftops',roof.size,'launch frames',launches,'longest low-speed seconds',worst/60);assert.ok(worst<300,'bots must not remain stalled for five seconds');
 }
 `,ctx,{timeout:60000});
 

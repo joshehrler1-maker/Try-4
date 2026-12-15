@@ -2297,6 +2297,8 @@ function hitsCourseHazard(k,i){
  return Math.hypot(Math.max(0,Math.abs(lateral)-2.72),Math.max(0,Math.abs(forward)-1.49))<1.1
 }
 function offset(p,d){return {x:p.x+cos(p.h)*d,z:p.z-sin(p.h)*d}}
+const BATTLE_SECONDS=300;
+function battleClock(time){const left=Math.max(0,Math.ceil(BATTLE_SECONDS-Math.max(0,time)));return Math.floor(left/60)+':'+String(left%60).padStart(2,'0');}
 const GRID_INTRO=5,START_COUNT=3;
 function startSignal(time){
  // Round away floating-point drift at whole-second boundaries.
@@ -2507,7 +2509,7 @@ function step(dt,inputs){
  W.shots=W.shots.filter(s=>s.life>0);
  guardLoop();
  checkPasses();
- W.done=W.bowl?W.time>=90:W.k.every(k=>k.bot||k.end!=null)&&W.finish!=null||W.time>720||W.playerFinish!=null&&W.time-W.playerFinish>60;
+ W.done=W.bowl?W.time>=BATTLE_SECONDS:W.k.every(k=>k.bot||k.end!=null)&&W.finish!=null||W.time>720||W.playerFinish!=null&&W.time-W.playerFinish>60;
 }
 function wireState(world){return JSON.parse(JSON.stringify(world,(key,value)=>typeof value==='number'?Math.round(value*1000)/1000:value));}
 const $=id=>document.getElementById(id),cv=$('view'),ctx=cv.getContext('2d'),bg=new Image(),sheet=new Image(),sprites=document.createElement('canvas');let ready=false;
@@ -2528,7 +2530,7 @@ const stadiumAudienceArt=new Image(),stadiumMaterialsArt=new Image(),stadiumTile
 let stadiumBoardArt,stadiumBoardFrame=-1;
 function updateStadiumBoard(){
  const frame=Math.floor(W.time/2),barFrame=stadiumVisual.quiet?0:frame;
- if(frame!==stadiumBoardFrame){stadiumBoardFrame=frame;const board=stadiumBoard(),g=board.getContext('2d');g.fillStyle='#102139';g.fillRect(80,386,864,95);g.fillStyle='#fce3a0';g.font='700 27px system-ui';g.textAlign='center';const leader=order()[0];g.fillText(leader?names[leader.d]+'  •  '+leader.score+' HITS  •  '+Math.max(0,Math.ceil(90-W.time))+'s':'WELCOME TO SKYDECK',512,431);for(let n=0;n<29;n++){g.fillStyle=GPStadium.ink[n%4];g.fillRect(111+n*28,467-(12+(n*37+barFrame*13)%20),18,12+(n*37+barFrame*13)%20);}return true;}return false;
+ if(frame!==stadiumBoardFrame){stadiumBoardFrame=frame;const board=stadiumBoard(),g=board.getContext('2d');g.fillStyle='#102139';g.fillRect(80,386,864,95);g.fillStyle='#fce3a0';g.font='700 27px system-ui';g.textAlign='center';const leader=order()[0];g.fillText(leader?names[leader.d]+'  •  '+leader.score+' HITS  •  '+battleClock(W.time):'WELCOME TO SKYDECK',512,431);for(let n=0;n<29;n++){g.fillStyle=GPStadium.ink[n%4];g.fillRect(111+n*28,467-(12+(n*37+barFrame*13)%20),18,12+(n*37+barFrame*13)%20);}return true;}return false;
 }
 
 function stadiumBoard(){
@@ -6173,11 +6175,11 @@ function gridWelcome(w,h){
  ctx.textAlign='center';ctx.textBaseline='middle';ctx.fillStyle=accent;
  ctx.font='900 '+Math.max(10,size*.45)+'px system-ui';
  const label=W.cup?cups[cup].toUpperCase()+'   /   RACE '+(W.id%4+1)+' OF 4':
-   W.bowl?'BATTLE  /  90 SEC':'CIRCUIT '+String(W.id+1).padStart(2,'0')+(W.trial?'    •    TIME TRIAL    •    ':'    •    3 LAPS    •    ')+shortcuts.length+' ALTERNATE ROUTES';
+   W.bowl?'BATTLE  /  5 MIN':'CIRCUIT '+String(W.id+1).padStart(2,'0')+(W.trial?'    •    TIME TRIAL    •    ':'    •    3 LAPS    •    ')+shortcuts.length+' ALTERNATE ROUTES';
  ctx.fillText(label,0,-half+size*.62,width-16);
  ctx.fillStyle='#fff';ctx.font='italic 900 '+size+'px system-ui';
  ctx.fillText(W.bowl?'Skydeck Clash':courses[W.id],0,-half+size*1.61,width-16);
- if(W.bowl){ctx.fillStyle='#c9e5e8';ctx.font='700 '+Math.max(10,size*.43)+'px system-ui';ctx.fillText('CLIMB GOLD RAMPS • MATCH LANDING RINGS',0,size*.72,width-16);ctx.fillText('MOST ITEM HITS WINS • 90 SECONDS',0,size*1.35,width-16);}
+ if(W.bowl){ctx.fillStyle='#c9e5e8';ctx.font='700 '+Math.max(10,size*.43)+'px system-ui';ctx.fillText('CLIMB GOLD RAMPS • MATCH LANDING RINGS',0,size*.72,width-16);ctx.fillText('MOST ITEM HITS WINS • 5 MINUTES',0,size*1.35,width-16);}
  if(extra){
    ctx.font='800 '+Math.max(11,size*.49)+'px system-ui';
    ctx.fillStyle=accent;ctx.fillText('Place '+score[0]+'/12    •    +'+score[1]+' last race    •    '+score[2]+' pts',0,size*1.03,width-16)
@@ -6354,7 +6356,7 @@ function draw(){
  }
  const phantom=ghostPose();if(phantom){ctx.fillStyle='#53fff6';ctx.fillRect(mx+phantom.x*sc-3,my+phantom.z*sc-3,6,6)}for(let a of [...W.k.filter(a=>a!==k&&a.end==null),k]){ctx.fillStyle=a===k?'#ffce47':'#293043';ctx.beginPath();ctx.arc(mx+a.x*sc,my+a.z*sc,a===k?4:2,0,TAU);ctx.fill()}
  ctx.translate(mx+k.x*sc,my+k.z*sc);ctx.rotate(-k.h);ctx.fillStyle='#ffdb59';ctx.strokeStyle='#121827';ctx.lineWidth=1.4;ctx.beginPath();ctx.moveTo(0,8);ctx.lineTo(-5,-5);ctx.lineTo(0,-3);ctx.lineTo(5,-5);ctx.closePath();ctx.fill();ctx.stroke();ctx.restore();
- $('hud').textContent=W.trial?'Time trial':W.bowl?k.score+' hits · '+Math.ceil(90-Math.max(0,W.time))+'s':(order().indexOf(k)+1)+'/12 · Lap '+lim(1+Math.floor(k.q/N),1,3)+'/3';updateItemButton(k.item);const signal=startSignal(W.time);if(signal===null)gridWelcome(w,h);$('msg').textContent=signal===null?'':signal>0?signal:W.time<.65?'GO!':k.end?'Finished':!W.bowl&&W.playerFinish!=null&&W.time-W.playerFinish>=50?'Finish in '+Math.max(0,Math.ceil(60-W.time+W.playerFinish))+'s':k.spinUntil?'Double spin':k.charge>.55?'Mini-turbo ready':k.driftSide?'Powerslide':k.hop>0?'Hop':'';
+ $('hud').textContent=W.trial?'Time trial':W.bowl?k.score+' hits · '+battleClock(W.time):(order().indexOf(k)+1)+'/12 · Lap '+lim(1+Math.floor(k.q/N),1,3)+'/3';updateItemButton(k.item);const signal=startSignal(W.time);if(signal===null)gridWelcome(w,h);$('msg').textContent=signal===null?'':signal>0?signal:W.time<.65?'GO!':k.end?'Finished':!W.bowl&&W.playerFinish!=null&&W.time-W.playerFinish>=50?'Finish in '+Math.max(0,Math.ceil(60-W.time+W.playerFinish))+'s':k.spinUntil?'Double spin':k.charge>.55?'Mini-turbo ready':k.driftSide?'Powerslide':k.hop>0?'Hop':'';
 }
 for(let [id,list] of [['driver',names],['car',cars],['track',courses]])list.forEach((v,i)=>$(id).add(new Option(v,i)));
 // Display options stay local. Physics and multiplayer snapshots are independent of detail.
@@ -6375,7 +6377,7 @@ function circuitCard(id){
  el.style.backgroundImage='linear-gradient(90deg,#080d24cb,#0d122dcf 65%,#0d122d66),url("assets/gp-vistas/'+id+'.webp")';
  el.querySelector('small').textContent=bowl?'BATTLE ARENA':'CIRCUIT  '+String(id+1).padStart(2,'0');
  el.querySelector('strong').textContent=courses[id]||'Skydeck Clash';
- el.querySelector('span').textContent=bowl?'Four twin decks · 8 rooftop boost-jumps · 90 seconds':(weatherOn?atmospheres[id]:'Clear')+' · 5 alternate routes';
+ el.querySelector('span').textContent=bowl?'Four twin decks · 8 rooftop boost-jumps · 5 minutes':(weatherOn?atmospheres[id]:'Clear')+' · 5 alternate routes';
  let crest=$('loopCrest');
  if(!crest){
    crest=document.createElement('canvas');crest.id='loopCrest';crest.width=crest.height=220;
@@ -6543,7 +6545,7 @@ async function network(join,pool=-1,attempt=0){
  try{
  if(!window.Peer)await new Promise((res,rej)=>{let s=document.createElement('script');s.src='https://cdn.jsdelivr.net/npm/peerjs@1.5.5/dist/peerjs.min.js';s.onload=res;s.onerror=rej;document.head.append(s)});
  if(!live())return;
- const id='pawtopia-gp-'+(mode===3?'skydeck-wide-v3-':'v7-')+room;
+ const id='pawtopia-gp-'+(mode===3?'skydeck-wide-v4-':'v7-')+room;
  const local=peer=new Peer(join?undefined:id,{config:{iceServers:[{urls:'stun:stun.l.google.com:19302'}]}});
  guest=join;
  local.on('error',err=>{
@@ -6730,7 +6732,7 @@ function raceInfo(k){
      if(position&&rank!==position){positionNote=(position>rank?'▲ ':'▼ ')+Math.abs(rank-position);positionUntil=W.time+1.7;if(rank===1&&W.time>6&&!(W.fx||[]).some(e=>e[2]==='pass'&&e[4]===me))announce('You took the lead!')}
      position=rank;if(positionUntil>W.time)parts.push(positionNote)
    }else if(ghostRun)parts.push('Ghost '+clockTime(ghostRun.time));
- }else{const leaders=order(),leader=leaders[0],rank=leaders.findIndex(a=>a.slot===k.slot)+1,left=Math.max(0,Math.ceil(90-W.time));bar.classList.toggle('warn',left<=10);parts.push('LEADER '+names[leader.d]+' · '+leader.score+' hits','YOU #'+rank,left<=10?'FINAL '+left+'s':'MATCH LANDING RINGS');}
+ }else{const leaders=order(),leader=leaders[0],rank=leaders.findIndex(a=>a.slot===k.slot)+1,left=Math.max(0,Math.ceil(BATTLE_SECONDS-W.time));bar.classList.toggle('warn',left<=10);parts.push('LEADER '+names[leader.d]+' · '+leader.score+' hits','YOU #'+rank,left<=10?'FINAL '+left+'s':'MATCH LANDING RINGS');}
  if($('gpFps').checked&&measuredFPS)parts.push(measuredFPS+' fps');
  bar.textContent=parts.join('   ·   ');bar.hidden=!parts.length;
 }
@@ -7397,7 +7399,7 @@ const cups=['Pawprint Cup','Wildlight Cup','Starlight Cup'],meters=courses.map((
 function preview(){garage();$('difficulty').hidden=val('eventMode')===3&&$('difficulty').parentElement===$('fields');let mode=val('eventMode'),id=mode===2?8:val('track'),cup=id>>2;
  $('track').parentElement.hidden=mode===1||mode===2;
  if(mode===1)id=cup*4;
- gallery(mode===2?12:id);document.querySelector('header').style.backgroundPosition='center,'+(id%3*50)+'% '+(Math.floor(id/3)*100/3)+'%';$('route').textContent=mode===3?'One timed lap · personal ghost · no traffic':mode===2?'Skydeck Clash · 90 seconds · four twin-deck hubs · climb gold ramps · rooftop boost-jumps':mode===1?'':cups[cup]+' · '+(meters[id]/1609.344).toFixed(2)+' mi × 3 laps · 340 mph boost';
+ gallery(mode===2?12:id);document.querySelector('header').style.backgroundPosition='center,'+(id%3*50)+'% '+(Math.floor(id/3)*100/3)+'%';$('route').textContent=mode===3?'One timed lap · personal ghost · no traffic':mode===2?'Skydeck Clash · 5 minutes · four twin-deck hubs · climb gold ramps · rooftop boost-jumps':mode===1?'':cups[cup]+' · '+(meters[id]/1609.344).toFixed(2)+' mi × 3 laps · 340 mph boost';
  const route=$('route');route.classList.toggle('cupPlan',mode===1);
  if(mode===1){
    route.style.setProperty('--cup',cupColors[cup]);
@@ -7834,7 +7836,7 @@ function gpFormats(multi){
    'data-mode="'+multi*2+'" data-format="1" data-cup="'+i+'"')).join('');
  $('gpEvents').innerHTML=championships+
    format(0,'ONE CIRCUIT','Single race','Pick your favorite track.')+
-   format(2,'90 SECONDS','Skydeck Clash','Land the most item hits.')+
+   format(2,'5 MINUTES','Skydeck Clash','Land the most item hits.')+
    (multi?'':format(3,'PERSONAL GHOST','Time trial','Beat your fastest lap.'));
 }
 document.querySelectorAll('[data-room]').forEach(b=>b.onclick=()=>gpFormats(Number(b.dataset.room)));
