@@ -152,6 +152,6 @@ function faces(){
  for(const p of pads){const v=(a,b)=>({x:p.x+p.dx*a-p.dz*b,z:p.z+p.dz*a+p.dx*b,y:28.8});flatFaces.push({points:[v(-2,-4),v(-2,4),v(3,0)],color:'#fff3a2',decor:true});}
  return flatFaces;
 }
-const api={towers,patches,pads,boxes,rails,surface,update,pitch,goal,shotBlocked,mesh,faces,below,bound,half,step,name:'Pawtopia Skydeck Arena'};
+const api={version:3,towers,patches,pads,boxes,rails,surface,update,pitch,goal,shotBlocked,mesh,faces,below,bound,half,step,name:'Pawtopia Skydeck Arena'};
 if(typeof module==='object'&&module.exports)module.exports=api;else root.GPBattleDecks=api;
 })(typeof window==='object'?window:globalThis);

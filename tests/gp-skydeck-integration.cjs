@@ -2,6 +2,10 @@ const fs=require('node:fs'),vm=require('node:vm'),assert=require('node:assert/st
 const arena=require(process.argv[2]||require('node:path').join(__dirname,'../assets/gp-battle-decks.js'));
 const source=fs.readFileSync(process.argv[3]||require('node:path').join(__dirname,'../assets/gp.js'),'utf8');
 const end=source.indexOf('const $=id=>document.getElementById');assert.ok(end>0);
+for(const GPBattleDecks of [undefined,{version:1}]){
+ const cached={GPBattleDecks,assert};vm.createContext(cached);vm.runInContext(source.slice(0,end)+"\nassert.equal(GPBattleDecks.version,3);begin(0,true,1);W.time=0;step(1/60,[]);assert.ok(W.k.every(k=>Number.isFinite(k.battleY)));",cached);
+}
+console.log('PASS standalone runtime and stale-module cache recovery');
 const context={GPBattleDecks:arena,console,assert};vm.createContext(context);vm.runInContext(source.slice(0,end),context);
 vm.runInContext(`
 begin(0,true,1);W.time=0;

@@ -1,4 +1,165 @@
 'use strict';
+// Keep old cached HTML functional and avoid mixed module/runtime deployments.
+if(typeof GPBattleDecks==='undefined'||GPBattleDecks.version!==3){
+(function(root){
+'use strict';
+const clamp=(v,a,b)=>Math.max(a,Math.min(b,v)),half=24,step=14,bound=92;
+const colors=['#35d9cb','#c089ff','#ffbc57','#f782b3'];
+const towers=[[-48,-48],[48,-48],[48,48],[-48,48]].map(([x,z],id)=>({x,z,id,color:colors[id]}));
+const point=(t,u,v,y=0)=>({x:t.x+u,z:t.z+v,y});
+const patches=[];
+for(const t of towers)for(let level=1;level<=2;level++){
+ const z=level===1?-18:24,lo=level===1?-24:16,hi=level===1?-12:32;
+ // The ramp replaces a lane of the deck rather than intersecting its floor.
+ patches.push({t,level,x0:-24,x1:24,z0:-24,z1:lo,y:level*step});
+ patches.push({t,level,x0:-24,x1:24,z0:hi,z1:32,y:level*step});
+ patches.push({t,level,ramp:true,x0:-24,x1:24,z0:lo,z1:hi,y:(level-1)*step});
+}
+// The north/south rooftop launch lane bridges over the upper access ramp.
+for(const t of towers)patches.push({t,level:2,x0:-6,x1:6,z0:16,z1:32,y:28});
+// Turning aprons let heavy chassis leave each ramp without hanging a wheel
+// over its outer edge while changing direction onto the deck.
+for(const t of towers){patches.push({t,level:1,x0:24,x1:40,z0:-24,z1:34,y:14});patches.push({t,level:2,x0:-40,x1:-24,z0:0,z1:32,y:28});}
+function patchHeight(p,x){return p.y+(p.ramp?(p.level===1?(x+24)/48:(24-x)/48)*step:0)}
+function surface(x,z,ceiling=Infinity){
+ let hit={y:0,tower:-1,level:0,ramp:false};
+ for(const p of patches){const u=x-p.t.x,v=z-p.t.z;if(p.z1<=p.z0||u<p.x0||u>p.x1||v<p.z0||v>p.z1)continue;
+ const y=patchHeight(p,u);if(y<=ceiling+1e-6&&y>=hit.y)hit={y,tower:p.t.id,level:p.level,ramp:!!p.ramp};}
+ return hit;
+}
+const pads=towers.flatMap(t=>[
+ {...point(t,t.x<0?21:-21,0,28),dx:t.x<0?1:-1,dz:0,tower:t.id},
+ {...point(t,0,t.z<0?21:-21,28),dx:0,dz:t.z<0?1:-1,tower:t.id}
+]);
+const boxes=towers.flatMap(t=>[point(t,0,0,0),point(t,0,0,14),point(t,0,0,28),point(t,10,-7,28)]);
+const columns=towers.flatMap(t=>[-20,20].flatMap(u=>[-12,12].map(v=>point(t,u,v))));
+// Rails have the same openings in collision and geometry: launch lanes and
+// the ends of the two access ramps remain clear.
+const rails=[];
+for(const t of towers)for(const level of [1,2]){
+ const y=level*step;
+ for(const side of [-1,1])for(const [a,b] of [[-24,-24],[-16,-6],[6,16],[24,24]]){
+   if(b>a&&!(level===1&&side===1)&&!(level===2&&side===-1&&a>0))rails.push({x:t.x+side*24,z:t.z+(a+b)/2,y,w:.5,l:(b-a)/2});
+ }
+ for(const side of [-1,1])for(const [a,b] of [[-24,-6],[6,24]]){
+   if(level===2&&side===1)continue;
+   rails.push({x:t.x+(a+b)/2,z:t.z+(side===1?32:-24),y,w:(b-a)/2,l:.5});
+ }
+ if(level===2)for(let x=-24;x<24;x+=6)rails.push({x:t.x+x+3,z:t.z+32,y:14+(24-x-3)*14/48,w:3,l:.35});
+ if(level===1)rails.push({x:t.x+40,z:t.z+5,y,w:.5,l:29});
+ else rails.push({x:t.x-40,z:t.z+16,y,w:.5,l:16});
+}
+function railHit(x,z,y,margin=1){return rails.find(r=>y>=r.y-.45&&y<r.y+1.9&&Math.abs(x-r.x)<r.w+margin&&Math.abs(z-r.z)<r.l+margin)}
+function update(k,dt,previous){
+ let y=k.battleY||0;k.battlePad=Math.max(0,(k.battlePad||0)-dt);
+ const rail=railHit(k.x,k.z,y);
+ if(rail&&!k.air||y<27&&columns.some(p=>Math.abs(k.x-p.x)<1.85&&Math.abs(k.z-p.z)<1.85)){
+   k.x=previous.x;k.z=previous.z;k.v*=.65;
+ }
+ if(k.air===3){
+   const was=y;k.vy-=34*dt;y+=k.vy*dt;
+   const floor=surface(k.x,k.z,was+.4);
+   if(k.vy<=0&&y<=floor.y){y=floor.y;k.air=0;k.vy=0;k.deckRoute=5;k.battleLanded=true;}
+ }else{
+   const floor=surface(k.x,k.z,y+Math.max(.5,Math.abs(k.v||0)*dt*.34));
+   if(y-floor.y>1){k.air=3;k.vy=0;}else y=floor.y;
+ }
+ if(Math.max(Math.abs(k.x),Math.abs(k.z))>bound){k.x=clamp(k.x,-bound,bound);k.z=clamp(k.z,-bound,bound);k.v*=.6;}
+ k.battleY=Math.max(0,y);k.airY=k.battleY;
+ if(!k.air&&!k.battlePad&&k.v>9){
+   const pad=pads.find(p=>Math.abs(k.battleY-28)<.6&&Math.abs(k.x-p.x)<(p.dx?3.5:5)&&Math.abs(k.z-p.z)<(p.dz?3.5:5)&&Math.sin(k.h)*p.dx+Math.cos(k.h)*p.dz>.8);
+   if(pad){k.air=3;k.vy=21;k.v=Math.max(55,k.v);k.boost=Math.max(k.boost||0,1.3);k.battlePad=1.8;k.battleLaunch=true;}
+ }
+ return k;
+}
+function pitch(k){
+ if(k.air===3)return Math.atan2(k.vy||0,Math.max(20,Math.abs(k.v||0)))*.35;
+ const a=surface(k.x+Math.sin(k.h),k.z+Math.cos(k.h),(k.battleY||0)+.5),b=surface(k.x-Math.sin(k.h),k.z-Math.cos(k.h),(k.battleY||0)+.5);
+ return Math.abs(a.y-b.y)<1?Math.atan2(a.y-b.y,2):0;
+}
+function goal(k,foe,time=0){
+ if(k.air===3)return {x:k.x+Math.sin(k.h)*30,z:k.z+Math.cos(k.h)*30};
+ const current=surface(k.x,k.z,(k.battleY||0)+.5);
+ if(current.tower>=0)k.deckTower=current.tower;
+ if(!Number.isInteger(k.deckTower))k.deckTower=k.slot%4;
+ const t=towers[k.deckTower],route=k.deckRoute||0;
+ if(k.battleY<1&&!current.ramp&&route>1)k.deckRoute=0;
+ if(k.battleY>27.4&&route<5)k.deckRoute=5;
+ const r=k.deckRoute||0,waypoints=[[-25,-20],[22,-20],[33,5],[33,23],[-22,24],[0,0]];
+ if(r<6){const [u,v]=waypoints[r],p=point(t,u,v);if(Math.hypot(k.x-p.x,k.z-p.z)<(r===3?1.6:4)&&(r!==1||k.battleY>13.2)&&(r!==4||k.battleY>27.2))k.deckRoute=r+1;return p;}
+ if((time+k.slot*1.3)%14<5&&foe&&Math.abs((foe.battleY||0)-k.battleY)<2&&Math.hypot(foe.x-k.x,foe.z-k.z)<23)return foe;
+ // Drive straight through the pad, not toward its lip and then brake/turn.
+ return point(t,t.x<0?45:-45,0);
+}
+function shotBlocked(s){
+ const y=s.y||0;
+ if(Math.max(Math.abs(s.x),Math.abs(s.z))>bound)return true;
+ if(railHit(s.x,s.z,y,.15))return true;
+ if(y<27&&columns.some(p=>Math.abs(s.x-p.x)<.95&&Math.abs(s.z-p.z)<.95))return true;
+ return patches.some(p=>s.x-p.t.x>=p.x0&&s.x-p.t.x<=p.x1&&s.z-p.t.z>=p.z0&&s.z-p.t.z<=p.z1&&Math.abs(y-patchHeight(p,s.x-p.t.x))<.55);
+}
+function mesh({quad,block}){
+ const Q=(a,b,c,d,col)=>quad([a.x,a.y,a.z],[b.x,b.y,b.z],[c.x,c.y,c.z],[d.x,d.y,d.z],col);
+ block(0,-.55,0,94,.55,94,'#172c48');
+ // Original Pawtopia courtyard inlay, between four colorful twin-deck hubs.
+ for(let x=-90;x<94;x+=12)for(let z=-90;z<94;z+=12)block(x+6,-.025,z+6,5.93,.025,5.93,(Math.round(x/12)+Math.round(z/12))%2?'#314963':'#3b556d');
+ for(const p of patches){if(p.z1<=p.z0)continue;const t=p.t;
+   const pt=(x,z,dy=0)=>point(t,x,z,patchHeight(p,x)+dy),color=p.ramp?'#f5bf64':p.level===2?'#50688c':'#394d6e';
+   Q(pt(p.x0,p.z0),pt(p.x0,p.z1),pt(p.x1,p.z1),pt(p.x1,p.z0),color);
+   Q(pt(p.x0,p.z1,-.65),pt(p.x0,p.z1),pt(p.x1,p.z1),pt(p.x1,p.z1,-.65),'#172b49');
+   Q(pt(p.x0,p.z0,-.65),pt(p.x1,p.z0,-.65),pt(p.x1,p.z0),pt(p.x0,p.z0),'#243653');
+   if(p.ramp){
+     for(let u=-22;u<24;u+=6){const d=p.level===1?1:-1;
+       for(const s of [-1,1])Q(pt(u-1.7*d,(p.z0+p.z1)/2+s*2,.035),pt(u-2.3*d,(p.z0+p.z1)/2+s*2,.035),pt(u+.5*d,(p.z0+p.z1)/2,.035),pt(u+1.1*d,(p.z0+p.z1)/2,.035),t.color);
+     }
+   }else{
+     // Narrow tile joints and illuminated perimeter trim add readable scale.
+     for(let x=p.x0+6;x<p.x1;x+=6)Q(pt(x-.045,p.z0,.015),pt(x-.045,p.z1,.015),pt(x+.045,p.z1,.015),pt(x+.045,p.z0,.015),'#7891ae');
+     if(p.z1-p.z0>8)for(let z=Math.ceil(p.z0/6)*6;z<p.z1;z+=6)Q(pt(p.x0,z-.045,.02),pt(p.x0,z+.045,.02),pt(p.x1,z+.045,.02),pt(p.x1,z-.045,.02),'#7891ae');
+   }
+ }
+ for(const t of towers){
+   for(const u of [-20,20])for(const v of [-12,12]){block(t.x+u,6.7,t.z+v,.85,6.7,.85,'#1a2a42');block(t.x+u,20.7,t.z+v,.7,6.7,.7,'#263755');for(const y of [2,12,16,26])block(t.x+u,y,t.z+v,.93,.18,.93,t.color);}
+   // A five-part paw crest is original modeled geometry, not a borrowed logo.
+   block(t.x,28.045,t.z,3,.045,2.2,t.color,.75);
+   for(const [u,v] of [[-3,-3],[-1,-4],[1,-4],[3,-3]])block(t.x+u,28.06,t.z+v,.7,.06,.9,'#fff1d2',.65);
+ }
+ for(const r of rails){block(r.x,r.y+.22,r.z,r.w,.22,r.l,'#15243d');block(r.x,r.y+1.5,r.z,r.w*.75,.13,r.l*.9,'#a6b9cd');block(r.x,r.y+1.7,r.z,r.w*.68,.07,r.l*.9,'#65f3df');for(const s of [-1,1])block(r.x+(r.w>r.l?s*r.w*.85:0),r.y+.8,r.z+(r.l>r.w?s*r.l*.85:0),.18,.8,.18,'#d6dce3');}
+ for(const p of pads){const t=towers[p.tower],v=(along,side,y)=>({x:p.x+p.dx*along-p.dz*side,z:p.z+p.dz*along+p.dx*side,y});
+   Q(v(-3,-5,28.05),v(-3,5,28.05),v(3,5,28.65),v(3,-5,28.65),'#192b48');
+   for(let a=-2;a<3;a+=1.5)for(const s of [-1,1])Q(v(a-1,s*3.8,28.72),v(a-.25,s*3.8,28.72),v(a+1.5,0,28.72),v(a+.75,0,28.72),a>0?'#fff4b8':t.color);
+   for(const s of [-1,1])block(p.x-p.dz*s*5,29,p.z+p.dx*s*5,.22,1,.22,t.color);
+ }
+ for(const side of [-1,1]){block(side*94,1,0,.75,1,94,'#344c68');block(0,1,side*94,94,1,.75,'#344c68');block(side*94,2.1,0,.8,.12,94,'#60ddda');block(0,2.1,side*94,94,.12,.8,'#60ddda');}
+}
+let flatFaces;
+function below(points,eyeY){
+ const [a,b,c]=points,u={x:b.x-a.x,y:b.y-a.y,z:b.z-a.z},v={x:c.x-a.x,y:c.y-a.y,z:c.z-a.z};
+ return (u.y*v.z-u.z*v.y)*-a.x+(u.z*v.x-u.x*v.z)*(eyeY-a.y)+(u.x*v.y-u.y*v.x)*-a.z<0;
+}
+function faces(){
+ if(flatFaces)return flatFaces;
+ flatFaces=[{points:[{x:-94,z:-94,y:0},{x:-94,z:94,y:0},{x:94,z:94,y:0},{x:94,z:-94,y:0}],color:'#354d67'}];
+ for(const p of patches){if(p.z1<=p.z0)continue;
+   const v=(x,z,y=0)=>point(p.t,x,z,patchHeight(p,x)+y),pts=[v(p.x0,p.z0),v(p.x0,p.z1),v(p.x1,p.z1),v(p.x1,p.z0)];
+   flatFaces.push({points:pts,color:p.ramp?'#efbd6c':p.level===2?'#566e91':'#405473',top:true});
+   for(let i=0;i<4;i++){const j=(i+1)%4;flatFaces.push({points:[pts[i],pts[j],{...pts[j],y:pts[j].y-.65},{...pts[i],y:pts[i].y-.65}],color:'#233752'});}
+   if(!p.ramp)for(const x of [p.x0+.3,p.x1-.3])flatFaces.push({points:[v(x-.16,p.z0,.04),v(x-.16,p.z1,.04),v(x+.16,p.z1,.04),v(x+.16,p.z0,.04)],color:p.t.color,decor:true});
+ }
+ const column=(x,z,w,l,y0,y1,color)=>{
+   const ring=[{x:x-w,z:z-l},{x:x-w,z:z+l},{x:x+w,z:z+l},{x:x+w,z:z-l}];
+   for(let i=0;i<4;i++){const a=ring[i],b=ring[(i+1)%4];flatFaces.push({points:[{...a,y:y0},{...b,y:y0},{...b,y:y1},{...a,y:y1}],color:i%2?color:'#263b55'});}
+ };
+ for(const p of columns)column(p.x,p.z,.85,.85,0,27.5,'#53748e');
+ for(const r of rails){column(r.x,r.z,r.w*.65,r.l*.9,r.y+1.35,r.y+1.65,'#a8e6df');for(const s of [-1,1])column(r.x+(r.w>r.l?s*r.w*.85:0),r.z+(r.l>r.w?s*r.l*.85:0),.15,.15,r.y,r.y+1.65,'#9eacc1');}
+ for(const p of pads){const v=(a,b)=>({x:p.x+p.dx*a-p.dz*b,z:p.z+p.dz*a+p.dx*b,y:28.8});flatFaces.push({points:[v(-2,-4),v(-2,4),v(3,0)],color:'#fff3a2',decor:true});}
+ return flatFaces;
+}
+const api={version:3,towers,patches,pads,boxes,rails,surface,update,pitch,goal,shotBlocked,mesh,faces,below,bound,half,step,name:'Pawtopia Skydeck Arena'};
+root.GPBattleDecks=api;
+})(typeof window==='object'?window:globalThis);
+
+}
 const names=['Whisker','Luna','Onyx','Clover','Nimbus','Mochi','Saffron','Domino'],cars=['Comet','Moon Skiff','Volt','Honeybee','Glacier','Ribbon','Copper GT','Midnight'],courses=['Clocktower Run','Petal Switchback','Tideport Loop','Amethyst Hollow','Foundry Rush','Sphinx Dunes','Frostbell Pass','Sporewood Trail','Beacon Headland','Neon Crossing','Cloud Citadel','Orbit Gardens'],items=['Turbo','Shield','Pulse','Seeker','Slick','Triple','Nova','Magnet','Rocket','Frost'],colors=['#58bea1','#f192b2','#39bcc3','#a883ed','#f58244','#edbe63','#abddff','#97c95c','#75a4c6','#ee62cf','#ffbd84','#8186ff'];
 const TAU=Math.PI*2,cos=Math.cos,sin=Math.sin,lim=(v,a,b)=>Math.max(a,Math.min(b,v)),dist=(a,b)=>Math.hypot(a.x-b.x,a.z-b.z),angle=(a,b)=>Math.atan2(b.x-a.x,b.z-a.z),wrap=a=>Math.atan2(sin(a),cos(a));let N=120;
 const MPH=.44704,MAX=340*MPH,cruise=ch=>(305+5*ch)*MPH;
