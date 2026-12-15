@@ -13,14 +13,14 @@ Baseline: `0a356c4177b22edeedf2f231ca9eb94c5b7845a6`. Scope is Grand Prix racing
 ## Verification
 Local syntax, stadium/raycast/music/quiet-mode tests, geometric clearance, all item activation tests, network interpolation, twelve-bot battle, 64 chassis/roof transfers and existing broad simulation suite passed before publication. New tests check color/formation continuity at phrase boundaries and exact contacts near ramp/roof edges.
 
-A focused local-server browser suite (`scripts/gp-arena-review.cjs`) runs before the longer multiplayer suite. It is designed to capture ten item/effect views, render all eight directed roof transfers, exercise three simultaneous emulated touch inputs, measure browser frame times, and test two independent PeerJS clients through race-to-battle, height-separated hits, input and reconnect. Results and image review remain pending until the workflow completes; adding a test is not proof it passed.
+A focused local-server browser suite (`scripts/gp-arena-review.cjs`) runs before the longer multiplayer suite. It is designed to capture ten item/effect views, render all eight directed roof transfers, exercise three simultaneous emulated touch inputs, measure browser frame times, and test two independent PeerJS clients through race-to-battle, height-separated hits, input and reconnect. Results and image review are recorded below; adding a test alone is not proof it passed.
 
 ## Limits and remaining work
 - No physical Android device is attached; emulation/frame measurements cannot verify real-phone FPS, thermal behavior or hardware touch.
 - Scripted route input is not a manual playthrough of every jump.
 - Local independent browser clients do not prove public internet multiplayer quality or NAT behavior.
 - Audio logic can be tested; subjective sound balance needs an audible listening pass.
-- The broad 12-client browser test now passes its race-to-battle transition, but Quick Match active reconnection still fails. Do not mark the entire project CI green without an observed passing run.
+- The final broad 12-client browser suite and complete workflow passed on run 49659420320. Public internet multiplayer conditions remain untested.
 
 ## First focused browser result
 
@@ -53,9 +53,17 @@ Run 49659420320 completed its focused arena review successfully, including Quick
 | Rooftop routes | Eight directed browser landings; 64 chassis/route physics checks | Manual jump playthrough |
 | Mobile controls | Three simultaneous trusted emulated touch inputs and release | Physical Android touch/thermal/FPS |
 | Combat | Height-separated pickups/projectiles/area hits; twelve-bot simulation | Long public multiplayer sessions |
-| Multiplayer | Two independent local PeerJS clients, transition/input/private and Quick reconnect | Broad twelve-client run; public NAT/latency |
+| Multiplayer | Two independent local PeerJS clients, transition/input/private and Quick reconnect | Public NAT/latency (broad twelve-client suite passed) |
 | Lasers | Downward exact deck hits, continuous music-time formations/colors, quiet mode | Full-song visual and audible review |
 | Performance | Adaptive geometry/resolution plus measured software CI samples | Software results are poor; phone smoothness unverified |
 | Audio | Music-reactive/ambient toggle live; bounded music duck logic | Audible balance/listening pass |
 
 All changes retain Git history rollback points. Pre-polish baseline: `0a356c4177b22edeedf2f231ca9eb94c5b7845a6`. No paid services, artifact uploads, hosting upgrades or advertising were added by this batch.
+
+## Final verified batch result
+
+Source commit `be50c675117ca545fffb27aac052c1f95e872705`, Actions run [49659420320](https://github.com/joshehrler1-maker/Try-4/actions/runs/49659420320), job 152953631655: complete workflow **success**. Focused arena review, twelve-client browser suite, all three cups/all twelve circuit IDs, Grand Prix simulations, repository functional checks and Android Java source compilation all passed. This compile is not physical Android play verification.
+
+Focused result: ten rendered item views, all eight directed neighboring-roof landings at 74 ticks, simultaneous emulated throttle/steering/drift plus release, two independent local PeerJS clients, race-to-battle, same-floor versus separate-floor hits, remote input, private reconnection and Quick Match active reconnection; no page errors.
+
+Final warmed software WebGL sample, 844×390: adaptive automatic profile 4 fps, 14 samples, p95 483 ms; low profile 5 fps, 17 samples, p95 233 ms. These remain poor and are explicitly not proof of smooth phone play. Exact live runtime hash `a06ea469db638143bde5430db2eca0aef44f4247` and successful Pages run 49659416592 verify deployment of the tested runtime. Remaining limits: physical Android performance/touch, long public internet sessions/NAT behavior, audible sound balance, and manual playthrough of every jump/full-song camera review.
