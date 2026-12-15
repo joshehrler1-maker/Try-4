@@ -2379,7 +2379,12 @@ function artwork(id){
 const shopAtlas=new Image();shopAtlas.src='assets/gp-decor/city-shops.jpg';
 const heroes=new Image();heroes.src='assets/gp-decor/heroes.jpg';const halls=new Image();halls.src='assets/gp-decor/halls.webp';
 const stadiumAudienceArt=new Image(),stadiumMaterialsArt=new Image(),stadiumTileCache=[];
-let stadiumBoardArt;
+let stadiumBoardArt,stadiumBoardFrame=-1;
+function updateStadiumBoard(){
+ const frame=Math.floor(W.time/2),barFrame=stadiumVisual.quiet?0:frame;
+ if(frame!==stadiumBoardFrame){stadiumBoardFrame=frame;const board=stadiumBoard(),g=board.getContext('2d');g.fillStyle='#102139';g.fillRect(80,386,864,95);g.fillStyle='#fce3a0';g.font='700 27px system-ui';g.textAlign='center';const leader=order()[0];g.fillText(leader?names[leader.d]+'  •  '+leader.score+' HITS  •  '+Math.max(0,Math.ceil(90-W.time))+'s':'WELCOME TO SKYDECK',512,431);for(let n=0;n<29;n++){g.fillStyle=GPStadium.ink[n%4];g.fillRect(111+n*28,467-(12+(n*37+barFrame*13)%20),18,12+(n*37+barFrame*13)%20);}return true;}return false;
+}
+
 function stadiumBoard(){
  if(stadiumBoardArt)return stadiumBoardArt;const c=stadiumBoardArt=document.createElement('canvas');c.width=1024;c.height=512;const g=c.getContext('2d'),bg=g.createLinearGradient(0,0,1024,512);bg.addColorStop(0,'#142e51');bg.addColorStop(.5,'#312756');bg.addColorStop(1,'#113f54');g.fillStyle=bg;g.fillRect(0,0,1024,512);
  g.strokeStyle='#67f8df';g.lineWidth=10;g.strokeRect(18,18,988,476);g.strokeStyle='#d5b968';g.lineWidth=2;g.strokeRect(34,34,956,444);g.textAlign='center';g.fillStyle='#8bffed';g.font='800 28px system-ui';g.fillText('SUPER PAW HEROES',512,96);g.fillStyle='#fff2cc';g.font='900 78px system-ui';g.fillText('SKYDECK',512,213);g.fillText('CLASH',512,299);g.fillStyle='#f9cb6e';g.font='700 26px system-ui';g.fillText('ROOFTOP RUMBLE  •  LIVE ARENA',512,363);
@@ -4057,7 +4062,6 @@ function sculpture(o){
  }
 }
 let floorTextures=[];let patches=[],hallTex,hallReady=false,shopTex,shopUploaded=false;
-let stadiumBoardFrame=-1;
 let lots=[],stadiumArtUploaded=false,stadiumMaterialsUploaded=false,stadiumBeamBuffer=null;
 const districts=[
  ['#d49265','#763960','#ffd57a'],['#f1bba7','#733853','#ff7799'],['#6dbebe','#285673','#ff805a'],['#887bc4','#493867','#62f9ff'],['#ac6553','#563649','#ff993a'],['#efbd76','#ac6045','#31bbb9'],['#ae8075','#405879','#effaff'],['#cfad79','#548276','#ed6259'],['#cedad7','#385479','#e45a42'],['#625183','#282d54','#ff5ad2'],['#f4dec3','#647bc2','#ffc763'],['#8279ac','#343363','#60eace'],['#7194b9','#364675','#ffc44f']];
@@ -5247,10 +5251,6 @@ function impactCrown(model,id,ink,p,dt,moving){
    if(moving&&life<.76+.235*cos(j*7)**2)
      place(shard,...point(r,a,1+v*(33+58*sin(13*j)**2)),h+a,b+life*6,a+life*4)
  }
-}
-function updateStadiumBoard(){
- const frame=Math.floor(W.time/2),barFrame=stadiumVisual.quiet?0:frame;
- if(frame!==stadiumBoardFrame){stadiumBoardFrame=frame;const board=stadiumBoard(),g=board.getContext('2d');g.fillStyle='#102139';g.fillRect(80,386,864,95);g.fillStyle='#fce3a0';g.font='700 27px system-ui';g.textAlign='center';const leader=order()[0];g.fillText(leader?names[leader.d]+'  •  '+leader.score+' HITS  •  '+Math.max(0,Math.ceil(90-W.time))+'s':'WELCOME TO SKYDECK',512,431);for(let n=0;n<29;n++){g.fillStyle=GPStadium.ink[n%4];g.fillRect(111+n*28,467-(12+(n*37+barFrame*13)%20),18,12+(n*37+barFrame*13)%20);}return true;}return false;
 }
 function stadiumCrowd(model){
  if(!stadiumArtUploaded)return;

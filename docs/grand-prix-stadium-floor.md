@@ -20,3 +20,5 @@ Verification before deployment:
 - Network interpolation regression suite.
 
 Live verification pending. No claim of physical Android performance, live multi-device multiplayer, or subjective audio review. Canvas renders the main floor, soffit and inlay faces; its simplified stadium geometry does not include every WebGL handrail and luminaire.
+
+Broader CI review exposed a prior-polish regression: Canvas called `updateStadiumBoard` while the function lived inside the WebGL closure. Moved the shared painter and its frame state to global renderer scope. A VM regression invokes it without any WebGL globals and verifies reduced-motion timer updates. The earlier polish workflow 49600878108 failed its browser step; that earlier run must not be described as green.

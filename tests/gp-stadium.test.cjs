@@ -47,3 +47,12 @@ for(let side=0;side<4;side++)for(const aisle of show.aisles){
  assert.ok(nearest>4.9,'stairs and handrails must follow actual unoccupied audience gaps');
 }
 console.log('PASS four concourse identities and six correctly aligned aisles per stand');
+
+// The Canvas fallback must be able to update the shared board without WebGL scope.
+const boardStart=runtime.indexOf('function updateStadiumBoard(){'),boardEnd=runtime.indexOf('function stadiumBoard(){',boardStart);
+assert.ok(boardStart>0&&boardEnd>boardStart&&boardEnd<runtime.indexOf('const race3D='));
+let text=[];const boardContext={stadiumBoardFrame:-1,stadiumVisual:{quiet:true},W:{time:4},stadiumBoard:()=>({getContext:()=>({fillRect(){},fillText:s=>text.push(s)})}),order:()=>[{d:0,score:3}],names:['Whisker'],GPStadium:show};
+vm.createContext(boardContext);vm.runInContext(runtime.slice(boardStart,boardEnd),boardContext);
+assert.equal(vm.runInContext('updateStadiumBoard()',boardContext),true);assert.ok(text[0].includes('3 HITS'));assert.equal(vm.runInContext('updateStadiumBoard()',boardContext),false);
+boardContext.W.time=6;assert.equal(vm.runInContext('updateStadiumBoard()',boardContext),true);assert.ok(text.at(-1).includes('84s'));
+console.log('PASS shared scoreboard works outside WebGL and keeps reduced-motion scores live');
