@@ -1,7 +1,7 @@
 const fs=require('node:fs'),vm=require('node:vm'),assert=require('node:assert/strict');
 const arena=require(process.argv[2]||require('node:path').join(__dirname,'../assets/gp-battle-decks.js')),show=require(process.argv[3]||require('node:path').join(__dirname,'../assets/gp-stadium.js'));
-assert.equal(show.fans.length,640);assert.equal(show.rigs.length,12);
-for(const side of [0,1,2,3])assert.equal(show.fans.filter(f=>f.side===side).length,160);
+assert.equal(show.fans.length,960);assert.equal(show.rigs.length,12);
+for(const side of [0,1,2,3])assert.equal(show.fans.filter(f=>f.side===side).length,240);
 assert.ok(show.fans.every(f=>Math.max(Math.abs(f.x),Math.abs(f.z))>arena.bound&&f.y<34));
 const low={bass:.1,mid:.1,treble:.1,active:true},loud={bass:.9,mid:.7,treble:.6,active:true};
 for(const t of [0,.4,1,8,15.9,24,60,160])for(const levels of [low,loud,{bass:0,mid:0,treble:0,active:false}]){
@@ -30,7 +30,7 @@ spectrum=1;const bass=meter.read(100,true);assert.ok(bass.bass>.4&&bass.treble==
 spectrum=2;const treble=meter.read(220,true);assert.ok(treble.treble>0&&treble.bass<bass.bass);
 audio.paused=true;assert.equal(meter.read(340,true).active,false);audio.paused=false;audio.muted=true;assert.equal(meter.read(460,true).active,false);audio.muted=false;audio.volume=0;assert.equal(meter.read(580,true).active,false);
 const unsupported=show.createAudioMeter();unsupported.unlock(audio,null);assert.equal(unsupported.read(100,true).active,false);
-console.log('PASS 640 seated spectators, animated poses, tier/canopy geometry, 12 downward music-responsive beams, exact deck hits, silence/reduced motion and single-source FFT wiring');
+console.log('PASS 960 seated spectators, animated poses, tier/canopy geometry, 12 downward music-responsive beams, exact deck hits, silence/reduced motion and single-source FFT wiring');
 console.log(JSON.stringify({spectators:show.fans.length,blocks,orbs,tiles,faces}));
 const runtime=fs.readFileSync(process.argv[4]||require('node:path').join(__dirname,'../assets/gp.js'),'utf8'),start=runtime.indexOf('function stadiumCanvasLights('),end=runtime.indexOf('function draw(){',start);
 assert.ok(start>0&&end>start);

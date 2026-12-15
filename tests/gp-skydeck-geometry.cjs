@@ -4,12 +4,12 @@ const close=(x,y,msg)=>a.ok(Math.abs(x-y)<1e-6,msg||`${x} != ${y}`);
 a.equal(arena.towers.length,4);a.equal(arena.pads.length,8);
 for(const t of arena.towers){
  close(arena.surface(t.x,t.z,1).y,0);close(arena.surface(t.x,t.z,15).y,14);close(arena.surface(t.x,t.z,30).y,28);
- for(let u=-24;u<=24;u+=.5){close(arena.surface(t.x+u,t.z-20,14).y,(u+24)*14/48);close(arena.surface(t.x+u,t.z+20,14+(24-u)*14/48+.1).y,14+(24-u)*14/48);}
+ for(let u=-24;u<=24;u+=.5){close(arena.surface(t.x+u*arena.scale,t.z-20*arena.scale,14).y,(u+24)*14/48);close(arena.surface(t.x+u*arena.scale,t.z+20*arena.scale,14+(24-u)*14/48+.1).y,14+(24-u)*14/48);}
 }
 let landings=[];
 for(const pad of arena.pads){
  const k={x:pad.x,z:pad.z,battleY:28,h:Math.atan2(pad.dx,pad.dz),v:35,slot:0};
- arena.update(k,1/60,{...k});a.equal(k.air,3);a.equal(k.v,55);a.equal(k.battleLaunch,true);
+ arena.update(k,1/60,{...k});a.equal(k.air,3);a.equal(k.v,55*arena.scale);a.equal(k.battleLaunch,true);
  let max=28,frames=0;
  while(k.air&&frames++<180){const prev={...k};k.x+=Math.sin(k.h)*k.v/60;k.z+=Math.cos(k.h)*k.v/60;arena.update(k,1/60,prev);max=Math.max(max,k.battleY);a.ok(Number.isFinite(k.battleY));}
  a.ok(frames<180);close(k.battleY,28);a.notEqual(arena.surface(k.x,k.z,29).tower,pad.tower);a.ok(max>34);landings.push([pad.tower,k.x,k.z,frames]);
@@ -17,8 +17,8 @@ for(const pad of arena.pads){
  const back={x:pad.x,z:pad.z,battleY:28,h:k.h+Math.PI,v:35};arena.update(back,1/60,{...back});a.ok(!back.air);
 }
 // A kart below a platform must not teleport to its roof.
-const under={x:-48,z:-48,battleY:0,h:0,v:20};arena.update(under,1/60,{...under});close(under.battleY,0);
-const edge={x:-23,z:-58,battleY:28,h:Math.PI/2,v:20};arena.update(edge,1/60,{x:-25,z:-58});close(edge.x,-25);
+const under={x:-72,z:-72,battleY:0,h:0,v:20};arena.update(under,1/60,{...under});close(under.battleY,0);
+const edge={x:-34.5,z:-87,battleY:28,h:Math.PI/2,v:20};arena.update(edge,1/60,{x:-37.5,z:-87});close(edge.x,-37.5);
 const drop={x:0,z:0,battleY:28,h:0,v:0};arena.update(drop,1/60,{...drop});a.equal(drop.air,3);for(let i=0;i<180;i++)arena.update(drop,1/60,{...drop});close(drop.battleY,0);a.equal(drop.air,0);
 // Mesh and physics stay finite, with original color-coded deck geometry.
 let faces=0,blocks=0;arena.mesh({quad:(...args)=>{faces++;args.slice(0,4).forEach(p=>p.forEach(v=>a.ok(Number.isFinite(v))));},block:(...args)=>{blocks++;args.slice(0,6).forEach(v=>a.ok(Number.isFinite(v)));}});a.ok(faces>100&&blocks>200);
@@ -28,3 +28,5 @@ console.log(JSON.stringify({landings,faces,blocks}));
 // A rising ramp can be above the eye on average while its near side faces the camera.
 a.equal(arena.below([{x:-4,y:0,z:5},{x:-4,y:14,z:53},{x:4,y:14,z:53}],4),false);
 a.equal(arena.below([{x:-4,y:14,z:5},{x:-4,y:14,z:53},{x:4,y:14,z:53}],4),true);
+
+a.equal(arena.scale,1.5);a.equal(arena.bound,138);a.equal(arena.half,36);a.ok(arena.towers.every(t=>Math.abs(t.x)===72&&Math.abs(t.z)===72));

@@ -1,8 +1,8 @@
 'use strict';
-if(typeof GPBattleDecks==='undefined'||GPBattleDecks.version!==4){
+if(typeof GPBattleDecks==='undefined'||GPBattleDecks.version!==5){
 (function(root){
 'use strict';
-const clamp=(v,a,b)=>Math.max(a,Math.min(b,v)),half=24,step=14,bound=92;
+const scale=1.5,clamp=(v,a,b)=>Math.max(a,Math.min(b,v)),half=24,step=14,bound=92;
 const colors=['#35d9cb','#c089ff','#ffbc57','#f782b3'];
 const towers=[[-48,-48],[48,-48],[48,48],[-48,48]].map(([x,z],id)=>({x,z,id,color:colors[id]}));
 const point=(t,u,v,y=0)=>({x:t.x+u,z:t.z+v,y});
@@ -60,11 +60,11 @@ for(const t of towers)for(const level of [1,2]){
  if(level===1)rails.push({x:t.x+40,z:t.z+5,y,w:.5,l:29});
  else rails.push({x:t.x-40,z:t.z+16,y,w:.5,l:16});
 }
-function railHit(x,z,y,margin=1){return rails.find(r=>y>=r.y-.45&&y<r.y+1.9&&Math.abs(x-r.x)<r.w+margin&&Math.abs(z-r.z)<r.l+margin)}
+function railHit(x,z,y,margin=1/scale){return rails.find(r=>y>=r.y-.45&&y<r.y+1.9&&Math.abs(x-r.x)<r.w+margin&&Math.abs(z-r.z)<r.l+margin)}
 function update(k,dt,previous){
  let y=k.battleY||0;k.battlePad=Math.max(0,(k.battlePad||0)-dt);
  const rail=railHit(k.x,k.z,y);
- if(rail&&!k.air||y<27&&columns.some(p=>Math.abs(k.x-p.x)<1.85&&Math.abs(k.z-p.z)<1.85)){
+ if(rail&&!k.air||y<27&&columns.some(p=>Math.abs(k.x-p.x)<(.85+1/scale)&&Math.abs(k.z-p.z)<(.85+1/scale))){
    k.x=previous.x;k.z=previous.z;k.v*=.65;
  }
  if(k.air===3){
@@ -105,8 +105,8 @@ function goal(k,foe,time=0){
 function shotBlocked(s){
  const y=s.y||0;
  if(Math.max(Math.abs(s.x),Math.abs(s.z))>bound)return true;
- if(railHit(s.x,s.z,y,.15))return true;
- if(y<27&&columns.some(p=>Math.abs(s.x-p.x)<.95&&Math.abs(s.z-p.z)<.95))return true;
+ if(railHit(s.x,s.z,y,.15/scale))return true;
+ if(y<27&&columns.some(p=>Math.abs(s.x-p.x)<(.85+.1/scale)&&Math.abs(s.z-p.z)<(.85+.1/scale)))return true;
  return patches.some(p=>s.x-p.t.x>=p.x0&&s.x-p.t.x<=p.x1&&s.z-p.t.z>=p.z0&&s.z-p.t.z<=p.z1&&Math.abs(y-patchHeight(p,s.x-p.t.x))<.55);
 }
 function mesh({quad,block,tile}){
@@ -167,21 +167,31 @@ function faces(){
  for(const p of pads){const v=(a,b)=>({x:p.x+p.dx*a-p.dz*b,z:p.z+p.dz*a+p.dx*b,y:28.8});flatFaces.push({points:[v(-2,-4),v(-2,4),v(3,0)],color:'#fff3a2',decor:true});}
  return flatFaces;
 }
-const api={version:4,towers,patches,pads,boxes,rails,surface,raycast,update,pitch,goal,shotBlocked,mesh,faces,below,bound,half,step,name:'Pawtopia Skydeck Arena'};
+const world=p=>({...p,x:p.x*scale,z:p.z*scale}),local=p=>({...p,x:p.x/scale,z:p.z/scale});
+let wideFaces;
+const api={version:5,scale,towers:towers.map(world),patches:patches.map(p=>({...p,t:world(p.t),x0:p.x0*scale,x1:p.x1*scale,z0:p.z0*scale,z1:p.z1*scale})),pads:pads.map(world),boxes:boxes.map(world),rails:rails.map(r=>({...world(r),w:r.w*scale,l:r.l*scale})),
+ surface:(x,z,ceiling)=>surface(x/scale,z/scale,ceiling),
+ raycast:(a,b)=>{const hit=raycast(local(a),local(b));return hit?world(hit):null;},
+ update:(k,dt,previous)=>{const p={...local(k),v:k.v/scale};update(p,dt,local(previous));Object.assign(k,p,{x:p.x*scale,z:p.z*scale,v:p.v*scale});return k;},
+ pitch:k=>{const p=local(k);return k.air===3?pitch(p):Math.atan(Math.tan(pitch(p))/scale);},
+ goal:(k,foe,time)=>{const p=local(k),g=goal(p,foe?local(foe):null,time);k.deckTower=p.deckTower;k.deckRoute=p.deckRoute;return world(g);},
+ shotBlocked:s=>shotBlocked(local(s)),
+ mesh:draw=>mesh({quad:(...args)=>draw.quad(...args.slice(0,4).map(p=>[p[0]*scale,p[1],p[2]*scale]),...args.slice(4)),block:(x,y,z,w,h,l,...args)=>draw.block(x*scale,y,z*scale,w*scale,h,l*scale,...args),tile:draw.tile?(points,i)=>draw.tile(points.map(world),i):undefined}),
+ faces:()=>wideFaces||(wideFaces=faces().map(f=>({...f,points:f.points.map(world)}))),below,bound:bound*scale,half:half*scale,step,name:'Pawtopia Skydeck Arena'};
 root.GPBattleDecks=api;
 })(typeof window==='object'?window:globalThis);
 
 }
-if(typeof GPStadium==='undefined'||GPStadium.version!==1){
+if(typeof GPStadium==='undefined'||GPStadium.version!==2){
 (function(root){
 'use strict';
-const clamp=(x,a,b)=>Math.max(a,Math.min(b,x)),TAU=Math.PI*2;
+const scale=1.5,clamp=(x,a,b)=>Math.max(a,Math.min(b,x)),TAU=Math.PI*2;
 const ink=['#4ce9db','#ba8dff','#ffd36f','#ff86bd'];
-const locate=(side,u,r,y)=>side===0?{x:u,z:-r,y}:side===1?{x:r,z:u,y}:side===2?{x:-u,z:r,y}:{x:-r,z:-u,y};
+const locate=(side,u,r,y)=>{u*=scale;r*=scale;return side===0?{x:u,z:-r,y}:side===1?{x:r,z:u,y}:side===2?{x:-u,z:r,y}:{x:-r,z:-u,y};};
 const fans=[];
-for(let side=0;side<4;side++)for(let row=0;row<5;row++)for(let n=0;n<36;n++){
- if(n%9===0)continue; // Four clear aisle breaks per stand.
- fans.push({...locate(side,-87.5+n*5,102+row*4.3,8.9+row*3.65),side,row,kind:(n+row*3+side)%4,seed:n*.71+row*1.3+side*2.1});
+for(let side=0;side<4;side++)for(let row=0;row<5;row++)for(let n=0;n<54;n++){
+ if(n%9===0)continue; // Six clear aisle breaks per stand.
+ fans.push({...locate(side,-87.5+n*(175/53),102+row*4.3,8.9+row*3.65),side,row,kind:(n+row*3+side)%4,seed:n*.71+row*1.3+side*2.1});
 }
 const rigs=Array.from({length:4},(_,side)=>[-72,0,72].map(u=>({...locate(side,u,94,49.7),side,color:ink[side]}))).flat();
 function pose(f,time,levels,quiet){
@@ -192,15 +202,15 @@ function beams(time,levels,quiet,raycast){
  const active=!!levels?.active&&!quiet,b=active?levels.bass:0,m=active?levels.mid:0,h=active?levels.treble:0;
  return rigs.map((rig,i)=>{
    const phase=active?time*.18+i*TAU/12:i*TAU/12;
-   const radius=active?40+23*b:42;
-   const target={x:Math.cos(phase)*radius+Math.sin(phase*2.1+i)*10*m,z:Math.sin(phase)*radius+Math.cos(phase*1.4-i)*10*m,y:0};
+   const radius=(active?40+23*b:42)*scale;
+   const target={x:Math.cos(phase)*radius+Math.sin(phase*2.1+i)*10*m*scale,z:Math.sin(phase)*radius+Math.cos(phase*1.4-i)*10*m*scale,y:0};
    const hit=raycast(rig,target)||target,end={x:hit.x,z:hit.z,y:hit.y+.09};
    return {from:rig,to:end,color:ink[(i+Math.floor(active?time/16:0))%4],power:active?.35+.45*b+.12*h:.08,width:active?1.6+1.4*m:1.6};
  });
 }
 function mesh({block,quad,orb,tile}){
  for(let side=0;side<4;side++){
-   const B=(u,r,y,w,h,l,c)=>{const p=locate(side,u,r,y);block(p.x,p.y,p.z,side%2?l:w,h,side%2?w:l,c);};
+   const B=(u,r,y,w,h,l,c)=>{const p=locate(side,u,r,y);block(p.x,p.y,p.z,(side%2?l:w)*scale,h,(side%2?w:l)*scale,c);};
    // Tiered risers, illuminated aisles, rear concourse and acoustic fascia.
    for(let row=0;row<5;row++){
      const radius=102+row*4.3,y=8+row*3.65;
@@ -220,10 +230,10 @@ function mesh({block,quad,orb,tile}){
    const p=locate(side,0,95,9);block(p.x,p.y,p.z,side%2?.3:4,2,side%2?4:.3,ink[side],.74);
  }
  for(const f of fans){
-   const p=locate(f.side,(f.side<2?1:-1)*(f.side%2?f.z:f.x),102+f.row*4.3,f.y-.5);
+   const p={x:f.x,y:f.y-.5,z:f.z};
    block(p.x,p.y,p.z,f.side%2?1.3:1.8,.34,f.side%2?1.8:1.3,'#234c68',.92);
    block(p.x+(f.side===1?.7:f.side===3?-.7:0),p.y+1.05,p.z+(f.side===0?-.7:f.side===2?.7:0),f.side%2?.3:1.8,.8,f.side%2?1.8:.3,ink[f.side],.88);
-   if(tile){const u=(f.side<2?1:-1)*(f.side%2?f.z:f.x),r=102+f.row*4.3;tile([locate(f.side,u-1.65,r-1.1,f.y-.13),locate(f.side,u-1.65,r+1.1,f.y-.13),locate(f.side,u+1.65,r+1.1,f.y-.13),locate(f.side,u+1.65,r-1.1,f.y-.13)],2);}
+   if(tile){const u=(f.side<2?1:-1)*(f.side%2?f.z:f.x)/scale,r=102+f.row*4.3;tile([locate(f.side,u-1.65/scale,r-1.1/scale,f.y-.13),locate(f.side,u-1.65/scale,r+1.1/scale,f.y-.13),locate(f.side,u+1.65/scale,r+1.1/scale,f.y-.13),locate(f.side,u+1.65/scale,r-1.1/scale,f.y-.13)],2);}
  }
  for(const p of rigs){block(p.x,51.2,p.z,1.8,.5,1.15,'#142238',.78);block(p.x,50.3,p.z,.82,.45,.82,'#455d78');orb(p.x,49.8,p.z,.53,.15,.53,p.color,10,4);}
  // Four floating stadium scoreboards hang outside the playable bounds.
@@ -236,7 +246,7 @@ let cache;
 function faces(){
  if(cache)return cache;cache=[];
  const addBox=(x,y,z,w,h,l,c,material)=>{
-   const r=[[-w,-l],[-w,l],[w,l],[w,-l]],top=r.map(([u,v])=>({x:x+u,y:y+h,z:z+v}));cache.push({points:top,color:c,top:true});
+   w*=scale;l*=scale;const r=[[-w,-l],[-w,l],[w,l],[w,-l]],top=r.map(([u,v])=>({x:x+u,y:y+h,z:z+v}));cache.push({points:top,color:c,top:true});
    for(let i=0;i<4;i++){const j=(i+1)%4;cache.push({points:[top[i],top[j],{...top[j],y:y-h},{...top[i],y:y-h}],color:i%2?c:'#1c3049',material,uvAxis:i%2?'x':'z'});}
  };
  // Reduced mesh for Canvas: retain all tiers, canopy and support beams.
@@ -265,7 +275,7 @@ function createAudioMeter(){
  }
  return {unlock,read,status:()=>({connected:!!source,analysing:!!analyser,state:context?.state||'unavailable'})};
 }
-const api={version:1,ink,fans,rigs,pose,beams,mesh,faces,createAudioMeter};
+const api={version:2,scale,ink,fans,rigs,pose,beams,mesh,faces,createAudioMeter};
 root.GPStadium=api;
 })(typeof window==='object'?window:globalThis);
 
@@ -770,7 +780,7 @@ function shapeGroundTurns(points,id){
 function routePoints(id,bowl){const N=bowl?120:360;
  const specs=[[240,190,2,.14,3],[195,255,4,.19,2],[290,165,3,.22,4],[215,220,5,.14,2],[270,200,3,.29,5],[285,185,2,.25,4],[190,280,4,.20,3],[220,220,3,.32,6],[310,170,2,.23,5],[235,245,4,.18,6],[260,230,5,.16,3],[245,270,3,.28,5]][id];
  const [rx,rz,n,amp,m]=specs;
- const base=Array.from({length:N},(_,i)=>{let t=i*TAU/N,r=1+amp*cos(n*t+id)+.075*sin(m*t+.5*id);return {x:cos(t)*(bowl?72:4.35*rx*r),z:sin(t)*(bowl?72:4.35*rz*r)}});
+ const base=Array.from({length:N},(_,i)=>{let t=i*TAU/N,r=1+amp*cos(n*t+id)+.075*sin(m*t+.5*id);return {x:cos(t)*(bowl?72*GPBattleDecks.scale:4.35*rx*r),z:sin(t)*(bowl?72*GPBattleDecks.scale:4.35*rz*r)}});
  if(bowl)return base;
  const types=['loop','jump','bridge','hairpin','glider'],out=[];
  for(let district=0;district<5;district++){
@@ -1169,13 +1179,13 @@ const handling=[
 ];
 const launchRate=(t,bowl)=>t.accel*(bowl?.62:1),brakeRate=(t,bowl)=>t.brake*(bowl?.58:1);
 function steerKart(k,a,dt,drift){
- const t=handling[k.c],input=lim(a.s||0,-1,1),speed=Math.abs(k.v);
+ const t=handling[k.c],input=lim(a.s||0,-1,1),speed=Math.abs(k.v)/(W.bowl&&k.bot?GPBattleDecks.scale:1);
  const rate=t.response*(!input||input*k.turn<0?1.48:1);
  k.turn+=(input-k.turn)*(1-Math.exp(-dt*rate));
  const fast=W.bowl?0:lim((speed-45)/58,0,1);
  const yaw=t.yaw+(t.fast-t.yaw)*fast;
  const steer=drift?k.driftSide*(.72+.48*k.turn*k.driftSide)*t.rotate:k.turn;
- k.h+=(k.air?.63:1)*steer*yaw*lim(k.v/9,-1,1)*dt;
+ k.h+=(k.air?.63:1)*steer*yaw*lim(k.v/(9*(W.bowl&&k.bot?GPBattleDecks.scale:1)),-1,1)*dt;
  const load=lim(speed/(W.bowl?40:MAX),0,1)*Math.abs(k.turn);
  const slip=drift?-t.drift*k.driftSide:-.06*k.turn*(1+load*.36)/t.grip;
  const recovery=drift?4.6*t.grip:9*t.grip;
@@ -1186,15 +1196,15 @@ function steerKart(k,a,dt,drift){
 function driveSpeed(k,a,dt,top,off){
  const t=handling[k.c],oldSpeed=k.v,brake=brakeRate(t,W.bowl);
  const throttle=k.bot?1:lim(Number(a.g)||0,0,1),coast=!throttle&&!a.b&&!k.boost;
- let cap=a.b?-10:k.stun?Math.min(6,Math.max(0,k.v)):coast?0:k.boost?(W.bowl?56:MAX):off?t.shoulder:Math.min(MAX,top-12*grade(k.x,k.z,k.h));
+ let cap=a.b?-10:k.stun?Math.min(6,Math.max(0,k.v)):coast?0:k.boost?(W.bowl?56*GPBattleDecks.scale:MAX):off?t.shoulder:Math.min(MAX,top-12*grade(k.x,k.z,k.h));
  if(throttle&&!k.boost&&!a.b&&!k.stun)cap*=throttle;
  if(k.spinUntil)cap=Math.min(cap,38);
  if(coast&&!k.stun){
    const drag=(off?22*32/t.shoulder:t.drag)+Math.abs(k.v)*.075;
    k.v+=lim(-k.v,-drag*dt,drag*dt)
  }else{
-   const accel=k.boost?(W.bowl?44:68):launchRate(t,W.bowl);
-   const decel=a.b?brake:off&&!k.stun&&!k.boost?66*Math.sqrt(32/t.shoulder):W.bowl?38:66;
+   const accel=k.boost?(W.bowl?44*GPBattleDecks.scale:68):launchRate(t,W.bowl)*(W.bowl&&k.bot?GPBattleDecks.scale:1);
+   const decel=a.b?brake:off&&!k.stun&&!k.boost?66*Math.sqrt(32/t.shoulder):W.bowl?38*(k.bot?GPBattleDecks.scale:1):66;
    k.v+=lim(cap-k.v,-decel*dt,accel*dt)
  }
  k.dive=(k.dive||0)+(lim((oldSpeed-k.v)/Math.max(.01,dt*brake),-1,1)-(k.dive||0))*(1-Math.exp(-dt*9));
@@ -2031,7 +2041,7 @@ function circuit(id,bowl){path=routePoints(id,bowl);N=path.length;
  let extent=1;
  for(const p of path)extent=Math.max(extent,Math.hypot(p.x,p.z)+13.5*(p.width||1));
  for(const c of shortcuts)for(const p of c.pts)extent=Math.max(extent,Math.hypot(p.x,p.z)+p.roadHalf);
- mapScale=bowl?.40:38/extent;
+ mapScale=bowl?.40/GPBattleDecks.scale:38/extent;
  if(!bowl){
    for(const line of [path,...shortcuts.map(c=>c.pts)]){
      let metres=0;line.forEach((p,i)=>{p.floorMetres=metres;const q=line[(i+1)%line.length];metres+=Math.hypot(dist(p,q),(q.y||0)-(p.lip?0:p.y||0))});
@@ -2100,7 +2110,7 @@ function startSignal(time){
 }
 function begin(id,bowl,difficulty){
  circuit(id,bowl);W={id,bowl,difficulty,time:-(GRID_INTRO+START_COUNT),shots:[],cool:boxes.map(()=>0),done:false,finish:null,round,k:Array.from({length:12},(_,i)=>{
- let q=bowl?i*10:-1-i,p=path[(N+q)%N],t=bowl?GPBattleDecks.towers[i%4]:null,pos=bowl?{x:t.x-30-Math.floor(i/4)*4,z:t.z-20-Math.floor(i/4)*6,battleY:0,deckTower:i%4,deckRoute:0}:offset(p,gridLane(i)*p.width);
+ let q=bowl?i*10:-1-i,p=path[(N+q)%N],t=bowl?GPBattleDecks.towers[i%4]:null,pos=bowl?{x:t.x-(30+Math.floor(i/4)*4)*GPBattleDecks.scale,z:t.z-(20+Math.floor(i/4)*6)*GPBattleDecks.scale,battleY:0,deckTower:i%4,deckRoute:0}:offset(p,gridLane(i)*p.width);
  return {...pos,h:bowl?Math.PI/2:p.h,v:0,slide:0,turn:0,q,score:0,boost:0,shield:0,stun:0,immune:0,charge:0,item:bowl?3:-1,mag:0,slot:i,d:grid[i]?.d??i%8,c:grid[i]?.c??(i*3)%8,bot:!grid[i],end:null,stall:0}})};
 }
 function target(k){let best=null,s=Infinity;for(let a of W.k)if(a!==k&&a.end==null&&(!W.bowl||Math.abs((a.battleY||0)-(k.battleY||0))<3)){let n=dist(k,a)*(W.bowl||Math.abs(wrap(angle(k,a)-k.h))<1.5?1:4);if(n<s){best=a;s=n}}return best}
@@ -2235,10 +2245,10 @@ function step(dt,inputs){
  W.time+=dt;while(W.fx?.length&&W.time-W.fx[0][1]>1.06)W.fx.shift();if(W.time<0)return;
  for(let k of W.k){
  if(k.end!=null)continue;
- let q=trackIndex(k.q),p=path[q],next=path[(q+1)%N],a=inputs[k.slot]||{},top=W.bowl?37+k.c*.65:cruise(k.c);
+ let q=trackIndex(k.q),p=path[q],next=path[(q+1)%N],a=inputs[k.slot]||{},top=W.bowl?(37+k.c*.65)*(k.bot?GPBattleDecks.scale:1):cruise(k.c);
  if(k.bot){let goal=W.bowl?GPBattleDecks.goal(k,target(k),W.time):offset(path[(q+3)%N],(k.slot%3-1)*2);
  const plan=W.bowl?null:tactics(k,q,goal);if(plan)goal=plan.goal;
- let err=wrap(angle(k,goal||next)-k.h);a={s:lim(err*2.8,-1,1),u:plan?plan.use:!!target(k)&&dist(k,target(k))<42};top*=[.69,.85,1][W.difficulty]*(1-.17*Math.min(1,Math.abs(err)));if(W.bowl&&!k.air)top=Math.min(top,Math.abs(err)>.65?6:Math.max(6,Math.min(19,dist(k,goal)*1.3)))}
+ let err=wrap(angle(k,goal||next)-k.h);a={s:lim(err*2.8,-1,1),u:plan?plan.use:!!target(k)&&dist(k,target(k))<42};top*=[.69,.85,1][W.difficulty]*(1-.17*Math.min(1,Math.abs(err)));if(W.bowl&&!k.air)top=Math.min(top,(Math.abs(err)>.65?6:Math.max(6,Math.min(19,dist(k,goal)/GPBattleDecks.scale*1.3)))*GPBattleDecks.scale)}
  if(k.spinUntil&&W.time+1e-9>=k.spinUntil){
    k.spinUntil=0;k.wallHits=[];k.boost=Math.max(k.boost,1.15);emitFX('drift',13,k);
  }
@@ -5141,7 +5151,7 @@ function stadiumCrowd(model){
  const levels=stadiumVisual.levels;
  gl.uniform4f(u.stadiumPulse,levels.bass,levels.mid,levels.treble,stadiumVisual.quiet?0:1);
  place(model('stadium-boards',()=>{for(let side=0;side<4;side++){
-   const P=(u,y)=>side===0?[u,y,-124.2]:side===1?[124.2,y,u]:side===2?[-u,y,124.2]:[-124.2,y,-u];
+   const P=(u,y)=>side===0?[u,y,-(124.2*GPStadium.scale)]:side===1?[(124.2*GPStadium.scale),y,u]:side===2?[-u,y,(124.2*GPStadium.scale)]:[-(124.2*GPStadium.scale),y,-u];
    for(const [x,y,U,V] of [[-16,33,.5,.5],[-16,45,.5,.25],[16,45,1,.25],[-16,33,.5,.5],[16,45,1,.25],[16,33,1,.5]])mesh.push(...P(x,y),0,0,1,U,V,-3.375);
  }}));
  const stride=detail===0?3:detail===1?2:1;
@@ -5992,7 +6002,7 @@ function draw(){
    }
  }
  let objects=[];function add(a,type,o){let v=local(a);if(v.z>3&&v.z<250)objects.push({v,type,o})}
- if(W.bowl){stadiumCanvasLights(ctx,local,project);for(let side=0;side<4;side++){const p=side===0?{x:0,z:-124}:side===1?{x:124,z:0}:side===2?{x:0,z:124}:{x:-124,z:0};add({...p,y:39},'stadium-board',null)}GPStadium.fans.forEach((f,i)=>{if(i%(detail===0?4:2))return;const hidden=GPBattleDecks.raycast(fxCamera,{x:f.x,y:f.y+1.7,z:f.z});if(hidden&&hidden.t<.99)return;const pose=GPStadium.pose(f,stadiumVisual.crowdTime,stadiumVisual.levels,stadiumVisual.quiet);add({...f,y:f.y+pose.bob},'audience',{...f,frame:pose.frame});});}
+ if(W.bowl){stadiumCanvasLights(ctx,local,project);for(let side=0;side<4;side++){const p=side===0?{x:0,z:-124*GPStadium.scale}:side===1?{x:124*GPStadium.scale,z:0}:side===2?{x:0,z:124*GPStadium.scale}:{x:-124*GPStadium.scale,z:0};add({...p,y:39},'stadium-board',null)}GPStadium.fans.forEach((f,i)=>{if(i%(detail===0?4:2))return;const hidden=GPBattleDecks.raycast(fxCamera,{x:f.x,y:f.y+1.7,z:f.z});if(hidden&&hidden.t<.99)return;const pose=GPStadium.pose(f,stadiumVisual.crowdTime,stadiumVisual.levels,stadiumVisual.quiet);add({...f,y:f.y+pose.bob},'audience',{...f,frame:pose.frame});});}
  for(let i=0;!W.bowl&&i<N;i++){let a=path[i],b=path[(i+1)%N],v=local(a);if(v.z< -28||v.z>260)continue;if(!W.bowl){const [surface,shoulder,curb]=roadFinishes[id];if(!a.type)for(const side of [-1,1])strip(a,b,side*13.4,side*15.8,surroundings[id][3]);strip(a,b,-13.4,13.4,surface);for(const side of [-1,1])if(!((a.junction||0)&(side<0?1:2)))strip(a,b,side*12,side*13.4,i%2?'#fbebca':curb);strip(a,b,-12,12,shoulder);strip(a,b,-8,8,a.pad&&!a.lip?'#f8c554':surface);
  if(!a.pad||a.lip)floorStrip(a,b,-12,12,false);
  const sample=t=>({...a,x:a.x+(b.x-a.x)*t,z:a.z+(b.z-a.z)*t,width:a.width+(b.width-a.width)*t,h:a.h+wrap(b.h-a.h)*t});
@@ -6043,7 +6053,7 @@ function draw(){
     $('chargeBar').style.transform='scaleX('+fill+')';
     $('chargeLabel').textContent=k.boost?'BOOST':k.charge?'DRIFT':'TURBO'
  }
- let sc=mapScale,mx=w-52,my=103;ctx.save();ctx.fillStyle='#09162dd9';ctx.beginPath();ctx.arc(mx,my,43,0,TAU);ctx.fill();ctx.strokeStyle='#88ffe59c';ctx.lineWidth=1;ctx.stroke();ctx.lineJoin='round';ctx.strokeStyle='#dbeaffb0';ctx.lineWidth=3;ctx.beginPath();if(W.bowl){for(const t of GPBattleDecks.towers){ctx.rect(mx+(t.x-24)*sc,my+(t.z-24)*sc,48*sc,48*sc)}ctx.stroke();for(const p of GPBattleDecks.pads){ctx.fillStyle='#ffe695';ctx.fillRect(mx+p.x*sc-1.3,my+p.z*sc-1.3,2.6,2.6)}}else{path.forEach(a=>ctx.lineTo(mx+a.x*sc,my+a.z*sc));ctx.closePath();ctx.stroke();}for(const route of shortcuts){ctx.strokeStyle=roadFinishes[id][2];ctx.lineWidth=1.5;ctx.beginPath();route.pts.forEach(p=>ctx.lineTo(mx+p.x*sc,my+p.z*sc));ctx.stroke()}if(!W.bowl){
+ let sc=mapScale,mx=w-52,my=103;ctx.save();ctx.fillStyle='#09162dd9';ctx.beginPath();ctx.arc(mx,my,43,0,TAU);ctx.fill();ctx.strokeStyle='#88ffe59c';ctx.lineWidth=1;ctx.stroke();ctx.lineJoin='round';ctx.strokeStyle='#dbeaffb0';ctx.lineWidth=3;ctx.beginPath();if(W.bowl){for(const t of GPBattleDecks.towers){ctx.rect(mx+(t.x-GPBattleDecks.half)*sc,my+(t.z-GPBattleDecks.half)*sc,2*GPBattleDecks.half*sc,2*GPBattleDecks.half*sc)}ctx.stroke();for(const p of GPBattleDecks.pads){ctx.fillStyle='#ffe695';ctx.fillRect(mx+p.x*sc-1.3,my+p.z*sc-1.3,2.6,2.6)}}else{path.forEach(a=>ctx.lineTo(mx+a.x*sc,my+a.z*sc));ctx.closePath();ctx.stroke();}for(const route of shortcuts){ctx.strokeStyle=roadFinishes[id][2];ctx.lineWidth=1.5;ctx.beginPath();route.pts.forEach(p=>ctx.lineTo(mx+p.x*sc,my+p.z*sc));ctx.stroke()}if(!W.bowl){
    const p=path[0];ctx.fillStyle='#72ffe3';ctx.fillRect(mx+p.x*sc-2,my+p.z*sc-2,4,4)
  }
  const phantom=ghostPose();if(phantom){ctx.fillStyle='#53fff6';ctx.fillRect(mx+phantom.x*sc-3,my+phantom.z*sc-3,6,6)}for(let a of [...W.k.filter(a=>a!==k&&a.end==null),k]){ctx.fillStyle=a===k?'#ffce47':'#293043';ctx.beginPath();ctx.arc(mx+a.x*sc,my+a.z*sc,a===k?4:2,0,TAU);ctx.fill()}
@@ -6087,10 +6097,10 @@ function circuitCard(id){
  }
  if(bowl){
    el.querySelector('canvas').setAttribute('aria-label','Skydeck arena overview: four twin decks linked by rooftop boost-jumps');
-   c.clearRect(0,0,220,120);c.save();c.translate(110,60);c.scale(.56,.56);
-   c.fillStyle='#14233d';c.fillRect(-94,-94,188,188);
-   for(const t of GPBattleDecks.towers){c.fillStyle=t.color;c.fillRect(t.x-24,t.z-24,48,48);c.strokeStyle='#f6e8cb';c.lineWidth=2;c.strokeRect(t.x-24,t.z-24,48,48);c.fillStyle='#edb658';c.fillRect(t.x-23,t.z-23,46,7);}
-   c.strokeStyle='#ffe89a';c.lineWidth=2;c.setLineDash([4,3]);for(const p of GPBattleDecks.pads){c.beginPath();c.moveTo(p.x,p.z);c.lineTo(p.x+p.dx*50,p.z+p.dz*50);c.stroke()}c.restore();return;
+   c.clearRect(0,0,220,120);c.save();c.translate(110,60);c.scale(.56/GPBattleDecks.scale,.56/GPBattleDecks.scale);
+   c.fillStyle='#14233d';c.fillRect(-94*GPBattleDecks.scale,-94*GPBattleDecks.scale,188*GPBattleDecks.scale,188*GPBattleDecks.scale);
+   for(const t of GPBattleDecks.towers){c.fillStyle=t.color;c.fillRect(t.x-GPBattleDecks.half,t.z-GPBattleDecks.half,2*GPBattleDecks.half,2*GPBattleDecks.half);c.strokeStyle='#f6e8cb';c.lineWidth=2;c.strokeRect(t.x-GPBattleDecks.half,t.z-GPBattleDecks.half,2*GPBattleDecks.half,2*GPBattleDecks.half);c.fillStyle='#edb658';c.fillRect(t.x-23*GPBattleDecks.scale,t.z-23*GPBattleDecks.scale,46*GPBattleDecks.scale,7*GPBattleDecks.scale);}
+   c.strokeStyle='#ffe89a';c.lineWidth=2;c.setLineDash([4,3]);for(const p of GPBattleDecks.pads){c.beginPath();c.moveTo(p.x,p.z);c.lineTo(p.x+p.dx*50*GPBattleDecks.scale,p.z+p.dz*50*GPBattleDecks.scale);c.stroke()}c.restore();return;
  }
  el.querySelector('canvas').setAttribute('aria-label','Circuit map');
  let x=pts.map(p=>p.x),z=pts.map(p=>p.z),l=Math.min(...x),r=Math.max(...x),a=Math.min(...z),b=Math.max(...z),scale=Math.min(192/(r-l),100/(b-a));
@@ -6236,7 +6246,7 @@ async function network(join,pool=-1,attempt=0){
  try{
  if(!window.Peer)await new Promise((res,rej)=>{let s=document.createElement('script');s.src='https://cdn.jsdelivr.net/npm/peerjs@1.5.5/dist/peerjs.min.js';s.onload=res;s.onerror=rej;document.head.append(s)});
  if(!live())return;
- const id='pawtopia-gp-'+(mode===3?'skydeck-v1-':'v7-')+room;
+ const id='pawtopia-gp-'+(mode===3?'skydeck-wide-v2-':'v7-')+room;
  const local=peer=new Peer(join?undefined:id,{config:{iceServers:[{urls:'stun:stun.l.google.com:19302'}]}});
  guest=join;
  local.on('error',err=>{

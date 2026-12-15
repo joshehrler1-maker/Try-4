@@ -1,12 +1,12 @@
 (function(root){
 'use strict';
-const clamp=(x,a,b)=>Math.max(a,Math.min(b,x)),TAU=Math.PI*2;
+const scale=1.5,clamp=(x,a,b)=>Math.max(a,Math.min(b,x)),TAU=Math.PI*2;
 const ink=['#4ce9db','#ba8dff','#ffd36f','#ff86bd'];
-const locate=(side,u,r,y)=>side===0?{x:u,z:-r,y}:side===1?{x:r,z:u,y}:side===2?{x:-u,z:r,y}:{x:-r,z:-u,y};
+const locate=(side,u,r,y)=>{u*=scale;r*=scale;return side===0?{x:u,z:-r,y}:side===1?{x:r,z:u,y}:side===2?{x:-u,z:r,y}:{x:-r,z:-u,y};};
 const fans=[];
-for(let side=0;side<4;side++)for(let row=0;row<5;row++)for(let n=0;n<36;n++){
- if(n%9===0)continue; // Four clear aisle breaks per stand.
- fans.push({...locate(side,-87.5+n*5,102+row*4.3,8.9+row*3.65),side,row,kind:(n+row*3+side)%4,seed:n*.71+row*1.3+side*2.1});
+for(let side=0;side<4;side++)for(let row=0;row<5;row++)for(let n=0;n<54;n++){
+ if(n%9===0)continue; // Six clear aisle breaks per stand.
+ fans.push({...locate(side,-87.5+n*(175/53),102+row*4.3,8.9+row*3.65),side,row,kind:(n+row*3+side)%4,seed:n*.71+row*1.3+side*2.1});
 }
 const rigs=Array.from({length:4},(_,side)=>[-72,0,72].map(u=>({...locate(side,u,94,49.7),side,color:ink[side]}))).flat();
 function pose(f,time,levels,quiet){
@@ -17,15 +17,15 @@ function beams(time,levels,quiet,raycast){
  const active=!!levels?.active&&!quiet,b=active?levels.bass:0,m=active?levels.mid:0,h=active?levels.treble:0;
  return rigs.map((rig,i)=>{
    const phase=active?time*.18+i*TAU/12:i*TAU/12;
-   const radius=active?40+23*b:42;
-   const target={x:Math.cos(phase)*radius+Math.sin(phase*2.1+i)*10*m,z:Math.sin(phase)*radius+Math.cos(phase*1.4-i)*10*m,y:0};
+   const radius=(active?40+23*b:42)*scale;
+   const target={x:Math.cos(phase)*radius+Math.sin(phase*2.1+i)*10*m*scale,z:Math.sin(phase)*radius+Math.cos(phase*1.4-i)*10*m*scale,y:0};
    const hit=raycast(rig,target)||target,end={x:hit.x,z:hit.z,y:hit.y+.09};
    return {from:rig,to:end,color:ink[(i+Math.floor(active?time/16:0))%4],power:active?.35+.45*b+.12*h:.08,width:active?1.6+1.4*m:1.6};
  });
 }
 function mesh({block,quad,orb,tile}){
  for(let side=0;side<4;side++){
-   const B=(u,r,y,w,h,l,c)=>{const p=locate(side,u,r,y);block(p.x,p.y,p.z,side%2?l:w,h,side%2?w:l,c);};
+   const B=(u,r,y,w,h,l,c)=>{const p=locate(side,u,r,y);block(p.x,p.y,p.z,(side%2?l:w)*scale,h,(side%2?w:l)*scale,c);};
    // Tiered risers, illuminated aisles, rear concourse and acoustic fascia.
    for(let row=0;row<5;row++){
      const radius=102+row*4.3,y=8+row*3.65;
@@ -45,10 +45,10 @@ function mesh({block,quad,orb,tile}){
    const p=locate(side,0,95,9);block(p.x,p.y,p.z,side%2?.3:4,2,side%2?4:.3,ink[side],.74);
  }
  for(const f of fans){
-   const p=locate(f.side,(f.side<2?1:-1)*(f.side%2?f.z:f.x),102+f.row*4.3,f.y-.5);
+   const p={x:f.x,y:f.y-.5,z:f.z};
    block(p.x,p.y,p.z,f.side%2?1.3:1.8,.34,f.side%2?1.8:1.3,'#234c68',.92);
    block(p.x+(f.side===1?.7:f.side===3?-.7:0),p.y+1.05,p.z+(f.side===0?-.7:f.side===2?.7:0),f.side%2?.3:1.8,.8,f.side%2?1.8:.3,ink[f.side],.88);
-   if(tile){const u=(f.side<2?1:-1)*(f.side%2?f.z:f.x),r=102+f.row*4.3;tile([locate(f.side,u-1.65,r-1.1,f.y-.13),locate(f.side,u-1.65,r+1.1,f.y-.13),locate(f.side,u+1.65,r+1.1,f.y-.13),locate(f.side,u+1.65,r-1.1,f.y-.13)],2);}
+   if(tile){const u=(f.side<2?1:-1)*(f.side%2?f.z:f.x)/scale,r=102+f.row*4.3;tile([locate(f.side,u-1.65/scale,r-1.1/scale,f.y-.13),locate(f.side,u-1.65/scale,r+1.1/scale,f.y-.13),locate(f.side,u+1.65/scale,r+1.1/scale,f.y-.13),locate(f.side,u+1.65/scale,r-1.1/scale,f.y-.13)],2);}
  }
  for(const p of rigs){block(p.x,51.2,p.z,1.8,.5,1.15,'#142238',.78);block(p.x,50.3,p.z,.82,.45,.82,'#455d78');orb(p.x,49.8,p.z,.53,.15,.53,p.color,10,4);}
  // Four floating stadium scoreboards hang outside the playable bounds.
@@ -61,7 +61,7 @@ let cache;
 function faces(){
  if(cache)return cache;cache=[];
  const addBox=(x,y,z,w,h,l,c,material)=>{
-   const r=[[-w,-l],[-w,l],[w,l],[w,-l]],top=r.map(([u,v])=>({x:x+u,y:y+h,z:z+v}));cache.push({points:top,color:c,top:true});
+   w*=scale;l*=scale;const r=[[-w,-l],[-w,l],[w,l],[w,-l]],top=r.map(([u,v])=>({x:x+u,y:y+h,z:z+v}));cache.push({points:top,color:c,top:true});
    for(let i=0;i<4;i++){const j=(i+1)%4;cache.push({points:[top[i],top[j],{...top[j],y:y-h},{...top[i],y:y-h}],color:i%2?c:'#1c3049',material,uvAxis:i%2?'x':'z'});}
  };
  // Reduced mesh for Canvas: retain all tiers, canopy and support beams.
@@ -90,6 +90,6 @@ function createAudioMeter(){
  }
  return {unlock,read,status:()=>({connected:!!source,analysing:!!analyser,state:context?.state||'unavailable'})};
 }
-const api={version:1,ink,fans,rigs,pose,beams,mesh,faces,createAudioMeter};
+const api={version:2,scale,ink,fans,rigs,pose,beams,mesh,faces,createAudioMeter};
 if(typeof module==='object'&&module.exports)module.exports=api;else root.GPStadium=api;
 })(typeof window==='object'?window:globalThis);

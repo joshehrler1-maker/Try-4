@@ -1,6 +1,6 @@
 (function(root){
 'use strict';
-const clamp=(v,a,b)=>Math.max(a,Math.min(b,v)),half=24,step=14,bound=92;
+const scale=1.5,clamp=(v,a,b)=>Math.max(a,Math.min(b,v)),half=24,step=14,bound=92;
 const colors=['#35d9cb','#c089ff','#ffbc57','#f782b3'];
 const towers=[[-48,-48],[48,-48],[48,48],[-48,48]].map(([x,z],id)=>({x,z,id,color:colors[id]}));
 const point=(t,u,v,y=0)=>({x:t.x+u,z:t.z+v,y});
@@ -58,11 +58,11 @@ for(const t of towers)for(const level of [1,2]){
  if(level===1)rails.push({x:t.x+40,z:t.z+5,y,w:.5,l:29});
  else rails.push({x:t.x-40,z:t.z+16,y,w:.5,l:16});
 }
-function railHit(x,z,y,margin=1){return rails.find(r=>y>=r.y-.45&&y<r.y+1.9&&Math.abs(x-r.x)<r.w+margin&&Math.abs(z-r.z)<r.l+margin)}
+function railHit(x,z,y,margin=1/scale){return rails.find(r=>y>=r.y-.45&&y<r.y+1.9&&Math.abs(x-r.x)<r.w+margin&&Math.abs(z-r.z)<r.l+margin)}
 function update(k,dt,previous){
  let y=k.battleY||0;k.battlePad=Math.max(0,(k.battlePad||0)-dt);
  const rail=railHit(k.x,k.z,y);
- if(rail&&!k.air||y<27&&columns.some(p=>Math.abs(k.x-p.x)<1.85&&Math.abs(k.z-p.z)<1.85)){
+ if(rail&&!k.air||y<27&&columns.some(p=>Math.abs(k.x-p.x)<(.85+1/scale)&&Math.abs(k.z-p.z)<(.85+1/scale))){
    k.x=previous.x;k.z=previous.z;k.v*=.65;
  }
  if(k.air===3){
@@ -103,8 +103,8 @@ function goal(k,foe,time=0){
 function shotBlocked(s){
  const y=s.y||0;
  if(Math.max(Math.abs(s.x),Math.abs(s.z))>bound)return true;
- if(railHit(s.x,s.z,y,.15))return true;
- if(y<27&&columns.some(p=>Math.abs(s.x-p.x)<.95&&Math.abs(s.z-p.z)<.95))return true;
+ if(railHit(s.x,s.z,y,.15/scale))return true;
+ if(y<27&&columns.some(p=>Math.abs(s.x-p.x)<(.85+.1/scale)&&Math.abs(s.z-p.z)<(.85+.1/scale)))return true;
  return patches.some(p=>s.x-p.t.x>=p.x0&&s.x-p.t.x<=p.x1&&s.z-p.t.z>=p.z0&&s.z-p.t.z<=p.z1&&Math.abs(y-patchHeight(p,s.x-p.t.x))<.55);
 }
 function mesh({quad,block,tile}){
@@ -165,6 +165,16 @@ function faces(){
  for(const p of pads){const v=(a,b)=>({x:p.x+p.dx*a-p.dz*b,z:p.z+p.dz*a+p.dx*b,y:28.8});flatFaces.push({points:[v(-2,-4),v(-2,4),v(3,0)],color:'#fff3a2',decor:true});}
  return flatFaces;
 }
-const api={version:4,towers,patches,pads,boxes,rails,surface,raycast,update,pitch,goal,shotBlocked,mesh,faces,below,bound,half,step,name:'Pawtopia Skydeck Arena'};
+const world=p=>({...p,x:p.x*scale,z:p.z*scale}),local=p=>({...p,x:p.x/scale,z:p.z/scale});
+let wideFaces;
+const api={version:5,scale,towers:towers.map(world),patches:patches.map(p=>({...p,t:world(p.t),x0:p.x0*scale,x1:p.x1*scale,z0:p.z0*scale,z1:p.z1*scale})),pads:pads.map(world),boxes:boxes.map(world),rails:rails.map(r=>({...world(r),w:r.w*scale,l:r.l*scale})),
+ surface:(x,z,ceiling)=>surface(x/scale,z/scale,ceiling),
+ raycast:(a,b)=>{const hit=raycast(local(a),local(b));return hit?world(hit):null;},
+ update:(k,dt,previous)=>{const p={...local(k),v:k.v/scale};update(p,dt,local(previous));Object.assign(k,p,{x:p.x*scale,z:p.z*scale,v:p.v*scale});return k;},
+ pitch:k=>{const p=local(k);return k.air===3?pitch(p):Math.atan(Math.tan(pitch(p))/scale);},
+ goal:(k,foe,time)=>{const p=local(k),g=goal(p,foe?local(foe):null,time);k.deckTower=p.deckTower;k.deckRoute=p.deckRoute;return world(g);},
+ shotBlocked:s=>shotBlocked(local(s)),
+ mesh:draw=>mesh({quad:(...args)=>draw.quad(...args.slice(0,4).map(p=>[p[0]*scale,p[1],p[2]*scale]),...args.slice(4)),block:(x,y,z,w,h,l,...args)=>draw.block(x*scale,y,z*scale,w*scale,h,l*scale,...args),tile:draw.tile?(points,i)=>draw.tile(points.map(world),i):undefined}),
+ faces:()=>wideFaces||(wideFaces=faces().map(f=>({...f,points:f.points.map(world)}))),below,bound:bound*scale,half:half*scale,step,name:'Pawtopia Skydeck Arena'};
 if(typeof module==='object'&&module.exports)module.exports=api;else root.GPBattleDecks=api;
 })(typeof window==='object'?window:globalThis);
