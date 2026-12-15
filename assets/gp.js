@@ -6545,7 +6545,7 @@ async function network(join,pool=-1,attempt=0){
  try{
  if(!window.Peer)await new Promise((res,rej)=>{let s=document.createElement('script');s.src='https://cdn.jsdelivr.net/npm/peerjs@1.5.5/dist/peerjs.min.js';s.onload=res;s.onerror=rej;document.head.append(s)});
  if(!live())return;
- const id='pawtopia-gp-'+(mode===3?'skydeck-wide-v4-':'v7-')+room;
+ const id='pawtopia-gp-'+(mode===3?'skydeck-wide-v4-':'v8-')+room;
  const local=peer=new Peer(join?undefined:id,{config:{iceServers:[{urls:'stun:stun.l.google.com:19302'}]}});
  guest=join;
  local.on('error',err=>{
