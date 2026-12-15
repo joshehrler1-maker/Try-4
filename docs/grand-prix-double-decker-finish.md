@@ -17,6 +17,11 @@ Local verification:
 - Stadium analyser, beam intersections, aisle clearance, shared Canvas scoreboard scope, matched shader precision and network interpolation regression tests.
 - Existing broad gp-check simulation suite.
 
-Live verification pending. No physical Android FPS or live multi-device multiplayer claim.
+Live verification, December 15, 2026:
+- Published runtime commit `215624319ba545787cb8645d5c67680989cdc7f0`. Pages deployment run 49608363508 succeeded.
+- Live `assets/gp.js?v=deck-finish-1` exactly matches Git blob `1489ad574c095fcabfb71f71b8d22979cda9a795`; live browser HTML references that query version.
+- Cloud Chrome: started Solo Skydeck Clash, inspected the continuous dark grip lane and brass/gold surround, drove to the lower deck, and observed reinforced column bands and underside detail. Renderer status remained `webgl`; no deck-finish-1 error/warning entries were returned. Paused at a lower-deck guardrail for review.
+- All four hubs and eight launch routes are covered by the geometry/physics tests. This live drive did not individually inspect every rooftop casing or all four emblem signs; those visual areas remain unverified in live play.
+- No physical Android FPS or live multi-device multiplayer claim. Full repository CI is not claimed green.
 
 CI baseline note: workflow 49604966245 completed with failure in its multiplayer browser step. Logs show a 30-second wait timeout at scripts/gp-browser-check.cjs:167, with a room reporting 12 drivers and seat 11 in its diagnostic output. Earlier graphics and Canvas scope errors were separately corrected and verified live. This baseline is not described as whole-repository CI green.
