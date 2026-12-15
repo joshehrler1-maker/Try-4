@@ -52,9 +52,10 @@ console.log('PASS four concourse identities and six correctly aligned aisles per
 const boardStart=runtime.indexOf('function updateStadiumBoard(){'),boardEnd=runtime.indexOf('function stadiumBoard(){',boardStart);
 assert.ok(boardStart>0&&boardEnd>boardStart&&boardEnd<runtime.indexOf('const race3D='));
 let text=[];const boardContext={stadiumBoardFrame:-1,stadiumVisual:{quiet:true},W:{time:4},stadiumBoard:()=>({getContext:()=>({fillRect(){},fillText:s=>text.push(s)})}),order:()=>[{d:0,score:3}],names:['Whisker'],GPStadium:show};
-vm.createContext(boardContext);vm.runInContext(runtime.slice(boardStart,boardEnd),boardContext);
+function boardHelper(name){const start=runtime.indexOf('function '+name+'('),brace=runtime.indexOf('{',start);let end=brace+1,depth=1;while(depth){const c=runtime[end++];if(c==='{')depth++;if(c==='}')depth--;}return runtime.slice(start,end);}
+boardContext.BATTLE_SECONDS=300;vm.createContext(boardContext);vm.runInContext(boardHelper('battleClock')+'\n'+boardHelper('arenaPulse')+'\n'+runtime.slice(boardStart,boardEnd),boardContext);
 assert.equal(vm.runInContext('updateStadiumBoard()',boardContext),true);assert.ok(text[0].includes('3 HITS'));assert.equal(vm.runInContext('updateStadiumBoard()',boardContext),false);
-boardContext.W.time=6;assert.equal(vm.runInContext('updateStadiumBoard()',boardContext),true);assert.ok(text.at(-1).includes('84s'));
+boardContext.W.time=6;assert.equal(vm.runInContext('updateStadiumBoard()',boardContext),true);assert.ok(text.at(-1).includes('4:54'));
 console.log('PASS shared scoreboard works outside WebGL and keeps reduced-motion scores live');
 
 // A uniform shared by both stages must use the same explicit precision in WebGL 1.

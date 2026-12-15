@@ -29,4 +29,4 @@ const wireCtx={};vm.createContext(wireCtx);vm.runInContext(extract('wireState'),
 assert.ok(source.includes('if(active)send(c,wireState(W))'),'reclaimed seat receives a fresh authoritative state immediately');assert.ok(source.includes('guest&&!reclaiming&&now-lastSnap>12000'),'snapshot timeout must not compete with active reclaim retries');
 console.log('PASS immediate reclaim snapshots, compatible wire serialization and reconnect watchdog exclusion');
 
-assert.ok(source.includes('if(connected)setTimeout(()=>{if(live()&&up===link&&attempts){lost();link.close()}},12000)'),'active reclaim must allow the full host handshake deadline');
+assert.ok(source.includes('},connected?12000:6000)'),'active reclaim must allow the full host handshake deadline');

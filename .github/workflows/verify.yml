@@ -59,6 +59,8 @@ jobs:
           persist-credentials: false
       - name: Item visual geometry checks
         run: node tests/gp-item-art.test.cjs
+      - name: Arena camera, audio, stats and presentation checks
+        run: node tests/gp-arena-polish.cjs
       - name: Five-minute battle duration checks
         run: node tests/gp-battle-duration.cjs
       - name: Arena wall collision and bot checks
