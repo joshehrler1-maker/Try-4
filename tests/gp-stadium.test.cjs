@@ -32,3 +32,11 @@ audio.paused=true;assert.equal(meter.read(340,true).active,false);audio.paused=f
 const unsupported=show.createAudioMeter();unsupported.unlock(audio,null);assert.equal(unsupported.read(100,true).active,false);
 console.log('PASS 640 seated spectators, animated poses, tier/canopy geometry, 12 downward music-responsive beams, exact deck hits, silence/reduced motion and single-source FFT wiring');
 console.log(JSON.stringify({spectators:show.fans.length,blocks,orbs,tiles,faces}));
+const runtime=fs.readFileSync(process.argv[4]||require('node:path').join(__dirname,'../assets/gp.js'),'utf8'),start=runtime.indexOf('function stadiumCanvasLights('),end=runtime.indexOf('function draw(){',start);
+assert.ok(start>0&&end>start);
+let strokes=0,spots=0;const c={save(){},restore(){},beginPath(){},moveTo(){},lineTo(){},stroke(){strokes++;},fill(){spots++;},ellipse(){},createLinearGradient:()=>({addColorStop(){}}),createRadialGradient:()=>({addColorStop(){}})};
+const context={stadiumVisual:{beams:[{from:{x:0,y:50,z:20},to:{x:0,y:.1,z:60},color:'#44eeee',power:.7,width:2}]},GPBattleDecks:{raycast:()=>({t:.4})},fxCamera:{x:0,y:4,z:0},TAU:Math.PI*2};
+vm.createContext(context);vm.runInContext(runtime.slice(start,end),context);context.c=c;context.local=p=>p;context.project=p=>[p.x,p.y,1];
+vm.runInContext('stadiumCanvasLights(c,local,project)',context);assert.equal(strokes,0);assert.equal(spots,0);
+context.GPBattleDecks.raycast=()=>null;vm.runInContext('stadiumCanvasLights(c,local,project)',context);assert.ok(strokes>0&&spots===1);
+console.log('PASS Canvas roof beams and floor spots stay hidden behind an occluding deck');

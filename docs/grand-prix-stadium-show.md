@@ -32,3 +32,9 @@ Created with the built-in image tool, with no paid API, service or hosting purch
 Audio implementation reference: https://developer.mozilla.org/en-US/docs/Web/API/AnalyserNode/getByteFrequencyData and https://developer.mozilla.org/en-US/docs/Web/API/AudioContext/createMediaElementSource .
 
 Rollback parent: `3a40b1759086643ba9d297d23e348915a6ad6089`. Page cache version: `stadium-show-1`. Cost: $0.
+
+## Live check and final polish
+
+Initial feature commit `8630e624daf3a18cf99238c1c8135ea2d4328bdb` deployed successfully through GitHub Pages. Cloud Chrome opened the running battle with new golden ramp texture, stadium stands, upholstered seats, generated feline audience and roof beams. The live music-state marker read `reactive`; turning music off changed it to `ambient`, and turning it back on restored `reactive`. No game-origin error/warning was returned in the inspected log. The cloud browser used Canvas fallback, so this does not verify detailed WebGL appearance or physical-phone FPS.
+
+A final Canvas pass segments beams for deck occlusion and hides floor glows behind opaque platforms. Its current-source mock-render test confirms no beam strokes or floor spots are painted through a fully occluding deck and visible lights still draw. Four original branded stadium display panels now complete the previously blank scoreboard faces. The shared packed art texture retains existing hall/hero resolution and uses no additional texture units. Final page version is `stadium-show-2`. Physics, FFT, crowd/motion and snapshot tests passed again; full CI and live multiplayer remain separately unverified.
