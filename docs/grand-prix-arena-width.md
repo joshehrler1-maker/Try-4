@@ -25,6 +25,8 @@ Roof launch minimum speed increases from 55 to 82.5, with battle boost cap 84 an
 - Canvas laser occlusion and network interpolation regression tests.
 - Existing `scripts/gp-check.cjs` simulation suite passed.
 
+Live inspection caught exterior city buildings inside the newly expanded arena. Their exclusion envelope now clears the full expanded stadium canopy plus a 32-unit footprint margin; the battle integration suite checks this envelope.
+
 ## Deployment evidence
 
 Pending live deployment checks. Physical Android performance and a live multi-device multiplayer session have not been verified in this batch. Repository-wide CI status is tracked separately; local checks above do not imply all site checks passed.

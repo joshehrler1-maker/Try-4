@@ -364,7 +364,7 @@ function cityLots(){
  let h=(Math.imul(u,73856093)^Math.imul(v,19349663)^Math.imul(id+1,83492791))>>>0;
  sites.set(key,{x:u*40+(h%5)-2,z:v*40+((h>>>4)%5)-2,t:(h>>>8)%12,angle:(h%4)*Math.PI/2});
  }
- return [...sites.values()].filter(o=>(!W.bowl||Math.max(Math.abs(o.x),Math.abs(o.z))>108)&&clearSite(o,30)&&!masksGiant(o)&&!exhibits.some(e=>dist(e,o)<24));
+ return [...sites.values()].filter(o=>(!W.bowl||Math.max(Math.abs(o.x),Math.abs(o.z))>140*GPStadium.scale+32)&&clearSite(o,30)&&!masksGiant(o)&&!exhibits.some(e=>dist(e,o)<24));
 }
 // Static road envelopes for scenery placement. Keep the exact segment test
 // after broad-phase rejection so intersections and alternate routes agree.

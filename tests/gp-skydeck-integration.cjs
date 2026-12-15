@@ -9,6 +9,7 @@ console.log('PASS standalone runtime and stale-module cache recovery');
 const context={GPBattleDecks:arena,console,assert};vm.createContext(context);vm.runInContext(source.slice(0,end),context);
 vm.runInContext(`
 begin(0,true,1);W.time=0;
+assert.ok(cityLots().every(o=>Math.max(Math.abs(o.x),Math.abs(o.z))>140*GPStadium.scale+32),'exterior buildings must clear the expanded canopy');
 let maxima=Array(12).fill(0),launches=0;
 for(let n=0;n<5401;n++){
  step(1/60,[]);
