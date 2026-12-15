@@ -24,3 +24,7 @@ const drop={x:0,z:0,battleY:28,h:0,v:0};arena.update(drop,1/60,{...drop});a.equa
 let faces=0,blocks=0;arena.mesh({quad:(...args)=>{faces++;args.slice(0,4).forEach(p=>p.forEach(v=>a.ok(Number.isFinite(v))));},block:(...args)=>{blocks++;args.slice(0,6).forEach(v=>a.ok(Number.isFinite(v)));}});a.ok(faces>100&&blocks>200);
 console.log('PASS four hubs, continuous ramps, eight rooftop jump landings, reverse pads, underpasses, edge rails, falls and finite mesh');
 console.log(JSON.stringify({landings,faces,blocks}));
+
+// A rising ramp can be above the eye on average while its near side faces the camera.
+a.equal(arena.below([{x:-4,y:0,z:5},{x:-4,y:14,z:53},{x:4,y:14,z:53}],4),false);
+a.equal(arena.below([{x:-4,y:14,z:5},{x:-4,y:14,z:53},{x:4,y:14,z:53}],4),true);

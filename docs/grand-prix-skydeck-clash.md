@@ -31,3 +31,9 @@ GitHub Pages deployment workflow for the initial commit completed successfully. 
 Detailed WebGL appearance, a physical phone, simultaneous touch controls, a completed live multiplayer match, sustained frame rate, and human traversal of every rooftop were not verified. No claim of film-quality or universal smoothness is made. The preceding session's second-client connection timeout remains unresolved.
 
 Reference reviewed: Nintendo Mario Kart 64 instruction booklet https://www.nintendo.com/eu/media/downloads/games_8/emanuals/nintendo_8/Manual_Nintendo64_MarioKart64_EN.pdf . The arena uses original dimensions, hub topology, launch routes and artwork. No proprietary map or asset was copied. Cost: $0.
+
+## Follow-up verification
+
+The broad existing `scripts/gp-check.cjs` simulation suite also passed locally after loading the shared battle module. Initial CI found its browser test server did not serve the new module, producing `GPBattleDecks is not defined`; the fixture allowlist and Node simulation setup were corrected. The new geometry, integration and snapshot tests are now included in the public CI workflow. A green full workflow is not yet claimed.
+
+Published polish `6ecece8169c6f1ac6e39dfe00a4cd4d088410545` added visible Canvas support columns/rails. Live version `skydeck-2` runtime/module hashes matched the tested local files and the event was reopened in cloud Chrome. A later small correction uses face normals to distinguish ramp tops from undersides, and staggers spawn rows so another kart does not obscure the starting ramp. All Skydeck physics and snapshot tests passed again after those changes. The final cache version is `skydeck-3`; verify its live bytes and scene before treating that final visual polish as deployed.

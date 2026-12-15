@@ -130,6 +130,10 @@ function mesh({quad,block}){
  for(const side of [-1,1]){block(side*94,1,0,.75,1,94,'#344c68');block(0,1,side*94,94,1,.75,'#344c68');block(side*94,2.1,0,.8,.12,94,'#60ddda');block(0,2.1,side*94,94,.12,.8,'#60ddda');}
 }
 let flatFaces;
+function below(points,eyeY){
+ const [a,b,c]=points,u={x:b.x-a.x,y:b.y-a.y,z:b.z-a.z},v={x:c.x-a.x,y:c.y-a.y,z:c.z-a.z};
+ return (u.y*v.z-u.z*v.y)*-a.x+(u.z*v.x-u.x*v.z)*(eyeY-a.y)+(u.x*v.y-u.y*v.x)*-a.z<0;
+}
 function faces(){
  if(flatFaces)return flatFaces;
  flatFaces=[{points:[{x:-94,z:-94,y:0},{x:-94,z:94,y:0},{x:94,z:94,y:0},{x:94,z:-94,y:0}],color:'#354d67'}];
@@ -148,6 +152,6 @@ function faces(){
  for(const p of pads){const v=(a,b)=>({x:p.x+p.dx*a-p.dz*b,z:p.z+p.dz*a+p.dx*b,y:28.8});flatFaces.push({points:[v(-2,-4),v(-2,4),v(3,0)],color:'#fff3a2',decor:true});}
  return flatFaces;
 }
-const api={towers,patches,pads,boxes,rails,surface,update,pitch,goal,shotBlocked,mesh,faces,bound,half,step,name:'Pawtopia Skydeck Arena'};
+const api={towers,patches,pads,boxes,rails,surface,update,pitch,goal,shotBlocked,mesh,faces,below,bound,half,step,name:'Pawtopia Skydeck Arena'};
 if(typeof module==='object'&&module.exports)module.exports=api;else root.GPBattleDecks=api;
 })(typeof window==='object'?window:globalThis);
