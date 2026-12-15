@@ -19,3 +19,5 @@ Baseline: `94bf92d16083d9b7f16a8e4b45998eee429b096b`. Five-minute battles, appro
 Local simulation checks passed for a complete five-minute twelve-bot battle, all 64 chassis/rooftop transfers, floor-separated combat and ramp ascents. Existing three-difficulty collision runs still reach all roofs with no tested rail/column penetration and no prolonged low-speed stalls. Results do not establish all possible encounters, real Android smoothness, public NAT reliability or audible sound balance.
 
 Browser, deployment and live observations will be appended only after execution. No paid services or artwork replacement were used.
+
+Additional regression: a ground-level support at x=-102,z=-54 fell between sampled bot aim checks. Added a failing test, then replaced sampled checks with continuous geometry intersection. Camera lens scaling now keeps the kart readable when the chase camera shortens. Rendered camera/report/podium review fixtures were added to CI output. These follow-up changes still require their own browser run.
