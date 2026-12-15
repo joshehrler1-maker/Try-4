@@ -1,0 +1,32 @@
+const fs=require('node:fs'),vm=require('node:vm'),assert=require('node:assert/strict');
+const arena=require(process.argv[2]||require('node:path').join(__dirname,'../assets/gp-battle-decks.js'));
+const source=fs.readFileSync(process.argv[3]||require('node:path').join(__dirname,'../assets/gp.js'),'utf8');
+const end=source.indexOf('const $=id=>document.getElementById');assert.ok(end>0);
+const context={GPBattleDecks:arena,console,assert};vm.createContext(context);vm.runInContext(source.slice(0,end),context);
+vm.runInContext(`
+begin(0,true,1);W.time=0;
+let maxima=Array(12).fill(0),launches=0;
+for(let n=0;n<5401;n++){
+ step(1/60,[]);
+ W.k.forEach((k,i)=>{maxima[i]=Math.max(maxima[i],k.battleY);if(k.air===3&&k.vy>20)launches++;assert.ok([k.x,k.z,k.battleY,k.h,k.v].every(Number.isFinite));assert.ok(Math.max(Math.abs(k.x),Math.abs(k.z))<=GPBattleDecks.bound+1.5);});
+}
+assert.ok(W.done);assert.ok(maxima.filter(y=>y>=28).length>=10);assert.ok(launches>5);
+console.log('PASS 90-second twelve-bot battle',JSON.stringify({rooftops:maxima.filter(y=>y>=28).length,launchFrames:launches}));
+// Exercise the real step(), acceleration, collision and pose paths on all chassis.
+let jumps=0;
+for(let c=0;c<8;c++)for(const pad of GPBattleDecks.pads){
+ begin(0,true,1);W.time=0;W.k=W.k.slice(0,1);let k=W.k[0];Object.assign(k,{bot:false,x:pad.x,z:pad.z,battleY:28,c,h:Math.atan2(pad.dx,pad.dz),v:35,item:-1});
+ const input=[{s:0,g:1,d:false,b:false,u:false}];step(1/60,input);assert.equal(k.air,3);
+ let n=0;while(k.air&&n++<180)step(1/60,input);assert.ok(n<180);assert.equal(k.battleY,28);assert.notEqual(GPBattleDecks.surface(k.x,k.z,29).tower,pad.tower);jumps++;
+}
+console.log('PASS',jumps,'real-physics rooftop transfers across all eight chassis');
+for(const level of [0,14,28]){
+ begin(0,true,1);W.time=0;W.k=W.k.slice(0,1);let k=W.k[0];Object.assign(k,{bot:false,x:-48,z:-48,battleY:level,item:-1,v:0});step(1/60,[{}]);
+ const claimed=W.cool.map((t,i)=>t>0?i:-1).filter(i=>i>=0);assert.equal(claimed.length,1);assert.equal(boxes[claimed[0]].y,level);
+}
+begin(0,true,1);W.time=0;W.k=W.k.slice(0,2);Object.assign(W.k[0],{x:0,z:0,battleY:0,item:6});Object.assign(W.k[1],{x:0,z:0,battleY:28});fire(W.k[0]);assert.equal(W.k[1].stun,0);assert.equal(W.k[0].score,0);
+W.k[0].item=6;W.k[1].battleY=0;fire(W.k[0]);assert.ok(W.k[1].stun>0);assert.equal(W.k[0].score,1);
+console.log('PASS height-separated pickups and area attacks');
+for(let id=0;id<12;id++){begin(id,false,1);W.time=0;for(let n=0;n<120;n++)step(1/60,[]);assert.ok(W.k.every(k=>[k.x,k.z,k.h,k.v].every(Number.isFinite)));}
+console.log('PASS twelve race circuits initialize and simulate without nonfinite poses');
+`,context,{timeout:20000});
