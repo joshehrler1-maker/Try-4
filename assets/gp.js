@@ -2472,6 +2472,7 @@ function step(dt,inputs){
  checkPasses();
  W.done=W.bowl?W.time>=90:W.k.every(k=>k.bot||k.end!=null)&&W.finish!=null||W.time>720||W.playerFinish!=null&&W.time-W.playerFinish>60;
 }
+function wireState(world){return JSON.parse(JSON.stringify(world,(key,value)=>typeof value==='number'?Math.round(value*1000)/1000:value));}
 const $=id=>document.getElementById(id),cv=$('view'),ctx=cv.getContext('2d'),bg=new Image(),sheet=new Image(),sprites=document.createElement('canvas');let ready=false;
 bg.src='assets/gp-world.jpg';sheet.onload=()=>{sprites.width=768;sprites.height=384;let c=sprites.getContext('2d');c.drawImage(sheet,0,0,768,384);let im=c.getImageData(0,0,768,384),d=im.data;for(let i=0;i<d.length;i+=4){let excess=d[i+1]-Math.max(d[i],d[i+2]);if(excess>15){d[i+3]=lim(255-(excess-15)*5,0,255);d[i+1]-=excess}}c.putImageData(im,0,0);ready=true;garage()};sheet.src='assets/gp-karts.jpg';
 const props=document.createElement('canvas'),landmark=new Image();landmark.onload=()=>{props.width=props.height=512;let c=props.getContext('2d');c.drawImage(landmark,0,0,512,512);let im=c.getImageData(0,0,512,512),d=im.data;for(let i=0;i<d.length;i+=4){if(d[i]>148&&d[i+2]>133&&d[i+1]<85)d[i+3]=0}c.putImageData(im,0,0)};landmark.src='assets/gp-props.jpg';
@@ -6545,7 +6546,7 @@ async function network(join,pool=-1,attempt=0){
        for(let [prev,n] of seats)if(n===i)seats.delete(prev);
        seats.set(key,i);grid[i]=active?{d:W.k[i].d,c:W.k[i].c}:{d:m.d,c:m.c};
        if(active)W.k[i].bot=false;
-       send(c,{slot:i,soundtrack:active?(W.bowl?12:W.id):selectedSong()});lobby()
+       send(c,{slot:i,soundtrack:active?(W.bowl?12:W.id):selectedSong()});if(active)send(c,wireState(W));lobby()
      }else if(Number.isFinite(m.s)&&Math.abs(m.s)<=1){
        inputs[i]={s:m.s,g:Number.isFinite(m.g)?lim(m.g,0,1):0,d:m.d===true,b:m.b===true,u:active&&W.time>=0&&(m.u===true||inputs[i]?.u===true)};stamp[i]=performance.now()
      }
@@ -6850,8 +6851,8 @@ function frame(now){requestAnimationFrame(frame);let elapsed=Math.max(0,(now-pre
  // Use host wall time for the stationary intro and lights, even on slow renderers.
  if(W.time<0){const waiting=Math.min(elapsed,-W.time);step(waiting,inputs);dt=Math.min(.12,elapsed-waiting)}
  acc+=dt;while(acc>=1/60){prior={path,k:W.k.map(a=>({x:a.x,z:a.z,h:a.h,q:a.q,railT:a.railT,lane:a.lane,fall:a.fall,battleY:a.battleY}))};step(1/60,inputs);watchLap();queued=0;acc-=1/60}if(W.time>=0&&recordFinish(now))return;if(W.done){finish();return}}
- if(now-lastNet>=(guest?30:48)){lastNet=now;if(guest){if(up?.open&&!reclaiming&&(up.dataChannel?.bufferedAmount||0)<64000){send(up,drive);queued=0}}else if(clients.size)all(JSON.parse(JSON.stringify(W,(k,v)=>typeof v==='number'?Math.round(v*1000)/1000:v)))}
- if(guest&&now-lastSnap>12000&&elapsed<1){exit('Host stopped responding');return}
+ if(now-lastNet>=(guest?30:48)){lastNet=now;if(guest){if(up?.open&&!reclaiming&&(up.dataChannel?.bufferedAmount||0)<64000){send(up,drive);queued=0}}else if(clients.size)all(wireState(W))}
+ if(guest&&!reclaiming&&now-lastSnap>12000&&elapsed<1){exit('Host stopped responding');return}
  let from=guest?old:prior?.path===path?prior:null;if(from){let next=W;W=guest?guestView(now):{...next,k:next.k.map((a,i)=>tweenKart(from.k[i],a,acc*60))};try{draw()}finally{W=next}}else draw()}
 requestAnimationFrame(frame);
 

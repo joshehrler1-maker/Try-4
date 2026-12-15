@@ -24,3 +24,7 @@ const a={x:100,z:0,h:0,q:0,railT:null},b={...a,x:0};assert.equal(ctx.tweenKart(b
 const railA={x:0,z:1,h:0,q:0,railT:.1,lane:0},railB={...railA,z:0,railT:0};assert.equal(ctx.tweenKart(railB,railA,.5).railT,.05);
 assert.ok(source.includes('finally{W=next}'),'drawing must restore authoritative state');
 console.log('PASS guest continuity, burst/jitter timing, span bounds, course reset, respawn and rail interpolation');
+
+const wireCtx={};vm.createContext(wireCtx);vm.runInContext(extract('wireState'),wireCtx);const state=wireCtx.wireState({time:1.23456,k:[{x:2.34567,bot:false}],fx:[[1,1.23456,'use',6,0,0]]});assert.equal(state.time,1.235);assert.equal(state.k[0].x,2.346);assert.equal(state.k[0].bot,false);assert.equal(state.fx[0][2],'use');
+assert.ok(source.includes('if(active)send(c,wireState(W))'),'reclaimed seat receives a fresh authoritative state immediately');assert.ok(source.includes('guest&&!reclaiming&&now-lastSnap>12000'),'snapshot timeout must not compete with active reclaim retries');
+console.log('PASS immediate reclaim snapshots, compatible wire serialization and reconnect watchdog exclusion');
