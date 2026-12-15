@@ -1,0 +1,34 @@
+const fs=require('node:fs'),vm=require('node:vm'),assert=require('node:assert/strict');
+const arena=require(process.argv[2]||require('node:path').join(__dirname,'../assets/gp-battle-decks.js')),show=require(process.argv[3]||require('node:path').join(__dirname,'../assets/gp-stadium.js'));
+assert.equal(show.fans.length,640);assert.equal(show.rigs.length,12);
+for(const side of [0,1,2,3])assert.equal(show.fans.filter(f=>f.side===side).length,160);
+assert.ok(show.fans.every(f=>Math.max(Math.abs(f.x),Math.abs(f.z))>arena.bound&&f.y<34));
+const low={bass:.1,mid:.1,treble:.1,active:true},loud={bass:.9,mid:.7,treble:.6,active:true};
+for(const t of [0,.4,1,8,15.9,24,60,160])for(const levels of [low,loud,{bass:0,mid:0,treble:0,active:false}]){
+ const lights=show.beams(t,levels,false,arena.raycast);assert.equal(lights.length,12);
+ for(const beam of lights){assert.ok(beam.from.y>beam.to.y+15,'all roof fixtures must aim down');assert.ok(beam.to.y>=.08&&beam.to.y<=28.2);const hit=arena.raycast(beam.from,{...beam.to,y:beam.to.y-.1});assert.ok(hit);assert.ok(Math.abs(hit.y-(beam.to.y-.09))<.025,'beam stops at actual first floor, not the highest floor above it');assert.ok(beam.power>=0&&beam.power<=1);assert.ok([beam.to.x,beam.to.y,beam.to.z].every(Number.isFinite));}
+}
+assert.notDeepEqual(show.beams(8,low,false,arena.raycast),show.beams(8,loud,false,arena.raycast));
+assert.deepEqual(show.beams(8,loud,true,arena.raycast),show.beams(80,loud,true,arena.raycast),'reduced motion freezes beams');
+assert.deepEqual(show.beams(8,{active:false},false,arena.raycast),show.beams(80,{active:false},false,arena.raycast),'silence does not pretend to track music');
+assert.ok(show.fans.some(f=>show.pose(f,2,loud,false).frame!==show.pose(f,4,loud,false).frame));
+assert.deepEqual(show.pose(show.fans[0],2,loud,true),{frame:0,bob:0});
+let blocks=0,faces=0,orbs=0,tiles=0;
+show.mesh({block:(...p)=>{blocks++;p.slice(0,6).forEach(x=>assert.ok(Number.isFinite(x)));},quad:(...p)=>{faces++;},orb:()=>orbs++,tile:(ps,index)=>{tiles++;assert.ok([2,3].includes(index));ps.forEach(p=>Object.values(p).forEach(x=>assert.ok(Number.isFinite(x))));}});
+assert.ok(blocks>1400&&orbs===12&&tiles>600);show.faces().forEach(f=>f.points.forEach(p=>Object.values(p).forEach(x=>assert.ok(Number.isFinite(x)))));
+// Real analyser wiring with a deterministic Web Audio stand-in: one source per
+// media element, no duplicate contexts on resume, and different spectral bands.
+let constructions=0,sources=0,connected=0,spectrum=0;
+class Context{
+ constructor(){constructions++;this.state='running';this.sampleRate=48000;this.destination={};}
+ createAnalyser(){return {fftSize:512,frequencyBinCount:256,connect:()=>connected++,getByteFrequencyData:a=>{a.fill(0);if(spectrum===1)a.fill(240,1,3);if(spectrum===2)a.fill(220,25,90);}};}
+ createMediaElementSource(){sources++;return {connect:()=>connected++};}
+ resume(){this.state='running';return Promise.resolve();}
+}
+const audio={paused:false,muted:false,volume:.6},meter=show.createAudioMeter();meter.unlock(audio,Context);meter.unlock(audio,Context);assert.equal(constructions,1);assert.equal(sources,1);assert.equal(connected,2);
+spectrum=1;const bass=meter.read(100,true);assert.ok(bass.bass>.4&&bass.treble===0&&bass.active);
+spectrum=2;const treble=meter.read(220,true);assert.ok(treble.treble>0&&treble.bass<bass.bass);
+audio.paused=true;assert.equal(meter.read(340,true).active,false);audio.paused=false;audio.muted=true;assert.equal(meter.read(460,true).active,false);audio.muted=false;audio.volume=0;assert.equal(meter.read(580,true).active,false);
+const unsupported=show.createAudioMeter();unsupported.unlock(audio,null);assert.equal(unsupported.read(100,true).active,false);
+console.log('PASS 640 seated spectators, animated poses, tier/canopy geometry, 12 downward music-responsive beams, exact deck hits, silence/reduced motion and single-source FFT wiring');
+console.log(JSON.stringify({spectators:show.fans.length,blocks,orbs,tiles,faces}));

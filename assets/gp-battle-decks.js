@@ -24,6 +24,18 @@ function surface(x,z,ceiling=Infinity){
  const y=patchHeight(p,u);if(y<=ceiling+1e-6&&y>=hit.y)hit={y,tower:p.t.id,level:p.level,ramp:!!p.ramp};}
  return hit;
 }
+function raycast(a,b){
+ const dx=b.x-a.x,dy=b.y-a.y,dz=b.z-a.z;
+ let hit=null;
+ if(dy<0&&a.y>=0&&b.y<=0){const t=-a.y/dy;if(t>.001&&t<=1)hit={x:a.x+dx*t,y:0,z:a.z+dz*t,t};}
+ for(const p of patches){if(p.z1<=p.z0)continue;
+   const slope=p.ramp?(p.level===1?1:-1)*step/48:0,at=patchHeight(p,a.x-p.t.x),den=dy-slope*dx;if(Math.abs(den)<1e-8)continue;
+   const t=(at-a.y)/den;if(t<=.001||t>1||hit&&t>=hit.t)continue;
+   const x=a.x+dx*t,z=a.z+dz*t,u=x-p.t.x,v=z-p.t.z;
+   if(u>=p.x0&&u<=p.x1&&v>=p.z0&&v<=p.z1)hit={x,y:a.y+dy*t,z,t};
+ }
+ return hit;
+}
 const pads=towers.flatMap(t=>[
  {...point(t,t.x<0?21:-21,0,28),dx:t.x<0?1:-1,dz:0,tower:t.id},
  {...point(t,0,t.z<0?21:-21,28),dx:0,dz:t.z<0?1:-1,tower:t.id}
@@ -95,14 +107,15 @@ function shotBlocked(s){
  if(y<27&&columns.some(p=>Math.abs(s.x-p.x)<.95&&Math.abs(s.z-p.z)<.95))return true;
  return patches.some(p=>s.x-p.t.x>=p.x0&&s.x-p.t.x<=p.x1&&s.z-p.t.z>=p.z0&&s.z-p.t.z<=p.z1&&Math.abs(y-patchHeight(p,s.x-p.t.x))<.55);
 }
-function mesh({quad,block}){
+function mesh({quad,block,tile}){
  const Q=(a,b,c,d,col)=>quad([a.x,a.y,a.z],[b.x,b.y,b.z],[c.x,c.y,c.z],[d.x,d.y,d.z],col);
  block(0,-.55,0,94,.55,94,'#172c48');
  // Original Pawtopia courtyard inlay, between four colorful twin-deck hubs.
  for(let x=-90;x<94;x+=12)for(let z=-90;z<94;z+=12)block(x+6,-.025,z+6,5.93,.025,5.93,(Math.round(x/12)+Math.round(z/12))%2?'#314963':'#3b556d');
  for(const p of patches){if(p.z1<=p.z0)continue;const t=p.t;
    const pt=(x,z,dy=0)=>point(t,x,z,patchHeight(p,x)+dy),color=p.ramp?'#f5bf64':p.level===2?'#50688c':'#394d6e';
-   Q(pt(p.x0,p.z0),pt(p.x0,p.z1),pt(p.x1,p.z1),pt(p.x1,p.z0),color);
+   const face=[pt(p.x0,p.z0),pt(p.x0,p.z1),pt(p.x1,p.z1),pt(p.x1,p.z0)];
+   if(tile)tile(face,p.ramp?1:0);else Q(...face,color);
    Q(pt(p.x0,p.z1,-.65),pt(p.x0,p.z1),pt(p.x1,p.z1),pt(p.x1,p.z1,-.65),'#172b49');
    Q(pt(p.x0,p.z0,-.65),pt(p.x1,p.z0,-.65),pt(p.x1,p.z0),pt(p.x0,p.z0),'#243653');
    if(p.ramp){
@@ -139,7 +152,7 @@ function faces(){
  flatFaces=[{points:[{x:-94,z:-94,y:0},{x:-94,z:94,y:0},{x:94,z:94,y:0},{x:94,z:-94,y:0}],color:'#354d67'}];
  for(const p of patches){if(p.z1<=p.z0)continue;
    const v=(x,z,y=0)=>point(p.t,x,z,patchHeight(p,x)+y),pts=[v(p.x0,p.z0),v(p.x0,p.z1),v(p.x1,p.z1),v(p.x1,p.z0)];
-   flatFaces.push({points:pts,color:p.ramp?'#efbd6c':p.level===2?'#566e91':'#405473',top:true});
+   flatFaces.push({points:pts,color:p.ramp?'#efbd6c':p.level===2?'#566e91':'#405473',top:true,material:p.ramp?1:0});
    for(let i=0;i<4;i++){const j=(i+1)%4;flatFaces.push({points:[pts[i],pts[j],{...pts[j],y:pts[j].y-.65},{...pts[i],y:pts[i].y-.65}],color:'#233752'});}
    if(!p.ramp)for(const x of [p.x0+.3,p.x1-.3])flatFaces.push({points:[v(x-.16,p.z0,.04),v(x-.16,p.z1,.04),v(x+.16,p.z1,.04),v(x+.16,p.z0,.04)],color:p.t.color,decor:true});
  }
@@ -152,6 +165,6 @@ function faces(){
  for(const p of pads){const v=(a,b)=>({x:p.x+p.dx*a-p.dz*b,z:p.z+p.dz*a+p.dx*b,y:28.8});flatFaces.push({points:[v(-2,-4),v(-2,4),v(3,0)],color:'#fff3a2',decor:true});}
  return flatFaces;
 }
-const api={version:3,towers,patches,pads,boxes,rails,surface,update,pitch,goal,shotBlocked,mesh,faces,below,bound,half,step,name:'Pawtopia Skydeck Arena'};
+const api={version:4,towers,patches,pads,boxes,rails,surface,raycast,update,pitch,goal,shotBlocked,mesh,faces,below,bound,half,step,name:'Pawtopia Skydeck Arena'};
 if(typeof module==='object'&&module.exports)module.exports=api;else root.GPBattleDecks=api;
 })(typeof window==='object'?window:globalThis);

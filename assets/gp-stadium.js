@@ -1,0 +1,95 @@
+(function(root){
+'use strict';
+const clamp=(x,a,b)=>Math.max(a,Math.min(b,x)),TAU=Math.PI*2;
+const ink=['#4ce9db','#ba8dff','#ffd36f','#ff86bd'];
+const locate=(side,u,r,y)=>side===0?{x:u,z:-r,y}:side===1?{x:r,z:u,y}:side===2?{x:-u,z:r,y}:{x:-r,z:-u,y};
+const fans=[];
+for(let side=0;side<4;side++)for(let row=0;row<5;row++)for(let n=0;n<36;n++){
+ if(n%9===0)continue; // Four clear aisle breaks per stand.
+ fans.push({...locate(side,-87.5+n*5,102+row*4.3,8.9+row*3.65),side,row,kind:(n+row*3+side)%4,seed:n*.71+row*1.3+side*2.1});
+}
+const rigs=Array.from({length:4},(_,side)=>[-72,0,72].map(u=>({...locate(side,u,94,49.7),side,color:ink[side]}))).flat();
+function pose(f,time,levels,quiet){
+ if(quiet)return {frame:0,bob:0};
+ return {frame:Math.sin(time*1.7+f.x*.11+f.z*.17)+(levels?.bass||0)*.8>.6?1:0,bob:.09*Math.sin(time*2.4+f.x*.19+f.z*.14)+.08*(levels?.bass||0)};
+}
+function beams(time,levels,quiet,raycast){
+ const active=!!levels?.active&&!quiet,b=active?levels.bass:0,m=active?levels.mid:0,h=active?levels.treble:0;
+ return rigs.map((rig,i)=>{
+   const phase=active?time*.18+i*TAU/12:i*TAU/12;
+   const radius=active?40+23*b:42;
+   const target={x:Math.cos(phase)*radius+Math.sin(phase*2.1+i)*10*m,z:Math.sin(phase)*radius+Math.cos(phase*1.4-i)*10*m,y:0};
+   const hit=raycast(rig,target)||target,end={x:hit.x,z:hit.z,y:hit.y+.09};
+   return {from:rig,to:end,color:ink[(i+Math.floor(active?time/16:0))%4],power:active?.35+.45*b+.12*h:.08,width:active?1.6+1.4*m:1.6};
+ });
+}
+function mesh({block,quad,orb,tile}){
+ for(let side=0;side<4;side++){
+   const B=(u,r,y,w,h,l,c)=>{const p=locate(side,u,r,y);block(p.x,p.y,p.z,side%2?l:w,h,side%2?w:l,c);};
+   // Tiered risers, illuminated aisles, rear concourse and acoustic fascia.
+   for(let row=0;row<5;row++){
+     const radius=102+row*4.3,y=8+row*3.65;
+     B(0,radius,y/2,94,y/2,2.15,row%2?'#243953':'#30455e');
+     B(0,radius-2.05,y+.12,94,.12,.14,ink[side]);
+     for(const aisle of [-88,-43,2,47,92])for(let s=0;s<4;s++)B(aisle,radius-1.6+s*.95,y+s*.22,1.35,.16,.48,'#a6b5c9');
+   }
+   B(0,126,14,95,14,1.8,'#19283f');B(0,127,28.8,96,.8,5,'#516983');
+   if(tile)for(let u=-90;u<90;u+=12)tile([locate(side,u,124.1,12),locate(side,u+11.7,124.1,12),locate(side,u+11.7,124.1,26),locate(side,u,124.1,26)],3);
+   for(let u=-88;u<=88;u+=8){B(u,130,35,2.7,4,.35,u%16?'#263b56':'#3d526f');B(u,129.5,38.6,1.7,.16,.18,ink[side]);}
+   // An open-roof canopy surrounds the arena without blocking jump space.
+   B(0,117,52.2,140,1.1,24,'#1a2c46');B(0,94,50.9,94,.65,.75,'#d2deea');
+   B(0,140,53.6,140,.5,.65,ink[side]);
+   for(let u=-84;u<=84;u+=28){B(u,117,50.7,.32,.32,22,'#758ba3');B(u,132,27.2,.8,25,.8,'#344c67');}
+   // Original entrance portals and paw medallions around the perimeter.
+   for(const u of [-45,45]){B(u,95,4,7,4,.55,'#142238');B(u,94.3,8.6,7.5,.55,.8,ink[side]);for(const v of [-7,7])B(u+v,94.3,4,.38,4,.6,'#e4c885');}
+   const p=locate(side,0,95,9);block(p.x,p.y,p.z,side%2?.3:4,2,side%2?4:.3,ink[side],.74);
+ }
+ for(const f of fans){
+   const p=locate(f.side,(f.side<2?1:-1)*(f.side%2?f.z:f.x),102+f.row*4.3,f.y-.5);
+   block(p.x,p.y,p.z,f.side%2?1.3:1.8,.34,f.side%2?1.8:1.3,'#234c68',.92);
+   block(p.x+(f.side===1?.7:f.side===3?-.7:0),p.y+1.05,p.z+(f.side===0?-.7:f.side===2?.7:0),f.side%2?.3:1.8,.8,f.side%2?1.8:.3,ink[f.side],.88);
+   if(tile){const u=(f.side<2?1:-1)*(f.side%2?f.z:f.x),r=102+f.row*4.3;tile([locate(f.side,u-1.65,r-1.1,f.y-.13),locate(f.side,u-1.65,r+1.1,f.y-.13),locate(f.side,u+1.65,r+1.1,f.y-.13),locate(f.side,u+1.65,r-1.1,f.y-.13)],2);}
+ }
+ for(const p of rigs){block(p.x,51.2,p.z,1.8,.5,1.15,'#142238',.78);block(p.x,50.3,p.z,.82,.45,.82,'#455d78');orb(p.x,49.8,p.z,.53,.15,.53,p.color,10,4);}
+ // Four floating stadium scoreboards hang outside the playable bounds.
+ for(let side=0;side<4;side++){
+   const p=locate(side,0,126,39);block(p.x,p.y,p.z,side%2?1.4:17,7,side%2?17:1.4,'#d0b779',.96);
+   block(p.x+(side===1?-1.5:side===3?1.5:0),p.y,p.z+(side===0?1.5:side===2?-1.5:0),side%2?.2:16,6,side%2?16:.2,'#0b1b34');
+ }
+}
+let cache;
+function faces(){
+ if(cache)return cache;cache=[];
+ const addBox=(x,y,z,w,h,l,c,material)=>{
+   const r=[[-w,-l],[-w,l],[w,l],[w,-l]],top=r.map(([u,v])=>({x:x+u,y:y+h,z:z+v}));cache.push({points:top,color:c,top:true});
+   for(let i=0;i<4;i++){const j=(i+1)%4;cache.push({points:[top[i],top[j],{...top[j],y:y-h},{...top[i],y:y-h}],color:i%2?c:'#1c3049',material,uvAxis:i%2?'x':'z'});}
+ };
+ // Reduced mesh for Canvas: retain all tiers, canopy and support beams.
+ for(let side=0;side<4;side++){
+   for(let row=0;row<5;row++){const p=locate(side,0,102+row*4.3,(8+row*3.65)/2);addBox(p.x,p.y,p.z,side%2?2.15:94,p.y,side%2?94:2.15,row%2?'#3a526e':'#2c405b');}
+   const roof=locate(side,0,117,52.2);addBox(roof.x,roof.y,roof.z,side%2?24:140,1.1,side%2?140:24,'#192c48',3);
+   for(let u=-84;u<=84;u+=28){const p=locate(side,u,132,27.2);addBox(p.x,p.y,p.z,.8,25,.8,'#415976');}
+   const back=locate(side,0,126,14);addBox(back.x,back.y,back.z,side%2?1.8:95,14,side%2?95:1.8,'#263e5b',3);
+ }
+ return cache;
+}
+function createAudioMeter(){
+ let context=null,source=null,analyser=null,element=null,data=null,last=0,levels={bass:0,mid:0,treble:0,active:false};
+ function unlock(audio,Ctor){
+   try{
+     if(!context&&Ctor){context=new Ctor();element=audio;analyser=context.createAnalyser();analyser.fftSize=512;analyser.smoothingTimeConstant=.58;source=context.createMediaElementSource(audio);source.connect(analyser);analyser.connect(context.destination);data=new Uint8Array(analyser.frequencyBinCount);}
+     if(context?.state==='suspended')context.resume().catch(()=>{});
+   }catch{try{source?.connect(context.destination);}catch{}analyser=null;}
+ }
+ function read(now,enabled){
+   let active=!!(enabled&&analyser&&context.state==='running'&&element&&!element.paused&&!element.muted&&element.volume>0);
+   const dt=clamp((now-last)/1000,0,.12);last=now;
+   let bass=0,mid=0,treble=0;
+   if(active){try{analyser.getByteFrequencyData(data);const sum=(a,b)=>{let s=0;for(let i=a;i<b;i++)s+=data[i]||0;return s/(Math.max(1,b-a)*255);};const hz=context.sampleRate/analyser.fftSize;bass=sum(1,Math.max(2,Math.ceil(280/hz)));mid=sum(Math.ceil(280/hz),Math.ceil(2300/hz));treble=sum(Math.ceil(2300/hz),Math.min(data.length,Math.ceil(11000/hz)));}catch{active=false;}}
+   const u=1-Math.exp(-dt*9);levels={bass:clamp(levels.bass+(bass-levels.bass)*u,0,1),mid:clamp(levels.mid+(mid-levels.mid)*u,0,1),treble:clamp(levels.treble+(treble-levels.treble)*u,0,1),active};return levels;
+ }
+ return {unlock,read,status:()=>({connected:!!source,analysing:!!analyser,state:context?.state||'unavailable'})};
+}
+const api={version:1,ink,fans,rigs,pose,beams,mesh,faces,createAudioMeter};
+if(typeof module==='object'&&module.exports)module.exports=api;else root.GPStadium=api;
+})(typeof window==='object'?window:globalThis);

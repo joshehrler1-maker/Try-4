@@ -63,6 +63,7 @@ jobs:
           node scripts/gp-browser-check.cjs
       - name: Grand Prix simulation checks
         run: |
+          node tests/gp-stadium.test.cjs
           node tests/gp-skydeck-geometry.cjs
           node tests/gp-skydeck-integration.cjs
           node tests/gp-network-blend.cjs assets/gp.js
