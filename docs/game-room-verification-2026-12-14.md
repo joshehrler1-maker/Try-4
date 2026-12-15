@@ -31,3 +31,7 @@ Incremental verification only. The full 25-game redesign is not complete. This r
 All 25 games still require a full individual stage-by-stage audit covering counterpart level count and topology, route scale, platform reachability, unique art, enemy behavior, mobile multitouch, camera, animation and performance. Previous source checks or HTTP availability do not replace these checks. Thunder Harbor's opening observation covers only stage 1 opening on desktop cloud Chrome.
 
 Next run: verify deployed version and corrected accessible name first; do not repeat this correction. Continue evidence-based traversal and platform work. Preserve current approved hero art and finale behavior. Cost this run: $0.
+
+## Deployment follow-up, same run
+
+A subsequent live HTML fetch served `thunder-touch-guide-20261214`; the versioned live runtime Git blob hash exactly matched `50344929d4674d6f242375309af5baefb3fa74b2`. Reloaded cloud Chrome showed the corrected Thunder Harbor joystick accessible name. Deployment of this instruction change is verified. Physical-phone play, sustained traversal and full stage completion remain unverified. Next run should continue stage/platform work without repeating this deployment check unnecessarily.
