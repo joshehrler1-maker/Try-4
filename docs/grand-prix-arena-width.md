@@ -29,6 +29,12 @@ Live inspection caught exterior city buildings inside the newly expanded arena. 
 
 ## Deployment evidence
 
-Pending live deployment checks. Physical Android performance and a live multi-device multiplayer session have not been verified in this batch. Repository-wide CI status is tracked separately; local checks above do not imply all site checks passed.
+Verified December 15, 2026:
+
+- Geometry commit: `0c2f9ce872211ef026722c08e1a01783d5d1fe65`; exterior scenery correction: `34a70306299f73f21ede70ed4c34ced39760b96c`.
+- GitHub Pages deployment run 49594775785 completed successfully.
+- Live versioned runtime `assets/gp.js?v=arena-wide-2` matches Git blob `2ffc129388886716a923a3d37f18601a61f5efc1`. Live browser HTML references that exact version.
+- Cloud Chrome: started Solo → Skydeck Clash, observed the wider golden ramp approach with no exterior building intrusion, drove forward using Up and reached the lower deck. Stadium tiers, spectators and canopy rendered. Music marker reported `reactive`. Paused the round for review. No game-origin errors in the last 100 error-log entries; extension metadata errors were excluded.
+- Physical Android performance and a live multi-device multiplayer session have not been verified in this batch. Source/Android CI run 49594782026 was still in progress at this evidence checkpoint; local checks above do not imply that whole workflow passed.
 
 Rollback baseline: `c7d45a7e61cca54e4525bf4291e55fd0659177bd` (runtime blob `e6c42bbf5fabebf95c108ff51379defc74c4b4d4`).
