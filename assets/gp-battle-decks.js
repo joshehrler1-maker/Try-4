@@ -165,16 +165,38 @@ function faces(){
  for(const p of pads){const v=(a,b)=>({x:p.x+p.dx*a-p.dz*b,z:p.z+p.dz*a+p.dx*b,y:28.8});flatFaces.push({points:[v(-2,-4),v(-2,4),v(3,0)],color:'#fff3a2',decor:true});}
  return flatFaces;
 }
+// Thin chamfer strips and recessed grip lanes are visual only: collision stays fixed.
+function presentation(time=0,quiet=false){
+ const out=[],Q=(points,color)=>out.push({points,color,decor:true}),P=(p,a,b,y)=>({x:p.x+p.dx*a-p.dz*b,z:p.z+p.dz*a+p.dx*b,y});
+ for(const p of pads){
+   const pulse=quiet?.65:.55+.45*Math.sin(time*4-p.tower),ink=pulse>.65?'#fff3b2':colors[p.tower];
+   for(let j=0;j<3;j++){const a=-2+j*1.5;Q([P(p,a-1,-3.5,28.85),P(p,a+.1,-3.5,28.85),P(p,a+2,0,28.85),P(p,a+.9,0,28.85)],ink);Q([P(p,a-1,3.5,28.85),P(p,a+.1,3.5,28.85),P(p,a+2,0,28.85),P(p,a+.9,0,28.85)],ink);}
+   const center=P(p,68,0,28.09),rad=3.2+(quiet?0:.3*Math.sin(time*3));
+   for(let j=0;j<24;j++){const a=j*Math.PI/12,b=(j+.72)*Math.PI/12,v=(t,r)=>({x:center.x+r*Math.cos(t),y:center.y,z:center.z+r*Math.sin(t)});Q([v(a,rad),v(b,rad),v(b,rad+.22),v(a,rad+.22)],colors[p.tower]);}
+ }
+ return out;
+}
+function finishFaces(){
+ const out=[],Q=(points,color)=>out.push({points,color,decor:true});
+ for(const p of patches){if(p.z1<=p.z0)continue;const v=(x,z,d)=>point(p.t,x,z,patchHeight(p,x)+d);
+   // Chamfered fascia creates a highlighted upper lip and a darker lower return.
+   for(const z of [p.z0,p.z1]){Q([v(p.x0,z,.025),v(p.x1,z,.025),v(p.x1,z,-.18),v(p.x0,z,-.18)],'#a7b8c8');Q([v(p.x0,z,-.18),v(p.x1,z,-.18),v(p.x1,z,-.55),v(p.x0,z,-.55)],'#18263c');}
+   if(p.ramp)for(const z of [p.z0+.7,p.z1-.7])Q([v(-23,z-.25,.03),v(-23,z+.25,.03),v(23,z+.25,.03),v(23,z-.25,.03)],'#34404c');
+ }
+ for(const t of towers)for(const y of [14.035,28.035])for(const z of [-4,4])Q([point(t,-18,z-.8,y),point(t,-18,z+.8,y),point(t,18,z+.8,y),point(t,18,z-.8,y)],'#243b4b');
+ return out;
+}
 const world=p=>({...p,x:p.x*scale,z:p.z*scale}),local=p=>({...p,x:p.x/scale,z:p.z/scale});
 let wideFaces;
-const api={version:5,scale,towers:towers.map(world),patches:patches.map(p=>({...p,t:world(p.t),x0:p.x0*scale,x1:p.x1*scale,z0:p.z0*scale,z1:p.z1*scale})),pads:pads.map(world),boxes:boxes.map(world),rails:rails.map(r=>({...world(r),w:r.w*scale,l:r.l*scale})),
+const api={version:6,scale,towers:towers.map(world),patches:patches.map(p=>({...p,t:world(p.t),x0:p.x0*scale,x1:p.x1*scale,z0:p.z0*scale,z1:p.z1*scale})),pads:pads.map(world),boxes:boxes.map(world),rails:rails.map(r=>({...world(r),w:r.w*scale,l:r.l*scale})),
  surface:(x,z,ceiling)=>surface(x/scale,z/scale,ceiling),
  raycast:(a,b)=>{const hit=raycast(local(a),local(b));return hit?world(hit):null;},
  update:(k,dt,previous)=>{const p={...local(k),v:k.v/scale};update(p,dt,local(previous));Object.assign(k,p,{x:p.x*scale,z:p.z*scale,v:p.v*scale});return k;},
  pitch:k=>{const p=local(k);return k.air===3?pitch(p):Math.atan(Math.tan(pitch(p))/scale);},
  goal:(k,foe,time)=>{const p=local(k),g=goal(p,foe?local(foe):null,time);k.deckTower=p.deckTower;k.deckRoute=p.deckRoute;return world(g);},
  shotBlocked:s=>shotBlocked(local(s)),
- mesh:draw=>mesh({quad:(...args)=>draw.quad(...args.slice(0,4).map(p=>[p[0]*scale,p[1],p[2]*scale]),...args.slice(4)),block:(x,y,z,w,h,l,...args)=>draw.block(x*scale,y,z*scale,w*scale,h,l*scale,...args),tile:draw.tile?(points,i)=>draw.tile(points.map(world),i):undefined}),
- faces:()=>wideFaces||(wideFaces=faces().map(f=>({...f,points:f.points.map(world)}))),below,bound:bound*scale,half:half*scale,step,name:'Pawtopia Skydeck Arena'};
+ mesh:draw=>{const finish=finishFaces();for(const f of finish)draw.quad(...f.points.map(p=>[p.x*scale,p.y,p.z*scale]),f.color);return mesh({quad:(...args)=>draw.quad(...args.slice(0,4).map(p=>[p[0]*scale,p[1],p[2]*scale]),...args.slice(4)),block:(x,y,z,w,h,l,...args)=>draw.block(x*scale,y,z*scale,w*scale,h,l*scale,...args),tile:draw.tile?(points,i)=>draw.tile(points.map(world),i):undefined});},
+ presentation:(time,quiet)=>presentation(time,quiet).map(f=>({...f,points:f.points.map(world)})),
+ faces:()=>wideFaces||(wideFaces=[...faces(),...finishFaces()].map(f=>({...f,points:f.points.map(world)}))),below,bound:bound*scale,half:half*scale,step,name:'Pawtopia Skydeck Arena'};
 if(typeof module==='object'&&module.exports)module.exports=api;else root.GPBattleDecks=api;
 })(typeof window==='object'?window:globalThis);

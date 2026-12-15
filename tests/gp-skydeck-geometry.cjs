@@ -30,3 +30,9 @@ a.equal(arena.below([{x:-4,y:0,z:5},{x:-4,y:14,z:53},{x:4,y:14,z:53}],4),false);
 a.equal(arena.below([{x:-4,y:14,z:5},{x:-4,y:14,z:53},{x:4,y:14,z:53}],4),true);
 
 a.equal(arena.scale,1.5);a.equal(arena.bound,138);a.equal(arena.half,36);a.ok(arena.towers.every(t=>Math.abs(t.x)===72&&Math.abs(t.z)===72));
+
+// Presentation stays on roofs, animates without growing buffers and freezes for reduced motion.
+const quiet=arena.presentation(2,true);a.deepEqual(quiet,arena.presentation(20,true));
+a.notDeepEqual(arena.presentation(2,false),arena.presentation(2.5,false));a.equal(quiet.length,240);
+for(const f of quiet)for(const p of f.points){a.ok([p.x,p.y,p.z].every(Number.isFinite));close(arena.surface(p.x,p.z,29).y,28);a.ok(p.y>28&&p.y<29);}
+console.log('PASS bounded animated launch arrows and roof landing targets, including reduced motion');

@@ -1,6 +1,7 @@
 (function(root){
 'use strict';
 const scale=1.5,clamp=(x,a,b)=>Math.max(a,Math.min(b,x)),TAU=Math.PI*2;
+const hubs=['TIDAL HUB','TWILIGHT HUB','SUNBURST HUB','ROSELIGHT HUB'];
 const ink=['#4ce9db','#ba8dff','#ffd36f','#ff86bd'];
 const locate=(side,u,r,y)=>{u*=scale;r*=scale;return side===0?{x:u,z:-r,y}:side===1?{x:r,z:u,y}:side===2?{x:-u,z:r,y}:{x:-r,z:-u,y};};
 const fans=[];
@@ -40,6 +41,8 @@ function mesh({block,quad,orb,tile}){
    B(0,117,52.2,140,1.1,24,'#1a2c46');B(0,94,50.9,94,.65,.75,'#d2deea');
    B(0,140,53.6,140,.5,.65,ink[side]);
    for(let u=-84;u<=84;u+=28){B(u,117,50.7,.32,.32,22,'#758ba3');B(u,132,27.2,.8,25,.8,'#344c67');}
+   // Original fabric pennants, lit tunnel surrounds and overhead destination bands.
+   for(let u=-78;u<=78;u+=26){B(u,123,33,.16,6,.16,'#b2c4d7');const a=locate(side,u,122.8,38),b=locate(side,u+7,122.8,38),c=locate(side,u+6,122.8,30),d=locate(side,u+1,122.8,28);quad([a.x,a.y,a.z],[b.x,b.y,b.z],[c.x,c.y,c.z],[d.x,d.y,d.z],ink[side]);}
    // Original entrance portals and paw medallions around the perimeter.
    for(const u of [-45,45]){B(u,95,4,7,4,.55,'#142238');B(u,94.3,8.6,7.5,.55,.8,ink[side]);for(const v of [-7,7])B(u+v,94.3,4,.38,4,.6,'#e4c885');}
    const p=locate(side,0,95,9);block(p.x,p.y,p.z,side%2?.3:4,2,side%2?4:.3,ink[side],.74);
@@ -90,6 +93,6 @@ function createAudioMeter(){
  }
  return {unlock,read,status:()=>({connected:!!source,analysing:!!analyser,state:context?.state||'unavailable'})};
 }
-const api={version:2,scale,ink,fans,rigs,pose,beams,mesh,faces,createAudioMeter};
+const api={version:3,scale,hubs,ink,fans,rigs,pose,beams,mesh,faces,createAudioMeter};
 if(typeof module==='object'&&module.exports)module.exports=api;else root.GPStadium=api;
 })(typeof window==='object'?window:globalThis);
