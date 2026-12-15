@@ -173,6 +173,7 @@ function presentation(time=0,quiet=false){
  const out=[],Q=(points,color)=>out.push({points,color,decor:true}),P=(p,a,b,y)=>({x:p.x+p.dx*a-p.dz*b,z:p.z+p.dz*a+p.dx*b,y});
  for(const p of pads){
    const pulse=quiet?.65:.55+.45*Math.sin(time*4-p.tower),ink=pulse>.65?'#fff3b2':colors[p.tower];
+   for(const side of [-1,1])Q([P(p,-2.6,side*5.4-.07,28.80),P(p,2.6,side*5.4-.07,29.02),P(p,2.6,side*5.4+.07,29.02),P(p,-2.6,side*5.4+.07,28.80)],ink);
    for(let j=0;j<3;j++){const a=-2+j*1.5;Q([P(p,a-1,-3.5,28.85),P(p,a+.1,-3.5,28.85),P(p,a+2,0,28.85),P(p,a+.9,0,28.85)],ink);Q([P(p,a-1,3.5,28.85),P(p,a+.1,3.5,28.85),P(p,a+2,0,28.85),P(p,a+.9,0,28.85)],ink);}
    const center=P(p,68,0,28.09),rad=3.2+(quiet?0:.3*Math.sin(time*3));
    for(let j=0;j<24;j++){const a=j*Math.PI/12,b=(j+.72)*Math.PI/12,v=(t,r)=>({x:center.x+r*Math.cos(t),y:center.y,z:center.z+r*Math.sin(t)});Q([v(a,rad),v(b,rad),v(b,rad+.22),v(a,rad+.22)],colors[p.tower]);}
@@ -183,7 +184,7 @@ function finishFaces(){
  const out=[],Q=(points,color)=>out.push({points,color,decor:true});
  for(const p of patches){if(p.z1<=p.z0)continue;const v=(x,z,d)=>point(p.t,x,z,patchHeight(p,x)+d);
    // Chamfered fascia creates a highlighted upper lip and a darker lower return.
-   for(const z of [p.z0,p.z1]){Q([v(p.x0,z,.025),v(p.x1,z,.025),v(p.x1,z,-.18),v(p.x0,z,-.18)],'#a7b8c8');Q([v(p.x0,z,-.18),v(p.x1,z,-.18),v(p.x1,z,-.55),v(p.x0,z,-.55)],'#18263c');}
+   for(const z of [p.z0,p.z1]){const inset=z===p.z0?.16:-.16;Q([v(p.x0,z+inset,.03),v(p.x1,z+inset,.03),v(p.x1,z,-.18),v(p.x0,z,-.18)],'#a7b8c8');Q([v(p.x0,z,-.18),v(p.x1,z,-.18),v(p.x1,z,-.55),v(p.x0,z,-.55)],'#18263c');}
    if(p.ramp)for(const z of [p.z0+.7,p.z1-.7])Q([v(-23,z-.25,.03),v(-23,z+.25,.03),v(23,z+.25,.03),v(23,z-.25,.03)],'#34404c');
  }
  for(const t of towers)for(const y of [14.035,28.035])for(const z of [-4,4])Q([point(t,-18,z-.8,y),point(t,-18,z+.8,y),point(t,18,z+.8,y),point(t,18,z-.8,y)],'#243b4b');
@@ -211,17 +212,61 @@ function courtyardFinish(){
  }
  return out;
 }
+// Original architectural skins. Everything above a deck remains outside the open driving lanes.
+function architecture(){
+ const out=[],Q=(points,color,part)=>out.push({points,color,part,decor:true});
+ const box=(x,y,z,w,h,l,c,part)=>{const a=[[-w,-l],[-w,l],[w,l],[w,-l]].map(([u,v])=>({x:x+u,z:z+v,y:y-h})),b=a.map(p=>({...p,y:y+h}));Q(b,c,part);Q([...a].reverse(),'#263646',part);for(let i=0;i<4;i++){const j=(i+1)%4;Q([a[i],a[j],b[j],b[i]],i%2?c:'#344655',part);}};
+ for(const t of towers){
+   // Collars and connector plates remain inside the existing column collision footprint.
+   for(const u of [-20,20])for(const v of [-12,12])for(const y of [1.1,12.5,15.1,26.5]){
+     box(t.x+u,y,t.z+v,.83,.22,.83,'#83929b','column');
+     for(const side of [-1,1])box(t.x+u+side*.75,y,t.z+v,.055,.08,.43,t.color,'column');
+   }
+   for(const y of [13,27]){
+     for(const z of [-8,8]){box(t.x,y,t.z+z,22,.21,.22,'#3e5264','beam');box(t.x,y+.25,t.z+z,22,.08,.48,'#8d9da8','beam');}
+     // Recessed cable trays and warm service lights below the soffit.
+     box(t.x,y-.12,t.z,18,.10,.30,'#1d2c3b','cable');
+     for(const x of [-12,0,12])box(t.x+x,y-.24,t.z,.85,.035,.20,'#dec590','service-light');
+   }
+   // Side fascia panel frames make the slab perimeter read as a built structure.
+   for(const y of [14,28])for(let u=-18;u<=18;u+=12){
+     const z=t.z-24-.025;
+     box(t.x+u,y-.38,z,4.8,.20,.04,'#1d3041','fascia');
+     box(t.x+u,y-.38,z-.05,4.5,.10,.015,t.color,'fascia');
+   }
+ }
+ for(const p of patches.filter(p=>p.ramp)){
+   const mid=(p.z0+p.z1)/2,width=(p.z1-p.z0)*.32,v=(x,z,d=.045)=>point(p.t,x,z,patchHeight(p,x)+d);
+   Q([v(-23,mid-width),v(-23,mid+width),v(23,mid+width),v(23,mid-width)],'#263c44','grip');
+   for(const side of [-1,1]){const z=mid+side*(width+.32);Q([v(-23,z-.10),v(-23,z+.10),v(23,z+.10),v(23,z-.10)],'#cbb27b','ramp-border');}
+   const d=p.level===1?1:-1;
+   for(const x of [-15,-3,9,21])for(const side of [-1,1])Q([v(x-1.7*d,mid+side*1.9,.065),v(x-.9*d,mid+side*1.9,.065),v(x+1.5*d,mid,.065),v(x+.7*d,mid,.065)],p.t.color,'ramp-arrow');
+ }
+ for(const p of pads){
+   const P=(a,b,y)=>({x:p.x+p.dx*a-p.dz*b,z:p.z+p.dz*a+p.dx*b,y});
+   // Chamfered flanges frame the launch lane without narrowing its clear centre.
+   for(const side of [-1,1]){
+     const b=side*5.35;
+     Q([P(-3.5,b-.35,28.12),P(3.6,b-.35,28.12),P(3.2,b,29.0),P(-3.1,b,28.65)],'#899da9','launch-housing');
+     Q([P(-3.1,b,28.65),P(3.2,b,29.0),P(3.1,b+.18,29.0),P(-3,b+.18,28.65)],colors[p.tower],'launch-housing');
+     Q([P(-3.1,b+.18,28.65),P(3.1,b+.18,29.0),P(3.6,b+.50,28.12),P(-3.5,b+.50,28.12)],'#263a4d','launch-housing');
+   }
+   // Narrow enamel rim sits flush, with readable launch arrows retained above it.
+   for(const b of [-4.5,4.5])Q([P(-3,b-.08,28.75),P(3,b-.08,28.75),P(3,b+.08,28.75),P(-3,b+.08,28.75)],'#ddc48a','launch-rim');
+ }
+ return out;
+}
 const world=p=>({...p,x:p.x*scale,z:p.z*scale}),local=p=>({...p,x:p.x/scale,z:p.z/scale});
 let wideFaces;
-const api={version:7,scale,towers:towers.map(world),patches:patches.map(p=>({...p,t:world(p.t),x0:p.x0*scale,x1:p.x1*scale,z0:p.z0*scale,z1:p.z1*scale})),pads:pads.map(world),boxes:boxes.map(world),rails:rails.map(r=>({...world(r),w:r.w*scale,l:r.l*scale})),
+const api={version:8,scale,towers:towers.map(world),patches:patches.map(p=>({...p,t:world(p.t),x0:p.x0*scale,x1:p.x1*scale,z0:p.z0*scale,z1:p.z1*scale})),pads:pads.map(world),boxes:boxes.map(world),rails:rails.map(r=>({...world(r),w:r.w*scale,l:r.l*scale})),
  surface:(x,z,ceiling)=>surface(x/scale,z/scale,ceiling),
  raycast:(a,b)=>{const hit=raycast(local(a),local(b));return hit?world(hit):null;},
  update:(k,dt,previous)=>{const p={...local(k),v:k.v/scale};update(p,dt,local(previous));Object.assign(k,p,{x:p.x*scale,z:p.z*scale,v:p.v*scale});return k;},
  pitch:k=>{const p=local(k);return k.air===3?pitch(p):Math.atan(Math.tan(pitch(p))/scale);},
  goal:(k,foe,time)=>{const p=local(k),g=goal(p,foe?local(foe):null,time);k.deckTower=p.deckTower;k.deckRoute=p.deckRoute;return world(g);},
  shotBlocked:s=>shotBlocked(local(s)),
- mesh:draw=>{const finish=[...finishFaces(),...courtyardFinish()];for(const f of finish)draw.quad(...f.points.map(p=>[p.x*scale,p.y,p.z*scale]),f.color);return mesh({quad:(...args)=>draw.quad(...args.slice(0,4).map(p=>[p[0]*scale,p[1],p[2]*scale]),...args.slice(4)),block:(x,y,z,w,h,l,...args)=>draw.block(x*scale,y,z*scale,w*scale,h,l*scale,...args),tile:draw.tile?(points,i)=>draw.tile(points.map(world),i):undefined});},
+ mesh:draw=>{const finish=[...finishFaces(),...courtyardFinish(),...architecture()];for(const f of finish){const p=f.points.map(p=>[p.x*scale,p.y,p.z*scale]),u=p[1].map((v,i)=>v-p[0][i]),v=p[2].map((v,i)=>v-p[0][i]),n=[u[1]*v[2]-u[2]*v[1],u[2]*v[0]-u[0]*v[2],u[0]*v[1]-u[1]*v[0]],len=Math.hypot(...n)||1;draw.quad(...p,f.color,n.map(x=>x/len));}return mesh({quad:(...args)=>draw.quad(...args.slice(0,4).map(p=>[p[0]*scale,p[1],p[2]*scale]),...args.slice(4)),block:(x,y,z,w,h,l,...args)=>draw.block(x*scale,y,z*scale,w*scale,h,l*scale,...args),tile:draw.tile?(points,i)=>draw.tile(points.map(world),i):undefined});},
  presentation:(time,quiet)=>presentation(time,quiet).map(f=>({...f,points:f.points.map(world)})),
- faces:()=>wideFaces||(wideFaces=[...faces(),...finishFaces(),...courtyardFinish()].map(f=>({...f,points:f.points.map(world)}))),below,bound:bound*scale,half:half*scale,step,name:'Pawtopia Skydeck Arena'};
+ faces:()=>wideFaces||(wideFaces=[...faces(),...finishFaces(),...courtyardFinish(),...architecture()].map(f=>({...f,points:f.points.map(world)}))),below,bound:bound*scale,half:half*scale,step,name:'Pawtopia Skydeck Arena'};
 if(typeof module==='object'&&module.exports)module.exports=api;else root.GPBattleDecks=api;
 })(typeof window==='object'?window:globalThis);

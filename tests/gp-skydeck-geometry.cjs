@@ -33,8 +33,8 @@ a.equal(arena.scale,1.5);a.equal(arena.bound,138);a.equal(arena.half,36);a.ok(ar
 
 // Presentation stays on roofs, animates without growing buffers and freezes for reduced motion.
 const quiet=arena.presentation(2,true);a.deepEqual(quiet,arena.presentation(20,true));
-a.notDeepEqual(arena.presentation(2,false),arena.presentation(2.5,false));a.equal(quiet.length,240);
-for(const f of quiet)for(const p of f.points){a.ok([p.x,p.y,p.z].every(Number.isFinite));close(arena.surface(p.x,p.z,29).y,28);a.ok(p.y>28&&p.y<29);}
+a.notDeepEqual(arena.presentation(2,false),arena.presentation(2.5,false));a.equal(quiet.length,256);
+for(const f of quiet)for(const p of f.points){a.ok([p.x,p.y,p.z].every(Number.isFinite));close(arena.surface(p.x,p.z,29).y,28);a.ok(p.y>28&&p.y<29.1);}
 console.log('PASS bounded animated launch arrows and roof landing targets, including reduced motion');
 
 // Courtyard and soffits have explicit independent material assignments.
@@ -43,3 +43,11 @@ a.equal(materials.get(4),1);a.ok(materials.get(5)>20);
 const ground=arena.faces().find(f=>f.material===4);a.ok(ground&&ground.top);a.ok(ground.points.every(p=>p.y===0));
 const soffits=arena.faces().filter(f=>f.material===5);a.ok(soffits.length>20);a.ok(soffits.every(f=>!f.top&&f.points.every(p=>p.y<28)));
 console.log('PASS independent courtyard/soffit materials and finite architectural finish');
+
+// Tall launch decoration stays outside a wide, unobstructed central flight lane.
+const housing=arena.faces().filter(f=>f.part==='launch-housing');a.equal(housing.length,48);
+for(const f of housing){const center=f.points.reduce((p,q)=>({x:p.x+q.x/4,z:p.z+q.z/4}),{x:0,z:0}),pad=arena.pads.reduce((a,b)=>Math.hypot(a.x-center.x,a.z-center.z)<Math.hypot(b.x-center.x,b.z-center.z)?a:b);
+ for(const p of f.points){const across=-(p.x-pad.x)*pad.dz+(p.z-pad.z)*pad.dx;a.ok(Math.abs(across)>=4.8*arena.scale);a.ok(p.y>=28&&p.y<=29.1);}}
+const aGlobal=a;let shaded=0;arena.mesh({block(){},quad(a,b,c,d,color,n){if(n){shaded++;n.forEach(v=>aGlobal.ok(Number.isFinite(v)));aGlobal.ok(Math.abs(Math.hypot(...n)-1)<1e-6);}}});
+
+a.ok(shaded>2000);console.log('PASS sculpted launch housings preserve clear lanes and architectural normals stay finite/unit length');
