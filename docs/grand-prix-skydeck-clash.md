@@ -41,3 +41,9 @@ Published polish `6ecece8169c6f1ac6e39dfe00a4cd4d088410545` added visible Canvas
 ## Cache compatibility
 
 A live check briefly received Skydeck-3 HTML with the preceding cached asset bytes. Geometry checks correctly rejected the older helper's missing face-normal API. The runtime now bundles a version-checked copy of the arena helper and recovers when cached HTML omits the helper or provides an older version. Standalone-runtime and stale-module regression cases pass. The page now needs only the runtime script; the separate module remains as the pure simulation/test source. Final page cache version: `skydeck-4`. Do not treat a successful check of an older cached response as final deployment verification.
+
+## Final live verification
+
+Final runtime commit: `7666c08001051a818ef10f51426cd37d55708020`. GitHub Pages deployment completed successfully. Live `gp.js?v=skydeck-4` matched Git blob `3bc6881ad8fa85b8d5cbe59d2ec04ed604253586`; HTML referenced that version and required no separate helper script. The standalone/stale-module, 90-second battle, 64 transfers, weapon/pickup height, eight ramp ascent, twelve-circuit smoke, and snapshot smoothing tests all passed against the downloaded live runtime. The broad existing `scripts/gp-check.cjs` suite passed again against the final local runtime.
+
+Cloud Chrome opened the final event and live playfield, showing the golden starting ramp, support columns, rails, staggered starting karts, new map, battle name and controls. The inspected log returned no game-origin warning/error; extension messages were excluded. The test match was paused for review. These observations verify the Canvas fallback launch scene, not detailed WebGL appearance, a physical phone, or a full live multiplayer match. Full source/Android CI was still pending at this checkpoint; no green workflow claim is made.
