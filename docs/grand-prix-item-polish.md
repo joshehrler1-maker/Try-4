@@ -19,4 +19,9 @@ Local checks passed:
 - Existing broad gp-check simulation suite.
 - New item geometry test runs as an early CI step, before the longer multiplayer browser test.
 
-Live checks pending. No claim of physical-phone FPS, live multi-device multiplayer, all ten effects visually reviewed, or subjective audio audition. Broader CI was previously failing a multiplayer wait timeout and is not presumed green.
+Live verification, December 15, 2026:
+- Final runtime commit `cf1e1da18e9c4f2aae2941fdfc0e3e0957ec3be4`; Pages run 49611034798 succeeded.
+- Live `assets/gp.js?v=item-polish-2` matches Git blob `266ae2dd1fe915263784bfd55805f0cf7dbbcb78`. Live HTML references that version.
+- Cloud Chrome: started Solo Skydeck Clash; the pink Seeker icon/label and ready border rendered without overlapping adjacent driving controls. Drove to the lower deck, clicked Use Seeker, observed 'Seeker activated', the outlined ring/spark effect and an empty held-item button. Renderer stayed WebGL; no item-polish-2 error/warning entries returned.
+- New CI item geometry/activation step in run 49611036812 passed. Full workflow was still running its multiplayer browser step at this checkpoint and is not claimed green.
+- No physical-phone FPS, live multi-device multiplayer or subjective audio audition. All ten models/roles were tested programmatically; all ten effects, shields/boosts, distant capsule readability and projectile trails were not individually reviewed in live play. A photo-mode look at the current platform did not establish capsule visibility, so capsule live readability remains unverified.
