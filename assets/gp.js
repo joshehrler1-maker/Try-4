@@ -1,3 +1,4 @@
+'use strict';
 if(typeof GPItemArt==='undefined'||GPItemArt.version!==1){
 (function(root){
 'use strict';
