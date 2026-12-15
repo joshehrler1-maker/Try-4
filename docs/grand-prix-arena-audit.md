@@ -21,3 +21,13 @@ A focused local-server browser suite (`scripts/gp-arena-review.cjs`) runs before
 - Local independent browser clients do not prove public internet multiplayer quality or NAT behavior.
 - Audio logic can be tested; subjective sound balance needs an audible listening pass.
 - The pre-existing broad 12-client browser test timed out on race-to-battle transition. Do not mark the entire project CI green without an observed passing run.
+
+## First focused browser result
+
+Run 49614785333, job 152793589957: focused arena review passed. Ten effect views rendered without page errors; image sheet visually reviewed and stored at [item evidence](evidence/arena-items-review.jpg). All eight directed roof transfers landed on the neighboring roof after 74 ticks, peak height 34.3106. Emulated simultaneous throttle (1), steering (0.6045) and drift were accepted and released. Two independent local PeerJS clients passed race-to-battle, floor-separated hits, input and private-room reconnection.
+
+The initial software-rendered performance sample was poor: 5 samples, 2 fps, p95 1033 ms at 844×390. It is not evidence of smooth play and cannot be substituted for Android GPU measurements. Added warmed automatic/low-detail samples and adaptive use of existing lower-polygon racer meshes under sustained heavy frame times. Full-detail art remains available when frame times recover.
+
+The longer browser suite progressed past the twelve-driver transition and then timed out at Quick Match active reconnection (line 186). This is narrower than the previous race-to-battle timeout. Added a focused Quick Match reconnect case to isolate it; its result is pending.
+
+Live arena-review-1: correct HTML/runtime version, WebGL healthy, revised introduction and leader/rank HUD observed; music toggle changed stadium mode reactive → ambient → reactive. Laser contact/continuous-color geometry passed tests. Direct physical Android and audible listening checks remain open.
