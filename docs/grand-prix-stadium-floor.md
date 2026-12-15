@@ -19,6 +19,15 @@ Verification before deployment:
 - Stadium: 960 fan positions, six true aisle gaps per side, four section identities, 12 downward roof beams plus 20 warm fixtures; reduced-motion and analyser behavior; Canvas light occlusion.
 - Network interpolation regression suite.
 
-Live verification pending. No claim of physical Android performance, live multi-device multiplayer, or subjective audio review. Canvas renders the main floor, soffit and inlay faces; its simplified stadium geometry does not include every WebGL handrail and luminaire.
+Live verification, December 15, 2026:
+- Final runtime commit `b6902d78866d80644c1eaaf34eeb48829ed29d00`; Pages deployment 49604963725 succeeded.
+- Live `assets/gp.js?v=stadium-floor-4` matches Git blob `1af00af84ce3cefe1794a2e4d492b08af87007f4`.
+- Cloud Chrome: started Solo Skydeck Clash, observed the new courtyard panel seams, drains, illuminated inserts and aligned seating rails. Drove Up onto the lower deck; dark panelized soffits and support ribs rendered. Renderer health reported `webgl`. No new game-origin errors or warnings for version stadium-floor-4; one old warning from stadium-floor-3 remained in the session log.
+- Canvas fallback was observed rendering courtyard, section signs, scoreboards, spectators and dark undersides in stadium-floor-3. Its simplified stadium geometry omits some WebGL handrails and luminaires.
+- The central paw inlay was checked as finite shared geometry, but was not individually viewed in this live drive. No physical Android FPS, live multi-device multiplayer or subjective audio review claim.
+- Repository workflow 49604966245 was still in its browser step at this evidence checkpoint; no whole-workflow pass is claimed. Local final-source geometry/integration/network/stadium and broad gp-check suites passed.
 
 Broader CI review exposed a prior-polish regression: Canvas called `updateStadiumBoard` while the function lived inside the WebGL closure. Moved the shared painter and its frame state to global renderer scope. A VM regression invokes it without any WebGL globals and verifies reduced-motion timer updates. The earlier polish workflow 49600878108 failed its browser step; that earlier run must not be described as green.
+
+
+Live rendering correction: sharing `arenaMode` between vertex and fragment stages initially used mismatched default float precision. Intermediate builds left WebGL drawing with error 1282. Both declarations now explicitly use mediump; the live 3D scene renders again. Added a first-draw graphics error guard with a working Canvas fallback and clearer shader link diagnostics. A regression checks matching declarations. Intermediate failed builds are not verified releases.
