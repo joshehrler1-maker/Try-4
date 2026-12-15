@@ -27,6 +27,16 @@ for(const level of [0,14,28]){
 begin(0,true,1);W.time=0;W.k=W.k.slice(0,2);Object.assign(W.k[0],{x:0,z:0,battleY:0,item:6});Object.assign(W.k[1],{x:0,z:0,battleY:28});fire(W.k[0]);assert.equal(W.k[1].stun,0);assert.equal(W.k[0].score,0);
 W.k[0].item=6;W.k[1].battleY=0;fire(W.k[0]);assert.ok(W.k[1].stun>0);assert.equal(W.k[0].score,1);
 console.log('PASS height-separated pickups and area attacks');
+begin(0,true,1);W.time=0;W.k=W.k.slice(0,2);
+Object.assign(W.k[0],{bot:false,x:-48,z:-48,battleY:0,v:0,item:-1});Object.assign(W.k[1],{bot:false,x:-48,z:-48,battleY:28,v:0,item:-1});
+W.shots=[{x:-49,z:-48,y:.8,h:Math.PI/2,i:2,owner:0,life:1}];step(1/60,[{},{}]);assert.equal(W.k[1].stun,0);assert.equal(W.k[0].score,0);
+W.k[1].battleY=0;W.shots=[{x:-49,z:-48,y:.8,h:Math.PI/2,i:2,owner:0,life:1}];step(1/60,[{},{}]);assert.ok(W.k[1].stun>0);assert.equal(W.k[0].score,1);
+console.log('PASS projectiles hit their own floor and miss separate decks');
+for(const tower of GPBattleDecks.towers)for(const level of [1,2]){
+ begin(0,true,1);W.time=0;W.k=W.k.slice(0,1);let k=W.k[0];Object.assign(k,{bot:false,x:tower.x+(level===1?-24:24),z:tower.z+(level===1?-20:24),battleY:(level-1)*14,h:(level===1?1:-1)*Math.PI/2,v:10,item:-1});
+ for(let n=0;n<240&&Math.abs(k.x-tower.x)<24.1;n++)step(1/60,[{g:1,s:0}]);assert.ok(k.battleY>=level*14-.5);
+}
+console.log('PASS real-physics ground-to-lower and lower-to-roof ramp ascents at all four hubs');
 for(let id=0;id<12;id++){begin(id,false,1);W.time=0;for(let n=0;n<120;n++)step(1/60,[]);assert.ok(W.k.every(k=>[k.x,k.z,k.h,k.v].every(Number.isFinite)));}
 console.log('PASS twelve race circuits initialize and simulate without nonfinite poses');
 `,context,{timeout:20000});

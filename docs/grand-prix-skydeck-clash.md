@@ -1,0 +1,33 @@
+# Skydeck Clash battle arena
+
+This is Grand Prix battle mode, separate from the Pawtopia pet Battle Arena.
+
+## Design
+
+Original Super Paw Heroes arena inspired by stacked-platform battle play, rather than a reproduction of Nintendo's map or assets. Four color-coded hubs sit around a shared courtyard. Each hub has a lower deck at 14 m, a rooftop at 28 m, two access ramps, and turning aprons for heavy chassis. Eight directional rooftop pads connect neighboring hubs. Launches use actual kart velocity and gravity, not a teleport or guided path. Players can steer during flight and can miss if they turn away. The jump tests exercise straight approaches.
+
+Built original mesh artwork: tiled metal decks, contrasting golden ramps, illuminated rails, column supports, paw crests and launch chevrons. Existing approved racers, vehicles, audio and surrounding stadium artwork remain. A simpler Canvas renderer includes deck faces, supports and rails. Shared geometry drives floor sampling, jump landings, ramp access, cover and pickup heights. Combat and kart separation distinguish floors. Bots navigate the ramps and periodically transfer between rooftops.
+
+Battle networking uses a separate Skydeck room namespace to avoid mixing old flat-arena clients with the new height-aware simulation. Racing rooms keep their previous namespace. Full multiplayer connection/play was not verified for this arena.
+
+## Verified tests
+
+Run from repository root:
+
+- `node --check assets/gp.js`
+- `node --check assets/gp-battle-decks.js`
+- `node tests/gp-skydeck-geometry.cjs`
+- `node tests/gp-skydeck-integration.cjs`
+- `node tests/gp-network-blend.cjs assets/gp.js`
+
+Results before initial publish and after Canvas improvements: all passed. The current-source integration harness evaluates the real pre-DOM simulation code. It covers a full 90-second twelve-bot battle, all 64 straight rooftop transfer combinations (eight directions × eight chassis), height-specific pickups, blasts and projectiles, all eight ramp ascents, and short initialization/simulation checks for twelve race circuits. The simulation is not a rendered twelve-player load test or a phone FPS measurement. Random item outcomes can vary; assertions cover safe bounds, rooftop access and successful transfers rather than fixed scores.
+
+## Live evidence and limits
+
+Initial arena commit: `86c67ce15e730a2384985bdd56381d6fac0a1db5`. Rollback parent: `a833d905b6a17eefc19cd2d3f98277dc06d8f458`. All dependent files were published atomically with an expected-head lease.
+
+GitHub Pages deployment workflow for the initial commit completed successfully. Downloaded versioned runtime/module byte hashes matched the local tested files. Cloud Chrome showed the new event card, four-hub map, instructions and running Skydeck Clash battle HUD. Gas pedal interaction changed displayed speed. Browser DOM showed the detailed WebGL canvas hidden, so the observed live scene used Canvas fallback. No game-origin error was returned by the inspected warning/error log. The fallback observation revealed missing supports/rails; these were then added and the physics tests re-run.
+
+Detailed WebGL appearance, a physical phone, simultaneous touch controls, a completed live multiplayer match, sustained frame rate, and human traversal of every rooftop were not verified. No claim of film-quality or universal smoothness is made. The preceding session's second-client connection timeout remains unresolved.
+
+Reference reviewed: Nintendo Mario Kart 64 instruction booklet https://www.nintendo.com/eu/media/downloads/games_8/emanuals/nintendo_8/Manual_Nintendo64_MarioKart64_EN.pdf . The arena uses original dimensions, hub topology, launch routes and artwork. No proprietary map or asset was copied. Cost: $0.

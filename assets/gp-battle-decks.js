@@ -135,10 +135,17 @@ function faces(){
  flatFaces=[{points:[{x:-94,z:-94,y:0},{x:-94,z:94,y:0},{x:94,z:94,y:0},{x:94,z:-94,y:0}],color:'#354d67'}];
  for(const p of patches){if(p.z1<=p.z0)continue;
    const v=(x,z,y=0)=>point(p.t,x,z,patchHeight(p,x)+y),pts=[v(p.x0,p.z0),v(p.x0,p.z1),v(p.x1,p.z1),v(p.x1,p.z0)];
-   flatFaces.push({points:pts,color:p.ramp?'#efbd6c':p.t.color});
+   flatFaces.push({points:pts,color:p.ramp?'#efbd6c':p.level===2?'#566e91':'#405473',top:true});
    for(let i=0;i<4;i++){const j=(i+1)%4;flatFaces.push({points:[pts[i],pts[j],{...pts[j],y:pts[j].y-.65},{...pts[i],y:pts[i].y-.65}],color:'#233752'});}
+   if(!p.ramp)for(const x of [p.x0+.3,p.x1-.3])flatFaces.push({points:[v(x-.16,p.z0,.04),v(x-.16,p.z1,.04),v(x+.16,p.z1,.04),v(x+.16,p.z0,.04)],color:p.t.color,decor:true});
  }
- for(const p of pads){const v=(a,b)=>({x:p.x+p.dx*a-p.dz*b,z:p.z+p.dz*a+p.dx*b,y:28.8});flatFaces.push({points:[v(-2,-4),v(-2,4),v(3,0)],color:'#fff3a2'});}
+ const column=(x,z,w,l,y0,y1,color)=>{
+   const ring=[{x:x-w,z:z-l},{x:x-w,z:z+l},{x:x+w,z:z+l},{x:x+w,z:z-l}];
+   for(let i=0;i<4;i++){const a=ring[i],b=ring[(i+1)%4];flatFaces.push({points:[{...a,y:y0},{...b,y:y0},{...b,y:y1},{...a,y:y1}],color:i%2?color:'#263b55'});}
+ };
+ for(const p of columns)column(p.x,p.z,.85,.85,0,27.5,'#53748e');
+ for(const r of rails){column(r.x,r.z,r.w*.65,r.l*.9,r.y+1.35,r.y+1.65,'#a8e6df');for(const s of [-1,1])column(r.x+(r.w>r.l?s*r.w*.85:0),r.z+(r.l>r.w?s*r.l*.85:0),.15,.15,r.y,r.y+1.65,'#9eacc1');}
+ for(const p of pads){const v=(a,b)=>({x:p.x+p.dx*a-p.dz*b,z:p.z+p.dz*a+p.dx*b,y:28.8});flatFaces.push({points:[v(-2,-4),v(-2,4),v(3,0)],color:'#fff3a2',decor:true});}
  return flatFaces;
 }
 const api={towers,patches,pads,boxes,rails,surface,update,pitch,goal,shotBlocked,mesh,faces,bound,half,step,name:'Pawtopia Skydeck Arena'};
