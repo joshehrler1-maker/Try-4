@@ -1,0 +1,22 @@
+# Stadium and arena floor finish
+
+Rollback baseline: `95165a05246f5e21c7c054f3fbd21ff641f79290`.
+Grand Prix Skydeck Clash only; approved arena dimensions, heights, collision, heroes, vehicles, jumps and combat preserved. Original modeled details and cached procedural materials; $0 spent.
+
+Implemented:
+- Independent matte charcoal-blue courtyard panel material, thin brass seams and subtle microtexture. Large original brass paw inlay and concentric trim at the center.
+- Perimeter drainage grates and recessed light inserts, restrained ramp/landing tire scuffs, column foot collars and underside cross ribs. Decorative surfaces retain collision clearances.
+- Separate dark soffit material with service panels and fasteners, explicit downward-facing underside surfaces and fascia returns. Deck-top brushed metal, rubber lanes and hub colors retained.
+- Warm audience luminaires, cooler arena grading and architectural ambient shading. Existing vehicle contact shadow treatment extended onto the courtyard; laser floor spots and music-driven roof beams retained. Floor stays matte, without a wet mirror effect.
+- Six aisles per stand now align with actual vacant audience slots. Added handrails, deeper tunnel surrounds and four concourse section signs. Audience row groups have staggered reaction speeds; reduced motion freezes poses.
+- Scoreboard animation freezes for reduced motion while the score and timer continue to update.
+
+Verification before deployment:
+- Syntax checks and existing broad Grand Prix simulation suite.
+- Geometry, surface/ramp continuity, rails, falls, eight directional roof transfers and all 64 full-step chassis/jump combinations.
+- Twelve-bot 90-second round: all twelve reached roofs. Height-separated pickups, attacks and projectiles; all twelve race circuits smoke simulated.
+- Explicit courtyard/soffit material assignments and finite decorative geometry; 240 bounded roof presentation faces remain on rooftops.
+- Stadium: 960 fan positions, six true aisle gaps per side, four section identities, 12 downward roof beams plus 20 warm fixtures; reduced-motion and analyser behavior; Canvas light occlusion.
+- Network interpolation regression suite.
+
+Live verification pending. No claim of physical Android performance, live multi-device multiplayer, or subjective audio review. Canvas renders the main floor, soffit and inlay faces; its simplified stadium geometry does not include every WebGL handrail and luminaire.

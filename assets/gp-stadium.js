@@ -2,6 +2,8 @@
 'use strict';
 const scale=1.5,clamp=(x,a,b)=>Math.max(a,Math.min(b,x)),TAU=Math.PI*2;
 const hubs=['TIDAL HUB','TWILIGHT HUB','SUNBURST HUB','ROSELIGHT HUB'];
+const sections=['NORTH • TIDAL','EAST • TWILIGHT','SOUTH • SUNBURST','WEST • ROSELIGHT'];
+const aisles=Array.from({length:6},(_,n)=>-87.5+n*9*(175/53));
 const ink=['#4ce9db','#ba8dff','#ffd36f','#ff86bd'];
 const locate=(side,u,r,y)=>{u*=scale;r*=scale;return side===0?{x:u,z:-r,y}:side===1?{x:r,z:u,y}:side===2?{x:-u,z:r,y}:{x:-r,z:-u,y};};
 const fans=[];
@@ -12,7 +14,7 @@ for(let side=0;side<4;side++)for(let row=0;row<5;row++)for(let n=0;n<54;n++){
 const rigs=Array.from({length:4},(_,side)=>[-72,0,72].map(u=>({...locate(side,u,94,49.7),side,color:ink[side]}))).flat();
 function pose(f,time,levels,quiet){
  if(quiet)return {frame:0,bob:0};
- return {frame:Math.sin(time*1.7+f.x*.11+f.z*.17)+(levels?.bass||0)*.8>.6?1:0,bob:.09*Math.sin(time*2.4+f.x*.19+f.z*.14)+.08*(levels?.bass||0)};
+ return {frame:Math.sin(time*(1.35+f.row*.11)+f.x*.11+f.z*.17)+(levels?.bass||0)*.8>.6?1:0,bob:.09*Math.sin(time*(2.1+f.row*.12)+f.x*.19+f.z*.14)+.08*(levels?.bass||0)};
 }
 function beams(time,levels,quiet,raycast){
  const active=!!levels?.active&&!quiet,b=active?levels.bass:0,m=active?levels.mid:0,h=active?levels.treble:0;
@@ -32,7 +34,12 @@ function mesh({block,quad,orb,tile}){
      const radius=102+row*4.3,y=8+row*3.65;
      B(0,radius,y/2,94,y/2,2.15,row%2?'#243953':'#30455e');
      B(0,radius-2.05,y+.12,94,.12,.14,ink[side]);
-     for(const aisle of [-88,-43,2,47,92])for(let s=0;s<4;s++)B(aisle,radius-1.6+s*.95,y+s*.22,1.35,.16,.48,'#a6b5c9');
+     for(const aisle of aisles)for(let s=0;s<4;s++)B(aisle,radius-1.6+s*.95,y+s*.22,1.35,.16,.48,'#a6b5c9');
+   }
+   // Handrails follow actual audience aisle gaps; no rail crosses a seated fan.
+   for(const aisle of aisles)for(const edge of [-1,1])for(let row=0;row<5;row++){
+     const u=aisle+edge*1.25,rad=102+row*4.3,y=8+row*3.65;
+     B(u,rad,y+.7,.10,.7,.10,'#9ba9b5');B(u,rad,y+1.4,.10,.10,2,'#e3c890');
    }
    B(0,126,14,95,14,1.8,'#19283f');B(0,127,28.8,96,.8,5,'#516983');
    if(tile)for(let u=-90;u<90;u+=12)tile([locate(side,u,124.1,12),locate(side,u+11.7,124.1,12),locate(side,u+11.7,124.1,26),locate(side,u,124.1,26)],3);
@@ -41,10 +48,12 @@ function mesh({block,quad,orb,tile}){
    B(0,117,52.2,140,1.1,24,'#1a2c46');B(0,94,50.9,94,.65,.75,'#d2deea');
    B(0,140,53.6,140,.5,.65,ink[side]);
    for(let u=-84;u<=84;u+=28){B(u,117,50.7,.32,.32,22,'#758ba3');B(u,132,27.2,.8,25,.8,'#344c67');}
+   for(const u of [-72,-36,0,36,72]){const p=locate(side,u,103,49.4);B(u,103,49.8,1.2,.35,1.2,'#1c2c40');orb(p.x,p.y,p.z,1.3,.12,1.3,'#ffe0a6',8,3);}
    // Original fabric pennants, lit tunnel surrounds and overhead destination bands.
    for(let u=-78;u<=78;u+=26){B(u,123,33,.16,6,.16,'#b2c4d7');const a=locate(side,u,122.8,38),b=locate(side,u+7,122.8,38),c=locate(side,u+6,122.8,30),d=locate(side,u+1,122.8,28);quad([a.x,a.y,a.z],[b.x,b.y,b.z],[c.x,c.y,c.z],[d.x,d.y,d.z],ink[side]);}
    // Original entrance portals and paw medallions around the perimeter.
    for(const u of [-45,45]){B(u,95,4,7,4,.55,'#142238');B(u,94.3,8.6,7.5,.55,.8,ink[side]);for(const v of [-7,7])B(u+v,94.3,4,.38,4,.6,'#e4c885');}
+   for(const u of [-45,45]){B(u,97,4,6.5,3.5,2,'#0d1a2b');B(u,94.1,1,5.8,.16,.35,'#ad925c');}
    const p=locate(side,0,95,9);block(p.x,p.y,p.z,side%2?.3:4,2,side%2?4:.3,ink[side],.74);
  }
  for(const f of fans){
@@ -93,6 +102,6 @@ function createAudioMeter(){
  }
  return {unlock,read,status:()=>({connected:!!source,analysing:!!analyser,state:context?.state||'unavailable'})};
 }
-const api={version:3,scale,hubs,ink,fans,rigs,pose,beams,mesh,faces,createAudioMeter};
+const api={version:4,scale,hubs,sections,aisles,ink,fans,rigs,pose,beams,mesh,faces,createAudioMeter};
 if(typeof module==='object'&&module.exports)module.exports=api;else root.GPStadium=api;
 })(typeof window==='object'?window:globalThis);

@@ -36,3 +36,10 @@ const quiet=arena.presentation(2,true);a.deepEqual(quiet,arena.presentation(20,t
 a.notDeepEqual(arena.presentation(2,false),arena.presentation(2.5,false));a.equal(quiet.length,240);
 for(const f of quiet)for(const p of f.points){a.ok([p.x,p.y,p.z].every(Number.isFinite));close(arena.surface(p.x,p.z,29).y,28);a.ok(p.y>28&&p.y<29);}
 console.log('PASS bounded animated launch arrows and roof landing targets, including reduced motion');
+
+// Courtyard and soffits have explicit independent material assignments.
+const materials=new Map();arena.mesh({block(){},quad(){},tile(points,index){materials.set(index,(materials.get(index)||0)+1);points.forEach(p=>a.ok([p.x,p.y,p.z].every(Number.isFinite)));}});
+a.equal(materials.get(4),1);a.ok(materials.get(5)>20);
+const ground=arena.faces().find(f=>f.material===4);a.ok(ground&&ground.top);a.ok(ground.points.every(p=>p.y===0));
+const soffits=arena.faces().filter(f=>f.material===5);a.ok(soffits.length>20);a.ok(soffits.every(f=>!f.top&&f.points.every(p=>p.y<28)));
+console.log('PASS independent courtyard/soffit materials and finite architectural finish');

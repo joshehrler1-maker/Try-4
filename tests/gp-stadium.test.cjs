@@ -15,7 +15,7 @@ assert.ok(show.fans.some(f=>show.pose(f,2,loud,false).frame!==show.pose(f,4,loud
 assert.deepEqual(show.pose(show.fans[0],2,loud,true),{frame:0,bob:0});
 let blocks=0,faces=0,orbs=0,tiles=0;
 show.mesh({block:(...p)=>{blocks++;p.slice(0,6).forEach(x=>assert.ok(Number.isFinite(x)));},quad:(...p)=>{faces++;},orb:()=>orbs++,tile:(ps,index)=>{tiles++;assert.ok([2,3].includes(index));ps.forEach(p=>Object.values(p).forEach(x=>assert.ok(Number.isFinite(x))));}});
-assert.ok(blocks>1400&&orbs===12&&tiles>600);show.faces().forEach(f=>f.points.forEach(p=>Object.values(p).forEach(x=>assert.ok(Number.isFinite(x)))));
+assert.ok(blocks>1400&&orbs===32&&tiles>600);show.faces().forEach(f=>f.points.forEach(p=>Object.values(p).forEach(x=>assert.ok(Number.isFinite(x)))));
 // Real analyser wiring with a deterministic Web Audio stand-in: one source per
 // media element, no duplicate contexts on resume, and different spectral bands.
 let constructions=0,sources=0,connected=0,spectrum=0;
@@ -40,3 +40,10 @@ vm.createContext(context);vm.runInContext(runtime.slice(start,end),context);cont
 vm.runInContext('stadiumCanvasLights(c,local,project)',context);assert.equal(strokes,0);assert.equal(spots,0);
 context.GPBattleDecks.raycast=()=>null;vm.runInContext('stadiumCanvasLights(c,local,project)',context);assert.ok(strokes>0&&spots===1);
 console.log('PASS Canvas roof beams and floor spots stay hidden behind an occluding deck');
+
+assert.equal(show.sections.length,4);assert.equal(show.aisles.length,6);
+for(let side=0;side<4;side++)for(const aisle of show.aisles){
+ const nearest=Math.min(...show.fans.filter(f=>f.side===side).map(f=>Math.abs((side<2?1:-1)*(side%2?f.z:f.x)-aisle*show.scale)));
+ assert.ok(nearest>4.9,'stairs and handrails must follow actual unoccupied audience gaps');
+}
+console.log('PASS four concourse identities and six correctly aligned aisles per stand');

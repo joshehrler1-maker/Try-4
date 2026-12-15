@@ -111,10 +111,12 @@ function mesh({quad,block,tile}){
  const Q=(a,b,c,d,col)=>quad([a.x,a.y,a.z],[b.x,b.y,b.z],[c.x,c.y,c.z],[d.x,d.y,d.z],col);
  block(0,-.55,0,94,.55,94,'#172c48');
  // Original Pawtopia courtyard inlay, between four colorful twin-deck hubs.
- for(let x=-90;x<94;x+=12)for(let z=-90;z<94;z+=12)block(x+6,-.025,z+6,5.93,.025,5.93,(Math.round(x/12)+Math.round(z/12))%2?'#314963':'#3b556d');
+ if(tile)tile([{x:-94,z:-94,y:.012},{x:-94,z:94,y:.012},{x:94,z:94,y:.012},{x:94,z:-94,y:.012}],4);
  for(const p of patches){if(p.z1<=p.z0)continue;const t=p.t;
    const pt=(x,z,dy=0)=>point(t,x,z,patchHeight(p,x)+dy),color=p.ramp?'#f5bf64':p.level===2?'#50688c':'#394d6e';
    const face=[pt(p.x0,p.z0),pt(p.x0,p.z1),pt(p.x1,p.z1),pt(p.x1,p.z0)];
+   const underside=[pt(p.x0,p.z0,-.68),pt(p.x1,p.z0,-.68),pt(p.x1,p.z1,-.68),pt(p.x0,p.z1,-.68)];
+   if(tile)tile(underside,5);else Q(...underside,'#263444');
    if(tile)tile(face,p.ramp?1:0);else Q(...face,color);
    Q(pt(p.x0,p.z1,-.65),pt(p.x0,p.z1),pt(p.x1,p.z1),pt(p.x1,p.z1,-.65),'#172b49');
    Q(pt(p.x0,p.z0,-.65),pt(p.x1,p.z0,-.65),pt(p.x1,p.z0),pt(p.x0,p.z0),'#243653');
@@ -149,9 +151,10 @@ function below(points,eyeY){
 }
 function faces(){
  if(flatFaces)return flatFaces;
- flatFaces=[{points:[{x:-94,z:-94,y:0},{x:-94,z:94,y:0},{x:94,z:94,y:0},{x:94,z:-94,y:0}],color:'#354d67'}];
+ flatFaces=[{points:[{x:-94,z:-94,y:0},{x:-94,z:94,y:0},{x:94,z:94,y:0},{x:94,z:-94,y:0}],color:'#354d67',material:4,top:true}];
  for(const p of patches){if(p.z1<=p.z0)continue;
    const v=(x,z,y=0)=>point(p.t,x,z,patchHeight(p,x)+y),pts=[v(p.x0,p.z0),v(p.x0,p.z1),v(p.x1,p.z1),v(p.x1,p.z0)];
+   flatFaces.push({points:[pts[0],pts[3],pts[2],pts[1]].map(p=>({...p,y:p.y-.68})),color:'#293947',material:5});
    flatFaces.push({points:pts,color:p.ramp?'#efbd6c':p.level===2?'#566e91':'#405473',top:true,material:p.ramp?1:0});
    for(let i=0;i<4;i++){const j=(i+1)%4;flatFaces.push({points:[pts[i],pts[j],{...pts[j],y:pts[j].y-.65},{...pts[i],y:pts[i].y-.65}],color:'#233752'});}
    if(!p.ramp)for(const x of [p.x0+.3,p.x1-.3])flatFaces.push({points:[v(x-.16,p.z0,.04),v(x-.16,p.z1,.04),v(x+.16,p.z1,.04),v(x+.16,p.z0,.04)],color:p.t.color,decor:true});
@@ -186,17 +189,39 @@ function finishFaces(){
  for(const t of towers)for(const y of [14.035,28.035])for(const z of [-4,4])Q([point(t,-18,z-.8,y),point(t,-18,z+.8,y),point(t,18,z+.8,y),point(t,18,z-.8,y)],'#243b4b');
  return out;
 }
+// Courtyard inlay, drainage, wear and support finish use the same shared faces in both renderers.
+function courtyardFinish(){
+ const out=[],Q=(points,color)=>out.push({points,color,decor:true}),rect=(x,z,w,l,y,c)=>Q([{x:x-w,z:z-l,y},{x:x-w,z:z+l,y},{x:x+w,z:z+l,y},{x:x+w,z:z-l,y}],c);
+ const ring=(x,z,rx,rz,y,c,n=40)=>{for(let i=0;i<n;i++){const a=i*Math.PI*2/n,b=(i+1)*Math.PI*2/n;Q([{x:x+rx*Math.cos(a),z:z+rz*Math.sin(a),y},{x:x+rx*Math.cos(b),z:z+rz*Math.sin(b),y},{x:x+(rx-.22)*Math.cos(b),z:z+(rz-.22)*Math.sin(b),y},{x:x+(rx-.22)*Math.cos(a),z:z+(rz-.22)*Math.sin(a),y}],c);}};
+ ring(0,0,11,11,.035,'#ba9a60');ring(0,0,10.4,10.4,.035,'#405b70');
+ // Original five-piece paw inlay; matte brass sits flush with the courtyard.
+ for(const [x,z,rx,rz] of [[0,2,4.3,3.5],[-4,-3,1.6,2.1],[-1.4,-5,1.4,1.9],[1.4,-5,1.4,1.9],[4,-3,1.6,2.1]]){
+   const c={x,z,y:.04};for(let i=0;i<24;i++){const a=i*Math.PI/12,b=(i+1)*Math.PI/12;Q([c,{x:x+rx*Math.cos(a),z:z+rz*Math.sin(a),y:.04},{x:x+rx*Math.cos(b),z:z+rz*Math.sin(b),y:.04},c],'#b59c67');}
+ }
+ for(const side of [-1,1])for(let u=-80;u<=80;u+=16){
+   for(const axis of [0,1]){const x=axis?side*89:u,z=axis?u:side*89;rect(x,z,axis?.65:3.8,axis?3.8:.65,.03,'#152333');for(let j=-3;j<=3;j++)rect(x+(axis?0:j),z+(axis?j:0),axis?.47:.11,axis?.11:.47,.045,'#65717b');rect(x+(axis?-side*1.6:0),z+(axis?0:-side*1.6),axis?.22:1.3,axis?1.3:.22,.05,'#9cc9ce');}
+ }
+ // Restrained tire scuffs at ramp approaches and landing zones.
+ for(const t of towers)for(const y of [0.04,28.04])for(let i=0;i<8;i++){const x=t.x+(y<1?-26:-5)+i*.22,z=t.z+(y<1?-20:0);rect(x,z,.04,1.5+(.3*i%1),y,'#233344');}
+ // Column foot collars and twin underside ribs use existing structural footprints.
+ for(const t of towers)for(const x of [-20,20])for(const z of [-12,12]){const X=t.x+x,Z=t.z+z;rect(X,Z,.91,.91,.06,'#64717b');}
+ for(const t of towers)for(const y of [13.2,27.2])for(const z of [-8,8]){
+   Q([point(t,-23,z-.32,y),point(t,23,z-.32,y),point(t,23,z+.32,y),point(t,-23,z+.32,y)],'#536372');
+   Q([point(t,-23,z-.32,y),point(t,-23,z-.32,y+.1),point(t,23,z-.32,y+.1),point(t,23,z-.32,y)],'#8f9da7');
+ }
+ return out;
+}
 const world=p=>({...p,x:p.x*scale,z:p.z*scale}),local=p=>({...p,x:p.x/scale,z:p.z/scale});
 let wideFaces;
-const api={version:6,scale,towers:towers.map(world),patches:patches.map(p=>({...p,t:world(p.t),x0:p.x0*scale,x1:p.x1*scale,z0:p.z0*scale,z1:p.z1*scale})),pads:pads.map(world),boxes:boxes.map(world),rails:rails.map(r=>({...world(r),w:r.w*scale,l:r.l*scale})),
+const api={version:7,scale,towers:towers.map(world),patches:patches.map(p=>({...p,t:world(p.t),x0:p.x0*scale,x1:p.x1*scale,z0:p.z0*scale,z1:p.z1*scale})),pads:pads.map(world),boxes:boxes.map(world),rails:rails.map(r=>({...world(r),w:r.w*scale,l:r.l*scale})),
  surface:(x,z,ceiling)=>surface(x/scale,z/scale,ceiling),
  raycast:(a,b)=>{const hit=raycast(local(a),local(b));return hit?world(hit):null;},
  update:(k,dt,previous)=>{const p={...local(k),v:k.v/scale};update(p,dt,local(previous));Object.assign(k,p,{x:p.x*scale,z:p.z*scale,v:p.v*scale});return k;},
  pitch:k=>{const p=local(k);return k.air===3?pitch(p):Math.atan(Math.tan(pitch(p))/scale);},
  goal:(k,foe,time)=>{const p=local(k),g=goal(p,foe?local(foe):null,time);k.deckTower=p.deckTower;k.deckRoute=p.deckRoute;return world(g);},
  shotBlocked:s=>shotBlocked(local(s)),
- mesh:draw=>{const finish=finishFaces();for(const f of finish)draw.quad(...f.points.map(p=>[p.x*scale,p.y,p.z*scale]),f.color);return mesh({quad:(...args)=>draw.quad(...args.slice(0,4).map(p=>[p[0]*scale,p[1],p[2]*scale]),...args.slice(4)),block:(x,y,z,w,h,l,...args)=>draw.block(x*scale,y,z*scale,w*scale,h,l*scale,...args),tile:draw.tile?(points,i)=>draw.tile(points.map(world),i):undefined});},
+ mesh:draw=>{const finish=[...finishFaces(),...courtyardFinish()];for(const f of finish)draw.quad(...f.points.map(p=>[p.x*scale,p.y,p.z*scale]),f.color);return mesh({quad:(...args)=>draw.quad(...args.slice(0,4).map(p=>[p[0]*scale,p[1],p[2]*scale]),...args.slice(4)),block:(x,y,z,w,h,l,...args)=>draw.block(x*scale,y,z*scale,w*scale,h,l*scale,...args),tile:draw.tile?(points,i)=>draw.tile(points.map(world),i):undefined});},
  presentation:(time,quiet)=>presentation(time,quiet).map(f=>({...f,points:f.points.map(world)})),
- faces:()=>wideFaces||(wideFaces=[...faces(),...finishFaces()].map(f=>({...f,points:f.points.map(world)}))),below,bound:bound*scale,half:half*scale,step,name:'Pawtopia Skydeck Arena'};
+ faces:()=>wideFaces||(wideFaces=[...faces(),...finishFaces(),...courtyardFinish()].map(f=>({...f,points:f.points.map(world)}))),below,bound:bound*scale,half:half*scale,step,name:'Pawtopia Skydeck Arena'};
 if(typeof module==='object'&&module.exports)module.exports=api;else root.GPBattleDecks=api;
 })(typeof window==='object'?window:globalThis);
