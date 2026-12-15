@@ -6,7 +6,7 @@ const end=source.indexOf('lastSnap=received',start)+'lastSnap=received'.length;
 assert.ok(start>=0&&end>start);
 const receive='{'+source.slice(start,end)+'}';
 let clock=0,layouts=0;
-const ctx={Math,lim:(v,a,b)=>Math.max(a,Math.min(b,v)),dist:(a,b)=>Math.hypot(a.x-b.x,a.z-b.z),wrap:a=>Math.atan2(Math.sin(a),Math.cos(a)),cos:Math.cos,sin:Math.sin,performance:{now:()=>clock},active:true,old:null,netBlendMs:54,lastSnap:0,playing:-1,mode:2,raceFormat:0,me:1,loadGiant:()=>{},configure:()=>{},circuit:()=>layouts++,show:()=>{},resetTiming:()=>{},raceAudio:()=>{},score:()=>{},watchLap:()=>{},$:()=>({}),segment:k=>({a:{x:0,z:0,h:0},b:{x:0,z:10,h:0},t:k.railT}),stunt:()=>true,bankOf:()=>0};
+const ctx={GPBattleDecks:require('../assets/gp-battle-decks.js'),Math,lim:(v,a,b)=>Math.max(a,Math.min(b,v)),dist:(a,b)=>Math.hypot(a.x-b.x,a.z-b.z),wrap:a=>Math.atan2(Math.sin(a),Math.cos(a)),cos:Math.cos,sin:Math.sin,performance:{now:()=>clock},active:true,old:null,netBlendMs:54,lastSnap:0,playing:-1,mode:2,raceFormat:0,me:1,loadGiant:()=>{},configure:()=>{},circuit:()=>layouts++,show:()=>{},resetTiming:()=>{},raceAudio:()=>{},score:()=>{},watchLap:()=>{},$:()=>({}),segment:k=>({a:{x:0,z:0,h:0},b:{x:0,z:10,h:0},t:k.railT}),stunt:()=>true,bankOf:()=>0};
 vm.createContext(ctx);vm.runInContext(extract('tweenKart')+'\n'+extract('guestView'),ctx);
 function frame(x,time=.1,id=0){return {id,bowl:false,time,k:Array.from({length:12},(_,slot)=>({slot,x,z:slot,h:0,q:0,v:20,railT:null,lane:0}))};}
 ctx.W=frame(0,0);ctx.m=frame(5,.05);clock=50;vm.runInContext(receive,ctx);

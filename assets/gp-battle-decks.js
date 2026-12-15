@@ -59,12 +59,37 @@ for(const t of towers)for(const level of [1,2]){
  else rails.push({x:t.x-40,z:t.z+16,y,w:.5,l:16});
 }
 function railHit(x,z,y,margin=1/scale){return rails.find(r=>y>=r.y-.45&&y<r.y+1.9&&Math.abs(x-r.x)<r.w+margin&&Math.abs(z-r.z)<r.l+margin)}
+// Swept chassis footprint: thin rails cannot be skipped at boost speed.
+const kartRadius=1.8/scale;
+const columnSolids=columns.map(p=>({...p,w:.85,l:.85})),floorSolids=new Map();
+function obstacles(y){if(floorSolids.has(y))return floorSolids.get(y);const list=[...rails.filter(r=>y>=r.y-.45&&y<r.y+1.9),...(y<27?columnSolids:[])];if(y===0||y===14||y===28)floorSolids.set(y,list);return list;}
+function segmentHit(a,b,r,margin=kartRadius){
+ const lo=[r.x-r.w-margin,r.z-r.l-margin],hi=[r.x+r.w+margin,r.z+r.l+margin],p=[a.x,a.z],d=[b.x-a.x,b.z-a.z];let enter=-Infinity,leave=Infinity,axis=0,sign=0;
+ for(let i=0;i<2;i++){if(Math.abs(d[i])<1e-10){if(p[i]<=lo[i]||p[i]>=hi[i])return null;continue;}
+ let near=(lo[i]-p[i])/d[i],far=(hi[i]-p[i])/d[i],n=-Math.sign(d[i]);if(near>far)[near,far]=[far,near];if(near>enter){enter=near;axis=i;sign=n;}leave=Math.min(leave,far);if(enter>leave)return null;}
+ return enter>=-1e-8&&enter<=1&&leave>1e-8?{t:Math.max(0,enter),axis,sign,r}:null;
+}
+function resolve(k,previous){
+ const obs=obstacles(k.battleY||0),epsilon=.0001;let p={x:previous.x,z:previous.z},end={x:k.x,z:k.z},blocked=false;
+ // Repair embedded snapshots/spawn pushes, including a zero-length move.
+ for(let pass=0;pass<4;pass++)for(const r of obs){const w=r.w+kartRadius,l=r.l+kartRadius;if(Math.abs(p.x-r.x)>=w||Math.abs(p.z-r.z)>=l)continue;
+ const faces=[{d:p.x-(r.x-w),x:r.x-w-epsilon,z:p.z},{d:r.x+w-p.x,x:r.x+w+epsilon,z:p.z},{d:p.z-(r.z-l),x:p.x,z:r.z-l-epsilon},{d:r.z+l-p.z,x:p.x,z:r.z+l+epsilon}].sort((a,b)=>a.d-b.d),f=faces[0],dx=f.x-p.x,dz=f.z-p.z;p={x:f.x,z:f.z};end.x+=dx;end.z+=dz;k.battleNormalX=Math.sign(dx);k.battleNormalZ=Math.sign(dz);blocked=true;}
+ for(let pass=0;pass<4;pass++){let hit=null;for(const r of obs){const h=segmentHit(p,end,r);if(h&&(!hit||h.t<hit.t))hit=h;}if(!hit){p=end;break;}
+ const dx=end.x-p.x,dz=end.z-p.z;p={x:p.x+dx*hit.t,z:p.z+dz*hit.t};if(hit.axis===0){p.x+=hit.sign*epsilon;end={x:p.x,z:p.z+dz*(1-hit.t)};}else{p.z+=hit.sign*epsilon;end={x:p.x+dx*(1-hit.t),z:p.z};}k.battleNormalX=hit.axis===0?hit.sign:0;k.battleNormalZ=hit.axis===1?hit.sign:0;blocked=true;}
+ const edge=bound-kartRadius;k.x=clamp(p.x,-edge,edge);k.z=clamp(p.z,-edge,edge);if(k.x!==p.x){k.battleNormalX=-Math.sign(p.x);k.battleNormalZ=0;blocked=true;}if(k.z!==p.z){k.battleNormalX=0;k.battleNormalZ=-Math.sign(p.z);blocked=true;}
+ if(blocked){k.v*=.72;k.battleBlocked=true;}return k;
+}
+function navigate(k,goal){
+ if(k.air===3)return goal;const obs=obstacles(k.battleY||0),clear=(a,b)=>!obs.some(r=>segmentHit(a,b,r,kartRadius+.35));
+ if(k.navGoal&&Math.hypot(k.x-k.navGoal.x,k.z-k.navGoal.z)>1.4&&!clear(k,goal)&&clear(k,k.navGoal))return k.navGoal;
+ k.navGoal=null;if(clear(k,goal))return goal;
+ let hit=null;for(const r of obs){const h=segmentHit(k,goal,r,kartRadius+.35);if(h&&(!hit||h.t<hit.t))hit=h;}
+ if(!hit)return goal;const r=hit.r,candidates=[];for(const sx of [-1,1])for(const sz of [-1,1]){const p={x:r.x+sx*(r.w+kartRadius+1.2),z:r.z+sz*(r.l+kartRadius+1.2)};if(Math.max(Math.abs(p.x),Math.abs(p.z))>bound-kartRadius||!clear(k,p))continue;const floor=surface(p.x,p.z,(k.battleY||0)+.6);if((k.battleY||0)-floor.y>1)continue;candidates.push({p,score:Math.hypot(p.x-k.x,p.z-k.z)+Math.hypot(p.x-goal.x,p.z-goal.z)+(clear(p,goal)?0:8)});}
+ candidates.sort((a,b)=>a.score-b.score);if(candidates.length)k.navGoal=candidates[0].p;return k.navGoal||goal;
+}
 function update(k,dt,previous){
  let y=k.battleY||0;k.battlePad=Math.max(0,(k.battlePad||0)-dt);
- const rail=railHit(k.x,k.z,y);
- if(rail&&!k.air||y<27&&columns.some(p=>Math.abs(k.x-p.x)<(.85+1/scale)&&Math.abs(k.z-p.z)<(.85+1/scale))){
-   k.x=previous.x;k.z=previous.z;k.v*=.65;
- }
+ k.battleBlocked=false;resolve(k,previous);
  if(k.air===3){
    const was=y;k.vy-=34*dt;y+=k.vy*dt;
    const floor=surface(k.x,k.z,was+.4);
@@ -73,7 +98,6 @@ function update(k,dt,previous){
    const floor=surface(k.x,k.z,y+Math.max(.5,Math.abs(k.v||0)*dt*.34));
    if(y-floor.y>1){k.air=3;k.vy=0;}else y=floor.y;
  }
- if(Math.max(Math.abs(k.x),Math.abs(k.z))>bound){k.x=clamp(k.x,-bound,bound);k.z=clamp(k.z,-bound,bound);k.v*=.6;}
  k.battleY=Math.max(0,y);k.airY=k.battleY;
  if(!k.air&&!k.battlePad&&k.v>9){
    const pad=pads.find(p=>Math.abs(k.battleY-28)<.6&&Math.abs(k.x-p.x)<(p.dx?3.5:5)&&Math.abs(k.z-p.z)<(p.dz?3.5:5)&&Math.sin(k.h)*p.dx+Math.cos(k.h)*p.dz>.8);
@@ -86,7 +110,7 @@ function pitch(k){
  const a=surface(k.x+Math.sin(k.h),k.z+Math.cos(k.h),(k.battleY||0)+.5),b=surface(k.x-Math.sin(k.h),k.z-Math.cos(k.h),(k.battleY||0)+.5);
  return Math.abs(a.y-b.y)<1?Math.atan2(a.y-b.y,2):0;
 }
-function goal(k,foe,time=0){
+function routeGoal(k,foe,time=0){
  if(k.air===3)return {x:k.x+Math.sin(k.h)*30,z:k.z+Math.cos(k.h)*30};
  const current=surface(k.x,k.z,(k.battleY||0)+.5);
  if(current.tower>=0)k.deckTower=current.tower;
@@ -94,12 +118,15 @@ function goal(k,foe,time=0){
  const t=towers[k.deckTower],route=k.deckRoute||0;
  if(k.battleY<1&&!current.ramp&&route>1)k.deckRoute=0;
  if(k.battleY>27.4&&route<5)k.deckRoute=5;
+ if(k.battleY>13&&k.battleY<15&&!current.ramp&&route>4)k.deckRoute=2;
  const r=k.deckRoute||0,waypoints=[[-25,-20],[22,-20],[33,5],[33,23],[-22,24],[0,0]];
  if(r<6){const [u,v]=waypoints[r],p=point(t,u,v);if(Math.hypot(k.x-p.x,k.z-p.z)<(r===3?1.6:4)&&(r!==1||k.battleY>13.2)&&(r!==4||k.battleY>27.2))k.deckRoute=r+1;return p;}
  if((time+k.slot*1.3)%14<5&&foe&&Math.abs((foe.battleY||0)-k.battleY)<2&&Math.hypot(foe.x-k.x,foe.z-k.z)<23)return foe;
  // Drive straight through the pad, not toward its lip and then brake/turn.
+ if(Math.abs(k.z-t.z)>2.5)return point(t,0,0);
  return point(t,t.x<0?45:-45,0);
 }
+function goal(k,foe,time=0){return navigate(k,routeGoal(k,foe,time));}
 function shotBlocked(s){
  const y=s.y||0;
  if(Math.max(Math.abs(s.x),Math.abs(s.z))>bound)return true;
@@ -258,12 +285,13 @@ function architecture(){
 }
 const world=p=>({...p,x:p.x*scale,z:p.z*scale}),local=p=>({...p,x:p.x/scale,z:p.z/scale});
 let wideFaces;const simpleFaces=[];
-const api={version:9,scale,towers:towers.map(world),patches:patches.map(p=>({...p,t:world(p.t),x0:p.x0*scale,x1:p.x1*scale,z0:p.z0*scale,z1:p.z1*scale})),pads:pads.map(world),boxes:boxes.map(world),rails:rails.map(r=>({...world(r),w:r.w*scale,l:r.l*scale})),
+const api={version:10,scale,towers:towers.map(world),patches:patches.map(p=>({...p,t:world(p.t),x0:p.x0*scale,x1:p.x1*scale,z0:p.z0*scale,z1:p.z1*scale})),pads:pads.map(world),boxes:boxes.map(world),rails:rails.map(r=>({...world(r),w:r.w*scale,l:r.l*scale})),
  surface:(x,z,ceiling)=>surface(x/scale,z/scale,ceiling),
  raycast:(a,b)=>{const hit=raycast(local(a),local(b));return hit?world(hit):null;},
  update:(k,dt,previous)=>{const p={...local(k),v:k.v/scale};update(p,dt,local(previous));Object.assign(k,p,{x:p.x*scale,z:p.z*scale,v:p.v*scale});return k;},
+ resolve:(k,previous)=>{const p={...local(k),v:k.v/scale};resolve(p,local(previous));Object.assign(k,p,{x:p.x*scale,z:p.z*scale,v:p.v*scale});return k;},
  pitch:k=>{const p=local(k);return k.air===3?pitch(p):Math.atan(Math.tan(pitch(p))/scale);},
- goal:(k,foe,time)=>{const p=local(k),g=goal(p,foe?local(foe):null,time);k.deckTower=p.deckTower;k.deckRoute=p.deckRoute;return world(g);},
+ goal:(k,foe,time)=>{const p=local(k),g=goal(p,foe?local(foe):null,time);k.deckTower=p.deckTower;k.deckRoute=p.deckRoute;k.navGoal=p.navGoal;return world(g);},
  shotBlocked:s=>shotBlocked(local(s)),
  mesh:draw=>{const finish=[...finishFaces(),...courtyardFinish(),...architecture()];for(const f of finish){const p=f.points.map(p=>[p.x*scale,p.y,p.z*scale]),u=p[1].map((v,i)=>v-p[0][i]),v=p[2].map((v,i)=>v-p[0][i]),n=[u[1]*v[2]-u[2]*v[1],u[2]*v[0]-u[0]*v[2],u[0]*v[1]-u[1]*v[0]],len=Math.hypot(...n)||1;draw.quad(...p,f.color,n.map(x=>x/len));}return mesh({quad:(...args)=>draw.quad(...args.slice(0,4).map(p=>[p[0]*scale,p[1],p[2]*scale]),...args.slice(4)),block:(x,y,z,w,h,l,...args)=>draw.block(x*scale,y,z*scale,w*scale,h,l*scale,...args),tile:draw.tile?(points,i)=>draw.tile(points.map(world),i):undefined});},
  presentation:(time,quiet)=>presentation(time,quiet).map(f=>({...f,points:f.points.map(world)})),

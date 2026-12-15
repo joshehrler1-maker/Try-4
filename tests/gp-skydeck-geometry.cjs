@@ -18,7 +18,7 @@ for(const pad of arena.pads){
 }
 // A kart below a platform must not teleport to its roof.
 const under={x:-72,z:-72,battleY:0,h:0,v:20};arena.update(under,1/60,{...under});close(under.battleY,0);
-const edge={x:-34.5,z:-87,battleY:28,h:Math.PI/2,v:20};arena.update(edge,1/60,{x:-37.5,z:-87});close(edge.x,-37.5);
+const edge={x:-34.5,z:-87,battleY:28,h:Math.PI/2,v:20};arena.update(edge,1/60,{x:-37.5,z:-87});a.ok(edge.x<=-36-.75-1.4,'chassis must clear the rail, including an embedded previous snapshot');
 const drop={x:0,z:0,battleY:28,h:0,v:0};arena.update(drop,1/60,{...drop});a.equal(drop.air,3);for(let i=0;i<180;i++)arena.update(drop,1/60,{...drop});close(drop.battleY,0);a.equal(drop.air,0);
 // Mesh and physics stay finite, with original color-coded deck geometry.
 let faces=0,blocks=0;arena.mesh({quad:(...args)=>{faces++;args.slice(0,4).forEach(p=>p.forEach(v=>a.ok(Number.isFinite(v))));},block:(...args)=>{blocks++;args.slice(0,6).forEach(v=>a.ok(Number.isFinite(v)));}});a.ok(faces>100&&blocks>200);
