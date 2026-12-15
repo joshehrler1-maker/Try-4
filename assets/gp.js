@@ -5748,7 +5748,14 @@ function playFilm(now){
 const val=id=>$(id).selectedIndex,choice=()=>({d:val('driver'),c:val('car')});
 function garage(){let c=$('garage').getContext('2d');c.clearRect(0,0,160,140);sprite(c,val('driver'),val('car'),80,138,145);$('info').textContent=cars[val('car')]+' · '+Math.round((val('eventMode')===2?37+val('car')*.65:cruise(val('car')))/MPH)+' mph · '+handling[val('car')].feel;$('track').disabled=val('eventMode')===2}
 $('driver').onchange=garage;$('car').onchange=$('eventMode').onchange=garage;garage();
-let active=false,keys=new Set(),touch=new Map(),peer=null,up=null,clients=new Map(),inputs=[],stamp=[],guest=false,room='',seq=0,lastNet=0,pending=false,connected=false,reclaiming=false,lastSnap=0,old=null;
+let active=false,keys=new Set(),touch=new Map(),peer=null,up=null,clients=new Map(),inputs=[],stamp=[],guest=false,room='',seq=0,lastNet=0,pending=false,connected=false,reclaiming=false,lastSnap=0,old=null,netBlendMs=54;
+// Start each blend at the position currently displayed, rather than jumping to
+// the previous authoritative snapshot when a packet arrives mid-blend.
+function guestView(now){
+ if(!old)return W;
+ const u=lim((now-lastSnap)/netBlendMs,0,1);
+ return {...W,k:W.k.map((a,i)=>tweenKart(old.k[i],a,u))}
+}
 const wheel=$('wheel'),buttons=[...document.querySelectorAll('[data-k]')];
 let pointer=null,analog=0,reach=40,mid=0,displayed=null,queued=0,padHeld=false,pausedInput=false;
 function pulse(){if(active&&W.time>=0)queued=performance.now()+240}
@@ -5917,9 +5924,14 @@ async function network(join,pool=-1,attempt=0){
      }
      if(!usableFrame(m))return;
      const entering=!active,changed=entering||m.id!==W.id||m.bowl!==W.bowl;
-     if(changed){if(!m.bowl)loadGiant(m.id);mode=m.bowl?3:2;
-     raceFormat=m.cup?1:0;if(!m.bowl)$('track').selectedIndex=m.cup?m.id-m.id%4:m.id;configure(false);circuit(m.id,m.bowl);show(true);old=null}else old=W;
-     W=m;if(changed){resetTiming();if(entering)raceAudio();else{score();if(playing>=0)pitMixer.gridIntro()}}watchLap();lastSnap=performance.now()
+     const received=performance.now();
+     if(changed){netBlendMs=54;if(!m.bowl)loadGiant(m.id);mode=m.bowl?3:2;
+     raceFormat=m.cup?1:0;if(!m.bowl)$('track').selectedIndex=m.cup?m.id-m.id%4:m.id;configure(false);circuit(m.id,m.bowl);show(true);old=null}else{
+       const displayed=guestView(received);
+       netBlendMs=lim((m.time-W.time)*1000,32,120);
+       old=displayed
+     }
+     W=m;if(changed){resetTiming();if(entering)raceAudio();else{score();if(playing>=0)pitMixer.gridIntro()}}watchLap();lastSnap=received
    })
  }
  local.on('open',()=>{
@@ -6181,7 +6193,7 @@ function frame(now){requestAnimationFrame(frame);let elapsed=Math.max(0,(now-pre
  acc+=dt;while(acc>=1/60){prior={path,k:W.k.map(a=>({x:a.x,z:a.z,h:a.h,q:a.q,railT:a.railT,lane:a.lane,fall:a.fall}))};step(1/60,inputs);watchLap();queued=0;acc-=1/60}if(W.time>=0&&recordFinish(now))return;if(W.done){finish();return}}
  if(now-lastNet>=(guest?30:48)){lastNet=now;if(guest){if(up?.open&&!reclaiming&&(up.dataChannel?.bufferedAmount||0)<64000){send(up,drive);queued=0}}else if(clients.size)all(JSON.parse(JSON.stringify(W,(k,v)=>typeof v==='number'?Math.round(v*1000)/1000:v)))}
  if(guest&&now-lastSnap>12000&&elapsed<1){exit('Host stopped responding');return}
- let from=guest?old:prior?.path===path?prior:null;if(from){let next=W,u=guest?lim((now-lastSnap)/54,0,1):acc*60;W={...next,k:next.k.map((a,i)=>{let b=from.k[i];return tweenKart(b,a,u)})};try{draw()}finally{W=next}}else draw()}
+ let from=guest?old:prior?.path===path?prior:null;if(from){let next=W;W=guest?guestView(now):{...next,k:next.k.map((a,i)=>tweenKart(from.k[i],a,acc*60))};try{draw()}finally{W=next}}else draw()}
 requestAnimationFrame(frame);
 
 // Patch layers: material, onset, decay length, initial and final frequency, level.
