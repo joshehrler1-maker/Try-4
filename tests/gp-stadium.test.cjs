@@ -6,7 +6,7 @@ assert.ok(show.fans.every(f=>Math.max(Math.abs(f.x),Math.abs(f.z))>arena.bound&&
 const low={bass:.1,mid:.1,treble:.1,active:true},loud={bass:.9,mid:.7,treble:.6,active:true};
 for(const t of [0,.4,1,8,15.9,24,60,160])for(const levels of [low,loud,{bass:0,mid:0,treble:0,active:false}]){
  const lights=show.beams(t,levels,false,arena.raycast);assert.equal(lights.length,12);
- for(const beam of lights){assert.ok(beam.from.y>beam.to.y+15,'all roof fixtures must aim down');assert.ok(beam.to.y>=.08&&beam.to.y<=28.2);const hit=arena.raycast(beam.from,{...beam.to,y:beam.to.y-.1});assert.ok(hit);assert.ok(Math.abs(hit.y-(beam.to.y-.09))<.025,'beam stops at actual first floor, not the highest floor above it');assert.ok(beam.power>=0&&beam.power<=1);assert.ok([beam.to.x,beam.to.y,beam.to.z].every(Number.isFinite));}
+ for(const beam of lights){assert.ok(beam.from.y>beam.to.y+15,'all roof fixtures must aim down');assert.ok(beam.to.y>=0&&beam.to.y<=28.05);const hit=arena.raycast(beam.from,beam.target);assert.ok(hit);assert.deepEqual(beam.contact,hit,'contact must be the first exact intersection along the original ray');assert.ok(Math.hypot(beam.to.x-hit.x,beam.to.y-hit.y,beam.to.z-hit.z)<.041,'beam end stays just before the floor along its ray');assert.ok(beam.power>=0&&beam.power<=1);assert.ok([beam.to.x,beam.to.y,beam.to.z].every(Number.isFinite));}
 }
 assert.notDeepEqual(show.beams(8,low,false,arena.raycast),show.beams(8,loud,false,arena.raycast));
 assert.deepEqual(show.beams(8,loud,true,arena.raycast),show.beams(80,loud,true,arena.raycast),'reduced motion freezes beams');
@@ -61,3 +61,7 @@ console.log('PASS shared scoreboard works outside WebGL and keeps reduced-motion
 assert.equal((runtime.match(/uniform mediump float arenaMode;/g)||[]).length,2);
 assert.ok(!runtime.includes('uniform float arenaMode;'));
 console.log('PASS matched cross-stage arena lighting uniform precision');
+
+for(const t of [19.999,20.001,23.999,24.001,47.999,48.001,71.999,72.001]){const a=show.beams(t,loud,false,arena.raycast),b=show.beams(t+.002,loud,false,arena.raycast);a.forEach((v,i)=>{assert.ok(v.power<=.48&&v.width<=1.8);assert.ok(Math.hypot(v.target.x-b[i].target.x,v.target.z-b[i].target.z)<.2);for(const j of [1,3,5])assert.ok(Math.abs(parseInt(v.color.slice(j,j+2),16)-parseInt(b[i].color.slice(j,j+2),16))<3);});}
+assert.ok(arena.faces(0).length<arena.faces(2).length);
+console.log('PASS continuous laser phrases/colors, restrained glare and simplified fallback geometry');

@@ -59,10 +59,12 @@ jobs:
           persist-credentials: false
       - name: Item visual geometry checks
         run: node tests/gp-item-art.test.cjs
+      - name: Browser test dependencies
+        run: npm install --no-save --package-lock=false --ignore-scripts playwright@1.57.0 peer@1.0.2 peerjs@1.5.5
+      - name: Focused arena review
+        run: node scripts/gp-arena-review.cjs
       - name: Multiplayer browser test
-        run: |
-          npm install --no-save --package-lock=false --ignore-scripts playwright@1.57.0 peer@1.0.2 peerjs@1.5.5
-          node scripts/gp-browser-check.cjs
+        run: node scripts/gp-browser-check.cjs
       - name: Grand Prix simulation checks
         run: |
           node tests/gp-stadium.test.cjs

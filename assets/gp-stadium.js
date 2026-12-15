@@ -17,13 +17,19 @@ function pose(f,time,levels,quiet){
  return {frame:Math.sin(time*(1.35+f.row*.11)+f.x*.11+f.z*.17)+(levels?.bass||0)*.8>.6?1:0,bob:.09*Math.sin(time*(2.1+f.row*.12)+f.x*.19+f.z*.14)+.08*(levels?.bass||0)};
 }
 function beams(time,levels,quiet,raycast){
- const active=!!levels?.active&&!quiet,b=active?levels.bass:0,m=active?levels.mid:0,h=active?levels.treble:0;
+ const active=!!levels?.active&&!quiet,t=active?time:0,b=active?clamp(levels.bass||0,0,1):0,m=active?clamp(levels.mid||0,0,1):0,h=active?clamp(levels.treble||0,0,1):0;
+ const mix=(a,b,u)=>a+(b-a)*u,smooth=u=>u*u*(3-2*u);
+ const color=(a,b,u)=>'#'+[1,3,5].map(i=>Math.round(mix(parseInt(a.slice(i,i+2),16),parseInt(b.slice(i,i+2),16),u)).toString(16).padStart(2,'0')).join('');
+ const pattern=(mode,i)=>{const a=t*.12+i*TAU/12,hub=i%4,tx=[-72,72,72,-72][hub],tz=[-72,-72,72,72][hub];
+   if(mode===1)return {x:tx+11*Math.cos(a),z:tz+11*Math.sin(a)};
+   if(mode===2)return {x:Math.cos(a)*(38+18*b)*scale,z:Math.sin(a*2)*24*scale};
+   return {x:Math.cos(a)*(36+16*b)*scale,z:Math.sin(a)*(36+16*b)*scale};
+ };
+ const phrase=t/24,mode=Math.floor(phrase)%3,u=smooth(phrase%1);
  return rigs.map((rig,i)=>{
-   const phase=active?time*.18+i*TAU/12:i*TAU/12;
-   const radius=(active?40+23*b:42)*scale;
-   const target={x:Math.cos(phase)*radius+Math.sin(phase*2.1+i)*10*m*scale,z:Math.sin(phase)*radius+Math.cos(phase*1.4-i)*10*m*scale,y:0};
-   const hit=raycast(rig,target)||target,end={x:hit.x,z:hit.z,y:hit.y+.09};
-   return {from:rig,to:end,color:ink[(i+Math.floor(active?time/16:0))%4],power:active?.35+.45*b+.12*h:.08,width:active?1.6+1.4*m:1.6};
+   const a=pattern(mode,i),next=pattern((mode+1)%3,i),target={x:mix(a.x,next.x,u),z:mix(a.z,next.z,u),y:0};
+   const hit=raycast(rig,target)||target,len=Math.hypot(rig.x-hit.x,rig.y-hit.y,rig.z-hit.z)||1,inset=.04/len,end={x:hit.x+(rig.x-hit.x)*inset,z:hit.z+(rig.z-hit.z)*inset,y:hit.y+(rig.y-hit.y)*inset},hue=t/20+i/3,idx=Math.floor(hue)%4;
+   return {from:rig,to:end,contact:hit,target,color:color(ink[idx],ink[(idx+1)%4],smooth(hue%1)),power:active?.19+.23*b+.055*h:.075,width:active?1.05+.70*m:1.25};
  });
 }
 function mesh({block,quad,orb,tile}){
@@ -102,6 +108,6 @@ function createAudioMeter(){
  }
  return {unlock,read,status:()=>({connected:!!source,analysing:!!analyser,state:context?.state||'unavailable'})};
 }
-const api={version:4,scale,hubs,sections,aisles,ink,fans,rigs,pose,beams,mesh,faces,createAudioMeter};
+const api={version:5,scale,hubs,sections,aisles,ink,fans,rigs,pose,beams,mesh,faces,createAudioMeter};
 if(typeof module==='object'&&module.exports)module.exports=api;else root.GPStadium=api;
 })(typeof window==='object'?window:globalThis);
