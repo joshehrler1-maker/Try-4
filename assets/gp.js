@@ -2727,7 +2727,7 @@ uniform mediump vec3 keyLight,gradeColor;
 uniform vec3 rigging,controls;
 uniform vec2 bodyTilt;
 uniform vec4 acting,mood;
-uniform vec4 stadiumPulse;uniform float arenaMode;
+uniform vec4 stadiumPulse;uniform mediump float arenaMode;
 varying mediump vec3 mirrorRay;
 uniform mediump vec3 climate;
 varying mediump vec3 roadLocal;
@@ -2938,7 +2938,7 @@ vec3 reflected(vec3 ray){
  float lng=atan(ray.x,ray.z+.0001);
  return texture2D(panoramaMap,vec2(.5+lng*.159154943,.5-atan(ray.y,max(.001,length(ray.xz)))*.318309886)).rgb;
 }
-uniform float arenaMode;uniform sampler2D groundFloor;uniform sampler2D raceFloor;uniform sampler2D cutFloor;uniform sampler2D shops;uniform sampler2D hall;uniform sampler2D art;uniform sampler2D livery;varying mediump vec3 facade;varying vec3 shade;varying float depth;varying vec3 tex;void main(){float fog=smoothstep(48.-climate.y*18.,225.-climate.y*65.,depth);vec3 color=shade;
+uniform mediump float arenaMode;uniform sampler2D groundFloor;uniform sampler2D raceFloor;uniform sampler2D cutFloor;uniform sampler2D shops;uniform sampler2D hall;uniform sampler2D art;uniform sampler2D livery;varying mediump vec3 facade;varying vec3 shade;varying float depth;varying vec3 tex;void main(){float fog=smoothstep(48.-climate.y*18.,225.-climate.y*65.,depth);vec3 color=shade;
  if(tex.b< -13.5){float glow=pow(max(0.,1.-abs(tex.x)),2.)*(.08+.13*tex.y);gl_FragColor=vec4(shade,glow);return;}
  if(tex.b< -12.5){float glow=pow(max(0.,1.-dot(tex.xy,tex.xy)),2.)*.48;if(glow<.005)discard;gl_FragColor=vec4(shade,glow);return;}
  if(tex.b< -11.5){gl_FragColor=vec4(shade,1.);return;}
@@ -2997,7 +2997,7 @@ uniform float arenaMode;uniform sampler2D groundFloor;uniform sampler2D raceFloo
    color=mix(color,reflected(mirrorRay),gloss*reflectionPower);
  }gl_FragColor=vec4(mix(color,haze,fog*(.74-.61*airlight)),1.);}`]]){
  let s=gl.createShader(type);gl.shaderSource(s,src);gl.compileShader(s);if(!gl.getShaderParameter(s,gl.COMPILE_STATUS))throw Error(gl.getShaderInfoLog(s));gl.attachShader(program,s);gl.deleteShader(s)}
- ['pos','norm','col'].forEach((k,i)=>gl.bindAttribLocation(program,i,k));gl.linkProgram(program);if(!gl.getProgramParameter(program,gl.LINK_STATUS))throw Error('shader link');gl.useProgram(program);for(let k of ['wingFlex','sweep','upperJoint','lowerJoint','elementTint','titan','eye','origin','rot','cam','lens','roll','localYaw','horizon','airlight','haze','motion','axles','driver','ride','contactFrame','climate','rigging','controls','bodyTilt','acting','mood','keyLight','gradeColor','reflectionPower','casters[0]','spill','cabin','tirePair','stadiumPulse','arenaMode'])u[k]=gl.getUniformLocation(program,k);
+ ['pos','norm','col'].forEach((k,i)=>gl.bindAttribLocation(program,i,k));gl.linkProgram(program);if(!gl.getProgramParameter(program,gl.LINK_STATUS))throw Error('shader link: '+gl.getProgramInfoLog(program));gl.useProgram(program);for(let k of ['wingFlex','sweep','upperJoint','lowerJoint','elementTint','titan','eye','origin','rot','cam','lens','roll','localYaw','horizon','airlight','haze','motion','axles','driver','ride','contactFrame','climate','rigging','controls','bodyTilt','acting','mood','keyLight','gradeColor','reflectionPower','casters[0]','spill','cabin','tirePair','stadiumPulse','arenaMode'])u[k]=gl.getUniformLocation(program,k);
  gl.uniform1i(gl.getUniformLocation(program,'panoramaMap'),3);
  gl.uniform3f(u.keyLight,-.45,.85,-.3);gl.uniform3f(u.gradeColor,1,1,1);
  floorTextures=['raceFloor','cutFloor','groundFloor'].map((name,i)=>{

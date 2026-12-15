@@ -56,3 +56,8 @@ vm.createContext(boardContext);vm.runInContext(runtime.slice(boardStart,boardEnd
 assert.equal(vm.runInContext('updateStadiumBoard()',boardContext),true);assert.ok(text[0].includes('3 HITS'));assert.equal(vm.runInContext('updateStadiumBoard()',boardContext),false);
 boardContext.W.time=6;assert.equal(vm.runInContext('updateStadiumBoard()',boardContext),true);assert.ok(text.at(-1).includes('84s'));
 console.log('PASS shared scoreboard works outside WebGL and keeps reduced-motion scores live');
+
+// A uniform shared by both stages must use the same explicit precision in WebGL 1.
+assert.equal((runtime.match(/uniform mediump float arenaMode;/g)||[]).length,2);
+assert.ok(!runtime.includes('uniform float arenaMode;'));
+console.log('PASS matched cross-stage arena lighting uniform precision');
