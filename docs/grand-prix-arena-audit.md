@@ -20,7 +20,7 @@ A focused local-server browser suite (`scripts/gp-arena-review.cjs`) runs before
 - Scripted route input is not a manual playthrough of every jump.
 - Local independent browser clients do not prove public internet multiplayer quality or NAT behavior.
 - Audio logic can be tested; subjective sound balance needs an audible listening pass.
-- The pre-existing broad 12-client browser test timed out on race-to-battle transition. Do not mark the entire project CI green without an observed passing run.
+- The broad 12-client browser test now passes its race-to-battle transition, but Quick Match active reconnection still fails. Do not mark the entire project CI green without an observed passing run.
 
 ## First focused browser result
 
@@ -31,3 +31,31 @@ The initial software-rendered performance sample was poor: 5 samples, 2 fps, p95
 The longer browser suite progressed past the twelve-driver transition and then timed out at Quick Match active reconnection (line 186). This is narrower than the previous race-to-battle timeout. Added a focused Quick Match reconnect case to isolate it; its result is pending.
 
 Live arena-review-1: correct HTML/runtime version, WebGL healthy, revised introduction and leader/rank HUD observed; music toggle changed stadium mode reactive → ambient → reactive. Laser contact/continuous-color geometry passed tests. Direct physical Android and audible listening checks remain open.
+
+## Reconnect and deployment follow-up
+
+Commit `12fac30f709301246bfbe71122ed3cb8e4d3d56e` sends a fresh authoritative snapshot on accepted active seat recovery and excludes an ongoing reclaim attempt from the stale-snapshot watchdog. Local network, item, stadium, geometry and integration checks passed. GitHub Pages run 49658294002 deployed successfully; exact live runtime blob hash `48f129c8d57b25e3ea9a105382abade0e1861af0` matched local source, and the live browser loaded `arena-review-3`.
+
+Focused CI run 49658298046, job 152949656884 still failed Quick Match active reconnect, without page errors. Guest exhausted its reconnect attempts; host ended with the seat controlled by a bot. The reconnect issue remains open. Bounded connection-event diagnostics were added in commit `18aea66f9b9d35e20c71c155af018d40b808a3aa` for the next run, without exposing peer IDs or connection tickets.
+
+Warmed software WebGL measurements at 844×390: automatic/adaptive detail 3 fps, 11 samples, p95 633 ms; manual low detail 5 fps, 15 samples, p95 433 ms. These are poor results, not a smoothness certification. They are short software-rendered CI samples, not physical Android measurements.
+
+## Recovery deadline result
+
+The bounded trace on run 49658842910 showed incoming reconnect requests reaching the host, while the guest never reached channel-open before each 3.2-second attempt expired. Commit `be50c675117ca545fffb27aac052c1f95e872705` gives active reconnect the same 12-second handshake window already used by the host. It retains three bounded retries and leaves the focused browser assertion at 20 seconds.
+
+Run 49659420320 completed its focused arena review successfully, including Quick Match active reconnect. The broad multiplayer step then started. This is a focused pass, not yet an entire-workflow pass. Pages run 49659416592 completed successfully. Live runtime hash `a06ea469db638143bde5430db2eca0aef44f4247` matched the local source.
+
+| Area | Verified coverage | Remaining limit |
+| --- | --- | --- |
+| Stadium and deck art | Live WebGL view, original materials/crowd/crests preserved | Full manual camera sweep |
+| Ten items | Ten rendered effect/icon views visually reviewed in evidence sheet | Every effect in public internet play |
+| Rooftop routes | Eight directed browser landings; 64 chassis/route physics checks | Manual jump playthrough |
+| Mobile controls | Three simultaneous trusted emulated touch inputs and release | Physical Android touch/thermal/FPS |
+| Combat | Height-separated pickups/projectiles/area hits; twelve-bot simulation | Long public multiplayer sessions |
+| Multiplayer | Two independent local PeerJS clients, transition/input/private and Quick reconnect | Broad twelve-client run; public NAT/latency |
+| Lasers | Downward exact deck hits, continuous music-time formations/colors, quiet mode | Full-song visual and audible review |
+| Performance | Adaptive geometry/resolution plus measured software CI samples | Software results are poor; phone smoothness unverified |
+| Audio | Music-reactive/ambient toggle live; bounded music duck logic | Audible balance/listening pass |
+
+All changes retain Git history rollback points. Pre-polish baseline: `0a356c4177b22edeedf2f231ca9eb94c5b7845a6`. No paid services, artifact uploads, hosting upgrades or advertising were added by this batch.
