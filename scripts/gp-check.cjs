@@ -1,3 +1,4 @@
+global.GPBattleDecks=require('../assets/gp-battle-decks.js');
 const fs=require('fs'),assert=require('assert');new Function('assert',fs.readFileSync('assets/gp.js','utf8').split('const $=')[0]+`
 
 
