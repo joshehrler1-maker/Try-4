@@ -7798,7 +7798,7 @@ function awardResult(rows,trial=false){
  $('gpCeremony').hidden=false;
  $('gpAward').textContent=(W.bowl?'SKYDECK CLASH • ':'')+(trial?(finished?'Time trial complete':'Trial ended'):finished?'Place '+(rank+1)+' of '+rows.length:'Did not finish')+'  ·  +'+xp+' XP'+(saved?'':' · Session only');
  $('gpRibbon').textContent=finished&&tour.xp>=120&&tour.xp-xp<120?'Unlocked  ·  Grand Touring edition + Lagoon pearl':trial?notice:W.bowl?'MOST HITS WINS • '+(W.k[player.slot]?.score||0)+' HITS • '+(rank===0?'ARENA CHAMPION':'READY FOR A REMATCH?'):tour.medals.join('  /  ')+'   gold · silver · bronze';
- if(finished&&(trial||rank===0))pitMixer.podiumVoice(player.d);
+ if(finished)pitMixer.podiumVoice(player.d,trial||rank===0);
  if(finished)announce(trial?'Time trial complete!':rank===0?'Victory!':rank<3?'Podium finish!':'Race complete!');
  podiumStart=performance.now();cancelAnimationFrame(podiumRAF);podiumRAF=requestAnimationFrame(podiumFrame);
 }
@@ -8093,6 +8093,106 @@ const pitMixer=(()=>{
    }
    return points.at(-1).pos
  }
+ // New recordings remain opt-in. Preview draws never alter gameplay history.
+ const cues={pass:'Overtake',strike:'Item hit',hit:'Getting hit',lead:'Taking first',lost:'Losing first',dodge:'Close escape',finish:'Victory',defeat:'Defeat',grid:'Starting grid',go:'Go!',drift:'Drift',launch:'Jump',block:'Shield'};
+ const studioBanks=new Map(),rotations=new Map(),auditions=new Map();
+ let expanded=false,scriptRequest=null;
+ try{expanded=localStorage.getItem('gp.directed')==='yes'}catch{}
+ function studioFetch(url){
+   return fetch(url).then(r=>{if(!r.ok)throw Error('Preview unavailable');return r.json()})
+ }
+ function script(){
+   return scriptRequest??=studioFetch('tools/gp-lines.json?v=1').catch(e=>{scriptRequest=null;throw e})
+ }
+ function chunk(d,n){
+   const id=d+'-'+n;
+   if(!studioBanks.has(id)){
+     if(studioBanks.size>=10)studioBanks.delete(studioBanks.keys().next().value);
+     studioBanks.set(id,studioFetch('assets/gp-voices/'+id+'.json?v=1').catch(e=>{studioBanks.delete(id);throw e}))
+   }
+   return studioBanks.get(id)
+ }
+ function rotate(d,event,count,previewing){
+   const id='gp.acting.1.'+d+'.'+event,cache=previewing?auditions:rotations;
+   let history=cache.get(id);
+   if(!history&&!previewing)try{history=JSON.parse(localStorage.getItem(id))}catch{}
+   if(!Array.isArray(history)||history.some(i=>!Number.isInteger(i)||i<0||i>=count))history=[];
+   const taken=history.length%count;
+   const options=Array.from({length:count},(_,i)=>i).filter(i=>taken?!history.slice(-taken).includes(i):!history.slice(-Math.min(5,count-1)).includes(i));
+   const pick=options[Math.floor(Math.random()*options.length)]??0;
+   history.push(pick);if(history.length>=2*count)history.splice(0,count);
+   cache.set(id,history);
+   if(!previewing)try{localStorage.setItem(id,JSON.stringify(history))}catch{}
+   return pick
+ }
+ async function take(d,event,previewing){
+   const lines=(await script())[d].lines,keys=Object.keys(lines);
+   const j=rotate(d,event,lines[event].length,previewing);
+   const ix=keys.slice(0,keys.indexOf(event)).reduce((s,k)=>s+lines[k].length,0)+j;
+   const key='directed:'+d+':'+ix;
+   if(!phrases.has(key)){
+     const data=await chunk(d,Math.floor(ix/30));
+     const bytes=Uint8Array.from(atob(data[ix%30]),x=>x.charCodeAt(0));
+     if(phrases.size>=40)phrases.delete(phrases.keys().next().value);
+     phrases.set(key,ac.decodeAudioData(bytes.buffer).catch(e=>{phrases.delete(key);throw e}))
+   }
+   return {clip:await phrases.get(key),line:lines[event][j],event}
+ }
+ function directed(clip,d,event,line){
+   // Anchor small pitch and level changes to actual voiced peaks.
+   const relief=event==='dodge'||event==='defeat',punch=['hit','strike','block','go'].includes(event);
+   const question=line.endsWith('?'),soft=relief||event==='grid';
+   const excited=['finish','strike','lead','pass','launch','go'].includes(event);
+   const pace=(excited?[1.025,1.036,1.015]:soft?[.989,1,.985]:[1.01,1,.995])[shape];
+   const label=d+':'+event+':'+line;
+   const shape=((lastShape.get(label)??Math.floor(Math.random()*3))+1+Math.floor(Math.random()*2))%3;
+   lastShape.set(label,shape);
+   const emphasis=(punch?[.18,.32,.48]:relief?[.25,.44,.62]:[.44,.63,.8])[shape];
+   const beats=speechBeats(clip);
+   const accent=beats.reduce((best,b)=>!best||Math.abs(b.u-emphasis)<Math.abs(best.u-emphasis)?b:best,null);
+   const swing=castStyle[d][1]*(soft?.48:excited?1.2:.89)*[.88,1.05,1][shape];
+   const points=[{pos:0,time:0,r:punch?1.03:1,g:.94}];
+   if(accent&&accent.t>.09&&accent.t<clip.duration-.18){
+     points.push({pos:accent.t-.07,r:.99,g:.98},{pos:accent.t,r:1+swing,g:soft?1.05:1.12},{pos:accent.t+.12,r:1,g:1})
+   }
+   points.push({pos:clip.duration,r:question?1.06:relief?.947:excited&&shape===1?1.032:.976,g:soft?.81:.94});
+   for(const p of points)p.r*=pace;
+   for(let i=1;i<points.length;i++){
+     const a=points[i-1],b=points[i];b.time=a.time+2*(b.pos-a.pos)/(a.r+b.r)
+   }
+   return points
+ }
+ function voiceStudio(){
+   const button=document.createElement('button'),modal=document.createElement('dialog');
+   button.type='button';button.textContent='Voice studio';button.style.cssText='font-size:12px;padding:6px 9px;margin-left:4px';
+   $('hearDriver').after(button);
+   modal.id='gpVoiceStudio';
+   modal.style.cssText='box-sizing:border-box;width:min(92vw,430px);max-height:90dvh;overflow:auto;background:linear-gradient(145deg,#14254a,#09122d);color:white;border:1px solid #69e2ff;border-radius:22px;padding:20px;box-shadow:0 20px 80px #020513;font:600 15px system-ui';
+   modal.innerHTML='<form method="dialog"><button style="float:right" aria-label="Close voice studio">×</button></form><small style="color:#73e8ff;letter-spacing:2px">GRAND PRIX</small><h2 style="margin:5px 0 14px">Voice studio</h2><label>Driver<select id="gpSinger"></select></label><label>Reaction<select id="gpEmotion"></select></label><button id="gpSample">Play preview</button><p id="gpTake" aria-live="polite" style="min-height:3em;color:#bbf4ff">Listen to a new take with each press.</p><label><input type="checkbox" id="gpOptIn" style="width:auto"> Use expanded voices in this browser</label><p style="font-size:12px">Leave unchecked for the original recordings. Race voice and volume settings still apply.</p>';
+   document.body.append(modal);
+   for(const select of modal.querySelectorAll('select'))select.style.cssText='display:block;width:100%;padding:9px;margin:5px 0 12px;background:#0c1941;color:white;border:1px solid #6179a1;border-radius:9px';
+   names.forEach((name,d)=>$('gpSinger').add(new Option(name,d)));
+   for(const [event,label] of Object.entries(cues))$('gpEmotion').add(new Option(label,event));
+   $('gpOptIn').checked=expanded;
+   $('gpOptIn').onchange=()=>{expanded=$('gpOptIn').checked;try{localStorage.setItem('gp.directed',expanded?'yes':'no')}catch{}};
+   button.onclick=()=>{$('gpSinger').value=String(val('driver'));modal.showModal()};
+   const cancel=()=>{if(!active){version++;stop();$('gpTake').textContent='Listen to a new take with each press.'}};
+   modal.onclose=cancel;$('gpSinger').onchange=cancel;$('gpEmotion').onchange=cancel;
+   $('gpSample').onclick=async()=>{
+     if(active)return;
+     if(!Number(volume.value)){$('gpTake').textContent='Driver volume is muted in Options.';return}
+     const token=++version,d=val('gpSinger'),event=$('gpEmotion').value;
+     try{
+       if(!ac)init();await ac.resume();if(token!==version||active)return;
+       stop();preview=true;levels();$('gpTake').textContent='Loading recording…';
+       const ok=await perform(d,studioIndex(event),-1,0,true,event);
+       if(token===version&&!ok)$('gpTake').textContent='Preview unavailable. Try again.';
+     }catch{$('gpTake').textContent='Could not start audio.'}
+   }
+ }
+ const studioIndex=event=>({grid:0,go:1,hit:2,drift:3,launch:4,finish:5,block:6,pass:8,strike:20,lead:32,lost:33,dodge:34,defeat:35})[event];
+ voiceStudio();
+
  let previewHit=false;
  function bank(d){
    if(!banks.has(d))banks.set(d,fetch('assets/gp-cast-'+d+'.json?v=1').then(r=>{
@@ -8120,14 +8220,22 @@ const pitMixer=(()=>{
  function hush(){
    pendingStrike=null;protectedUntil=0;voiceVersion++;if(dialog){dialog.source.stop();dialog=null}
  }
- async function perform(d,index,slot,pan=0,listen=false){
+ async function perform(d,index,slot,pan=0,listen=false,event=null){
    if(!ac||document.hidden||(!listen&&(!enabled||!voiceEnabled||paused||replay)))return false;
    const v=++voiceVersion;
    try{
-     const {clip,line}=await decodeLine(d,index);
+     const requested=performance.now();
+     let recording;
+     if(event){
+       try{recording=await take(d,event,listen)}
+       catch(e){if(index>=32||listen&&$('gpVoiceStudio').open)throw e}
+     }
+     const {clip,line}=recording||await decodeLine(d,index);
+     if(event&&!listen&&index!==5&&index!==0&&performance.now()-requested>850)return false;
      if(v!==voiceVersion||document.hidden||ac.state!=='running'||!listen&&(!active||paused||replay||!enabled||!voiceEnabled))return false;
      if(!listen&&((index===0&&W.time>=-3.5)||(index===1&&W.time>.75)))return false;
-     const source=ac.createBufferSource(),gain=ac.createGain(),p=ac.createStereoPanner?.(),points=expression(clip,d,index);
+     const source=ac.createBufferSource(),gain=ac.createGain(),p=ac.createStereoPanner?.(),points=recording?directed(clip,d,event,line):expression(clip,d,index);
+     if(listen&&$('gpVoiceStudio').open)$('gpTake').textContent=names[d]+' · '+line;
      const level=listen||slot===me?.87:.44,at=ac.currentTime;
      source.buffer=clip;
      for(const beat of points){
@@ -8135,11 +8243,15 @@ const pitMixer=(()=>{
        source.playbackRate[method](beat.r,at+beat.time);
        gain.gain[method](level*beat.g,at+beat.time)
      }
-     source.connect(gain);if(p){p.pan.value=pan;gain.connect(p);p.connect(bus)}else gain.connect(bus);
+     const highpass=ac.createBiquadFilter(),presence=ac.createBiquadFilter(),compress=ac.createDynamicsCompressor();
+     highpass.type='highpass';highpass.frequency.value=76;
+     presence.type='peaking';presence.frequency.value=2800;presence.Q.value=.85;presence.gain.value=1.5;
+     compress.threshold.value=-16;compress.knee.value=9;compress.ratio.value=2.3;compress.attack.value=.008;compress.release.value=.135;
+     source.connect(highpass).connect(presence).connect(compress).connect(gain);if(p){p.pan.value=pan;gain.connect(p);p.connect(bus)}else gain.connect(bus);
      const old=dialog;dialog={slot,clip,line,source,points,time:at,d,index};
      if(old)old.source.stop();
      source.onended=()=>{
-       source.disconnect();gain.disconnect();p?.disconnect();
+       source.disconnect();highpass.disconnect();presence.disconnect();compress.disconnect();gain.disconnect();p?.disconnect();
        if(dialog?.source===source){
          if(!listen&&slot===me&&index>=8)protectedUntil=Math.max(protectedUntil,performance.now()+460);
          dialog=null;if(listen){preview=false;levels();sleep()}}
@@ -8159,7 +8271,7 @@ const pitMixer=(()=>{
    const kind=e[2],slot=e[4],owner=e[5];
    if(kind==='bump'||kind==='guardian'||kind==='warning'||kind==='pickup'||kind==='use'||kind==='land'||W.time-e[1]>=(kind==='pass'||kind==='hit'?.78:.24))continue;
    const strike=kind==='hit'&&slot!==owner&&W.k[owner];
-   if(strike&&owner!==me&&dist(k,W.k[owner])>13&&slot===me){if(priority<4){priority=4;best=[k,'hit']}continue}
+   if(strike&&owner!==me&&slot===me){if(priority<5){priority=5;best=[k,'hit']}continue}
    const speaker=strike?owner:slot,a=W.k[speaker];
    if(!a||speaker!==me&&dist(k,a)>13)continue;
    const rank=(speaker===me?4:0)+(strike?3:kind==='pass'?2:1);
@@ -8202,17 +8314,19 @@ const pitMixer=(()=>{
    return pick
  }
  function react(a,kind){
-   if(kind==='bump'||!voiceEnabled||!enabled||paused||replay||!active||!a||document.hidden||photo)return;
+   if(kind==='bump'||kind==='pickup'||!voiceEnabled||!enabled||paused||replay||!active||!a||document.hidden||photo)return;
    const k=W.k[me],local=a.slot===me,now=performance.now();
    const cheer=kind==='pass'||kind==='strike',priority=local&&cheer;
+   if(!local&&expanded&&dialog?.slot===me)return;
    if(priority&&protectedDriver===a.d&&(now<protectedUntil||dialog?.slot===me&&dialog.d===a.d&&(dialog.index>=8||dialog.index===5))){
      if(kind==='strike'&&dialog?.d===a.d&&dialog.index>=8&&dialog.index<20&&!pendingStrike)
-       pendingStrike={d:a.d,expires:now+4200};
+       pendingStrike={d:a.d,expires:now+1550};
      return
    }
+   if(expanded&&local&&kind==='hit'&&dialog?.slot!==me)voiceGap=0;
    if(!local&&(dist(k,a)>13||now<voiceGap+1450)||!priority&&(dialog||now<voiceGap))return;
    const d=a.d;
-   const index=cheer?nextCheer(d,kind):({grid:0,go:1,hit:2,drift:3,launch:4,finish:5,block:6,bump:7})[kind];
+   const index=cheer?nextCheer(d,kind):studioIndex(kind);
    if(!Number.isInteger(index))return;
    if(!cheer&&commentaryOn&&(kind==='go'||kind==='finish'||window.speechSynthesis?.speaking))return;
    if(!cheer){
@@ -8223,7 +8337,31 @@ const pitMixer=(()=>{
    if(priority){protectedDriver=d;pendingStrike=null;stopCommentary();protectedUntil=now+1350}
    voiceGap=now+(local?2200:3000);
    const side=(a.x-k.x)*cos(k.h)-(a.z-k.z)*sin(k.h);
-   perform(d,index,a.slot,local?0:lim(side/14,-.64,.64))
+   perform(d,index,a.slot,local?0:lim(side/14,-.64,.64),false,expanded?kind:null)
+ }
+ let standings=null,nearShots=new WeakMap();
+ function sceneCue(k){
+   if(!expanded||!voiceEnabled||replay||W.trial||W.done||k.end!=null||W.time<1.5)return;
+   const first=order()[0]===k&&(!W.bowl||W.k.every(a=>a===k||k.score>a.score));
+   if(!standings||standings.path!==path||standings.time>W.time){
+     standings={path,time:W.time,first,candidate:first,since:W.time};nearShots=new WeakMap();
+   }
+   standings.time=W.time;
+   if(standings.candidate!==first){standings.candidate=first;standings.since=W.time}
+   if(standings.first!==first&&W.time-standings.since>.35){
+     standings.first=first;
+     if(!W.bowl&&W.time>3.5)return first?'lead':'lost';
+   }
+   for(const s of W.shots||[]){
+     if(s.owner===me||s.i===4||s.life<=0)continue;
+     if(W.bowl?Math.abs((k.battleY||0)+.8-s.y)>2.45:poseRoad(k).y>=3)continue;
+     const range=dist(k,s),closest=nearShots.get(s)??Infinity;
+     if(range<closest)nearShots.set(s,range);
+     else if(closest>=3.2&&closest<5.6&&range>closest+1.6){
+       nearShots.set(s,0);
+       if(!(W.fx||[]).some(e=>e[4]===me&&['hit','block'].includes(e[2])&&W.time-e[1]<.6))return 'dodge';
+     }
+   }
  }
  function raceLines(k){
    if(voicePath!==path){hush();voicePath=path;protectedUntil=0;voiceGap=0;choices.clear()}
@@ -8244,13 +8382,14 @@ const pitMixer=(()=>{
      if(order()[0]===k||W.trial)react(k,'finish')
    }
  }
- function podiumVoice(d){
+ function podiumVoice(d,won=true){
+   if(!won&&!expanded)return;
    if(!enabled||commentaryOn||!voiceEnabled)return;
    const ticket=version;
    setTimeout(async()=>{
      if(active||document.hidden||version!==ticket||panel!=='setup'||!enabled||!voiceEnabled)return;
      try{await ac.resume();if(active||version!==ticket||!enabled||!voiceEnabled)return;
-       preview=true;levels();await perform(d,5,me,0,true)
+       preview=true;levels();await perform(d,won?5:35,me,0,true,expanded?(won?"finish":"defeat"):null)
      }catch{preview=false;levels()}
    },720)
  }
@@ -8261,7 +8400,7 @@ const pitMixer=(()=>{
      stop();preview=true;levels();const d=val('driver');
      await bank(d);if(token!==version||active||document.hidden||d!==val('driver')){if(token===version&&!active){preview=false;levels();sleep()}return}
      $('voiceNote').textContent=names[d]+(previewHit?' · item hit':' · overtake');
-     await perform(d,nextCheer(d,previewHit?'strike':'pass'),-1,0,true);previewHit=!previewHit
+     await perform(d,nextCheer(d,previewHit?'strike':'pass'),-1,0,true,expanded?(previewHit?'strike':'pass'):null);previewHit=!previewHit
    }catch{$('voiceNote').textContent='Audio unavailable';preview=false;levels()}
  }
  try{voiceEnabled=localStorage.getItem('gp.voices')!=='off'}catch{}
@@ -8360,7 +8499,8 @@ const pitMixer=(()=>{
  flags={fall:k.fall,rail,charged:k.charge>.55};
  let events=Array.isArray(W.fx)?W.fx.slice(-32):[],selected=[];
  const best=voiceCue(events,last,k);
- if(best)react(...best);
+ const extra=sceneCue(k);
+ if(best)react(...best);else if(extra)react(k,extra);
  for(let e of events){if(!Array.isArray(e))continue;let [id,start,kind,i,slot,owner]=e,a=W.k[slot];if(id<=last||!a||W.time-start>.24||start>W.time)continue;
  let local=slot===me,confirm=owner===me,range=dist(a,k);if(!local&&!confirm&&range>45)continue;
  const deflected=kind==='block'&&W.volley?.result==='Blocked'&&slot===W.volley.slot&&Math.abs(start-W.volley.impact)<.01;
@@ -8414,6 +8554,7 @@ const pitMixer=(()=>{
  function warmDriver(){
    if(!ac||!voiceEnabled||!Number(volume.value))return;
    const d=val('driver');
+   if(expanded)Promise.all([script(),chunk(d,4),chunk(d,0),chunk(d,1)]).catch(()=>{});
    bank(d).then(()=>{
      if(!voiceEnabled||!wantEffects||!Number(volume.value)||d!==val('driver'))return;
      // Warm just the two opening lines without advancing the cheer rotation.
@@ -8570,10 +8711,15 @@ function resumeBlockedAudio(event){
 }
 for(const event of ['pointerup','keydown'])window.addEventListener(event,resumeBlockedAudio,true);
 function musicStop(){bufferingAt=null;pitMixer.fadeIntro();musicOn=false;playing=-1;token++;music.pause();opening=null;nextMusic=null}
+let musicMix=1,mixStamp=0;
 function score(){let i=active?(W.bowl?12:W.id):selectedSong();
  if($('song').textContent!==tracks[i])$('song').textContent=tracks[i];
  for(let id of ['musicRace','musicGarage']){let b=$(id),s=musicOn?(playing===-2?'Tap for music':playing===-3?'Backup music':'Music on'):'Music off';if(b.textContent!==s)b.textContent=s;b.setAttribute('aria-pressed',String(musicOn))}
- if(paused||!musicOn||document.hidden)return;music.volume=Number($('musicVolume').value)/100*(pitMixer.status().recording!=null?.38:pitMixer.status().voices?.65:active&&(W.fx||[]).some(e=>e[4]===me&&W.time-e[1]<.45&&['hit','block'].includes(e[2]))?.82:1);
+ if(paused||!musicOn||document.hidden)return;
+ const mixState=pitMixer.status(),mixNow=performance.now();
+ const mixTarget=mixState.recording!=null?.32:mixState.voices?.65:active&&(W.fx||[]).some(e=>e[4]===me&&W.time-e[1]<.45&&['hit','block'].includes(e[2]))?.82:1;
+ musicMix+=(mixTarget-musicMix)*(1-Math.exp(-Math.max(0,mixNow-mixStamp)/(mixTarget<musicMix?48:275)));
+ mixStamp=mixNow;music.volume=Number($('musicVolume').value)/100*musicMix;
  pitMixer.introLevel(music.volume);
  music.playbackRate=active&&W&&W.bowl?1+.025*lim((W.time-120)/8,0,1)+.065*lim((W.time-BATTLE_SECONDS+60)/60,0,1):active&&W&&W.k[me].q>=2*N?1.06:1;if(i===playing||playing<=-2&&prepared===i){coverBuffering();return}
  prepareSong(i);playing=i;let v=++token;music.loop=true;
