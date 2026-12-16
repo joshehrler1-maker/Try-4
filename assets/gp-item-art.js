@@ -31,6 +31,83 @@ function model(kind,id,{block,orb,quad}){
  // Nova: spiked paw-energy core.
  orb(0,.9,0,.60,.6,.6,c,10,6);for(let j=0;j<8;j++){const a=j*TAU/8;quad([.6*Math.cos(a-.15),.9+.6*Math.sin(a-.15),0],[1.3*Math.cos(a),.9+1.3*Math.sin(a),0],[.6*Math.cos(a+.15),.9+.6*Math.sin(a+.15),0],[0,.9,.15],j%2?cream:c);}paw(-.54,.78);
 }
+// Local +Z faces the direction of travel. Mesh dimensions use the kart's world units.
+function battleModel(id,{orb,quad},small=false){
+ const navy='#142043',gold='#ffb32d',ice='#afffff',white='#fff8d5',n=small?10:20;
+ const gem=(x,y,z,w,h,l,c)=>orb(x,y,z,w,h,l,c,small?6:10,small?3:6);
+ // Turn a stepped enamel profile around the flight axis, with bevel normals.
+ function shell(rows){
+  for(let i=1;i<rows.length;i++){
+   const [z,r]=rows[i-1],[Z,R,c]=rows[i],m=Math.hypot(Z-z,R-r)||1;
+   for(let j=0;j<n;j++){
+     const a=j*TAU/n,b=(j+1)*TAU/n,t=(a+b)*.5;
+     const p=(v,d,h)=>[Math.cos(v)*d,Math.sin(v)*d,h];
+     quad(p(a,r,z),p(b,r,z),p(b,R,Z),p(a,R,Z),c,p(t,(Z-z)/m,(r-R)/m));
+   }
+  }
+ }
+ function paw(z,r,c){
+   gem(0,-.13*r,z,.39*r,.28*r,.047,c);
+   for(const d of [-1,1]){
+     gem(d*.41*r,.16*r,z,.12*r,.15*r,.05,c);
+     gem(d*.15*r,.35*r,z,.13*r,.17*r,.05,c);
+   }
+ }
+ if(id===4){
+   // Iridescent slick with a raised warning tread and sculpted paw.
+   gem(0,.035,0,1.87,.09,1.93,navy);
+   for(let j=0;j<n;j++){
+     const P=(a,r,y)=>[Math.cos(a)*r,y,Math.sin(a)*r];
+     const a=TAU*j/n,b=TAU*(j+.89)/n;
+     quad(P(a,1.4,.13),P(b,1.4,.13),P(b,1.82,.08),P(a,1.82,.08),j%2?'#c075ff':'#61e6ff');
+   }
+   gem(0,.12,-.32,.7,.085,.53,'#bd6eff');
+   for(const d of [-1,1])for(const j of [0,1])gem(d*(.29+.54*j),.12,.7-.38*j,.22,.078,.28,'#f3caff');
+   return;
+ }
+ if(id===3){
+   // Comet cat, gold swept wings and a double exhaust.
+   shell([[-1.58,0],[-1.58,.73,navy],[-1.4,.83,gold],[-1.25,.83,white],[-1.18,.76,navy],[.3,.99,'#ce1957'],[.46,1,gold],[.55,.98,white],[1.3,.67,'#ff4269'],[1.65,.22,'#ff9994'],[1.71,0,white]]);
+   for(const d of [-1,1]){
+     const p=(x,y,z)=>[d*x,y,z];
+     quad(p(.55,.1,.6),p(1.77,.04,-1.1),p(1.64,.02,-1.56),p(.52,.08,-.96),gold);
+     quad(p(.6,.14,.48),p(1.71,.07,-1.1),p(1.58,.06,-1.3),p(.55,.14,-.86),'#fa285d');
+     gem(1.51*d,.04,-1.12,.18,.17,.56,white);
+     quad(p(.24,.66,.3),p(.94,1.35,-.38),p(.97,.24,-.38),p(.46,.42,.38),'#f85076');
+     quad(p(.22,.59,-.63),p(.94,1.35,-.38),p(.97,.24,-.38),p(.46,.42,-.83),gold);
+     gem(d*.37,0,-1.57,.33,.36,.24,'#f74d8e');
+     gem(d*.37,0,-1.75,.22,.23,.28,white);
+   }
+   gem(0,.13,1.18,.81,.42,.48,navy);
+   for(const d of [-1,1])gem(d*.32,.14,1.61,.115,.19,.082,ice);
+   return;
+ }
+ if(id===2){
+   // A cobalt pulse core with separate front and rear gyro rims.
+   shell([[-1.76,0],[-1.58,.46,ice],[-1.25,.67,'#1487ff'],[-.4,.94,'#083baf'],[.4,.94,navy],[1.27,.71,'#177dff'],[1.69,.34,ice],[1.77,0,white]]);
+   for(const d of [-1,1]){
+     const z=d*.62;
+     shell([[z-.16,1.1],[z-.086,1.29,'#298aff'],[z+.086,1.29,ice],[z+.16,1.1,'#4088ff'],[z-.16,1.1,navy]]);
+     paw(d*1.72,.8,white);
+   }
+   for(let j=0;j<6;j++){
+     const a=j*TAU/6,x=1.19*Math.cos(a),y=1.19*Math.sin(a);
+     gem(x,y,0,.16,.16,.47,gold);
+   }
+   return;
+ }
+ // Each Triple projectile is a spinning three-point star with a two-sided paw seal.
+ shell([[-1.47,0],[-.45,.67,'#ef6a20'],[-.27,.81,gold],[.27,.81,navy],[.45,.67,white],[1.47,0,'#ff992b']]);
+ for(let j=0;j<3;j++){
+   const A=j*TAU/3;
+   const p=(r,a,z)=>[r*Math.cos(A+a),r*Math.sin(A+a),z];
+   for(const d of [-1,1]){
+     quad(p(.49,-.8,.36*d),p(1.49,0,-.17),p(.68,.64,.36*d),p(.38,0,.41*d),gold);
+     quad(p(.54,-.58,.38*d),p(1.34,0,-.1),p(.72,.18,.38*d),p(.57,0,.43*d),white);
+   }
+ }
+ for(const d of [-1,1]){gem(0,0,d*1.28,.54,.54,.23,navy);paw(d*1.48,.81,gold);}
+}
 function trail(s,quiet=false,detail=2){
  if(quiet||s.i===4||detail===0)return [];
  return Array.from({length:Math.min(6,2+detail)},(_,j)=>{const d=.8+j*.85;return {x:s.x-Math.sin(s.h)*d,z:s.z-Math.cos(s.h)*d,y:(s.y||0)+.78,scale:1-j*.12,id:s.i};});
@@ -50,5 +127,5 @@ function icon(id){
  ];
  return '<svg xmlns="http://www.w3.org/2000/svg" width="64" height="64" viewBox="0 0 64 64"><rect x="3" y="3" width="58" height="58" rx="17" fill="#142438" stroke="'+c+'" stroke-width="3"/><g fill="none" stroke="'+c+'" stroke-width="4" stroke-linejoin="round" stroke-linecap="round">'+(shapes[id]||'<circle cx="32" cy="32" r="14"/>')+'</g></svg>';
 }
-const api={version:1,colors,model,trail,icon};if(typeof module==='object'&&module.exports)module.exports=api;else root.GPItemArt=api;
+const api={version:2,colors,model,battleModel,trail,icon};if(typeof module==='object'&&module.exports)module.exports=api;else root.GPItemArt=api;
 })(typeof window==='object'?window:globalThis);

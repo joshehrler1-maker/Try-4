@@ -21,3 +21,23 @@ vm.runInContext(`for(let id=0;id<10;id++){
  if(id===0||id===8){assert.ok(k.boost>0);assert.equal(k.jet,id);}else if(id===1)assert.equal(k.shield,7);else if(id===7)assert.equal(k.mag,8);else if(id===6||id===9){assert.equal(k.score,1);assert.ok(foe.stun>0);}else assert.equal(W.shots.length,id===5?3:1);
 }`,context);
 console.log('PASS all ten item activation roles and battle combat/reward events remain intact');
+
+for(const id of [2,3,4,5]){
+ let full;
+ for(const small of [false,true]){
+  let lo=Infinity,hi=-Infinity,cost=0;
+  function point(x,y,z){
+   assert.ok([x,y,z].every(Number.isFinite));
+   lo=Math.min(lo,x,z);hi=Math.max(hi,x,z);
+  }
+  art.battleModel(id,{
+   orb(x,y,z,w,h,l,color,slices,rings){
+    point(x-w,y-h,z-l);point(x+w,y+h,z+l);cost+=2*slices*rings;
+   },
+   quad(a,b,c,d){for(const p of [a,b,c,d])point(...p);cost+=2}
+  },small);
+  assert.ok(hi-lo>=2.9&&hi-lo<=4.2);
+  if(small)assert.ok(cost>0&&cost<full);else full=cost;
+ }
+}
+console.log('PASS kart-scale arena meshes, finite vertices and reduced detail budgets');

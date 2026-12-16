@@ -65,7 +65,7 @@ vm.runInContext(`
  for(const k of W.k)k.bot=false;
  step(8,drive);
  assert.ok(W.k.every(k=>k.item===-1),'empty through countdown');
- for(let frame=0;frame<120&&W.k.some(k=>k.item<0);frame++)step(1/60,drive);
+ for(let frame=0;frame<180&&W.k.some(k=>k.item<0);frame++)step(1/60,drive);
  assert.ok(W.k.every(k=>k.item>=0&&k.item<10),'each row can drive straight to a pickup');
  assert.equal(W.cool.filter(v=>v>0).length,12);
  begin(0,true,1);W.time=1;W.k.length=1;
@@ -74,14 +74,24 @@ vm.runInContext(`
   assert.ok(Math.abs(GPBattleDecks.surface(b.x,b.z,b.y+.01).y-b.y)<1e-6);
   Object.assign(k,{x:b.x,z:b.z,battleY:b.y,v:0,item:-1,air:0});
   step(1/60,[{}]);
-  assert.ok(W.cool[i]>W.time&&k.item>=0,'collectible '+i);
+  assert.ok(W.cool[i]>W.time&&k.item===-1&&k.rollUntil===W.time+1,'collectible '+i);
+  delete k.rollUntil;
   k.item=-1;awardBox(k,i);assert.equal(k.item,-1,'respawn delay');
  }
+ Object.assign(k,{x:0,z:0,v:0,battleY:0,item:-1});W.time+=2;
+ awardBox(k,0);const due=k.rollUntil,other=W.cool[1];
+ awardBox(k,1);assert.equal(W.cool[1],other);assert.equal(k.rollUntil,due);
+ for(let n=1;n<=59;n++){
+  step(1/60,[{u:true}]);assert.equal(k.item,-1);assert.equal(k.rollUntil,due);
+ }
+ assert.equal(wireState(W).k[0].item,-1);
+ step(1/60,[{u:true}]);assert.ok(k.item>=0&&k.item<10);assert.equal(k.rollUntil,undefined);
+ assert.ok(!W.fx.some(e=>e[2]==='use'));
  const random=Math.random;
  try{
   for(let i=0;i<10;i++){
     Math.random=()=> (i+.5)/10;
-    W.time+=2;k.item=-1;awardBox(k,0);assert.equal(k.item,i);
+    W.time+=2;k.item=-1;awardBox(k,0);assert.equal(k.item,-1);step(1,[{}]);assert.equal(k.item,i);
     awardBox(k,1);assert.equal(k.item,i,'held item cannot be overwritten');
   }
  }finally{Math.random=random;}
