@@ -4,7 +4,13 @@ const {chromium}=require('playwright'),{PeerServer}=require('peer'),http=require
  const signal=PeerServer({alive_timeout:60000,port:9020,path:'/'}),browser=await chromium.launch({channel:'chrome',args:['--enable-unsafe-swiftshader','--use-angle=swiftshader','--disable-background-timer-throttling','--disable-renderer-backgrounding']}),errors=[];
  try{
  const context=await browser.newContext({viewport:{width:844,height:390},hasTouch:true,isMobile:true,deviceScaleFactor:1}),p=await context.newPage();p.on('pageerror',e=>errors.push(e.message));await p.goto('http://localhost:9021/pawtopia-grand-prix.html');await p.waitForFunction(()=>ready&&bg.naturalWidth);
- await p.evaluate(async()=>{await Promise.all([stadiumAudienceArt,stadiumMaterialsArt].map(img=>{loadStadiumArt();return img.decode()}));mode=1;configure();settings={id:0,bowl:true,level:1};grid=[{d:0,c:0}];me=0;launch();W.time=10;active=false;const k=W.k[0];Object.assign(k,{x:0,z:0,h:0,v:0,battleY:0});draw();await panorama.decode();draw();});
+ await p.evaluate(async()=>{await Promise.all([stadiumAudienceArt,stadiumMaterialsArt,teamArt].map(img=>{loadStadiumArt();return img.decode()}));mode=1;configure();settings={id:0,bowl:true,level:1};grid=[{d:0,c:0}];me=0;launch();W.time=10;active=false;const k=W.k[0];Object.assign(k,{x:0,z:0,h:0,v:0,battleY:0});draw();await panorama.decode();draw();});
+ const badges=await p.evaluate(()=>{
+   if(!teamArt.naturalWidth||teamArt.naturalWidth!==teamArt.naturalHeight)throw Error('missing team sheet');
+   return [0,1,2,3].map(i=>stadiumHub(i).toDataURL());
+ });
+ assert.equal(new Set(badges).size,4);
+ console.log('PASS four distinct loaded team panels');
  const shots=[];for(let id=0;id<10;id++){
    await p.evaluate(async id=>{const k=W.k[0];Object.assign(k,{item:id,shield:id===1?7:0,mag:id===7?8:0,boost:id===0||id===8?1.5:0,jet:id,v:0,x:0,z:0,h:0,battleY:0});W.time=10;W.fx=[[1,9.8,'use',id,0,0]];W.fxId=1;W.shots=[2,3,4,5].includes(id)?[{x:0,z:11,y:.8,h:0,i:id,owner:0,life:1}]:[];boxes=[{x:5,z:9,y:0}];W.cool=[0];W.k=W.k.slice(0,2);Object.assign(W.k[1],{x:7,z:14,h:Math.PI,battleY:0});draw();await itemIcon(id).decode();draw();if($('play').dataset.rendererStatus!=='webgl'||$('gp-depth').getContext('webgl').getError())throw Error('item render '+id);if($('use').dataset.itemId!==String(id)||!$('use').querySelector('img').complete)throw Error('held icon '+id);},id);
    shots.push({id,jpeg:(await p.screenshot({type:'jpeg',quality:75})).toString('base64')});
