@@ -6285,7 +6285,7 @@ function discoRig(){
  for(const p of GPStadium.rigs)if(p.x&&p.z)pipe([0,25,0],[p.x,p.y-discoHeight,p.z],.16,steel);
 }
 function discoBeams(add,visual,low){
- const t=visual.quiet?0:visual.crowdTime,spin=t*.32;
+ const t=visual.quiet?0:W.time,spin=t*.32;
  const vec=(x,y,z)=>({x,y,z}),dot=(a,b)=>a.x*b.x+a.y*b.y+a.z*b.z;
  const shift=(a,b,r)=>vec(a.x+r*b.x,a.y+r*b.y,a.z+r*b.z);
  const unit=a=>shift(vec(0,0,0),a,1/Math.max(.00001,Math.sqrt(dot(a,a))));
@@ -6334,7 +6334,7 @@ function stadiumLasers(model){
  const simple=adaptiveLow||!detail;
  gl.uniform4f(u.motion,0,0,0,0);gl.uniform3f(u.wingFlex,0,0,0);gl.uniform2f(u.titan,0,0);
  place(model('skydeckSuspension',discoRig),0,discoHeight,0);
- place(model('skydeckMirror'+Number(simple),()=>mirrorGlobe(simple)),0,discoHeight,0,stadiumVisual.quiet?0:stadiumVisual.crowdTime*.32);
+ place(model('skydeckMirror'+Number(simple),()=>mirrorGlobe(simple)),0,discoHeight,0,stadiumVisual.quiet?0:W.time*.32);
 
  const data=[],add=(p,c,u,v,kind)=>data.push(p.x,p.y,p.z,...c,u,v,kind);
  discoBeams(add,stadiumVisual,simple);
@@ -6456,6 +6456,15 @@ const speed=lim(k.v/MAX,0,1),subdued=calm()||!!photo,intro=subdued?0:lim((-W.tim
    Object.assign(fxCamera,{sn,cs,si,co,F});
    $('play').dataset.cameraClearance=clear.fraction.toFixed(3);
  }else arenaEye=null;
+ // Reveal the mirror globe above the decks, then cut back before the grid countdown.
+ if(W.bowl&&!subdued&&!photo&&W.time< -START_COUNT-.75){
+   const progress=lim((W.time+START_COUNT+GRID_INTRO)/(GRID_INTRO-.75),0,1);
+   const theta=.46+.66*progress,r=64+25*progress;
+   sn=sin(theta);cs=cos(theta);si=-.055;co=Math.sqrt(1-si*si);
+   F=Math.min(h*.89,w*.79);
+   Object.assign(fxCamera,{x:-sn*r,y:46+progress*5,z:-cs*r,sn,cs,si,co,F,roll:0});
+   gl.uniform2f(u.horizon,1,0);
+ }
  gl.uniform3f(u.eye,fxCamera.x,fxCamera.y,fxCamera.z);gl.uniform4f(u.cam,cs,sn,si,co);gl.uniform2f(u.lens,2*F/w,2*F/h);
  setViewBounds(w,h);if(!skyPass)skyPass=createSkyPass(gl);const hasSky=skyPass(fxCamera,w,h,program);if(!hasSky)vista(k,w,h,fxCamera);
  const setting=W.bowl?12:W.id,day=subdued?0:Math.max(0,W.time)*.014,az=setting*2.4+day;
