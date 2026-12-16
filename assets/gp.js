@@ -2315,6 +2315,24 @@ function arenaCamera(target,eye,allowLift=true){
  const above={x:target.x+dx*.08,y:target.y+4.5,z:target.z+dz*.08};if(allowLift&&!arenaCameraHit(target,above))return {...above,fraction};
  return {fraction,x:target.x+dx*fraction,y:target.y+(eye.y-target.y)*fraction,z:target.z+dz*fraction};
 }
+// Inherit kart translation immediately. Only ease the local detour around a rail or pillar.
+function followArenaEye(target,eye,prev,dt){
+ const clear=arenaCamera(target,eye),dx=eye.x-target.x,dz=eye.z-target.z;
+ const cx=clear.x-target.x,cz=clear.z-target.z;
+ // A shortened boom or overhead escape must stay on its tested line of sight.
+ if(Math.abs(Math.hypot(cx,cz)-Math.hypot(dx,dz))>.001)return {eye:clear,target,turn:0,lift:0};
+ const turn=Math.atan2(dx*cz-dz*cx,dx*cx+dz*cz),lift=clear.y-eye.y;
+ if(prev&&(prev.turn||prev.lift)&&Math.hypot(target.x-prev.target.x,target.y-prev.target.y,target.z-prev.target.z)<16){
+   const decay=Math.exp(-10*dt);
+   const a=turn+(prev.turn-turn)*decay,b=lift+(prev.lift-lift)*decay;
+   if(Math.abs(a-turn)>.001||Math.abs(b-lift)>.005){
+     const c=Math.cos(a),s=Math.sin(a);
+     const candidate={x:target.x+dx*c-dz*s,y:eye.y+b,z:target.z+dx*s+dz*c,fraction:clear.fraction};
+     if(!arenaCameraHit(target,candidate))return {eye:candidate,target,turn:a,lift:b};
+   }
+ }
+ return {eye:clear,target,turn,lift};
+}
 // Championship effects are derived from the host clock. No additional network traffic.
 function championshipPhase(time){
  const left=Math.ceil(BATTLE_SECONDS-Math.max(0,time));
@@ -5775,7 +5793,17 @@ const speed=lim(k.v/MAX,0,1),subdued=calm()||!!photo,intro=subdued?0:lim((-W.tim
  camPitch+=wrap(desired-camPitch)*(1-Math.exp(-dt*(segment(k).a.type==="loop"?29:11)));let pitch=wrap(photo?-.09:camPitch*(1-travel)-travel*.78),co=cos(pitch),si=sin(pitch),roll=bankOf(k),side=-high*sin(roll);high*=cos(roll);let behind=back*co+high*si;gl.uniform2f(u.horizon,cos(roll),sin(roll));
  const targetY=height(k.x,k.z)+own.y+(photo?hopHeight(k):0);
  fxCamera={x:k.x-sn*behind+cs*side,y:targetY+high*co-back*si,z:k.z-cs*behind-sn*side,sn,cs,si,co,F,roll};
- if(W.bowl&&!photo){const target={x:k.x,y:targetY+1.35,z:k.z},original={...fxCamera},clear=arenaCamera(target,original),blend=arenaEye&&Math.hypot(arenaEye.x-clear.x,arenaEye.y-clear.y,arenaEye.z-clear.z)<16?Object.fromEntries(['x','y','z'].map(axis=>[axis,arenaEye[axis]+(clear[axis]-arenaEye[axis])*(1-Math.exp(-dt*9))])):clear;arenaEye=Math.hypot(blend.x-target.x,blend.y-target.y,blend.z-target.z)<4||arenaCameraHit(target,blend)?clear:blend;Object.assign(fxCamera,arenaEye);const oldBack=Math.max(.1,Math.hypot(original.x-target.x,original.z-target.z)),newBack=Math.max(.1,Math.hypot(fxCamera.x-target.x,fxCamera.z-target.z)),aim=Math.atan2(target.x-fxCamera.x,target.z-fxCamera.z),tilt=pitch-(Math.atan2(fxCamera.y-target.y,newBack)-Math.atan2(original.y-target.y,oldBack));sn=sin(aim);cs=cos(aim);si=sin(tilt);co=cos(tilt);F*=Math.hypot(newBack,fxCamera.y-target.y)/Math.hypot(oldBack,original.y-target.y);Object.assign(fxCamera,{sn,cs,si,co,F});$('play').dataset.cameraClearance=clear.fraction.toFixed(3);}
+ if(W.bowl&&!photo){
+   const target={x:k.x,y:targetY+1.35,z:k.z},original={...fxCamera};
+   arenaEye=followArenaEye(target,original,arenaEye,dt);
+   const clear=arenaEye.eye;
+   Object.assign(fxCamera,clear);
+   const oldBack=Math.max(.1,Math.hypot(original.x-target.x,original.z-target.z)),newBack=Math.max(.1,Math.hypot(fxCamera.x-target.x,fxCamera.z-target.z)),aim=Math.atan2(target.x-fxCamera.x,target.z-fxCamera.z),tilt=pitch-(Math.atan2(fxCamera.y-target.y,newBack)-Math.atan2(original.y-target.y,oldBack));
+   sn=sin(aim);cs=cos(aim);si=sin(tilt);co=cos(tilt);
+   F*=Math.min(1,Math.hypot(newBack,fxCamera.y-target.y)/Math.hypot(oldBack,original.y-target.y));
+   Object.assign(fxCamera,{sn,cs,si,co,F});
+   $('play').dataset.cameraClearance=clear.fraction.toFixed(3);
+ }else arenaEye=null;
  gl.uniform3f(u.eye,fxCamera.x,fxCamera.y,fxCamera.z);gl.uniform4f(u.cam,cs,sn,si,co);gl.uniform2f(u.lens,2*F/w,2*F/h);
  setViewBounds(w,h);if(!skyPass)skyPass=createSkyPass(gl);const hasSky=skyPass(fxCamera,w,h,program);if(!hasSky)vista(k,w,h,fxCamera);
  const setting=W.bowl?12:W.id,day=subdued?0:Math.max(0,W.time)*.014,az=setting*2.4+day;

@@ -61,3 +61,32 @@ const frozen=championshipLights(testKart,true,false);
 W.time=44;assert.deepEqual(championshipLights(testKart,true,false),frozen);
 `,ctx);
 console.log('PASS championship clock, gates, geometry, reduced motion and state isolation');
+
+vm.runInContext(`
+{
+ let prev=null;
+ for(const dt of [1/60,1/30,.08]){
+  for(let i=0;i<=20;i++){
+   const target={x:0,y:1.35,z:-20+4*Math.min(i,20-i)};
+   const eye={x:0,y:3,z:target.z-7};
+   prev=followArenaEye(target,eye,prev,dt);
+   assert.equal(prev.eye.z,eye.z,'boom length remains constant in forward and reverse');
+   assert.equal(prev.eye.y,eye.y);
+  }
+ }
+ prev=followArenaEye(columnTarget,columnEye,null,1/60);
+ assert.ok(prev.eye.fraction<1);
+ assert.equal(arenaCameraHit(columnTarget,prev.eye),null);
+ const target={...columnTarget,z:-46},eye={...columnEye,z:-46};
+ for(let i=0;i<90;i++){
+  const next=followArenaEye(target,eye,prev,1/60);
+  assert.equal(arenaCameraHit(target,next.eye),null);
+  assert.ok(Math.abs(Math.hypot(next.eye.x-target.x,next.eye.z-target.z)-7.3)<1e-6);
+  if(i===0)assert.ok(Math.abs(next.turn)+next.lift>0,'smooth recovery');
+  prev=next;
+ }
+ assert.equal(prev.turn,0);
+ assert.equal(prev.lift,0);
+}
+`,ctx);
+console.log('PASS follow camera translation, reversing and pillar recovery');
