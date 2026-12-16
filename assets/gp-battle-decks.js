@@ -41,6 +41,22 @@ const pads=towers.flatMap(t=>[
  {...point(t,0,t.z<0?21:-21,28),dx:0,dz:t.z<0?1:-1,tower:t.id}
 ]);
 const boxes=towers.flatMap(t=>[point(t,0,0,0),point(t,0,0,14),point(t,0,0,28),point(t,10,-7,28)]);
+// The host sends cooldowns by index. Keep the original sixteen slots first.
+// All positions are in deck-local units, scaled exactly once by the public API.
+for(const t of towers){
+ // Each row starts eight units before its own pickup, including the ramp lane.
+ boxes.push(point(t,-22,-20,2*step/48),point(t,-26,-26),point(t,-30,-32));
+ // Underpass exit, first turn after climbing, mid-deck flank and upper ramp approach.
+ boxes.push(point(t,18,22),point(t,31,-18,step),point(t,-14,7,step),point(t,33,21,step));
+ // Outer turning apron and the approach to the north/south jump.
+ boxes.push(point(t,-31,14,2*step),point(t,0,t.z<0?12:-12,2*step));
+}
+// Crossing lanes and the outside circuit stay stocked even during a roof battle.
+boxes.push({x:0,y:0,z:0});
+for(const sign of [-1,1]){
+ for(const d of [26,56,85])boxes.push({x:sign*d,y:0,z:0},{x:0,y:0,z:sign*d});
+ for(const d of [-48,48])boxes.push({x:sign*85,y:0,z:d},{x:d,y:0,z:sign*85});
+}
 const columns=towers.flatMap(t=>[-20,20].flatMap(u=>[-12,12].map(v=>point(t,u,v))));
 // Rails have the same openings in collision and geometry: launch lanes and
 // the ends of the two access ramps remain clear.
@@ -285,7 +301,7 @@ function architecture(){
 }
 const world=p=>({...p,x:p.x*scale,z:p.z*scale}),local=p=>({...p,x:p.x/scale,z:p.z/scale});
 let wideFaces;const simpleFaces=[];
-const api={version:10,scale,towers:towers.map(world),patches:patches.map(p=>({...p,t:world(p.t),x0:p.x0*scale,x1:p.x1*scale,z0:p.z0*scale,z1:p.z1*scale})),pads:pads.map(world),boxes:boxes.map(world),rails:rails.map(r=>({...world(r),w:r.w*scale,l:r.l*scale})),
+const api={version:11,scale,towers:towers.map(world),patches:patches.map(p=>({...p,t:world(p.t),x0:p.x0*scale,x1:p.x1*scale,z0:p.z0*scale,z1:p.z1*scale})),pads:pads.map(world),boxes:boxes.map(world),rails:rails.map(r=>({...world(r),w:r.w*scale,l:r.l*scale})),
  surface:(x,z,ceiling)=>surface(x/scale,z/scale,ceiling),
  raycast:(a,b)=>{const hit=raycast(local(a),local(b));return hit?world(hit):null;},
  update:(k,dt,previous)=>{const p={...local(k),v:k.v/scale};update(p,dt,local(previous));Object.assign(k,p,{x:p.x*scale,z:p.z*scale,v:p.v*scale});return k;},

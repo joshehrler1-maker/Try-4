@@ -2,8 +2,8 @@ const fs=require('node:fs'),vm=require('node:vm'),assert=require('node:assert/st
 const arena=require(process.argv[2]||require('node:path').join(__dirname,'../assets/gp-battle-decks.js'));
 const source=fs.readFileSync(process.argv[3]||require('node:path').join(__dirname,'../assets/gp.js'),'utf8');
 const end=source.indexOf('const $=id=>document.getElementById');assert.ok(end>0);
-for(const GPBattleDecks of [undefined,{version:1}]){
- const cached={GPBattleDecks,assert};vm.createContext(cached);vm.runInContext(source.slice(0,end)+"\nassert.equal(GPBattleDecks.version,10);begin(0,true,1);W.time=0;step(1/60,[]);assert.ok(W.k.every(k=>Number.isFinite(k.battleY)));",cached);
+for(const GPBattleDecks of [undefined,{version:1},{version:10}]){
+ const cached={GPBattleDecks,assert};vm.createContext(cached);vm.runInContext(source.slice(0,end)+"\nassert.equal(GPBattleDecks.version,11);begin(0,true,1);W.time=0;step(1/60,[]);assert.ok(W.k.every(k=>Number.isFinite(k.battleY)));",cached);
 }
 console.log('PASS standalone runtime and stale-module cache recovery');
 const context={GPBattleDecks:arena,console,assert};vm.createContext(context);vm.runInContext(source.slice(0,end),context);
@@ -45,3 +45,37 @@ console.log('PASS real-physics ground-to-lower and lower-to-roof ramp ascents at
 for(let id=0;id<12;id++){begin(id,false,1);W.time=0;for(let n=0;n<120;n++)step(1/60,[]);assert.ok(W.k.every(k=>[k.x,k.z,k.h,k.v].every(Number.isFinite)));}
 console.log('PASS twelve race circuits initialize and simulate without nonfinite poses');
 `,context,{timeout:20000});
+
+vm.runInContext(`
+{
+ begin(0,true,1);
+ assert.equal(boxes.length,73);
+ assert.ok(W.k.every(k=>k.item===-1));
+ const drive=W.k.map(()=>({g:1,s:0,u:false}));
+ for(const k of W.k)k.bot=false;
+ step(8,drive);
+ assert.ok(W.k.every(k=>k.item===-1),'empty through countdown');
+ for(let frame=0;frame<120&&W.k.some(k=>k.item<0);frame++)step(1/60,drive);
+ assert.ok(W.k.every(k=>k.item>=0&&k.item<10),'each row can drive straight to a pickup');
+ assert.equal(W.cool.filter(v=>v>0).length,12);
+ begin(0,true,1);W.time=1;W.k.length=1;
+ const k=W.k[0];k.bot=false;
+ for(const [i,b] of boxes.entries()){
+  assert.ok(Math.abs(GPBattleDecks.surface(b.x,b.z,b.y+.01).y-b.y)<1e-6);
+  Object.assign(k,{x:b.x,z:b.z,battleY:b.y,v:0,item:-1,air:0});
+  step(1/60,[{}]);
+  assert.ok(W.cool[i]>W.time&&k.item>=0,'collectible '+i);
+  k.item=-1;awardBox(k,i);assert.equal(k.item,-1,'respawn delay');
+ }
+ const random=Math.random;
+ try{
+  for(let i=0;i<10;i++){
+    Math.random=()=> (i+.5)/10;
+    W.time+=2;k.item=-1;awardBox(k,0);assert.equal(k.item,i);
+    awardBox(k,1);assert.equal(k.item,i,'held item cannot be overwritten');
+  }
+ }finally{Math.random=random;}
+ begin(0,true,1);assert.ok(W.k.every(k=>k.item===-1)&&W.cool.every(t=>!t));
+}
+`,context);
+console.log('PASS 12 empty starts, lane pickups, all 73 locations, cooldowns, ten draws and restart');

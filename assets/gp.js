@@ -56,7 +56,7 @@ const api={version:1,colors,model,trail,icon};root.GPItemArt=api;
 })(typeof window==='object'?window:globalThis);
 
 }
-if(typeof GPBattleDecks==='undefined'||GPBattleDecks.version!==10){
+if(typeof GPBattleDecks==='undefined'||GPBattleDecks.version!==11){
 (function(root){
 'use strict';
 const scale=1.5,clamp=(v,a,b)=>Math.max(a,Math.min(b,v)),half=24,step=14,bound=92;
@@ -100,6 +100,22 @@ const pads=towers.flatMap(t=>[
  {...point(t,0,t.z<0?21:-21,28),dx:0,dz:t.z<0?1:-1,tower:t.id}
 ]);
 const boxes=towers.flatMap(t=>[point(t,0,0,0),point(t,0,0,14),point(t,0,0,28),point(t,10,-7,28)]);
+// The host sends cooldowns by index. Keep the original sixteen slots first.
+// All positions are in deck-local units, scaled exactly once by the public API.
+for(const t of towers){
+ // Each row starts eight units before its own pickup, including the ramp lane.
+ boxes.push(point(t,-22,-20,2*step/48),point(t,-26,-26),point(t,-30,-32));
+ // Underpass exit, first turn after climbing, mid-deck flank and upper ramp approach.
+ boxes.push(point(t,18,22),point(t,31,-18,step),point(t,-14,7,step),point(t,33,21,step));
+ // Outer turning apron and the approach to the north/south jump.
+ boxes.push(point(t,-31,14,2*step),point(t,0,t.z<0?12:-12,2*step));
+}
+// Crossing lanes and the outside circuit stay stocked even during a roof battle.
+boxes.push({x:0,y:0,z:0});
+for(const sign of [-1,1]){
+ for(const d of [26,56,85])boxes.push({x:sign*d,y:0,z:0},{x:0,y:0,z:sign*d});
+ for(const d of [-48,48])boxes.push({x:sign*85,y:0,z:d},{x:d,y:0,z:sign*85});
+}
 const columns=towers.flatMap(t=>[-20,20].flatMap(u=>[-12,12].map(v=>point(t,u,v))));
 // Rails have the same openings in collision and geometry: launch lanes and
 // the ends of the two access ramps remain clear.
@@ -344,7 +360,7 @@ function architecture(){
 }
 const world=p=>({...p,x:p.x*scale,z:p.z*scale}),local=p=>({...p,x:p.x/scale,z:p.z/scale});
 let wideFaces;const simpleFaces=[];
-const api={version:10,scale,towers:towers.map(world),patches:patches.map(p=>({...p,t:world(p.t),x0:p.x0*scale,x1:p.x1*scale,z0:p.z0*scale,z1:p.z1*scale})),pads:pads.map(world),boxes:boxes.map(world),rails:rails.map(r=>({...world(r),w:r.w*scale,l:r.l*scale})),
+const api={version:11,scale,towers:towers.map(world),patches:patches.map(p=>({...p,t:world(p.t),x0:p.x0*scale,x1:p.x1*scale,z0:p.z0*scale,z1:p.z1*scale})),pads:pads.map(world),boxes:boxes.map(world),rails:rails.map(r=>({...world(r),w:r.w*scale,l:r.l*scale})),
  surface:(x,z,ceiling)=>surface(x/scale,z/scale,ceiling),
  raycast:(a,b)=>{const hit=raycast(local(a),local(b));return hit?world(hit):null;},
  update:(k,dt,previous)=>{const p={...local(k),v:k.v/scale};update(p,dt,local(previous));Object.assign(k,p,{x:p.x*scale,z:p.z*scale,v:p.v*scale});return k;},
@@ -1327,7 +1343,7 @@ function sharedExit(k,c,j,y){
 }
 function awardBox(k,i){
  if(k.item>=0||k.air||W.trial||W.cool[i]>W.time)return;
- k.item=W.bowl?[2,3,3,4,5,6,9][Math.floor(Math.random()*7)]:Math.floor(Math.random()*10);
+ k.item=Math.floor(Math.random()*10);
  emitFX('pickup',k.item,k);W.cool[i]=W.time+1.6;
 }
 function collectBranch(k){
@@ -2562,7 +2578,7 @@ function startSignal(time){
 function begin(id,bowl,difficulty){
  circuit(id,bowl);W={id,bowl,difficulty,time:-(GRID_INTRO+START_COUNT),shots:[],cool:boxes.map(()=>0),done:false,finish:null,round,k:Array.from({length:12},(_,i)=>{
  let q=bowl?i*10:-1-i,p=path[(N+q)%N],t=bowl?GPBattleDecks.towers[i%4]:null,pos=bowl?{x:t.x-(30+Math.floor(i/4)*4)*GPBattleDecks.scale,z:t.z-(20+Math.floor(i/4)*6)*GPBattleDecks.scale,battleY:0,deckTower:i%4,deckRoute:0}:offset(p,gridLane(i)*p.width);
- return {...pos,h:bowl?Math.PI/2:p.h,v:0,slide:0,turn:0,q,score:0,boost:0,shield:0,stun:0,immune:0,charge:0,item:bowl?3:-1,mag:0,slot:i,d:grid[i]?.d??i%8,c:grid[i]?.c??(i*3)%8,bot:!grid[i],end:null,stall:0}})};
+ return {...pos,h:bowl?Math.PI/2:p.h,v:0,slide:0,turn:0,q,score:0,boost:0,shield:0,stun:0,immune:0,charge:0,item:-1,mag:0,slot:i,d:grid[i]?.d??i%8,c:grid[i]?.c??(i*3)%8,bot:!grid[i],end:null,stall:0}})};
 }
 function target(k){let best=null,s=Infinity;for(let a of W.k)if(a!==k&&a.end==null&&(!W.bowl||Math.abs((a.battleY||0)-(k.battleY||0))<3)){let n=dist(k,a)*(W.bowl||Math.abs(wrap(angle(k,a)-k.h))<1.5?1:4);if(n<s){best=a;s=n}}return best}
 function emitFX(kind,item,k,owner=k.slot){let list=W.fx||(W.fx=[]);W.fxId=(W.fxId||0)+1;if(list.length>=32)list.shift();list.push([W.fxId,W.time,kind,item,k.slot,owner])}
@@ -2753,7 +2769,15 @@ function step(dt,inputs){
  else if(dist(k,p)>Math.max(50,dist(p,next)+24)||k.stall>7){Object.assign(k,{x:p.x,z:p.z,h:angle(p,next),v:4,stall:0,air:0,airY:0})}
  markLap(k);if(k.q>=(W.trial?1:3)*N){k.end=W.time;W.finish??=W.time;if(!k.bot)W.playerFinish??=W.time}}
  if(!W.bowl&&!k.air)for(let i of [q,(q+1)%N]){let kind=feature(i);if(kind&&(kind==='gate'?hitsCourseHazard(k,i):dist(k,featurePos(i))<3)){if(kind==='pad')k.boost=Math.max(k.boost,.85);else if(!k.immune&&!k.shield){emitFX("bump",13,k);k.v*=.57;k.immune=1;k.stun=.28}}}
- if(!k.air&&k.item<0&&!W.trial)boxes.forEach((b,i)=>{if(b.branch==null&&dist(k,b)<(k.mag?12:4)&&(!W.bowl||Math.abs((b.y||0)-(k.battleY||0))<2))awardBox(k,i)});
+ if(!k.air&&k.item<0&&!W.trial){
+   const range2=k.mag?144:16;
+   for(let i=0;i<boxes.length;i++){
+     const b=boxes[i],dx=k.x-b.x,dz=k.z-b.z;
+     if(b.branch!=null||dx*dx+dz*dz>=range2||W.cool[i]>W.time)continue;
+     if(W.bowl&&Math.abs((b.y||0)-(k.battleY||0))>=2)continue;
+     awardBox(k,i);break;
+   }
+ }
  }
  const prePush=W.bowl?W.k.map(k=>({x:k.x,z:k.z})):null;
  for(let k of W.k)for(let j=k.slot+1;j<W.k.length;j++){let b=W.k[j],d=dist(k,b);if(k.end==null&&b.end==null&&!k.fall&&!b.fall&&d>0&&d<2.8&&Math.abs(poseRoad(k).y-poseRoad(b).y)<2.5){let v=(2.8-d)*.5/d,x=(k.x-b.x)*v,z=(k.z-b.z)*v;k.x+=x;k.z+=z;b.x-=x;b.z-=z}}
@@ -6243,7 +6267,7 @@ const speed=lim(k.v/MAX,0,1),subdued=calm()||!!photo,intro=subdued?0:lim((-W.tim
    place(model('ghost'+painted+ghostRun.d+'-'+ghostRun.c,()=>kart(ghostRun.d,ghostRun.c,false)),ph.x,ph.y+.05,ph.z,ph.h,ph.pitch,ph.roll);
    gl.disable(gl.BLEND)
  }
- boxes.forEach((a,i)=>{if(W.cool[i]<=W.time)prop(a,W.bowl?(leanArena&&dist(a,k)>37?'distantPrize':'prize'):'box',calm()?0:W.time,(a.y||0)+(calm()?0:.22*sin(W.time*2.1+i)))});W.shots.forEach(s=>prop(s,'pickup-'+s.i,s.h,s.y||0));itemTrails(k,model);itemBursts(k,model);if(W.bowl){stadiumLasers();leagueProjections(model);}if(!W.bowl)for(let i=0;i<N;i++)if(feature(i))prop(featurePos(i),feature(i),path[i].h);
+ boxes.forEach((a,i)=>{if(W.cool[i]<=W.time&&(!W.bowl||dist(a,k)<(leanArena?75:115)))prop(a,W.bowl?(dist(a,k)>(leanArena?37:66)?'distantPrize':'prize'):'box',calm()?0:W.time,(a.y||0)+(calm()?0:.22*sin(W.time*2.1+i)))});W.shots.forEach(s=>prop(s,'pickup-'+s.i,s.h,s.y||0));itemTrails(k,model);itemBursts(k,model);if(W.bowl){stadiumLasers();leagueProjections(model);}if(!W.bowl)for(let i=0;i<N;i++)if(feature(i))prop(featurePos(i),feature(i),path[i].h);
  if(W.bowl&&detail&&!adaptiveLow&&!stadiumVisual.quiet)recordStadiumPlay(canvas);
  if(!sceneValidated){const issue=gl.getError();$('play').dataset.rendererStatus=issue?'fallback-gl-'+issue:'webgl';if(issue)throw Error('Scene graphics error '+issue);sceneValidated=true;}
  return true;
