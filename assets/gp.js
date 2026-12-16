@@ -2678,11 +2678,11 @@ const heroes=new Image();heroes.src='assets/gp-decor/heroes.jpg';const halls=new
 const stadiumAudienceArt=new Image(),stadiumMaterialsArt=new Image(),stadiumTileCache=[];
 let stadiumBoardArt,stadiumBoardFrame=-1;
 function updateStadiumBoard(){
- const frame=Math.floor(W.time),leader=order()[0],quiet=stadiumVisual.quiet;
+ const frame=Math.floor(W.time),quiet=stadiumVisual.quiet;
+ if(stadiumBoardFrame===frame+'/' +quiet)return false;
+ const leader=order()[0];
  const hit=(W.fx||[]).findLast(e=>e[2]==='hit'&&W.time-e[1]>=0&&W.time-e[1]<3);
- const key=[frame,leader?.d,leader?.score,hit?.[0],quiet].join('/');
- if(stadiumBoardFrame===key)return false;
- stadiumBoardFrame=key;
+ stadiumBoardFrame=frame+'/'+quiet;
  const g=stadiumBoard().getContext('2d'),left=Math.ceil(BATTLE_SECONDS-W.time);
  const phase=left<=0?'FINISH':left<=10?String(left):left<=30?'GOLD RUSH':left<=60?'FINAL MINUTE':'';
  const accent=left<=30?'#ffda68':'#7cffe7';
@@ -5735,9 +5735,10 @@ function render(k,w,h){if(dead)return false;try{
    gl.generateMipmap(gl.TEXTURE_2D);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,gl.LINEAR_MIPMAP_LINEAR)
  });gl.activeTexture(gl.TEXTURE0);const haze=cityColors[W.bowl?12:W.id][3];gl.uniform3fv(u.haze,[1,3,5].map(i=>parseInt(haze.slice(i,i+2),16)/255));for(let b of buffers)gl.deleteBuffer(b);buffers=[];stadiumBeamBuffer=null;stadiumMaterialsUploaded=false;models.clear();road=make(build);buildPatches();buildShow();lastPath=path;wheelSpin=[];arenaPitch=[];arenaEye=null;chaseBoost=landed=0;wasFlying=false;camPitch=0;heading=k.h;let id=W.bowl?8:W.id;sky.style.backgroundPosition=(id%3*50)+'% '+Math.floor(id/3)*100/3+'%';$('play').style.background=colors[id];}
  avg+=(dt*1000-avg)*.04;frameCount++;
+ if(W.bowl&&frameCount===5&&avg>25&&!photo){adaptiveLow=true;scale=.68;}
  if(frameCount>18){if(avg>48)adaptiveLow=true;else if(avg<24)adaptiveLow=false;}
  const renderQuality=adaptiveLow||detail===0?'performance':'full';if($('play').dataset.renderQuality!==renderQuality)$('play').dataset.renderQuality=renderQuality;
- if(!photo&&frameCount===6&&avg>25)scale=.72;
+ if(!photo&&frameCount===6&&avg>25)scale=Math.min(scale,.72);
  if(frameCount%24===0&&!photo){
     // Drop resolution quickly under load, restore slowly to avoid oscillation.
     scale=lim(scale+(avg>29?-.14:avg>20?-.06:avg<17.4?.03:0),.56,1);
@@ -6873,7 +6874,7 @@ async function network(join,pool=-1,attempt=0){
      up=null;trace('lost:'+attempts+':'+connected);
      if(!connected){if(++attempts>2)return retry();say('Retrying connection…');setTimeout(connectSeat,600*attempts);return}
      if(++attempts>3)return fail();
-     reclaiming=true;say('Reconnecting…');setTimeout(connectSeat,650*attempts)
+     reclaiming=true;clear();$('msg').textContent='Reconnecting…';say('Reconnecting…');setTimeout(connectSeat,650*attempts)
    }
    // Match the host handshake window: cold scene work can delay channel-open callbacks.
    setTimeout(()=>{if(live()&&up===link&&(!connected||attempts)){lost();link.close()}},connected?12000:6000);
@@ -7170,13 +7171,13 @@ $('gpPause').onclick=()=>pauseRace(true);$('gpResume').onclick=()=>pauseRace(fal
 $('gpRestart').onclick=()=>{pauseRace(false);launch()};$('gpExit').onclick=()=>exit('Event closed');
 document.addEventListener('visibilitychange',()=>{if(document.hidden&&active&&!peer)pauseRace(true)});
 window.addEventListener('keydown',e=>{if(active&&!peer&&!e.repeat&&(e.key==='Escape'||e.code==='KeyP')){e.preventDefault();pauseRace(!paused)}});
-function frame(now){requestAnimationFrame(frame);let elapsed=Math.max(0,(now-prev)/1000),dt=Math.min(.12,elapsed);prev=now;if(!active||paused)return;if(++frameSamples&&now-fpsTime>=1000){measuredFPS=Math.round(frameSamples*1000/(now-fpsTime));frameSamples=0;fpsTime=now}
+function frame(now){requestAnimationFrame(frame);let elapsed=Math.max(0,(now-prev)/1000),dt=Math.min(.12,elapsed);prev=now;if(!active||paused||guest&&reclaiming)return;if(++frameSamples&&now-fpsTime>=1000){measuredFPS=Math.round(frameSamples*1000/(now-fpsTime));frameSamples=0;fpsTime=now}
  if(replay){playFilm(now);return}
  const drive=input();if(!guest){inputs[0]=drive;clients.forEach(i=>{if(now-stamp[i]>600)inputs[i]=null});if(gridFrame){elapsed=dt=0;gridFrame=false}
  // Use host wall time for the stationary intro and lights, even on slow renderers.
  if(W.time<0){const waiting=Math.min(elapsed,-W.time);step(waiting,inputs);dt=Math.min(.12,elapsed-waiting)}
  acc+=dt;while(acc>=1/60){prior={path,k:W.k.map(a=>({x:a.x,z:a.z,h:a.h,q:a.q,railT:a.railT,lane:a.lane,fall:a.fall,battleY:a.battleY}))};step(1/60,inputs);watchLap();queued=0;acc-=1/60}if(W.time>=0&&recordFinish(now))return;if(W.done){finish();return}}
- if(now-lastNet>=(guest?30:48)){lastNet=now;if(guest){if(up?.open&&!reclaiming&&(up.dataChannel?.bufferedAmount||0)<64000){send(up,drive);queued=0}}else if(clients.size)all(wireState(W))}
+ if(now-lastNet>=(guest?30:48)){lastNet=now;if(guest){if(up?.open&&!reclaiming&&(up.dataChannel?.bufferedAmount||0)<64000){send(up,drive);queued=0}}else if(clients.size){const state=wireState(W);clients.forEach((slot,channel)=>{if(grid[slot])send(channel,state)})}}
  if(guest&&!reclaiming&&now-lastSnap>12000&&elapsed<1){exit('Host stopped responding');return}
  let from=guest?old:prior?.path===path?prior:null;if(from){let next=W;W=guest?guestView(now):{...next,k:next.k.map((a,i)=>tweenKart(from.k[i],a,acc*60))};try{draw()}finally{W=next}}else draw()}
 requestAnimationFrame(frame);
