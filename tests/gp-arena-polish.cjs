@@ -45,3 +45,19 @@ for(const [i,p] of ramps.entries()){
 }
 `,ctx);
 console.log('PASS uphill ramp markings and covered bursts');
+
+vm.runInContext(`
+begin(0,true,1);
+assert.deepEqual([239,240,270,290,299.7,300].map(championshipPhase),['','FINAL MINUTE','GOLD RUSH','10','1','FINISH']);
+const testKart=W.k[0];
+Object.assign(testKart,{x:-52,z:-72,h:Math.PI/2,battleY:28});
+W.time=34;
+const before=JSON.stringify(W),fullShow=championshipLights(testKart,false,false),smallShow=championshipLights(testKart,false,true);
+assert.ok(fullShow.length>smallShow.length);
+assert.ok(fullShow.some(f=>f.points.some(p=>p.y>37)),'aerial gates');
+for(const f of fullShow)assert.ok(f.points.length===4&&f.points.every(p=>[p.x,p.y,p.z].every(Number.isFinite)));
+assert.equal(JSON.stringify(W),before,'presentation does not mutate simulation');
+const frozen=championshipLights(testKart,true,false);
+W.time=44;assert.deepEqual(championshipLights(testKart,true,false),frozen);
+`,ctx);
+console.log('PASS championship clock, gates, geometry, reduced motion and state isolation');

@@ -54,8 +54,12 @@ assert.ok(boardStart>0&&boardEnd>boardStart&&boardEnd<runtime.indexOf('const rac
 let text=[];const boardContext={stadiumBoardFrame:-1,stadiumVisual:{quiet:true},W:{time:4},stadiumBoard:()=>({getContext:()=>({fillRect(){},fillText:s=>text.push(s)})}),order:()=>[{d:0,score:3}],names:['Whisker'],GPStadium:show};
 function boardHelper(name){const start=runtime.indexOf('function '+name+'('),brace=runtime.indexOf('{',start);let end=brace+1,depth=1;while(depth){const c=runtime[end++];if(c==='{')depth++;if(c==='}')depth--;}return runtime.slice(start,end);}
 boardContext.BATTLE_SECONDS=300;vm.createContext(boardContext);vm.runInContext(boardHelper('battleClock')+'\n'+boardHelper('arenaPulse')+'\n'+runtime.slice(boardStart,boardEnd),boardContext);
-assert.equal(vm.runInContext('updateStadiumBoard()',boardContext),true);assert.ok(text[0].includes('3 HITS'));assert.equal(vm.runInContext('updateStadiumBoard()',boardContext),false);
-boardContext.W.time=6;assert.equal(vm.runInContext('updateStadiumBoard()',boardContext),true);assert.ok(text.at(-1).includes('4:54'));
+assert.equal(vm.runInContext('updateStadiumBoard()',boardContext),true);assert.ok(text.some(s=>s.includes('3 HITS')));assert.equal(vm.runInContext('updateStadiumBoard()',boardContext),false);
+boardContext.W.time=6;assert.equal(vm.runInContext('updateStadiumBoard()',boardContext),true);assert.ok(text.some(s=>s.includes('4:54')));
+boardContext.W.time=295;text.length=0;vm.runInContext('updateStadiumBoard()',boardContext);
+assert.ok(text.includes('5')&&text.some(s=>s.includes('0:05')),'motion reduction retains the final countdown and score');
+boardContext.stadiumVisual.quiet=false;boardContext.W.time=120;boardContext.W.k=[{d:0},{d:1}];boardContext.names.push('Luna');boardContext.W.fx=[[1,119,'hit',2,1,0]];text.length=0;
+vm.runInContext('updateStadiumBoard()',boardContext);assert.ok(text.includes('Whisker tags Luna'));
 console.log('PASS shared scoreboard works outside WebGL and keeps reduced-motion scores live');
 
 // A uniform shared by both stages must use the same explicit precision in WebGL 1.
