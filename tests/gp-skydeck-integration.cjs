@@ -2,8 +2,8 @@ const fs=require('node:fs'),vm=require('node:vm'),assert=require('node:assert/st
 const arena=require(process.argv[2]||require('node:path').join(__dirname,'../assets/gp-battle-decks.js'));
 const source=fs.readFileSync(process.argv[3]||require('node:path').join(__dirname,'../assets/gp.js'),'utf8');
 const end=source.indexOf('const $=id=>document.getElementById');assert.ok(end>0);
-for(const GPBattleDecks of [undefined,{version:1},{version:10}]){
- const cached={GPBattleDecks,assert};vm.createContext(cached);vm.runInContext(source.slice(0,end)+"\nassert.equal(GPBattleDecks.version,11);begin(0,true,1);W.time=0;step(1/60,[]);assert.ok(W.k.every(k=>Number.isFinite(k.battleY)));",cached);
+for(const GPBattleDecks of [undefined,{version:1},{version:10},{version:11}]){
+ const cached={GPBattleDecks,assert};vm.createContext(cached);vm.runInContext(source.slice(0,end)+"\nassert.equal(GPBattleDecks.version,12);begin(0,true,1);W.time=0;step(1/60,[]);assert.ok(W.k.every(k=>Number.isFinite(k.battleY)));",cached);
 }
 console.log('PASS standalone runtime and stale-module cache recovery');
 const context={GPBattleDecks:arena,console,assert};vm.createContext(context);vm.runInContext(source.slice(0,end),context);
@@ -51,6 +51,16 @@ vm.runInContext(`
  begin(0,true,1);
  assert.equal(boxes.length,73);
  assert.ok(W.k.every(k=>k.item===-1));
+ const distances=[];
+ for(const a of W.k){
+   const separation=W.k.filter(b=>a!==b).map(b=>dist(a,b));
+   distances.push(Math.min(...separation));
+   assert.equal(separation.filter(d=>Math.abs(d-87)<1e-6).length,2);
+   assert.ok(Math.max(Math.abs(a.x),Math.abs(a.z))+7.3<=GPBattleDecks.bound);
+   assert.ok(Math.abs(wrap(a.h-angle(a,{x:0,z:0})))<1e-6);
+   assert.ok(Math.abs(Math.min(...boxes.filter(b=>b.y===0).map(b=>dist(a,b)))-12)<1e-6);
+ }
+ assert.ok(distances.every(d=>Math.abs(d-87)<1e-6));
  const drive=W.k.map(()=>({g:1,s:0,u:false}));
  for(const k of W.k)k.bot=false;
  step(8,drive);

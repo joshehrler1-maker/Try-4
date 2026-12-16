@@ -56,7 +56,7 @@ const api={version:1,colors,model,trail,icon};root.GPItemArt=api;
 })(typeof window==='object'?window:globalThis);
 
 }
-if(typeof GPBattleDecks==='undefined'||GPBattleDecks.version!==11){
+if(typeof GPBattleDecks==='undefined'||GPBattleDecks.version!==12){
 (function(root){
 'use strict';
 const scale=1.5,clamp=(v,a,b)=>Math.max(a,Math.min(b,v)),half=24,step=14,bound=92;
@@ -103,8 +103,8 @@ const boxes=towers.flatMap(t=>[point(t,0,0,0),point(t,0,0,14),point(t,0,0,28),po
 // The host sends cooldowns by index. Keep the original sixteen slots first.
 // All positions are in deck-local units, scaled exactly once by the public API.
 for(const t of towers){
- // Each row starts eight units before its own pickup, including the ramp lane.
- boxes.push(point(t,-22,-20,2*step/48),point(t,-26,-26),point(t,-30,-32));
+ // Ramp entrance and underpass.
+ boxes.push(point(t,-22,-20,2*step/48),point(t,-10,12));
  // Underpass exit, first turn after climbing, mid-deck flank and upper ramp approach.
  boxes.push(point(t,18,22),point(t,31,-18,step),point(t,-14,7,step),point(t,33,21,step));
  // Outer turning apron and the approach to the north/south jump.
@@ -114,8 +114,17 @@ for(const t of towers){
 boxes.push({x:0,y:0,z:0});
 for(const sign of [-1,1]){
  for(const d of [26,56,85])boxes.push({x:sign*d,y:0,z:0},{x:0,y:0,z:sign*d});
- for(const d of [-48,48])boxes.push({x:sign*85,y:0,z:d},{x:d,y:0,z:sign*85});
 }
+// Four corners plus two trisection points per side. Reserve five units for the chase camera.
+// Seat opposite pairs first so a smaller human group also starts spread out.
+const edge=bound-5;
+const starts=[0,6,3,9,1,7,4,10,2,8,5,11].map(index=>{
+ const dir=Math.floor(index/3),along=edge*(2*(index%3)/3-1);
+ const [x,z]=[[along,-edge],[edge,along],[-along,edge],[-edge,-along]][dir];
+ const h=Math.atan2(-x,-z),deckTower=z<0?(x<0?0:1):(x<0?3:2);
+ return {x,z,h,deckTower,battleY:0,deckRoute:0};
+});
+for(const p of starts)boxes.push(point(p,8*Math.sin(p.h),8*Math.cos(p.h)));
 const columns=towers.flatMap(t=>[-20,20].flatMap(u=>[-12,12].map(v=>point(t,u,v))));
 // Rails have the same openings in collision and geometry: launch lanes and
 // the ends of the two access ramps remain clear.
@@ -191,10 +200,11 @@ function routeGoal(k,foe,time=0){
  if(current.tower>=0)k.deckTower=current.tower;
  if(!Number.isInteger(k.deckTower))k.deckTower=k.slot%4;
  const t=towers[k.deckTower],route=k.deckRoute||0;
- if(k.battleY<1&&!current.ramp&&route>1)k.deckRoute=0;
+ // Reacquire the ramp entrance after a ground-level miss. Leave room to turn onto it.
+ if(k.battleY<1&&!current.ramp&&(route>1||route===1&&k.x>t.x-21))k.deckRoute=0;
  if(k.battleY>27.4&&route<5)k.deckRoute=5;
  if(k.battleY>13&&k.battleY<15&&!current.ramp&&route>4)k.deckRoute=2;
- const r=k.deckRoute||0,waypoints=[[-25,-20],[22,-20],[33,5],[33,23],[-22,24],[0,0]];
+ const r=k.deckRoute||0,waypoints=[[-30,-20],[22,-20],[33,5],[33,23],[-22,24],[0,0]];
  if(r<6){const [u,v]=waypoints[r],p=point(t,u,v);if(Math.hypot(k.x-p.x,k.z-p.z)<(r===3?1.6:4)&&(r!==1||k.battleY>13.2)&&(r!==4||k.battleY>27.2))k.deckRoute=r+1;return p;}
  if((time+k.slot*1.3)%14<5&&foe&&Math.abs((foe.battleY||0)-k.battleY)<2&&Math.hypot(foe.x-k.x,foe.z-k.z)<23)return foe;
  // Drive straight through the pad, not toward its lip and then brake/turn.
@@ -360,7 +370,7 @@ function architecture(){
 }
 const world=p=>({...p,x:p.x*scale,z:p.z*scale}),local=p=>({...p,x:p.x/scale,z:p.z/scale});
 let wideFaces;const simpleFaces=[];
-const api={version:11,scale,towers:towers.map(world),patches:patches.map(p=>({...p,t:world(p.t),x0:p.x0*scale,x1:p.x1*scale,z0:p.z0*scale,z1:p.z1*scale})),pads:pads.map(world),boxes:boxes.map(world),rails:rails.map(r=>({...world(r),w:r.w*scale,l:r.l*scale})),
+const api={version:12,starts:starts.map(world),scale,towers:towers.map(world),patches:patches.map(p=>({...p,t:world(p.t),x0:p.x0*scale,x1:p.x1*scale,z0:p.z0*scale,z1:p.z1*scale})),pads:pads.map(world),boxes:boxes.map(world),rails:rails.map(r=>({...world(r),w:r.w*scale,l:r.l*scale})),
  surface:(x,z,ceiling)=>surface(x/scale,z/scale,ceiling),
  raycast:(a,b)=>{const hit=raycast(local(a),local(b));return hit?world(hit):null;},
  update:(k,dt,previous)=>{const p={...local(k),v:k.v/scale};update(p,dt,local(previous));Object.assign(k,p,{x:p.x*scale,z:p.z*scale,v:p.v*scale});return k;},
@@ -1397,7 +1407,8 @@ function steerKart(k,a,dt,drift){
  const fast=W.bowl?0:lim((speed-45)/58,0,1);
  const yaw=t.yaw+(t.fast-t.yaw)*fast;
  const steer=drift?k.driftSide*(.72+.48*k.turn*k.driftSide)*t.rotate:k.turn;
- k.h+=(k.air?.63:1)*steer*yaw*lim(k.v/(9*(W.bowl&&k.bot?GPBattleDecks.scale:1)),-1,1)*dt;
+ const turningSpeed=W.bowl&&k.bot&&k.battleY<1&&!k.air?3:9;
+ k.h+=(k.air?.63:1)*steer*yaw*lim(k.v/(turningSpeed*(W.bowl&&k.bot?GPBattleDecks.scale:1)),-1,1)*dt;
  const load=lim(speed/(W.bowl?40:MAX),0,1)*Math.abs(k.turn);
  const slip=drift?-t.drift*k.driftSide:-.06*k.turn*(1+load*.36)/t.grip;
  const recovery=drift?4.6*t.grip:9*t.grip;
@@ -2368,6 +2379,10 @@ function stadiumThreat(k,world){
  return best;
 }
 function chaseGoal(k){
+ if(W.time<1.6&&k.item<0&&!k.air){
+   const p=GPBattleDecks.starts[k.slot];
+   if(dist(k,p)<12)return {x:p.x+24*sin(p.h),z:p.z+24*cos(p.h)};
+ }
  const foe=target(k);
  // Keep bridge approaches straight. Choose the linked roof nearest the quarry at the junction.
  if(k.deckRoute>=6&&!k.air&&k.battleY>27){
@@ -2577,8 +2592,8 @@ function startSignal(time){
 }
 function begin(id,bowl,difficulty){
  circuit(id,bowl);W={id,bowl,difficulty,time:-(GRID_INTRO+START_COUNT),shots:[],cool:boxes.map(()=>0),done:false,finish:null,round,k:Array.from({length:12},(_,i)=>{
- let q=bowl?i*10:-1-i,p=path[(N+q)%N],t=bowl?GPBattleDecks.towers[i%4]:null,pos=bowl?{x:t.x-(30+Math.floor(i/4)*4)*GPBattleDecks.scale,z:t.z-(20+Math.floor(i/4)*6)*GPBattleDecks.scale,battleY:0,deckTower:i%4,deckRoute:0}:offset(p,gridLane(i)*p.width);
- return {...pos,h:bowl?Math.PI/2:p.h,v:0,slide:0,turn:0,q,score:0,boost:0,shield:0,stun:0,immune:0,charge:0,item:-1,mag:0,slot:i,d:grid[i]?.d??i%8,c:grid[i]?.c??(i*3)%8,bot:!grid[i],end:null,stall:0}})};
+ let q=bowl?i*10:-1-i,p=path[(N+q)%N],pos=bowl?GPBattleDecks.starts[i]:offset(p,gridLane(i)*p.width);
+ return {...pos,h:bowl?pos.h:p.h,v:0,slide:0,turn:0,q,score:0,boost:0,shield:0,stun:0,immune:0,charge:0,item:-1,mag:0,slot:i,d:grid[i]?.d??i%8,c:grid[i]?.c??(i*3)%8,bot:!grid[i],end:null,stall:0}})};
 }
 function target(k){let best=null,s=Infinity;for(let a of W.k)if(a!==k&&a.end==null&&(!W.bowl||Math.abs((a.battleY||0)-(k.battleY||0))<3)){let n=dist(k,a)*(W.bowl||Math.abs(wrap(angle(k,a)-k.h))<1.5?1:4);if(n<s){best=a;s=n}}return best}
 function emitFX(kind,item,k,owner=k.slot){let list=W.fx||(W.fx=[]);W.fxId=(W.fxId||0)+1;if(list.length>=32)list.shift();list.push([W.fxId,W.time,kind,item,k.slot,owner])}
@@ -2715,7 +2730,7 @@ function step(dt,inputs){
  let q=trackIndex(k.q),p=path[q],next=path[(q+1)%N],a=inputs[k.slot]||{},top=W.bowl?(37+k.c*.65)*(k.bot?GPBattleDecks.scale:1):cruise(k.c);
  if(k.bot){let goal=W.bowl?chaseGoal(k):offset(path[(q+3)%N],(k.slot%3-1)*2);
  const plan=W.bowl?null:tactics(k,q,goal);if(plan)goal=plan.goal;
- let err=wrap(angle(k,goal||next)-k.h);a={s:lim(err*2.8,-1,1),u:plan?plan.use:arenaBotUse(k,target(k))};top*=[.69,.85,1][W.difficulty]*(1-.17*Math.min(1,Math.abs(err)));if(W.bowl&&!k.air)top=Math.min(top,(Math.abs(err)>.65?6:Math.max(6,Math.min(19,dist(k,goal)/GPBattleDecks.scale*1.3)))*GPBattleDecks.scale)}
+ let err=wrap(angle(k,goal||next)-k.h);a={s:lim(err*2.8,-1,1),u:plan?plan.use:arenaBotUse(k,target(k))};top*=[.69,.85,1][W.difficulty]*(1-.17*Math.min(1,Math.abs(err)));if(W.bowl&&!k.air)top=Math.min(top,(Math.abs(err)>.65?(k.battleY<1?4:6):Math.max(6,Math.min(19,dist(k,goal)/GPBattleDecks.scale*1.3)))*GPBattleDecks.scale)}
  if(k.bot&&W.bowl&&!k.air){
    k.botStuck=k.battleBlocked&&Math.abs(k.v)<3?(k.botStuck||0)+dt:0;
    if(k.botStuck>.6&&W.time>=(k.botEscapeUntil||0)){k.botEscapeUntil=W.time+2;k.botEscapeHeading=Math.atan2(k.battleNormalX||0,k.battleNormalZ||0);k.botStuck=0;k.navGoal=null;}
