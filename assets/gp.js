@@ -6184,8 +6184,67 @@ function leagueProjections(model){
  }
  gl.depthMask(true);gl.disable(gl.BLEND);
 }
+// Suspended laser canopy and perimeter equalizers. All cues use match time
+// so muted play keeps its choreography and reconnecting audio only adds energy.
+function skydeckFestival(add,visual,low){
+ if(visual.quiet)return;
+ const t=visual.crowdTime,L=visual.levels,live=L.active;
+ const bass=live?L.bass:.32+.18*cos(t*TAU*2),mid=live?L.mid:.34+.2*sin(t*3);
+ const high=live?L.treble:.28+.16*cos(t*5);
+ const finale=lim((t-(BATTLE_SECONDS-32))/8,0,1);
+ const cyan=[.09,.88,1],pink=[1,.12,.57],violet=[.48,.22,1],amber=[1,.63,.13];
+ const mix=(a,b,f)=>a.map((v,i)=>v+(b[i]-v)*f);
+ const phase=t*.72,twist=sin(t*.31),spread=.5-.5*cos(t*.39);
+ const point=(a,r,y)=>({x:r*cos(a),z:r*sin(a),y});
+ const indices=[0,1,2,0,2,3];
+ function ribbon(a,b,x,y,z,c,kind){
+  const q=[a,a,b,b].map((p,i)=>{
+   const d=i===0||i===3?-1:1;
+   return {x:p.x+d*x,y:p.y+d*y,z:p.z+d*z};
+  });
+  for(const i of indices)add(q[i],c,i===0||i===3?-1:1,i<2?0:1,kind);
+ }
+ for(const [i,p] of GPStadium.rigs.entries()){
+  const side=p.side,s=side*TAU/4,dx=cos(s),dz=sin(s);
+  const hue=mix(side%2?pink:cyan,violet,.42+.38*sin(t*.61+i*1.65));
+  const color=mix(hue,amber,finale*(i%2?1:.16));
+  const n=low?1:5;
+  for(let j=0;j<n;j++){
+   const u=low?0:j-2;
+   const angle=s+Math.PI/2+twist*1.16+u*(.085+.23*spread)+.24*sin(phase+i);
+   const dest=point(angle,24+16*spread+6*bass,52+9*sin(phase+i*2+u*.72)+u*1.6);
+   const intensity=.49+bass*.48+high*.22;
+   ribbon(p,dest,0,.22+high*.18,0,color.map(v=>v*intensity),-13);
+   if(!low)ribbon(p,dest,0,1.68+mid,0,color.map(v=>v*.53),-14);
+  }
+  if(low||i%3!==1)continue;
+  // Moving spectrum on each grandstand fascia.
+  for(let j=-15;j<=15;j++){
+   const band=Math.abs(j)/15,energy=band<.34?bass:band<.7?mid:high;
+   const height=1+(.55+.45*cos(j*.71-phase*3))*(2.5+energy*6);
+   const x=p.x+dx*j*8,z=p.z+dz*j*8;
+   const tint=mix(color,side%2?cyan:pink,.5+.5*sin(j*.28-phase));
+   ribbon({x,y:43,z},{x,y:43+height,z},dx*2.85,0,dz*2.85,tint,-14);
+   ribbon({x,y:42.9,z},{x,y:43.45,z},dx*3.1,0,dz*3.1,tint,-13);
+  }
+ }
+ if(low)return;
+ // Two counter-rotating waves braid around the open center of the roof.
+ for(const dir of [-1,1]){
+  const node=a=>point(a,35+5*cos(4*a+dir*phase)+3*bass,54+6*sin(3*a+dir*phase));
+  let a=node(0);
+  for(let j=1;j<=72;j++){
+   const theta=j*TAU/72,b=node(theta);
+   const c=mix(dir>0?cyan:pink,dir>0?violet:amber,.5+.5*cos(theta*4-dir*phase*2));
+   ribbon(a,b,0,.52+mid*.48,0,c,-13);
+   ribbon(a,b,cos(theta)*.74,0,sin(theta)*.74,c,-13);
+   a=b;
+  }
+ }
+}
 function stadiumLasers(){
  const data=[],add=(p,c,u,v,kind)=>data.push(p.x,p.y,p.z,...c,u,v,kind);
+ skydeckFestival(add,stadiumVisual,adaptiveLow||!detail);
  for(const f of [...GPBattleDecks.presentation(stadiumVisual.crowdTime,stadiumVisual.quiet),...arenaRampMarks(stadiumVisual.crowdTime,stadiumVisual.quiet),...championshipLights(W.k[me],stadiumVisual.quiet,adaptiveLow||!detail)]){
    const c=[1,3,5].map(i=>parseInt(f.color.slice(i,i+2),16)/255*.78);for(const j of [0,1,2,0,2,3])add(f.points[j],c,f.spot?(j===0||j===3?-1:1):f.pool&&j===1?1:0,f.spot?(j>1?1:0):f.pool&&j===2?1:0,f.spot?-14:-13);
  }
