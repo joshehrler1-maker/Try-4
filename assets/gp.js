@@ -2300,12 +2300,20 @@ function offset(p,d){return {x:p.x+cos(p.h)*d,z:p.z-sin(p.h)*d}}
 
 // Arena presentation and decisions share world geometry with collision.
 let arenaCameraBoxes;
-function arenaCamera(target,eye){
+function arenaCameraHit(target,eye){
  if(!arenaCameraBoxes){arenaCameraBoxes=GPBattleDecks.rails.map(r=>({lo:[r.x-r.w-.25,r.y-.2,r.z-r.l-.25],hi:[r.x+r.w+.25,r.y+2.1,r.z+r.l+.25]}));for(const t of GPBattleDecks.towers)for(const x of [-30,30])for(const z of [-18,18])arenaCameraBoxes.push({lo:[t.x+x-1.55,-1,t.z+z-1.55],hi:[t.x+x+1.55,27,t.z+z+1.55]});}
- let hit=GPBattleDecks.raycast(target,eye);for(const box of arenaCameraBoxes){let near=0,far=1;for(const [i,key] of ['x','y','z'].entries()){const delta=eye[key]-target[key];if(Math.abs(delta)<1e-8){if(target[key]<box.lo[i]||target[key]>box.hi[i]){far=-1;break;}continue;}let a=(box.lo[i]-target[key])/delta,b=(box.hi[i]-target[key])/delta;if(a>b)[a,b]=[b,a];near=Math.max(near,a);far=Math.min(far,b);}if(near>.001&&near<=far&&near<=1&&(!hit||near<hit.t))hit={t:near};}
- const length=Math.hypot(eye.x-target.x,eye.y-target.y,eye.z-target.z);
- const fraction=hit?Math.max(.02,hit.t-.7/Math.max(1,length)):1;
- return {fraction,x:target.x+(eye.x-target.x)*fraction,y:target.y+(eye.y-target.y)*fraction,z:target.z+(eye.z-target.z)*fraction};
+ let hit=GPBattleDecks.raycast(target,eye);for(const box of arenaCameraBoxes){let near=0,far=1;for(const [i,key] of ['x','y','z'].entries()){const delta=eye[key]-target[key];if(Math.abs(delta)<1e-8){if(target[key]<box.lo[i]||target[key]>box.hi[i]){far=-1;break;}continue;}let a=(box.lo[i]-target[key])/delta,b=(box.hi[i]-target[key])/delta;if(a>b)[a,b]=[b,a];near=Math.max(near,a);far=Math.min(far,b);}if(near>.001&&near<=far&&near<=1&&(!hit||near<hit.t))hit={t:near};}return hit;
+}
+function arenaCamera(target,eye,allowLift=true){
+ const hit=arenaCameraHit(target,eye);if(!hit)return {...eye,fraction:1};
+ const dx=eye.x-target.x,dz=eye.z-target.z,length=Math.hypot(dx,eye.y-target.y,dz),fraction=Math.max(.02,hit.t-.7/Math.max(1,length));let best=null,cost=Infinity;
+ for(const lift of allowLift?[0,1.5,3,5]:[0])for(const turn of [0,.4,-.4,.7,-.7,1,-1,1.35,-1.35]){
+   if(!lift&&!turn)continue;const candidate={x:target.x+dx*Math.cos(turn)-dz*Math.sin(turn),y:eye.y+lift,z:target.z+dx*Math.sin(turn)+dz*Math.cos(turn)},score=Math.abs(turn)*4+lift*.3;
+   if(score<cost&&!arenaCameraHit(target,candidate)){best=candidate;cost=score;}
+ }
+ if(best)return {...best,fraction};
+ const above={x:target.x+dx*.08,y:target.y+4.5,z:target.z+dz*.08};if(allowLift&&!arenaCameraHit(target,above))return {...above,fraction};
+ return {fraction,x:target.x+dx*fraction,y:target.y+(eye.y-target.y)*fraction,z:target.z+dz*fraction};
 }
 function arenaRampMarks(time,quiet){
  const out=[];for(const p of GPBattleDecks.patches){if(!p.ramp)continue;for(let i=0;i<3;i++){
@@ -2326,7 +2334,7 @@ function arenaBotUse(k,foe){
  if(k.item===6||k.item===9)return d<(k.item===6?16:27);
  if(k.item===4)return d<24&&err>2;
  if(d>58||err>(k.item===3?1.2:.4))return false;
- return arenaCamera({x:k.x,y:(k.battleY||0)+.8,z:k.z},{x:foe.x,y:(foe.battleY||0)+.8,z:foe.z}).fraction===1;
+ return !arenaCameraHit({x:k.x,y:(k.battleY||0)+.8,z:k.z},{x:foe.x,y:(foe.battleY||0)+.8,z:foe.z});
 }
 function arenaChunks(vertices){
  const groups=new Map();for(let i=0;i<vertices.length;i+=27){const x=(vertices[i]+vertices[i+9]+vertices[i+18])/3,z=(vertices[i+2]+vertices[i+11]+vertices[i+20])/3,key=Math.floor(x/48)+','+Math.floor(z/48);if(!groups.has(key))groups.set(key,[]);groups.get(key).push(...vertices.slice(i,i+27));}
@@ -5116,7 +5124,7 @@ function animateKart(a,dt,y,h,pitch,roll,yaw){
  const profile=handling[a.c];
  gl.uniform2f(u.bodyTilt,sw*(a.lean||0)*Math.max(0,profile.roll),sw*(a.dive||0)*profile.pitch);
 }
-let wheelSpin=[],arenaPitch=[],chaseBoost=0,landed=0,wasFlying=false,arenaCameraLength=1;
+let wheelSpin=[],arenaPitch=[],chaseBoost=0,landed=0,wasFlying=false,arenaEye=null;
 let titanMap=null,titanSource=null;
 // UV landmarks on the original sheets, from shoulder to elbow to grip.
 // The manta and drone emit from the vortex and reactor in their artwork.
@@ -5522,7 +5530,7 @@ function render(k,w,h){if(dead)return false;try{
    gl.activeTexture(gl.TEXTURE5+i);gl.bindTexture(gl.TEXTURE_2D,texture);
    gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,gl.RGBA,gl.UNSIGNED_BYTE,i===2?terrainTile(W.id):floorTile(W.id,!!i));gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_S,gl.REPEAT);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_T,gl.REPEAT);
    gl.generateMipmap(gl.TEXTURE_2D);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,gl.LINEAR_MIPMAP_LINEAR)
- });gl.activeTexture(gl.TEXTURE0);const haze=cityColors[W.bowl?12:W.id][3];gl.uniform3fv(u.haze,[1,3,5].map(i=>parseInt(haze.slice(i,i+2),16)/255));for(let b of buffers)gl.deleteBuffer(b);buffers=[];stadiumBeamBuffer=null;stadiumMaterialsUploaded=false;models.clear();road=make(build);buildPatches();buildShow();lastPath=path;wheelSpin=[];arenaPitch=[];arenaCameraLength=1;chaseBoost=landed=0;wasFlying=false;camPitch=0;heading=k.h;let id=W.bowl?8:W.id;sky.style.backgroundPosition=(id%3*50)+'% '+Math.floor(id/3)*100/3+'%';$('play').style.background=colors[id];}
+ });gl.activeTexture(gl.TEXTURE0);const haze=cityColors[W.bowl?12:W.id][3];gl.uniform3fv(u.haze,[1,3,5].map(i=>parseInt(haze.slice(i,i+2),16)/255));for(let b of buffers)gl.deleteBuffer(b);buffers=[];stadiumBeamBuffer=null;stadiumMaterialsUploaded=false;models.clear();road=make(build);buildPatches();buildShow();lastPath=path;wheelSpin=[];arenaPitch=[];arenaEye=null;chaseBoost=landed=0;wasFlying=false;camPitch=0;heading=k.h;let id=W.bowl?8:W.id;sky.style.backgroundPosition=(id%3*50)+'% '+Math.floor(id/3)*100/3+'%';$('play').style.background=colors[id];}
  avg+=(dt*1000-avg)*.04;frameCount++;
  if(frameCount>18){if(avg>48)adaptiveLow=true;else if(avg<24)adaptiveLow=false;}
  const renderQuality=adaptiveLow||detail===0?'performance':'full';if($('play').dataset.renderQuality!==renderQuality)$('play').dataset.renderQuality=renderQuality;
@@ -5563,7 +5571,7 @@ const speed=lim(k.v/MAX,0,1),subdued=calm()||!!photo,intro=subdued?0:lim((-W.tim
  camPitch+=wrap(desired-camPitch)*(1-Math.exp(-dt*(segment(k).a.type==="loop"?29:11)));let pitch=wrap(photo?-.09:camPitch*(1-travel)-travel*.78),co=cos(pitch),si=sin(pitch),roll=bankOf(k),side=-high*sin(roll);high*=cos(roll);let behind=back*co+high*si;gl.uniform2f(u.horizon,cos(roll),sin(roll));
  const targetY=height(k.x,k.z)+own.y+(photo?hopHeight(k):0);
  fxCamera={x:k.x-sn*behind+cs*side,y:targetY+high*co-back*si,z:k.z-cs*behind-sn*side,sn,cs,si,co,F,roll};
- if(W.bowl&&!photo){const target={x:k.x,y:targetY+1.35,z:k.z},clear=arenaCamera(target,fxCamera);arenaCameraLength=Math.min(clear.fraction,arenaCameraLength+(1-arenaCameraLength)*(1-Math.exp(-dt*4)));for(const axis of ['x','y','z'])fxCamera[axis]=target[axis]+(fxCamera[axis]-target[axis])*arenaCameraLength;F*=arenaCameraLength;fxCamera.F=F;$('play').dataset.cameraClearance=arenaCameraLength.toFixed(3);}
+ if(W.bowl&&!photo){const target={x:k.x,y:targetY+1.35,z:k.z},original={...fxCamera},clear=arenaCamera(target,original),blend=arenaEye?Object.fromEntries(['x','y','z'].map(axis=>[axis,arenaEye[axis]+(clear[axis]-arenaEye[axis])*(1-Math.exp(-dt*9))])):clear;arenaEye=arenaCameraHit(target,blend)?clear:blend;Object.assign(fxCamera,arenaEye);const oldBack=Math.max(.1,Math.hypot(original.x-target.x,original.z-target.z)),newBack=Math.max(.1,Math.hypot(fxCamera.x-target.x,fxCamera.z-target.z)),aim=Math.atan2(target.x-fxCamera.x,target.z-fxCamera.z),tilt=pitch-(Math.atan2(fxCamera.y-target.y,newBack)-Math.atan2(original.y-target.y,oldBack));sn=sin(aim);cs=cos(aim);si=sin(tilt);co=cos(tilt);F*=Math.hypot(newBack,fxCamera.y-target.y)/Math.hypot(oldBack,original.y-target.y);Object.assign(fxCamera,{sn,cs,si,co,F});$('play').dataset.cameraClearance=clear.fraction.toFixed(3);}
  gl.uniform3f(u.eye,fxCamera.x,fxCamera.y,fxCamera.z);gl.uniform4f(u.cam,cs,sn,si,co);gl.uniform2f(u.lens,2*F/w,2*F/h);
  setViewBounds(w,h);if(!skyPass)skyPass=createSkyPass(gl);const hasSky=skyPass(fxCamera,w,h,program);if(!hasSky)vista(k,w,h,fxCamera);
  const setting=W.bowl?12:W.id,day=subdued?0:Math.max(0,W.time)*.014,az=setting*2.4+day;
@@ -6270,7 +6278,7 @@ function draw(){
  let w=cv.clientWidth,h=cv.clientHeight;if(cv.width!==w||cv.height!==h){cv.width=w;cv.height=h}
  let k=W.k[me],id=W.bowl?8:W.id,theme=colors[id],F=Math.min(w*.86,h*.91),H=h*.42,head=k.h+k.slide*.52,cs=cos(head),sn=sin(head),back=9,high=(h*.77-H)*back/F;
  let district=districts[W.bowl?12:W.id][W.bowl?Math.floor((Math.atan2(k.z,k.x)+TAU)%TAU/TAU*5):Math.floor(Math.max(0,k.q)%N/(N/5))];if(!W.bowl){let here=segment(k).a,upcoming=Array.from({length:10},(_,j)=>path[trackIndex(k.q+j)]).find(a=>a.type);let branch=shortcuts.find(c=>(c.start-k.q%N+N)%N<=3);const current=k.cutT==null?null:shortcuts[k.cutIndex];district=current?(k.cutT>=current.merge.lo?'Merge ahead · '+current.name:current.name):branch?shortcuts.filter(c=>c.start===branch.start).map(c=>(c.side<0?'← ':'→ ')+c.name).join(' / '):k.assist?'Magnetic grip · '+(here.type==='screw'||here.magnet==='screw'?signatures[id]:'Sky loop'):here.type==='screw'?signatures[id]:k.fall?'Lost grip · rescue incoming':here.runway?(k.assist?'Loop charged · hold speed':'Magnet pad ahead'):here.type==='loop'?(k.assist?'Sky loop · charged':'Sky loop · losing speed'):k.air===2?'Wings out · glide':k.air?'Airborne':here.type?labels[here.type]:upcoming?labels[upcoming.type]+' ahead':district}if(W.bowl)district=(k.air===3?'Boost-jump flight':(k.battleY||0)>27?'Rooftop deck':(k.battleY||0)>13?'Lower deck':'Courtyard')+' · Skydeck Clash';if($('district').textContent!==district)$('district').textContent=district;artwork(W.bowl?12:W.id);
- if(race3D(k,w,h)){ctx.clearRect(0,0,w,h)}else{fxCamera={x:k.x-sn*back,y:high+(W.bowl?k.battleY||0:0),z:k.z-cs*back,sn,cs,si:0,co:1,F,flat:true};if(W.bowl){const target={x:k.x,y:(k.battleY||0)+1.35,z:k.z},clear=arenaCamera(target,fxCamera);if(clear.fraction<1){back*=clear.fraction;high=clear.y-(k.battleY||0);F*=clear.fraction;Object.assign(fxCamera,clear,{F});}$('play').dataset.cameraClearance=clear.fraction.toFixed(3);}vista(k,w,h,fxCamera);ctx.clearRect(0,0,w,h);
+ if(race3D(k,w,h)){ctx.clearRect(0,0,w,h)}else{fxCamera={x:k.x-sn*back,y:high+(W.bowl?k.battleY||0:0),z:k.z-cs*back,sn,cs,si:0,co:1,F,flat:true};if(W.bowl){const target={x:k.x,y:(k.battleY||0)+1.35,z:k.z},clear=arenaCamera(target,fxCamera,false);if(clear.fraction<1){const oldBack=back,oldHigh=high,oldF=F;back=Math.max(.1,Math.hypot(clear.x-k.x,clear.z-k.z));high=clear.y-(k.battleY||0);head=angle(clear,k);cs=cos(head);sn=sin(head);F*=back/oldBack;H+=oldF*oldHigh/oldBack-F*high/back;Object.assign(fxCamera,clear,{sn,cs,F});}$('play').dataset.cameraClearance=clear.fraction.toFixed(3);}vista(k,w,h,fxCamera);ctx.clearRect(0,0,w,h);
  if(!W.bowl&&!still.matches)skyVisitors(id,Math.max(W.time,0),(kind,a,e,yaw,r)=>{
    const rel=wrap(a-head),depth=310*cos(rel);if(depth<100)return;
    const tile=race3D.sceneryTile(kind,wrap(yaw-head),r),scale=F/depth;
