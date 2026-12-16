@@ -8143,10 +8143,11 @@ const pitMixer=(()=>{
    const relief=event==='dodge'||event==='defeat',punch=['hit','strike','block','go'].includes(event);
    const question=line.endsWith('?'),soft=relief||event==='grid';
    const excited=['finish','strike','lead','pass','launch','go'].includes(event);
-   const pace=(excited?[1.025,1.036,1.015]:soft?[.989,1,.985]:[1.01,1,.995])[shape];
    const label=d+':'+event+':'+line;
    const shape=((lastShape.get(label)??Math.floor(Math.random()*3))+1+Math.floor(Math.random()*2))%3;
    lastShape.set(label,shape);
+   const pace=(excited?[1.025,1.036,1.015]:soft?[.989,1,.985]:[1.01,1,.995])[shape];
+
    const emphasis=(punch?[.18,.32,.48]:relief?[.25,.44,.62]:[.44,.63,.8])[shape];
    const beats=speechBeats(clip);
    const accent=beats.reduce((best,b)=>!best||Math.abs(b.u-emphasis)<Math.abs(best.u-emphasis)?b:best,null);
