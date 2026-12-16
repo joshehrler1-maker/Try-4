@@ -90,3 +90,29 @@ vm.runInContext(`
 }
 `,ctx);
 console.log('PASS follow camera translation, reversing and pillar recovery');
+
+vm.runInContext(`
+{
+ begin(0,true,1);W.time=120;
+ const k=W.k[0];
+ Object.assign(k,{x:0,z:0,v:0,h:0,battleY:0});
+ const incoming={x:-1,z:24,y:.8,h:Math.PI,owner:1,i:3,life:1};
+ W.shots=[incoming];
+ assert.equal(stadiumThreat(k,W).side,-1);
+ for(const change of [{owner:0},{h:0},{y:14.8},{life:.1},{i:4},{x:15}]){
+   W.shots=[{...incoming,...change}];assert.equal(stadiumThreat(k,W),null);
+ }
+ W.k=W.k.slice(0,2);
+ Object.assign(k,{x:-72,z:-72,battleY:28,deckTower:0,deckRoute:6});
+ Object.assign(W.k[1],{x:-72,z:72,battleY:28});
+ assert.ok(chaseGoal(k).z>k.z,'north/south pursuit');
+ for(let id=0;id<10;id++){
+   W.fx=[[1,W.time-.2,'use',id,0,0],[2,W.time-.23,'block',id,0,1]];
+   const before=JSON.stringify(W);
+   const fx=championshipLights(k,false,false);
+   assert.equal(JSON.stringify(W),before);
+   assert.ok(fx.every(f=>f.points.every(p=>[p.x,p.y,p.z].every(Number.isFinite))));
+ }
+}
+`,ctx);
+console.log('PASS directional warnings, cross-roof pursuit and ten item responses');
