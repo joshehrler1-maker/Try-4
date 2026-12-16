@@ -2302,7 +2302,7 @@ function offset(p,d){return {x:p.x+cos(p.h)*d,z:p.z-sin(p.h)*d}}
 let arenaCameraBoxes;
 function arenaCameraHit(target,eye){
  if(!arenaCameraBoxes){arenaCameraBoxes=GPBattleDecks.rails.map(r=>({lo:[r.x-r.w-.25,r.y-.2,r.z-r.l-.25],hi:[r.x+r.w+.25,r.y+2.1,r.z+r.l+.25]}));for(const t of GPBattleDecks.towers)for(const x of [-30,30])for(const z of [-18,18])arenaCameraBoxes.push({lo:[t.x+x-1.55,-1,t.z+z-1.55],hi:[t.x+x+1.55,27,t.z+z+1.55]});}
- let hit=GPBattleDecks.raycast(target,eye);for(const box of arenaCameraBoxes){let near=0,far=1;for(const [i,key] of ['x','y','z'].entries()){const delta=eye[key]-target[key];if(Math.abs(delta)<1e-8){if(target[key]<box.lo[i]||target[key]>box.hi[i]){far=-1;break;}continue;}let a=(box.lo[i]-target[key])/delta,b=(box.hi[i]-target[key])/delta;if(a>b)[a,b]=[b,a];near=Math.max(near,a);far=Math.min(far,b);}if(near>.001&&near<=far&&near<=1&&(!hit||near<hit.t))hit={t:near};}return hit;
+ let hit=GPBattleDecks.raycast(target,eye);for(const box of arenaCameraBoxes){if(Math.max(target.x,eye.x)<box.lo[0]||Math.min(target.x,eye.x)>box.hi[0]||Math.max(target.z,eye.z)<box.lo[2]||Math.min(target.z,eye.z)>box.hi[2])continue;let near=0,far=1;for(const [i,key] of ['x','y','z'].entries()){const delta=eye[key]-target[key];if(Math.abs(delta)<1e-8){if(target[key]<box.lo[i]||target[key]>box.hi[i]){far=-1;break;}continue;}let a=(box.lo[i]-target[key])/delta,b=(box.hi[i]-target[key])/delta;if(a>b)[a,b]=[b,a];near=Math.max(near,a);far=Math.min(far,b);}if(near>.001&&near<=far&&near<=1&&(!hit||near<hit.t))hit={t:near};}return hit;
 }
 function arenaCamera(target,eye,allowLift=true){
  const hit=arenaCameraHit(target,eye);if(!hit)return {...eye,fraction:1};
@@ -2317,8 +2317,11 @@ function arenaCamera(target,eye,allowLift=true){
 }
 function arenaRampMarks(time,quiet){
  const out=[];for(const p of GPBattleDecks.patches){if(!p.ramp)continue;for(let i=0;i<3;i++){
- const u=.08+.84*(quiet?i/3:(time*.36+i/3)%1),x=p.t.x+p.x0+(p.x1-p.x0)*u,z=p.t.z+(p.z0+p.z1)/2,y=p.y+(p.level===1?u:1-u)*14+.08,d=p.level===1?1:-1;
- out.push({top:true,decor:true,color:p.t.color,points:[{x:x-1.8*d,y,z:z-1.8},{x:x+.6*d,y,z},{x:x-1.8*d,y,z:z+1.8},{x:x-.8*d,y,z}]});
+ const d=p.level===1?1:-1,span=p.x1-p.x0,phase=quiet?(i+.5)/3:((time*.36+i/3)%1+1)%1;
+ const x=p.t.x+(d===1?p.x0:p.x1)+d*span*(.08+.84*phase),z=p.t.z+(p.z0+p.z1)/2;
+ // Keep each corner just above the inclined surface, including the trailing tips.
+ const point=(along,side)=>({x:x+d*along,y:p.y+GPBattleDecks.step*(.08+.84*phase+along/span)+.12,z:z+side});
+ out.push({top:true,decor:true,color:p.t.color,points:[point(-1.8,-2.2),point(.8,0),point(-1.8,2.2),point(-.8,0)]});
  }}return out;
 }
 function arenaLanding(k,time,events){const e=events?.findLast(e=>e[2]==='land'&&e[4]===k.slot);const age=e?time-e[1]:2;return age>=0&&age<.42?.12*Math.sin(age/.42*Math.PI)*Math.exp(-age*3):0;}
@@ -2331,7 +2334,7 @@ function arenaBotUse(k,foe){
  if(k.item===1)return W.shots.some(s=>s.owner!==k.slot&&dist(s,k)<18&&Math.abs((s.y||0)-(k.battleY||0))<3);
  if(k.item===0||k.item===8)return !k.battleBlocked&&err<.35;
  if(k.item===7)return !k.mag;
- if(k.item===6||k.item===9)return d<(k.item===6?16:27);
+ if(k.item===6||k.item===9)return d<(k.item===6?16:27)&&!arenaCameraHit({x:k.x,y:(k.battleY||0)+.8,z:k.z},{x:foe.x,y:(foe.battleY||0)+.8,z:foe.z});
  if(k.item===4)return d<24&&err>2;
  if(d>58||err>(k.item===3?1.2:.4))return false;
  return !arenaCameraHit({x:k.x,y:(k.battleY||0)+.8,z:k.z},{x:foe.x,y:(foe.battleY||0)+.8,z:foe.z});
@@ -2361,7 +2364,7 @@ function fire(k){
  let i=k.item;if(i<0)return;k.item=-1;emitFX("use",i,k);if(W.bowl){k.nextItemAt=W.time+.75;if(![0,1,7,8].includes(i)){k.attacks=(k.attacks||0)+1;k.lastCast=W.attackSerial=(W.attackSerial||0)+1;}}
  if(i===0||i===8){k.jet=i;k.boost=i===0?1.5:2.6;return}
  if(i===1){k.shield=7;return}if(i===7){k.mag=8;return}
- if(i===6||i===9){for(let a of W.k)if(a!==k&&dist(a,k)<(i===6?18:30)&&(!W.bowl||Math.abs((a.battleY||0)-(k.battleY||0))<3)){hit(a,k.slot,i,k.lastCast);if(i===9&&a.stun>0)a.stun=.97}return}
+ if(i===6||i===9){for(let a of W.k)if(a!==k&&dist(a,k)<(i===6?18:30)&&(!W.bowl||(Math.abs((a.battleY||0)-(k.battleY||0))<3&&!arenaCameraHit({x:k.x,y:(k.battleY||0)+.8,z:k.z},{x:a.x,y:(a.battleY||0)+.8,z:a.z})))){hit(a,k.slot,i,k.lastCast);if(i===9&&a.stun>0)a.stun=.97}return}
  for(let dh of i===5?[-.17,0,.17]:[0])W.shots.push({x:k.x,z:k.z,...(W.bowl?{y:(k.battleY||0)+.8}:{}),h:k.h+dh,i,owner:k.slot,...(W.bowl?{cast:k.lastCast}:{}),life:i===4?12:2.2});
 }
 function raceProgress(k){
@@ -5571,7 +5574,7 @@ const speed=lim(k.v/MAX,0,1),subdued=calm()||!!photo,intro=subdued?0:lim((-W.tim
  camPitch+=wrap(desired-camPitch)*(1-Math.exp(-dt*(segment(k).a.type==="loop"?29:11)));let pitch=wrap(photo?-.09:camPitch*(1-travel)-travel*.78),co=cos(pitch),si=sin(pitch),roll=bankOf(k),side=-high*sin(roll);high*=cos(roll);let behind=back*co+high*si;gl.uniform2f(u.horizon,cos(roll),sin(roll));
  const targetY=height(k.x,k.z)+own.y+(photo?hopHeight(k):0);
  fxCamera={x:k.x-sn*behind+cs*side,y:targetY+high*co-back*si,z:k.z-cs*behind-sn*side,sn,cs,si,co,F,roll};
- if(W.bowl&&!photo){const target={x:k.x,y:targetY+1.35,z:k.z},original={...fxCamera},clear=arenaCamera(target,original),blend=arenaEye?Object.fromEntries(['x','y','z'].map(axis=>[axis,arenaEye[axis]+(clear[axis]-arenaEye[axis])*(1-Math.exp(-dt*9))])):clear;arenaEye=arenaCameraHit(target,blend)?clear:blend;Object.assign(fxCamera,arenaEye);const oldBack=Math.max(.1,Math.hypot(original.x-target.x,original.z-target.z)),newBack=Math.max(.1,Math.hypot(fxCamera.x-target.x,fxCamera.z-target.z)),aim=Math.atan2(target.x-fxCamera.x,target.z-fxCamera.z),tilt=pitch-(Math.atan2(fxCamera.y-target.y,newBack)-Math.atan2(original.y-target.y,oldBack));sn=sin(aim);cs=cos(aim);si=sin(tilt);co=cos(tilt);F*=Math.hypot(newBack,fxCamera.y-target.y)/Math.hypot(oldBack,original.y-target.y);Object.assign(fxCamera,{sn,cs,si,co,F});$('play').dataset.cameraClearance=clear.fraction.toFixed(3);}
+ if(W.bowl&&!photo){const target={x:k.x,y:targetY+1.35,z:k.z},original={...fxCamera},clear=arenaCamera(target,original),blend=arenaEye?Object.fromEntries(['x','y','z'].map(axis=>[axis,arenaEye[axis]+(clear[axis]-arenaEye[axis])*(1-Math.exp(-dt*9))])):clear;arenaEye=Math.hypot(blend.x-target.x,blend.y-target.y,blend.z-target.z)<4||arenaCameraHit(target,blend)?clear:blend;Object.assign(fxCamera,arenaEye);const oldBack=Math.max(.1,Math.hypot(original.x-target.x,original.z-target.z)),newBack=Math.max(.1,Math.hypot(fxCamera.x-target.x,fxCamera.z-target.z)),aim=Math.atan2(target.x-fxCamera.x,target.z-fxCamera.z),tilt=pitch-(Math.atan2(fxCamera.y-target.y,newBack)-Math.atan2(original.y-target.y,oldBack));sn=sin(aim);cs=cos(aim);si=sin(tilt);co=cos(tilt);F*=Math.hypot(newBack,fxCamera.y-target.y)/Math.hypot(oldBack,original.y-target.y);Object.assign(fxCamera,{sn,cs,si,co,F});$('play').dataset.cameraClearance=clear.fraction.toFixed(3);}
  gl.uniform3f(u.eye,fxCamera.x,fxCamera.y,fxCamera.z);gl.uniform4f(u.cam,cs,sn,si,co);gl.uniform2f(u.lens,2*F/w,2*F/h);
  setViewBounds(w,h);if(!skyPass)skyPass=createSkyPass(gl);const hasSky=skyPass(fxCamera,w,h,program);if(!hasSky)vista(k,w,h,fxCamera);
  const setting=W.bowl?12:W.id,day=subdued?0:Math.max(0,W.time)*.014,az=setting*2.4+day;

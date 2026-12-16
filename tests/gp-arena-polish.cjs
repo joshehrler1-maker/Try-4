@@ -10,6 +10,38 @@ const verts=[];for(let i=0;i<30;i++)for(let j=0;j<3;j++)verts.push(i*10+j,0,j*4,
 begin(0,true,1);W.time=2;W.k=W.k.slice(0,3);for(const [i,k] of W.k.entries())Object.assign(k,{x:i*3,z:0,battleY:0,immune:0,shield:0});W.k[0].item=6;fire(W.k[0]);assert.equal(W.k[0].score,2);assert.deepEqual(arenaStats(W.k[0]),{hits:2,blocks:0,attacks:1,accuracy:100});W.k[1].shield=7;W.k[1].immune=0;W.k[0].item=2;fire(W.k[0]);hit(W.k[1],0,2,W.k[0].lastCast);assert.equal(arenaStats(W.k[1]).blocks,1);assert.equal(arenaStats(W.k[0]).accuracy,50);W.k[0].item=0;fire(W.k[0]);assert.equal(arenaStats(W.k[0]).attacks,2,'boosts do not distort accuracy');
 W.k[0].nextItemAt=0;W.k[0].item=2;W.k[0].h=Math.PI/2;Object.assign(W.k[1],{x:20,z:0,battleY:0});assert.equal(arenaBotUse(W.k[0],W.k[1]),true);W.k[0].h=-Math.PI/2;assert.equal(arenaBotUse(W.k[0],W.k[1]),false);W.k[0].item=6;assert.equal(arenaBotUse(W.k[0],W.k[1]),false);
 Object.assign(W.k[0],{x:-118,z:-54,battleY:0,item:2,h:Math.PI/2,nextItemAt:0});Object.assign(W.k[1],{x:-84,z:-54,battleY:0});assert.equal(arenaBotUse(W.k[0],W.k[1]),false,'bots must not fire through a thin support between samples');
+
+for(const item of [6,9]){
+ begin(0,true,1);W.time=2;W.k=W.k.slice(0,2);
+ Object.assign(W.k[0],{x:-106,z:-54,battleY:0,item,nextItemAt:0});
+ Object.assign(W.k[1],{x:-98,z:-54,battleY:0,immune:0,shield:0});
+ assert.equal(arenaBotUse(W.k[0],W.k[1]),false,'burst bot must respect support cover');
+ fire(W.k[0]);assert.equal(W.k[0].score,0,'burst must not damage through support');
+ assert.equal(W.k[1].immune,0,'cover must not consume immunity');
+ W.k[0].item=item;W.k[0].nextItemAt=0;W.k[0].x=-112;W.k[1].x=-106;
+ assert.equal(arenaBotUse(W.k[0],W.k[1]),true,'nearby clear burst remains usable');
+ fire(W.k[0]);assert.equal(W.k[0].score,1,'clear burst still hits');
+}
+
 `,ctx);
 const voiceCtx={W:{time:1,k:[{slot:0,d:0,x:0,z:0},{slot:1,d:1,x:1,z:0}]},me:0,dist:()=>1};vm.createContext(voiceCtx);vm.runInContext(extract('voiceCue')+'\n'+extract('react'),voiceCtx);assert.equal(voiceCtx.voiceCue([[1,1,'bump',13,0,0]],0,voiceCtx.W.k[0]),null);voiceCtx.react({},'bump');assert.equal(voiceCtx.voiceCue([[2,1,'hit',2,1,0]],0,voiceCtx.W.k[0])[1],'strike','item-hit cheers retained');
 console.log('PASS camera obstruction, ramp cues, landing/crowd reactions, lossless culling, attack/block statistics, bot aim decisions and silent wall voices');
+
+vm.runInContext(`
+const ramps=GPBattleDecks.patches.filter(p=>p.ramp);
+for(const time of [-1,0,.4,2.7]){
+ const cues=arenaRampMarks(time,false);
+ cues.forEach((cue,i)=>{
+  const p=ramps[Math.floor(i/3)];
+  for(const v of cue.points){
+   const u=(v.x-p.t.x-p.x0)/(p.x1-p.x0);
+   assert.ok(Math.abs(v.y-p.y-14*(p.level===1?u:1-u)-.12)<1e-6,'ramp marking hugs incline');
+  }
+ });
+}
+for(const [i,p] of ramps.entries()){
+ const x=t=>arenaRampMarks(t,false)[i*3].points[1].x;
+ assert.ok((x(.2)-x(.1))*(p.level===1?1:-1)>0,'marking travels uphill');
+}
+`,ctx);
+console.log('PASS uphill ramp markings and covered bursts');
