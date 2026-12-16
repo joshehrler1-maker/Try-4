@@ -1,0 +1,77 @@
+import parselmouth as pm
+from parselmouth.praat import call
+from scipy.signal import butter,sosfilt
+import re,sys
+import json, pathlib, base64, numpy as np, lameenc, time
+from kokoro_onnx import Kokoro
+out=pathlib.Path('previews')
+out.mkdir(exist_ok=True)
+model=Kokoro('kokoro.onnx','voices.bin')
+banks=json.load(open('tools/gp-lines.json'))
+rates=dict(pass_=1.035,strike=1.045,hit=1.02,lead=1.04,lost=1.02,dodge=.96,finish=1.025,defeat=.93,grid=.96,go=1.07,drift=1.01,launch=1.03,block=1.02)
+rates['pass']=rates.pop('pass_')
+start=time.time()
+
+def smile(x,hz,d,event,i,line):
+    energy=dict(finish=1.0,lead=.93,strike=.91,go=.84,launch=.81,drift=.75,block=.73,**{'pass':.84},hit=.50,lost=.51,grid=.46,defeat=.12,dodge=.6)[event]
+    a=energy*[1.04,1,.83,1,.85,1.03,1,.94][d]
+    snd=pm.Sound(x,hz)
+    m=call(snd,'To Manipulation',.01,85 if d in (1,3,5,6) else 65,500)
+    pitch=call(m,'Extract pitch tier')
+    count=call(pitch,'Get number of points')
+    pts=np.array([(call(pitch,'Get time from index',j),call(pitch,'Get value at index',j)) for j in range(1,count+1)])
+    if count<6:return x
+    t,f=pts.T
+    baseline=np.median(f)
+    start,end=t[0],t[-1]
+    # Fit the movement to the last voiced syllable, before the final consonant.
+    tail=min(.29,(end-start)*.42)
+    u=np.clip((t-end+tail)/tail,0,1)
+    phase=(t-start)/(end-start)
+    contour=np.clip(12*np.log2(f/baseline),-7,8)
+    target=[5.4,4.8,6.0,4.2][i%4]+(1 if '?' in line[-2:] else 0)
+    rise=u*u*(3-2*u)
+    arc=np.sin(np.pi*u)
+    melody=contour*(1+.11*a)+a*(1.7+1.5*np.sin(np.pi*phase*3+.4*i))
+    melody+=a*rise*(target-melody)+a*arc*[1.5,-1.0,.5,2.2][i%4]
+    call(pitch,'Remove points between',0,snd.duration)
+    for when,note in zip(t,melody):
+        call(pitch,'Add point',float(when),float(np.clip(baseline*2**(note/12),68,480)))
+    call([pitch,m],'Replace pitch tier')
+    if energy>.65:
+        duration=call(m,'Extract duration tier')
+        for when,stretch in [(max(0,end-tail),1),(end-tail*.44,1+a*(.36 if event=='finish' else .19)),(end,1)]:
+            call(duration,'Add point',float(when),stretch)
+        call([duration,m],'Replace duration tier')
+    y=call(m,'Get resynthesis (overlap-add)').values[0]
+    bright=sosfilt(butter(2,[1600,4700],btype='bandpass',fs=hz,output='sos'),y)
+    return y+bright*.23*a
+
+def render(b,d,event,i,line):
+    speech=line.replace('Woohoo!','Woo hoo!').replace('Hahaha!', 'Ha ha ha!').replace('?!','?')
+    speed=b['rate']*rates[event]*(1+(.025,-.014,.012)[i%3])
+    samples,hz=model.create(speech,voice=b['voice'],speed=speed,lang='en-gb' if b['voice'][0]=='b' else 'en-us')
+    x=np.asarray(samples,dtype=float).flatten()
+    active=np.where(abs(x)>.008)[0]
+    assert len(active)>500 and np.isfinite(x).all(),line
+    x=x[max(0,active[0]-1000):active[-1]+2600]
+    x=smile(x,hz,d,event,i,line)
+    assert np.isfinite(x).all()
+
+    x=np.tanh(x*.153/max(.01,np.sqrt(np.mean(x*x))))*.92
+    x[:180]*=np.linspace(0,1,180)
+    x[-480:]*=np.linspace(1,0,480)
+    enc=lameenc.Encoder()
+    enc.set_bit_rate(56)
+    enc.set_in_sample_rate(hz)
+    enc.set_channels(1)
+    enc.set_quality(2)
+    data=enc.encode((x*32767).astype('<i2').tobytes())+enc.flush()
+    assert data[0]==255 and len(data)>1000
+    return base64.b64encode(data).decode()
+
+pilot=[]
+for d,b in enumerate(banks):
+    for event,line in [('pass','Ha ha! See you later!'),('strike','Oh yeah! Did you see that?!'),('finish','Yes! We did it! Woo hoo!')]:
+        pilot.append(render(b,d,event,d%4,line))
+(out/'pilot.json').write_text(json.dumps(pilot))
