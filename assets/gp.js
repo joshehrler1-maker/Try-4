@@ -3536,7 +3536,7 @@ void main(){
    tex=vec3(0.,0.,-12.);
    if(titan.y>1.5)shade=col*1.27+elementTint*.19;
  }
- if(col.b< -12.5)shade=norm;
+ if(col.b< -12.5){shade=norm;tex=col;if(col.b< -15.5)mirrorRay=reflect(-sight,n);}
  }`],[gl.FRAGMENT_SHADER,`precision mediump float;varying mediump vec3 roadLocal;uniform mediump vec3 climate;uniform float airlight;uniform vec3 haze;varying mediump vec3 mirrorRay;
 uniform sampler2D panoramaMap;
 uniform mediump vec3 keyLight;
@@ -3547,6 +3547,19 @@ vec3 reflected(vec3 ray){
  return texture2D(panoramaMap,vec2(.5+lng*.159154943,.5-atan(ray.y,max(.001,length(ray.xz)))*.318309886)).rgb;
 }
 uniform mediump float arenaMode;uniform sampler2D groundFloor;uniform sampler2D raceFloor;uniform sampler2D cutFloor;uniform sampler2D shops;uniform sampler2D hall;uniform sampler2D art;uniform sampler2D livery;varying mediump vec3 facade;varying vec3 shade;varying float depth;varying vec3 tex;void main(){float fog=smoothstep(48.-climate.y*18.,225.-climate.y*65.,depth);vec3 color=shade;
+ if(tex.b< -16.5){gl_FragColor=vec4(shade,1.);return;}
+ if(tex.b< -15.5){
+   vec3 ray=normalize(mirrorRay);
+   vec2 uv=abs(tex.xy-.5)*2.;
+   float rim=max(uv.x,uv.y);
+   float band=pow(max(0.,cos(ray.y*13.+ray.z*3.)),8.);
+   float shine=pow(max(0.,cos(ray.x*21.+ray.z*17.)*cos(ray.y*16.)),12.);
+   vec3 glass=vec3(.085,.115,.21)+.52*reflected(ray);
+   glass+=mix(vec3(.08,.74,1.),vec3(1.,.12,.64),.5+.5*sin(ray.x*8.+ray.z*5.))*(.24+.64*band);
+   glass+=vec3(.88,.98,1.)*(shine*1.8+.33*smoothstep(.76,.93,rim));
+   gl_FragColor=vec4(mix(glass,vec3(.04,.06,.12),smoothstep(.915,.99,rim)),1.);return;
+ }
+ if(tex.b< -14.5){gl_FragColor=vec4(shade,.78*pow(max(0.,1.-abs(tex.x)),1.65));return;}
  if(tex.b< -13.5){float glow=pow(max(0.,1.-abs(tex.x)),2.)*(.08+.13*tex.y);gl_FragColor=vec4(shade,glow);return;}
  if(tex.b< -12.5){float glow=pow(max(0.,1.-dot(tex.xy,tex.xy)),2.)*.48;if(glow<.005)discard;gl_FragColor=vec4(shade,glow);return;}
  if(tex.b< -11.5){gl_FragColor=vec4(shade,1.);return;}
@@ -6242,8 +6255,89 @@ function skydeckFestival(add,visual,low){
   }
  }
 }
-function stadiumLasers(){
+const discoHeight=52,discoRadius=13.5;
+function mirrorGlobe(low){
+ const n=low?32:56,m=n/2;
+ const sphere=(a,b)=>[cos(a)*cos(b),sin(b),sin(a)*cos(b)];
+ for(let j=0;j<m;j++)for(let i=0;i<n;i++){
+  const a=i*TAU/n,b=j*TAU/n-TAU/4;
+  const normal=sphere(a+Math.PI/n,b+Math.PI/n);
+  for(const q of [0,1,2,0,2,3]){
+   const u=q===1||q===2?1:0,v=q>1?1:0;
+   mesh.push(...sphere(a+u*TAU/n,b+v*TAU/n).map(x=>x*discoRadius),...normal,u,v,-16);
+  }
+ }
+}
+function discoRig(){
+ // Stepped chrome spindle, suspension cable and four tension stays.
+ function pipe(a,b,r,c){
+  const d=b.map((x,i)=>x-a[i]),len=Math.hypot(...d),h=Math.hypot(d[0],d[2]);
+  const u=h?[d[2]/h,0,-d[0]/h]:[1,0,0],v=[d[1]*u[2]/len,(d[2]*u[0]-d[0]*u[2])/len,-d[1]*u[0]/len];
+  for(let j=0;j<12;j++){
+   const at=(p,i)=>p.map((x,k)=>x+r*(cos(i*TAU/12)*u[k]+sin(i*TAU/12)*v[k]));
+   const points=[at(a,j),at(a,j+1),at(b,j+1),at(b,j)];
+   for(const i of [0,1,2,0,2,3])mesh.push(...points[i],...c,0,0,-17);
+  }
+ }
+ const steel=[.28,.36,.55],ice=[.56,.94,1];
+ for(const [lo,hi,r,c] of [[12.9,14,3.9,steel],[14,14.55,4,ice],[14.55,16,2.6,steel],[16,25,.36,ice],[24,26,1.6,steel]])
+  pipe([0,lo,0],[0,hi,0],r,c);
+ for(const p of GPStadium.rigs)if(p.x&&p.z)pipe([0,25,0],[p.x,p.y-discoHeight,p.z],.16,steel);
+}
+function discoBeams(add,visual,low){
+ const t=visual.quiet?0:visual.crowdTime,spin=t*.32;
+ const vec=(x,y,z)=>({x,y,z}),dot=(a,b)=>a.x*b.x+a.y*b.y+a.z*b.z;
+ const shift=(a,b,r)=>vec(a.x+r*b.x,a.y+r*b.y,a.z+r*b.z);
+ const unit=a=>shift(vec(0,0,0),a,1/Math.max(.00001,Math.sqrt(dot(a,a))));
+ const cross=(a,b)=>vec(a.y*b.z-a.z*b.y,a.z*b.x-a.x*b.z,a.x*b.y-a.y*b.x);
+ const eye=vec(fxCamera.x,fxCamera.y,fxCamera.z),center=vec(0,discoHeight,0);
+ const quad=[0,1,2,0,2,3];
+ function beam(a,b,w,c){
+  const side=unit(cross(shift(b,a,-1),shift(eye,a,-1)));
+  for(const r of low?[1]:[3.6,1,.28]){
+   const tint=r>1?c.map(x=>x*.34):r===1?c:c.map(x=>.57+.43*x);
+   for(const j of quad){
+    const sign=j===0||j===3?-1:1;
+    add(shift(j<2?a:b,side,sign*w*r),tint,sign,0,-15);
+   }
+  }
+ }
+ function spark(p,r,c,floor){
+  const toward=unit(shift(eye,p,-1)),u=floor?vec(1,0,0):unit(cross(toward,vec(0,1,0))),v=floor?vec(0,0,1):cross(u,toward);
+  for(const j of quad){
+   const x=j===0||j===3?-1:1,y=j<2?-1:1;
+   add(shift(shift(p,u,r*x),v,r*y),c,x,y,-13);
+  }
+ }
+ for(let i=0;i<4;i++){
+  const source=GPStadium.rigs[1+i*3],base=(i-1)*TAU/4;
+  const color=[0,1,2].map(k=>.09+.91*Math.pow(.5+.5*cos(t*.91+i*TAU/4-k*TAU/3),1.45));
+  // Steer each projector over a small arc on its own quadrant.
+  const yaw=base+.30*sin(spin*2+i*1.57),pitch=-.29+.085*cos(spin*3+i);
+  const normal=(a,b)=>vec(cos(a)*cos(b),sin(b),sin(a)*cos(b));
+  const hit=shift(center,normal(yaw,pitch),discoRadius+.035);
+  const incident=unit(shift(hit,source,-1));
+  beam(source,hit,1.56,color);
+  spark(hit,4.4,color,false);
+  for(const j of low?[0]:[-1,0,1]){
+   const n=normal(yaw+j*.11,pitch+j*.04);
+   const reflected=shift(incident,n,-2*dot(incident,n));
+   const end=shift(hit,reflected,Math.min(172,-hit.y/reflected.y+.05));
+   const contact=GPBattleDecks.raycast(hit,end),dest=contact||end;
+   const tint=j?color.map((x,k)=>.69*x+.23*color[(k+3+j)%3]):color;
+   beam(hit,dest,j?.37:.87,tint);
+   if(contact)spark({...dest,y:dest.y+.12},j?2.4:4.6,tint,true);
+  }
+ }
+}
+function stadiumLasers(model){
+ const simple=adaptiveLow||!detail;
+ gl.uniform4f(u.motion,0,0,0,0);gl.uniform3f(u.wingFlex,0,0,0);gl.uniform2f(u.titan,0,0);
+ place(model('skydeckSuspension',discoRig),0,discoHeight,0);
+ place(model('skydeckMirror'+Number(simple),()=>mirrorGlobe(simple)),0,discoHeight,0,stadiumVisual.quiet?0:stadiumVisual.crowdTime*.32);
+
  const data=[],add=(p,c,u,v,kind)=>data.push(p.x,p.y,p.z,...c,u,v,kind);
+ discoBeams(add,stadiumVisual,simple);
  skydeckFestival(add,stadiumVisual,adaptiveLow||!detail);
  for(const f of [...GPBattleDecks.presentation(stadiumVisual.crowdTime,stadiumVisual.quiet),...arenaRampMarks(stadiumVisual.crowdTime,stadiumVisual.quiet),...championshipLights(W.k[me],stadiumVisual.quiet,adaptiveLow||!detail)]){
    const c=[1,3,5].map(i=>parseInt(f.color.slice(i,i+2),16)/255*.78);for(const j of [0,1,2,0,2,3])add(f.points[j],c,f.spot?(j===0||j===3?-1:1):f.pool&&j===1?1:0,f.spot?(j>1?1:0):f.pool&&j===2?1:0,f.spot?-14:-13);
@@ -6433,7 +6527,7 @@ const speed=lim(k.v/MAX,0,1),subdued=calm()||!!photo,intro=subdued?0:lim((-W.tim
    const spin=subdued?0:s.i===5?W.time*5:s.i===2?W.time*2:s.i===3?.13*sin(W.time*7):0;
    const y=s.i===4?base+.07:base+1.54;
    place(model('sky-shot-'+s.i+'-'+small,()=>GPItemArt.battleModel(s.i,{orb,quad},small)),s.x,y,s.z,s.h,0,spin);
- }itemTrails(k,model);itemBursts(k,model);if(W.bowl){stadiumLasers();leagueProjections(model);}if(!W.bowl)for(let i=0;i<N;i++)if(feature(i))prop(featurePos(i),feature(i),path[i].h);
+ }itemTrails(k,model);itemBursts(k,model);if(W.bowl){stadiumLasers(model);leagueProjections(model);}if(!W.bowl)for(let i=0;i<N;i++)if(feature(i))prop(featurePos(i),feature(i),path[i].h);
  if(W.bowl&&detail&&!adaptiveLow&&!stadiumVisual.quiet)recordStadiumPlay(canvas);
  if(!sceneValidated){const issue=gl.getError();$('play').dataset.rendererStatus=issue?'fallback-gl-'+issue:'webgl';if(issue)throw Error('Scene graphics error '+issue);sceneValidated=true;}
  return true;
