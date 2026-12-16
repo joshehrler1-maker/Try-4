@@ -1,0 +1,34 @@
+name: Render Grand Prix voice previews
+on:
+  push:
+    branches: [main]
+    paths: ['tools/gp-lines.json', 'tools/gp-render.py']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  record:
+    if: github.event.repository.private == false
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          sparse-checkout: |
+            tools
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - run: |
+          pip install kokoro-onnx==0.4.9 soundfile numpy
+          base=https://github.com/thewh1teagle/kokoro-onnx/releases/download/model-files-v1.0
+          curl -fsSL --retry 3 "$base/kokoro-v1.0.onnx" -o kokoro.onnx
+          curl -fsSL --retry 3 "$base/voices-v1.0.bin" -o voices.bin
+          python tools/gp-render.py
+      - uses: actions/upload-artifact@v4
+        with:
+          name: grand-prix-voice-previews
+          path: previews/*.json
+          retention-days: 1
+          if-no-files-found: error
