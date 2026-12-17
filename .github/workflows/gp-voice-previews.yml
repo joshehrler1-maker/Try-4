@@ -11,7 +11,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        driver: [5]
+        driver: [0,1,2,3,4,5,6,7]
     if: github.event.repository.private == false
     runs-on: ubuntu-latest
     timeout-minutes: 45
@@ -59,17 +59,17 @@ jobs:
           mkdir -p assets/gp-cast-v3
           python - <<'PY'
           import json,base64,pathlib
-          for d in [5]:
-              for n in range(1):
-                  p=pathlib.Path('audition.json')
+          for d in range(8):
+              for n in range(5):
+                  p=pathlib.Path(f'{d}-{n}.json')
                   b=json.loads((pathlib.Path('rendered')/p).read_text())
-                  assert len(b)==8 and all(base64.b64decode(x,validate=True)[:1]==b'\xff' for x in b)
+                  assert len(b)==30 and all(base64.b64decode(x,validate=True)[:1]==b'\xff' for x in b)
                   (pathlib.Path('assets/gp-cast-v3')/p).write_text(json.dumps(b))
           PY
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git add --sparse assets/gp-cast-v3/*.json
           git diff --cached --quiet && exit 0
-          git commit -m 'Check pronunciation and phrasing before recording all drivers'
+          git commit -m 'Stage refreshed Grand Prix voices for live checks'
           git pull --rebase origin main
           git push origin HEAD:main
