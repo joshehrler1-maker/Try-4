@@ -7,12 +7,14 @@ from kokoro_onnx import Kokoro
 out=pathlib.Path('previews')
 out.mkdir(exist_ok=True)
 model=Kokoro('kokoro.onnx','voices.bin')
-banks=json.load(open('tools/gp-joy-lines.json'))
+banks=json.load(open('tools/gp-cast-v3-lines.json'))
 rates=dict(pass_=1.035,strike=1.045,hit=1.02,lead=1.04,lost=1.02,dodge=.96,finish=1.025,defeat=.93,grid=.96,go=1.07,drift=1.01,launch=1.03,block=1.02)
 rates['pass']=rates.pop('pass_')
+directions=json.load(open('tools/gp-cast-v3-direction.json'))
 start=time.time()
 
-def smile(x,hz,d,event,i,line):
+def smile(x,hz,d,event,i,line,cue):
+    word,priority,finish,old_span,old_tail=cue
     energy=dict(finish=1.0,lead=.93,strike=.91,go=.84,launch=.81,drift=.75,block=.73,**{'pass':.84},hit=.50,lost=.51,grid=.46,defeat=.12,dodge=.6)[event]
     a=energy*[1.04,1,.83,1,.85,1.03,1,.94][d]
     snd=pm.Sound(x,hz)
@@ -24,43 +26,69 @@ def smile(x,hz,d,event,i,line):
     t,f=pts.T
     baseline=np.median(f)
     start,end=t[0],t[-1]
-    # Fit the movement to the last voiced syllable, before the final consonant.
-    tail=min(.29,(end-start)*.42)
-    u=np.clip((t-end+tail)/tail,0,1)
+    if end-start<.08:return x
+    words=re.findall("[a-z']+",line.lower())
+    weights=np.array([max(2,len(w))**.65 for w in words])
+    loc=words.index(word.lower()) if word.lower() in words else 0
+    aim=(weights[:loc].sum()+.47*weights[loc])/weights.sum()
     phase=(t-start)/(end-start)
-    contour=np.clip(12*np.log2(f/baseline),-7,8)
-    target=[6.6,5.4,7.0,4.8][i%4]+(1 if '?' in line[-2:] else 0)
+    # Anchor emphasis to a voiced energy peak near the scripted stress.
+    level=np.sqrt(np.convolve(x*x,np.ones(481)/481,'same').clip(0))
+    power=level[np.clip((t*hz).astype(int),0,len(level)-1)]
+    center=t[np.argmax(power/(power.max()+1e-6)*.19-abs(phase-aim))]
+    accent=np.exp(-.5*((t-center)/.085)**2)
+    opening=np.exp(-.5*((t-start-.115)/.105)**2)
+    tail=min(.28,(end-start)*.41)
+    u=np.clip((t-end+tail)/tail,0,1)
     rise=u*u*(3-2*u)
     arc=np.sin(np.pi*u)
-    melody=contour*(1+.11*a)+a*(2.65+2.25*np.sin(np.pi*phase*3+.4*i))
-    melody+=a*rise*(target-melody)+a*arc*[2.3,-.4,1.5,3.2][i%4]
-    if line in ('Woo hoo!','Woohoo!','Yes!','Yeah!','Oh yeah!'):
-        melody=np.interp(phase,[0,.2,.42,.64,.89,1],[2,6,4,6,8,6])*a+.28*contour
-    elif line=='Ha!':
-        melody=a*(7-9*phase+2.3*(i%3))+.24*contour
+    pitch_st=12*np.log2(f/baseline)
+    # Reject octave jumps without forcing an accent on consonants.
+    contour=np.clip(np.where(abs(pitch_st)>10,pitch_st-12*np.sign(pitch_st),pitch_st),-7,8)
+    boost=1.29 if old_span<4 else 1.04
+    strength=a*(1.13 if priority<=2 else 1)
+    crest=[2.45,2.15,1.45,2.5,1.7,2.85,2.7,1.65][d]
+    melody=contour*boost+strength*(1.85+crest*opening+3.3*accent)
+    # Contrast a question, a released smile and a sustained cheer.
+    question='?' in line[-2:]
+    release=any(x in finish.lower() for x in ['settle','release','ease','grounded','relax','taper'])
+    goal=6.5 if question else (2.55 if release else [4.8,3.95,5.7][(i+d)%3])
+    if -9<old_tail<=-2 and energy>.66:goal+=.7
+    melody+=a*(rise*(goal-melody)+arc*(1.9 if release else .68))
+    if event=='defeat':melody=contour*.83+.9*accent-.35*rise
+    if event=='dodge':melody=contour*.85+2.6*opening+1.5*accent-.75*rise
+    melody=np.clip(melody,-6,9.5)
     call(pitch,'Remove points between',0,snd.duration)
     for when,note in zip(t,melody):
         call(pitch,'Add point',float(when),float(np.clip(baseline*2**(note/12),68,480)))
     call([pitch,m],'Replace pitch tier')
     if energy>.65:
         duration=call(m,'Extract duration tier')
-        for when,stretch in [(max(0,end-tail),1),(end-tail*.44,1+a*(.58 if line in ('Yes!','Woo hoo!','Woohoo!','Yeah!') else .48 if event=='finish' else .28)),(end,1)]:
+        middle=np.clip(center,start+.025,end-.025)
+        amount=(.34 if event=='finish' else .19)*a
+        for when,stretch in [(max(start,middle-.11),1),(middle,1+amount),(min(end,middle+.12),1)]:
             call(duration,'Add point',float(when),stretch)
         call([duration,m],'Replace duration tier')
     y=call(m,'Get resynthesis (overlap-add)').values[0]
     bright=sosfilt(butter(2,[1600,4700],btype='bandpass',fs=hz,output='sos'),y)
-    return y+bright*.23*a
+    env=np.interp(np.arange(len(y))/hz,t,1+strength*(.085*opening+.18*accent))
+    return (y+bright*.18*a)*env
 
-def phrase(b,d,event,i,line):
-    speech=line.replace('Woohoo!','Woo hoo!').replace('Hahaha!', 'Ha ha ha!').replace('?!','?')
+def phrase(b,d,event,i,line,cue):
+    speech=line.replace('Mochi','Moh-chee').replace('Woohoo!','Woo hoo!').replace('?!','?').replace('’',"'")
+    if d!=7 and event not in ['hit','lost','defeat']:
+        speech=re.sub(r'! +',', ',speech)
+    if 'Mochi' in line:
+        assert 'mˈoʊtʃˈiː' in model.tokenizer.phonemize(speech,lang='en-us'),speech
     speed=b['rate']*rates[event]*(1+(.025,-.014,.012)[i%3])
-    if line in ('Yes!','Woo hoo!','Woohoo!','Yeah!','Oh yeah!'):speed=.99
+    speed*=[1.01,.98,.97,1.02,1.025,.965,1.02,.975][d]
+    if event=='finish':speed*=.965
     samples,hz=model.create(speech,voice=b['voice'],speed=speed,lang='en-gb' if b['voice'][0]=='b' else 'en-us')
     x=np.asarray(samples,dtype=float).flatten()
     active=np.where(abs(x)>.008)[0]
     assert len(active)>500 and np.isfinite(x).all(),line
     x=x[max(0,active[0]-460):active[-1]+900]
-    x=smile(x,hz,d,event,i,line)
+    x=smile(x,hz,d,event,i,line,cue)
     assert np.isfinite(x).all()
 
     x-=x.mean()
@@ -69,33 +97,9 @@ def phrase(b,d,event,i,line):
     x[-480:]*=np.linspace(1,0,480)
     return x,hz
 
-def breath(length,hz,seed):
-    air=np.random.default_rng(seed).normal(size=length)
-    air=sosfilt(butter(2,[850,4200],btype='bandpass',fs=hz,output='sos'),air)
-    return .013*air*np.sin(np.linspace(0,np.pi,length))**2
-
-def render(b,d,event,i,line):
-    parts=[]
-    if event in ("dodge","finish","lead") and i%3==0:parts.append(breath(2850,24000,d*10+i))
-    for j,part in enumerate(re.split(r'(?<=[!?.]) +',line)):
-        if part=='Ha ha!':
-            h,hz=phrase(b,d,event,i,'Ha!')
-            peak=np.argmax(np.convolve(np.abs(h),np.ones(300),mode='same'))
-            for k,(frac,gain) in enumerate([(.173,.8),(.128,.56),(.116,.24)]):
-                if k:
-                    h,hz=phrase(b,d,event,i+k,'Ha!')
-                    peak=np.argmax(np.convolve(np.abs(h),np.ones(300),mode='same'))
-                length=min(len(h),int(hz*frac))
-                onset=max(0,min(len(h)-length,peak-int((.077-.009*k)*hz)))
-                pulse=h[onset:onset+length].copy()
-                pulse*=np.sin(np.linspace(0,np.pi,length))**1.35
-                air=breath(length,hz,100*d+i+k)
-                parts.extend([gain*(pulse+2.1*air),np.zeros(380+190*k)])
-        else:
-            y,hz=phrase(b,d,event,i+j,part)
-            parts.append(y)
-        parts.append(np.zeros(int(hz*(.044+.017*((i+j)%3)))))
-    x=np.concatenate(parts[:-1])
+def render(b,d,event,i,line,cue):
+    x,hz=phrase(b,d,event,i,line,cue)
+    assert .22<len(x)/hz<6 and np.max(abs(x))<1
     enc=lameenc.Encoder()
     enc.set_bit_rate(56)
     enc.set_in_sample_rate(hz)
@@ -106,10 +110,14 @@ def render(b,d,event,i,line):
     return base64.b64encode(data).decode()
 
 
-import inspect
-print(inspect.signature(model.create),inspect.signature(model.tokenizer.phonemize),flush=True)
+d=int(sys.argv[1])
+b=banks[d]
 clips=[]
-for text in ['Mochi makes a splash!','Moh-chee makes a splash!','Moe chee makes a splash!','Mo-chee makes a splash!','Mo Chi makes a splash!','Moe-chee makes a splash!','Moh chee makes a splash!','Mochie makes a splash!']:
-    print(text,model.tokenizer.phonemize(text,lang='en-us'),flush=True)
-    clips.append(render(banks[5],5,'strike',3,text))
-(out/'audition.json').write_text(json.dumps(clips))
+for event,lines in b['lines'].items():
+    for i,line in enumerate(lines):
+        clips.append(render(b,d,event,i,line,directions[d][len(clips)]))
+        if len(clips)%30==0:
+            n=len(clips)//30-1
+            (out/f'{d}-{n}.json').write_text(json.dumps(clips[-30:]))
+            print(b['name'],len(clips),round(time.time()-start),flush=True)
+assert len(clips)==150 and len(set(clips))==150
