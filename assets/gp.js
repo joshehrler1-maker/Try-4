@@ -8102,13 +8102,13 @@ const pitMixer=(()=>{
    return fetch(url).then(r=>{if(!r.ok)throw Error('Preview unavailable');return r.json()})
  }
  function script(){
-   return scriptRequest??=studioFetch('tools/gp-joy-lines.json?v=1').catch(e=>{scriptRequest=null;throw e})
+   return scriptRequest??=studioFetch('tools/gp-cast-v3-lines.json?v=1').catch(e=>{scriptRequest=null;throw e})
  }
  function chunk(d,n){
    const id=d+'-'+n;
    if(!studioBanks.has(id)){
      if(studioBanks.size>=10)studioBanks.delete(studioBanks.keys().next().value);
-     studioBanks.set(id,studioFetch('assets/gp-joy/'+id+'.json?v=1').catch(e=>{studioBanks.delete(id);throw e}))
+     studioBanks.set(id,studioFetch('assets/gp-cast-v3/'+id+'.json?v=1').catch(e=>{studioBanks.delete(id);throw e}))
    }
    return studioBanks.get(id)
  }
@@ -8127,25 +8127,87 @@ const pitMixer=(()=>{
  }
  async function take(d,event,previewing){
    const lines=(await script())[d].lines,keys=Object.keys(lines);
-   const j=rotate(d,event,lines[event].length,previewing);
+   const fixed=previewing&&$('gpVoiceStudio').open?$('gpLine').selectedIndex-1:-1;
+   const j=fixed>=0&&fixed<lines[event].length?fixed:rotate(d,event,lines[event].length,previewing);
    const ix=keys.slice(0,keys.indexOf(event)).reduce((s,k)=>s+lines[k].length,0)+j;
    const key='directed:'+d+':'+ix;
    if(!phrases.has(key)){
      const data=await chunk(d,Math.floor(ix/30));
      const bytes=Uint8Array.from(atob(data[ix%30]),x=>x.charCodeAt(0));
      if(phrases.size>=40)phrases.delete(phrases.keys().next().value);
-     phrases.set(key,ac.decodeAudioData(bytes.buffer).then(clip=>{
-       // Only these takes have a 2,850 sample inhalation at 24 kHz.
-       if(j%3===0&&['dodge','finish','lead'].includes(event)){
-         const x=clip.getChannelData(0),rate=clip.sampleRate;
-         for(let n=0;n<Math.min(x.length,.125*rate);n++)
-           x[n]*=.19+.81*lim((n/rate-.10)/.025,0,1);
-       }
-       return clip
-     }).catch(e=>{phrases.delete(key);throw e}))
+     phrases.set(key,ac.decodeAudioData(bytes.buffer).catch(e=>{phrases.delete(key);throw e}))
    }
    return {clip:await phrases.get(key),line:lines[event][j],event}
  }
+ // Small finishing accents for reviewed takes. Large pitch-tracker
+ // jumps at unvoiced consonants never translate to octave-sized shifts.
+ const finishAccent=new Map(Object.entries({
+ "A little trick of the light!": 0.054,
+ "Made it around you! Stars above!": 0.054,
+ "Stars above! That counts!": 0.054,
+ "Oh, hey! Found the mark!": 0.054,
+ "All clear up front! Stars above!": 0.054,
+ "Feel that heat! Keep up if you can!": 0.054,
+ "Bring it! It's my race to lead!": 0.054,
+ "Burn bright! Didn't see me coming?": 0.054,
+ "Full power! Slipped right by!": 0.054,
+ "Made it around you! Sparks flying!": 0.054,
+ "Another point for the team!": 0.054,
+ "Feel that heat! I timed that perfectly!": 0.054,
+ "Now to hold this lead! Full power!": 0.054,
+ "Wait, that actually worked? Sparks flying!": 0.054,
+ "That's it! That's my opening!": 0.054,
+ "All clear up front! Sparks flying!": 0.054,
+ "Burn bright! First place is mine!": 0.054,
+ "Nobody ahead of me! All in!": 0.054,
+ "Fire up! Pinpoint aim!": 0.054,
+ "Burn bright! Right on the bumper!": 0.054,
+ "Full power! Straight down the middle!": 0.054,
+ "Couldn't miss that one! Full power!": 0.054,
+ "That gap was tiny! Full power!": 0.054,
+ "All in! That's how you sneak by!": 0.054,
+ "That gap was all I needed!": 0.054,
+ "I caught you moving! All in!": 0.054,
+ "Luna here! I've got the lead!": 0.054,
+ "Yep, that's me! Clean pass!": 0.054,
+ "Would you look at that! What a shot!": 0.054,
+ "Fun fact! Look who's first!": 0.054,
+ "Plot twist! I found a gap!": 0.054,
+ "Sneaky, wasn't it?": 0.054,
+ "Quick! Take a picture!": 0.054,
+ "Plot twist! I scored!": 0.103,
+ "Plot twist! First place is mine!": 0.103,
+ "Oh, really? I've got the edge!": 0.103,
+ "Quick update! I'm number one!": 0.103,
+ "Ooh, shiny! Right on the bumper!": 0.103,
+ "Well, hello! First place is mine!": 0.103,
+ "Made it around you! Ta da!": 0.103,
+ "I found a way through! Well, hello!": 0.103,
+ "Yep, that's me! That counts!": 0.074,
+ "Well, hello! One more place for me!": 0.074,
+ "Ooh, shiny! Right on target!": 0.074,
+ "Another spot gained! Classic!": 0.074,
+ "Well, surprise! That was a beauty!": 0.074,
+ "Would you look at that! It's my race to lead!": 0.074,
+ "Classic! I've got the lead!": 0.074,
+ "Well, surprise! I saw my chance!": 0.074,
+ "Ooh, look! I saw my chance!": 0.074,
+ "Just a little moonwalk!": 0.074,
+ "Oh, wow! I've got the lead!": 0.074,
+ "Another spot gained! Luna here!": 0.074,
+ "Four leaves! I saw my chance!": 0.074,
+ "That's a point for me! Well, hello!": 0.074,
+ "Boing! Found the mark!": 0.074,
+ "I'm out front! Well, well!": 0.074,
+ "Goodness! Found the mark!": 0.074,
+ "Quick update! I'm through!": 0.074,
+ "Classic! Got you on the move!": 0.074,
+ "Oh, snap! Found the mark!": 0.074,
+ "I'm on my way up! Oh, snap!": 0.074,
+ "My turn up front!": 0.074,
+ "That's going on the highlight reel!": 0.074,
+ "Well, surprise! I took the lead!": 0.074
+}));
  function directed(clip,d,event,line){
    // Pitch and vowel length are baked into the recording. Follow the actual
    // voiced peaks for dynamics and leave the end of the take at native pitch.
@@ -8169,6 +8231,24 @@ const pitMixer=(()=>{
      mark(beats.at(-1).t,.96+.15*energy);
    }
    points.push({pos:clip.duration,time:clip.duration,r:1,g:.95});
+   const lift=finishAccent.get(line);
+   if(lift&&beats.length){
+     const end=Math.min(clip.duration-.012,beats.at(-1).t+.045);
+     const start=Math.max(.015,end-.21);
+     for(const pos of [start,end]){
+       if(points.some(p=>Math.abs(pos-p.pos)<.008))continue;
+       const j=points.findIndex(p=>p.pos>pos);
+       if(j<1)continue;
+       const a=points[j-1],b=points[j];
+       points.splice(j,0,{pos,r:1,g:a.g+(b.g-a.g)*(pos-a.pos)/(b.pos-a.pos)})
+     }
+     for(let i=1;i<points.length;i++){
+       const a=points[i-1],b=points[i],u=lim((b.pos-start)/Math.max(.01,end-start),0,1);
+       b.r=1+lift*u*u*(3-2*u);
+       b.g*=1+.06*u;
+       b.time=a.time+2*(b.pos-a.pos)/(a.r+b.r)
+     }
+   }
    return points
  }
  function voiceStudio(){
@@ -8177,16 +8257,27 @@ const pitMixer=(()=>{
    $('hearDriver').after(button);
    modal.id='gpVoiceStudio';
    modal.style.cssText='box-sizing:border-box;width:min(92vw,430px);max-height:90dvh;overflow:auto;background:linear-gradient(145deg,#14254a,#09122d);color:white;border:1px solid #69e2ff;border-radius:22px;padding:20px;box-shadow:0 20px 80px #020513;font:600 15px system-ui';
-   modal.innerHTML='<form method="dialog"><button style="float:right" aria-label="Close voice studio">×</button></form><small style="color:#73e8ff;letter-spacing:2px">GRAND PRIX</small><h2 style="margin:5px 0 14px">Voice studio</h2><label>Driver<select id="gpSinger"></select></label><label>Reaction<select id="gpEmotion"></select></label><button id="gpSample">Play preview</button><p id="gpTake" aria-live="polite" style="min-height:3em;color:#bbf4ff">Listen to a new take with each press.</p><label><input type="checkbox" id="gpOptIn" style="width:auto"> Use expressive race voices</label><p style="font-size:12px">Switch off for the original race recordings. Preview always plays the new voices.</p>';
+   modal.innerHTML='<form method="dialog"><button style="float:right" aria-label="Close voice studio">×</button></form><small style="color:#73e8ff;letter-spacing:2px">GRAND PRIX</small><h2 style="margin:5px 0 14px">Voice studio</h2><label>Driver<select id="gpSinger"></select></label><label>Reaction<select id="gpEmotion"></select></label><label>Line<select id="gpLine"><option>Shuffle lines</option></select></label><button id="gpSample">Play preview</button><p id="gpTake" aria-live="polite" style="min-height:3em;color:#bbf4ff">Choose a line or shuffle through this reaction.</p><label><input type="checkbox" id="gpOptIn" style="width:auto"> Use expressive race voices</label><p style="font-size:12px">Switch off for the original race recordings. Preview always plays the new voices.</p>';
    document.body.append(modal);
    for(const select of modal.querySelectorAll('select'))select.style.cssText='display:block;width:100%;padding:9px;margin:5px 0 12px;background:#0c1941;color:white;border:1px solid #6179a1;border-radius:9px';
    names.forEach((name,d)=>$('gpSinger').add(new Option(name,d)));
    for(const [event,label] of Object.entries(cues))$('gpEmotion').add(new Option(label,event));
    $('gpOptIn').checked=expanded;
    $('gpOptIn').onchange=()=>{expanded=$('gpOptIn').checked;try{localStorage.setItem('gp.directed',expanded?'yes':'no')}catch{}};
-   button.onclick=()=>{$('gpSinger').value=String(val('driver'));modal.showModal()};
-   const cancel=()=>{if(!active){version++;stop();$('gpTake').textContent='Listen to a new take with each press.'}};
-   modal.onclose=cancel;$('gpSinger').onchange=cancel;$('gpEmotion').onchange=cancel;
+   button.onclick=()=>{$('gpSinger').value=String(val('driver'));modal.showModal();refreshLines()};
+   const cancel=()=>{if(!active){version++;stop();$('gpTake').textContent='Choose a line or shuffle through this reaction.'}};
+   let revision=0;
+   async function refreshLines(){
+     const stamp=++revision,select=$('gpLine');
+     select.replaceChildren(new Option('Shuffle lines',''));
+     try{
+       const lines=(await script())[val('gpSinger')].lines[$('gpEmotion').value];
+       if(stamp!==revision||!modal.open)return;
+       lines.forEach((line,i)=>select.add(new Option((i+1)+' · '+line,String(i))));
+     }catch{if(stamp===revision)$('gpTake').textContent='Could not load lines. Reopen Voice studio to retry.'}
+   }
+   modal.onclose=cancel;$('gpLine').onchange=cancel;
+   $('gpSinger').onchange=$('gpEmotion').onchange=()=>{cancel();refreshLines()};
    $('gpSample').onclick=async()=>{
      if(active)return;
      if(!Number(volume.value)){$('gpTake').textContent='Driver volume is muted in Options.';return}
