@@ -3332,7 +3332,7 @@ uniform mediump vec3 keyLight,gradeColor;
 uniform vec3 rigging,controls;
 uniform vec2 bodyTilt;
 uniform vec4 acting,mood;
-uniform vec4 stadiumPulse;uniform mediump float arenaMode;
+uniform vec4 neon;uniform vec4 stadiumPulse;uniform mediump float arenaMode;
 varying mediump vec3 mirrorRay;
 uniform mediump vec3 climate;
 varying mediump vec3 roadLocal;
@@ -3537,6 +3537,13 @@ void main(){
    if(titan.y>1.5)shade=col*1.27+elementTint*.19;
  }
  if(col.b< -12.5){shade=norm;tex=col;if(col.b< -15.5)mirrorRay=reflect(-sight,n);}
+ if(col.b== -18.){
+   vec3 paint=col.x<.5?vec3(.07,.11,.23):col.x<1.5?vec3(.28,.24,.62):col.x<2.5?vec3(.54,.69,.85):vec3(.96,.55,.18);
+   vec3 enamel=paint*(.52+.58*abs(dot(sun,n)))+vec3(.17,.3,.46)*edge;
+   float spec=pow(max(dot(reflect(-sight,n),sun),0.),16.);
+   vec3 lit=neon.rgb*(.75+.4*abs(n.y))+.22*edge;
+   shade=mix(enamel,lit,neon.a*(col.x<.5?.44:.92))+vec3(.68,.81,1.)*(spec+.12*abs(n.x));
+ }
  }`],[gl.FRAGMENT_SHADER,`precision mediump float;varying mediump vec3 roadLocal;uniform mediump vec3 climate;uniform float airlight;uniform vec3 haze;varying mediump vec3 mirrorRay;
 uniform sampler2D panoramaMap;
 uniform mediump vec3 keyLight;
@@ -3622,7 +3629,7 @@ uniform mediump float arenaMode;uniform sampler2D groundFloor;uniform sampler2D 
    color=mix(color,reflected(mirrorRay),gloss*reflectionPower);
  }gl_FragColor=vec4(mix(color,haze,fog*(.74-.61*airlight)),1.);}`]]){
  let s=gl.createShader(type);gl.shaderSource(s,src);gl.compileShader(s);if(!gl.getShaderParameter(s,gl.COMPILE_STATUS))throw Error(gl.getShaderInfoLog(s));gl.attachShader(program,s);gl.deleteShader(s)}
- ['pos','norm','col'].forEach((k,i)=>gl.bindAttribLocation(program,i,k));gl.linkProgram(program);if(!gl.getProgramParameter(program,gl.LINK_STATUS))throw Error('shader link: '+gl.getProgramInfoLog(program));gl.useProgram(program);for(let k of ['wingFlex','sweep','upperJoint','lowerJoint','elementTint','titan','eye','origin','rot','cam','lens','roll','localYaw','horizon','airlight','haze','motion','axles','driver','ride','contactFrame','climate','rigging','controls','bodyTilt','acting','mood','keyLight','gradeColor','reflectionPower','casters[0]','spill','cabin','tirePair','stadiumPulse','arenaMode'])u[k]=gl.getUniformLocation(program,k);
+ ['pos','norm','col'].forEach((k,i)=>gl.bindAttribLocation(program,i,k));gl.linkProgram(program);if(!gl.getProgramParameter(program,gl.LINK_STATUS))throw Error('shader link: '+gl.getProgramInfoLog(program));gl.useProgram(program);for(let k of ['wingFlex','sweep','upperJoint','lowerJoint','elementTint','titan','eye','origin','rot','cam','lens','roll','localYaw','horizon','airlight','haze','motion','axles','driver','ride','contactFrame','climate','rigging','controls','bodyTilt','acting','mood','keyLight','gradeColor','reflectionPower','casters[0]','spill','cabin','tirePair','neon','stadiumPulse','arenaMode'])u[k]=gl.getUniformLocation(program,k);
  gl.uniform1i(gl.getUniformLocation(program,'panoramaMap'),3);
  gl.uniform3f(u.keyLight,-.45,.85,-.3);gl.uniform3f(u.gradeColor,1,1,1);
  floorTextures=['raceFloor','cutFloor','groundFloor'].map((name,i)=>{
@@ -6256,7 +6263,7 @@ function skydeckFestival(add,visual,low){
  }
 }
 const discoHeight=52,discoRadius=13.5;
-function mirrorGlobe(low){
+function mirrorGlobe(low,radius=discoRadius){
  const n=low?32:56,m=n/2;
  const sphere=(a,b)=>[cos(a)*cos(b),sin(b),sin(a)*cos(b)];
  for(let j=0;j<m;j++)for(let i=0;i<n;i++){
@@ -6264,13 +6271,13 @@ function mirrorGlobe(low){
   const normal=sphere(a+Math.PI/n,b+Math.PI/n);
   for(const q of [0,1,2,0,2,3]){
    const u=q===1||q===2?1:0,v=q>1?1:0;
-   mesh.push(...sphere(a+u*TAU/n,b+v*TAU/n).map(x=>x*discoRadius),...normal,u,v,-16);
+   mesh.push(...sphere(a+u*TAU/n,b+v*TAU/n).map(x=>x*radius),...normal,u,v,-16);
   }
  }
 }
-function discoRig(){
+
  // Stepped chrome spindle, suspension cable and four tension stays.
- function pipe(a,b,r,c){
+function rigPipe(a,b,r,c){
   const d=b.map((x,i)=>x-a[i]),len=Math.hypot(...d),h=Math.hypot(d[0],d[2]);
   const u=h?[d[2]/h,0,-d[0]/h]:[1,0,0],v=[d[1]*u[2]/len,(d[2]*u[0]-d[0]*u[2])/len,-d[1]*u[0]/len];
   for(let j=0;j<12;j++){
@@ -6279,12 +6286,106 @@ function discoRig(){
    for(const i of [0,1,2,0,2,3])mesh.push(...points[i],...c,0,0,-17);
   }
  }
+function discoRig(){
  const steel=[.28,.36,.55],ice=[.56,.94,1];
  for(const [lo,hi,r,c] of [[12.9,14,3.9,steel],[14,14.55,4,ice],[14.55,16,2.6,steel],[16,25,.36,ice],[24,26,1.6,steel]])
-  pipe([0,lo,0],[0,hi,0],r,c);
- for(const p of GPStadium.rigs)if(p.x&&p.z)pipe([0,25,0],[p.x,p.y-discoHeight,p.z],.16,steel);
+  rigPipe([0,lo,0],[0,hi,0],r,c);
+ for(const p of GPStadium.rigs)if(p.x&&p.z)rigPipe([0,25,0],[p.x,p.y-discoHeight,p.z],.16,steel);
 }
-function discoBeams(add,visual,low){
+// Bevelled enamel, polished rims and prismatic facets. One mesh per motif.
+function carnivalMesh(kind,small){
+ const size=small?1.85:3.35;
+ function tri(a,b,c,mat){
+   const d=b.map((v,i)=>v-a[i]),e=c.map((v,i)=>v-a[i]);
+   const n=[d[1]*e[2]-d[2]*e[1],d[2]*e[0]-d[0]*e[2],d[0]*e[1]-d[1]*e[0]],len=Math.hypot(...n);
+   if(len<1e-6)return;
+   for(const p of [a,b,c])mesh.push(p[0]*size,p[1]*size,p[2]*size,n[0]/len,n[1]/len,n[2]/len,mat,0,-18);
+ }
+ function band(a,b,c,d,m){tri(a,b,c,m);tri(a,c,d,m)}
+ function jewel(points,x=0,y=0,z=0,h=.32,mat=1){
+   for(let i=0;i<points.length;i++){
+     const a=points[i],b=points[(i+1)%points.length];
+     const p=(v,r,k)=>[x+v[0]*r,y+v[1]*r,z+k*h];
+     band(p(a,1,-.37),p(b,1,-.37),p(b,1,.37),p(a,1,.37),0);
+     for(const sign of [-1,1]){
+       band(p(a,1,sign*.37),p(b,1,sign*.37),p(b,.84,sign*.72),p(a,.84,sign*.72),2);
+       tri(p(a,.84,sign*.72),p(b,.84,sign*.72),[x,y,z+sign*h],mat);
+     }
+   }
+ }
+ const oval=(rx,ry,n=10,inner=1)=>Array.from({length:n},(_,i)=>{
+   const a=TAU*i/n,r=i%2?inner:1;return [r*rx*sin(a),r*ry*cos(a)]
+ });
+ const gem=(x,y,r,z=0)=>jewel(oval(r,r,8),x,y,z,r*.65,3);
+ switch(kind){
+ case 0:jewel(oval(1,1,10,.49));gem(0,0,.24,.28);break;
+ case 1:
+   jewel([[-.64,-.14],[-.32,.26],[0,.42],[.32,.26],[.64,-.14],[.55,-.39],[0,-.31],[-.55,-.39]],0,-.31);
+   for(const side of [-1,1])for(let i=0;i<2;i++)jewel(oval(.195,.27,8),side*(.24+i*.41),.56-i*.32,0,.19,3);
+   break;
+ case 2:
+   jewel([[.45,1],[-.64,-.1],[-.08,-.1]],-.02,.02);
+   jewel([[-.45,-1],[.64,.1],[.08,.1]],.02,-.02);
+   jewel(oval(.34,.32,4),0,0,.03);break;
+ case 3:jewel([[0,.42],[.4,.78],[.77,.69],[.94,.31],[.82,-.06],[0,-.91],[-.82,-.06],[-.94,.31],[-.77,.69],[-.4,.78]],0,0,0,.45);break;
+ case 4:
+   jewel([[-.94,.58],[-.38,.12],[0,.87],[.38,.12],[.94,.58],[.7,-.52],[-.7,-.52]]);
+   jewel(oval(.94,.17,8),0,-.59,0,.18,3);gem(0,-.13,.19,.3);break;
+ case 5:jewel([[0,1],[.58,.34],[.51,-.4],[0,-1],[-.51,-.4],[-.58,.34]],0,0,0,.65);break;
+ case 6:
+   jewel(oval(.62,.62,14),0,0,0,.62);
+   for(let i=0;i<24;i++){
+     const p=(j,r)=>[r*cos(j*TAU/24),.28*r*cos(j*TAU/24),r*sin(j*TAU/24)];
+     band(p(i,.75),p(i,1.06),p(i+1,1.06),p(i+1,.75),3);
+   }
+   gem(.75,.67,.14);break;
+ case 7:
+   for(const side of [-1,1])for(let j=0;j<3;j++)
+     jewel([[0,.08],[side*(.8-.14*j),.39],[side*(.62-.14*j),.02],[0,-.14]],side*.23,.24-.22*j,-.1,.12,3);
+   jewel(oval(.38,.65,6),0,0,.11);break;
+ }
+}
+const paradeRadius=discoRadius*.5,paradeY=57;
+function paradeRig(){
+ const steel=[.24,.33,.52],ice=[.53,.91,1];
+ for(const p of paradeLayout(0))if(!p.small){
+   const bottom=p.y>15?15:2;
+   rigPipe([p.x,bottom,p.z],[p.x,p.y,p.z],.23,steel);
+   rigPipe([p.x,p.y-3.7,p.z],[p.x,p.y-3.28,p.z],.46,ice);
+ }
+ for(const hub of GPBattleDecks.towers){
+   const {x,z}=hub,top=[x,74,z];
+   for(const [a,b,r,c] of [[6.36,7,2,steel],[7,7.36,2.12,ice],[7.36,8.3,1.45,steel],[8.3,17,.21,ice],[16.5,17.6,.85,steel]])
+     rigPipe([x,paradeY+a,z],[x,paradeY+b,z],r,c);
+   rigPipe([0,77,0],top,.19,steel);
+   for(const p of GPStadium.rigs)if(Math.sign(p.x)===Math.sign(x)&&Math.sign(p.z)===Math.sign(z))
+     rigPipe(top,[p.x,p.y,p.z],.15,steel);
+ }
+}
+// Each half-stand has three wall ornaments, three aisle finials and four drifters.
+function paradeLayout(t){
+ const pieces=[];
+ for(let lane=0;lane<8;lane++){
+   const side=lane>>1,sign=lane%2?1:-1;
+   for(let j=0;j<10;j++){
+     const i=lane*10+j,phase=i*2.39996,small=j>=6;
+     let along,r,y;
+     if(j<3){along=32+j*41;r=141;y=12.4}
+     else if(j<6){along=Math.abs(GPStadium.aisles[sign<0?5-j:j])*GPStadium.scale;r=166;y=22.8}
+     else {
+       const outer=j>=8,a=t*(.095+.008*(i%5))+phase;
+       along=37+(j%2)*61+21*sin(a);
+       r=(outer?169:108)+(outer?11:19)*cos(a);
+       y=(outer?33:43)+3*sin(a*1.7+phase);
+     }
+     const x=along*sign,pt=side===0?[x,-r]:side===1?[r,x]:side===2?[-x,r]:[-r,-x];
+     pieces.push({x:pt[0],z:pt[1],y,small,kind:(lane*3+j)%8,side,phase});
+   }
+ }
+ return pieces
+}
+let paradeLast=-1;const paradeHits=[];
+function discoBeams(add,visual,low,model){
  const t=visual.quiet?0:W.time,spin=t*.32;
  const vec=(x,y,z)=>({x,y,z}),dot=(a,b)=>a.x*b.x+a.y*b.y+a.z*b.z;
  const shift=(a,b,r)=>vec(a.x+r*b.x,a.y+r*b.y,a.z+r*b.z);
@@ -6293,6 +6394,7 @@ function discoBeams(add,visual,low){
  const eye=vec(fxCamera.x,fxCamera.y,fxCamera.z),center=vec(0,discoHeight,0);
  const quad=[0,1,2,0,2,3];
  function beam(a,b,w,c){
+  touch(a,b,c,w);
   const side=unit(cross(shift(b,a,-1),shift(eye,a,-1)));
   for(const r of low?[1]:[3.6,1,.28]){
    const tint=r>1?c.map(x=>x*.34):r===1?c:c.map(x=>.57+.43*x);
@@ -6308,6 +6410,43 @@ function discoBeams(add,visual,low){
    const x=j===0||j===3?-1:1,y=j<2?-1:1;
    add(shift(shift(p,u,r*x),v,r*y),c,x,y,-13);
   }
+ }
+ // Aim a pair of projectors at each satellite. The reflecting facet
+ // bisects the directions to its lamp and the moving target.
+ const clock=visual.quiet?0:visual.crowdTime,items=paradeLayout(clock);
+ if(clock<paradeLast||visual.quiet){
+   paradeHits.length=0;
+ }
+ paradeLast=clock;
+ function touch(a,b,color,width){
+   if(visual.quiet)return;
+   const d=shift(b,a,-1),length=dot(d,d);
+   if(length<.001)return;
+   for(let i=0;i<items.length;i++){
+     const p=items[i],v=shift(p,a,-1),along=lim(dot(v,d)/length,0,1);
+     const delta=shift(v,d,-along),r=(p.small?1.52:2.69)+width;
+     if(dot(delta,delta)<=r*r)paradeHits[i]={at:clock,color};
+   }
+ }
+ for(let lane=0;lane<8;lane++){
+   const side=lane>>1,hub=GPBattleDecks.towers[(side+lane%2)%4];
+   const ball=vec(hub.x,paradeY,hub.z),source=GPStadium.rigs[side*3+(lane%2)*2];
+   const color=[0,1,2].map(k=>.07+.93*(.5+.5*cos(clock*.93+lane*2.4-k*TAU/3))**1.65);
+   const seq=[0,6,3,8,1,4,7,2,9,5],phase=clock*.75+lane*1.37;
+   const index=Math.floor(phase),s=lim((phase-index-.25)/.75,0,1),f=s*s*(3-2*s);
+   const a=items[lane*10+seq[index%10]],b=items[lane*10+seq[(index+1)%10]];
+   const target=shift(a,shift(b,a,-1),f);
+   let hit=ball;
+   for(let pass=0;pass<4;pass++){
+     const n=unit(shift(unit(shift(source,hit,-1)),unit(shift(target,hit,-1)),1));
+     hit=shift(ball,n,paradeRadius+.03);
+   }
+   beam(source,hit,.72,color);spark(hit,2.42,color,false);
+   beam(hit,target,.46,color);spark(target,1.74,color,false);
+ }
+ for(const ray of visual.beams){
+   const c=[1,3,5].map(i=>parseInt(ray.color.slice(i,i+2),16)/255);
+   touch(ray.from,ray.to,c,ray.width);
  }
  for(let i=0;i<4;i++){
   const source=GPStadium.rigs[1+i*3],base=(i-1)*TAU/4;
@@ -6329,6 +6468,20 @@ function discoBeams(add,visual,low){
    if(contact)spark({...dest,y:dest.y+.12},j?2.4:4.6,tint,true);
   }
  }
+ for(let i=0;i<items.length;i++){
+   const p=items[i],last=paradeHits[i];
+   if(frustum&&outside(p.x,p.y,p.z,8))continue;
+   const fade=last?lim(1-(clock-last.at)/5.2,0,1):0;
+   const power=fade*fade*(3-2*fade),c=last?last.color:[0,0,0];
+   const tilt=clock*.71+p.phase,h=-p.side*TAU/4+(p.small?.47*sin(tilt*.63):0);
+   gl.uniform4f(u.neon,c[0],c[1],c[2],power);
+   place(model('parade-'+p.kind+'-'+p.small,()=>carnivalMesh(p.kind,p.small)),p.x,p.y,p.z,h,p.small?.18*cos(tilt):0,p.small?.29*sin(tilt):0);
+   if(power>.01){
+     const halo=shift(p,unit(shift(eye,p,-1)),p.small?1.3:2.2);
+     spark(halo,p.small?4.1:7.3,c.map(x=>x*power*.92),false);
+   }
+ }
+ gl.uniform4f(u.neon,0,0,0,0);
 }
 function stadiumLasers(model){
  const simple=adaptiveLow||!detail;
@@ -6337,7 +6490,10 @@ function stadiumLasers(model){
  place(model('skydeckMirror'+Number(simple),()=>mirrorGlobe(simple)),0,discoHeight,0,stadiumVisual.quiet?0:W.time*.32);
 
  const data=[],add=(p,c,u,v,kind)=>data.push(p.x,p.y,p.z,...c,u,v,kind);
- discoBeams(add,stadiumVisual,simple);
+ place(model('paradeSuspension',paradeRig));
+ const satellite=model('paradeMirror'+Number(simple),()=>mirrorGlobe(simple,paradeRadius));
+ for(const p of GPBattleDecks.towers)place(satellite,p.x,paradeY,p.z,stadiumVisual.quiet?0:p.id*1.57+W.time*(p.id%2?-.47:.47));
+ discoBeams(add,stadiumVisual,simple,model);
  skydeckFestival(add,stadiumVisual,adaptiveLow||!detail);
  for(const f of [...GPBattleDecks.presentation(stadiumVisual.crowdTime,stadiumVisual.quiet),...arenaRampMarks(stadiumVisual.crowdTime,stadiumVisual.quiet),...championshipLights(W.k[me],stadiumVisual.quiet,adaptiveLow||!detail)]){
    const c=[1,3,5].map(i=>parseInt(f.color.slice(i,i+2),16)/255*.78);for(const j of [0,1,2,0,2,3])add(f.points[j],c,f.spot?(j===0||j===3?-1:1):f.pool&&j===1?1:0,f.spot?(j>1?1:0):f.pool&&j===2?1:0,f.spot?-14:-13);
