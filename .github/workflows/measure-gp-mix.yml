@@ -1,0 +1,44 @@
+name: Measure voice mix
+on:
+  push:
+    branches: [review/gp-dialogue-mix-1]
+    paths: ['.github/workflows/measure-gp-mix.yml']
+permissions:
+  contents: read
+jobs:
+  analyze:
+    if: github.event.repository.private == false
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          sparse-checkout: |
+            assets/gp-cast-v3
+          sparse-checkout-cone-mode: false
+      - run: pip install soundfile numpy pyloudnorm praat-parselmouth
+      - run: |
+          python - <<'PY'
+          import json,io,base64,numpy as np,soundfile as sf,pyloudnorm as pyln,parselmouth as pm
+          from pathlib import Path
+          meter=pyln.Meter(24000)
+          def analyze(x,sr):
+              assert sr==24000 and np.isfinite(x).all()
+              frames=np.sqrt(np.mean(x[:len(x)//240*240].reshape(-1,240)**2,axis=1))
+              idx=np.where(frames>.007)[0]
+              p=pm.Sound(x,sr).to_pitch(time_step=.01,pitch_floor=88,pitch_ceiling=520)
+              f=p.selected_array['frequency']
+              valid=(f>0)&(np.interp(p.xs(),np.arange(len(frames))*.01,frames)>.024)
+              med=np.median(f[valid])
+              valid&=(f>med*.63)&(f<med*1.88)
+              ts=p.xs()[valid]
+              y=12*np.log2(f[valid]/med)
+              end=ts[-1]
+              fall=np.median(y[-5:])-np.median(y[-22:-9]) if len(y)>22 else 0
+              return [round(meter.integrated_loudness(x),1),round(20*np.log10(max(abs(x))),1),int(idx[0]),len(frames)-int(idx[-1])-1,round(end*100),round(float(fall),1),round(float(np.median(y[-6:])),1),len(frames)]
+          for d in range(8):
+              for n in range(5):
+                  clips=json.loads(Path(f'assets/gp-cast-v3/{d}-{n}.json').read_text())
+                  print('MIXDATA',json.dumps([analyze(*sf.read(io.BytesIO(base64.b64decode(c)))) for c in clips]))
+          PY
