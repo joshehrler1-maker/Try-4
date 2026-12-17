@@ -1,0 +1,42 @@
+name: Measure Grand Prix dialogue on review branch
+on:
+  push:
+    branches: [review/grand-prix-vocal-delivery]
+    paths: ['.github/workflows/gp-delivery-review.yml']
+permissions:
+  contents: read
+jobs:
+  analysis:
+    if: github.event.repository.private == false
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          sparse-checkout: |
+            assets/gp-joy
+            tools
+          sparse-checkout-cone-mode: false
+      - run: pip install praat-parselmouth soundfile numpy
+      - name: Measure duration, central pitch range and final voiced motion
+        run: |
+          python - <<'PY'
+          import io,json,numpy as np,soundfile as sf,parselmouth as pm,base64
+          from pathlib import Path
+          def measure(x,sr):
+              pitch=pm.Sound(x,sr).to_pitch(time_step=.01,pitch_floor=75,pitch_ceiling=530)
+              f=pitch.selected_array['frequency']
+              hz=f[f>0]
+              if len(hz)<12: return [round(len(x)/sr,2),None,None,None]
+              p=12*np.log2(hz)
+              width=np.percentile(p,90)-np.percentile(p,10)
+              tail=np.median(p[-5:])-np.median(p[-20:-9])
+              return [round(len(x)/sr,2),round(float(width),1),round(float(tail),1),round(float(np.median(hz)))]
+          for d in range(8):
+              for j in range(5):
+                  bank=json.loads(Path(f'assets/gp-joy/{d}-{j}.json').read_text())
+                  assert len(bank)==30
+                  result=[measure(*sf.read(io.BytesIO(base64.b64decode(s)))) for s in bank]
+                  print('GPRESULT',d,j,json.dumps(result))
+          PY
