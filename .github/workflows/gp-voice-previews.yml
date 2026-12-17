@@ -8,6 +8,10 @@ permissions:
   contents: read
 jobs:
   record:
+    strategy:
+      fail-fast: false
+      matrix:
+        driver: [0,1,2,3,4,5,6,7]
     if: github.event.repository.private == false
     runs-on: ubuntu-latest
     timeout-minutes: 45
@@ -25,10 +29,10 @@ jobs:
           base=https://github.com/thewh1teagle/kokoro-onnx/releases/download/model-files-v1.0
           curl -fsSL --retry 3 "$base/kokoro-v1.0.onnx" -o kokoro.onnx
           curl -fsSL --retry 3 "$base/voices-v1.0.bin" -o voices.bin
-          python tools/gp-joy.py
+          python tools/gp-joy.py ${{ matrix.driver }}
       - uses: actions/upload-artifact@v4
         with:
-          name: grand-prix-voice-previews
+          name: gp-joy-${{ matrix.driver }}
           path: previews/*.json
           retention-days: 1
           if-no-files-found: error
@@ -47,22 +51,25 @@ jobs:
           sparse-checkout-cone-mode: false
       - uses: actions/download-artifact@v4
         with:
-          name: grand-prix-voice-previews
+          pattern: gp-joy-*
+          merge-multiple: true
           path: rendered
       - name: Add only validated preview banks
         run: |
           mkdir -p assets/gp-joy
           python - <<'PY'
           import json,base64,pathlib
-          p=pathlib.Path('pilot.json')
-          b=json.loads((pathlib.Path('rendered')/p).read_text())
-          assert len(b)==24 and all(base64.b64decode(x,validate=True)[:1]==b'\xff' for x in b)
-          (pathlib.Path('assets/gp-joy')/p).write_text(json.dumps(b))
+          for d in range(8):
+              for n in range(5):
+                  p=pathlib.Path(f'{d}-{n}.json')
+                  b=json.loads((pathlib.Path('rendered')/p).read_text())
+                  assert len(b)==30 and all(base64.b64decode(x,validate=True)[:1]==b'\xff' for x in b)
+                  (pathlib.Path('assets/gp-joy')/p).write_text(json.dumps(b))
           PY
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git add --sparse assets/gp-joy/*.json
           git diff --cached --quiet && exit 0
-          git commit -m 'Stage a 24-clip audition of new Grand Prix delivery'
+          git commit -m 'Add eight reviewed voice styles with individually shaped endings'
           git pull --rebase origin main
           git push origin HEAD:main
