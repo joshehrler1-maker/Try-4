@@ -8203,7 +8203,9 @@ const pitMixer=(()=>{
  const alternate={"42":26,"205":30,"210":2,"303":12,"510":2,"551":7,"618":15,"679":0,"754":9,"779":12,"791":27,"942":25,"996":7,"1032":0};
  const revisedText={"42":"Ha! Super paws strike again!","97":"Too close!","106":"You nearly had me!","120":"You earned that win.","205":"Yes! A stellar shot!","210":"Oh! That tickles!","270":"You earned that win.","303":"That's my lane now!","510":"Oh, you got me!","551":"Whoopsie!","570":"You earned that win.","618":"Storming through!","679":"Clear skies ahead!","742":"And away we go!","754":"Whee! I'm so fast!","779":"Yes! Got a spot!","791":"Yippee! Nailed that one!","811":"Oh, oh! That caught me off guard!","814":"Oh, oh! Nice aim!","817":"Oh, oh! That shook me up!","820":"Oh, oh! Good shot!","838":"Oh, oh! I'll take it back!","841":"Oh, oh! You're quick!","844":"Oh, oh! I want first back!","870":"You earned that win.","873":"Next one's mine.","876":"Let's go again.","879":"Save me a rematch.","942":"Boom! Extra spicy!","996":"Whoa, spicy!","999":"How did I dodge that?","1002":"Barely made it!","1005":"Talk about a close call!","1024":"That was tough.","1027":"I'll get there.","1030":"Can't win them all.","1032":"Turn up the heat!","1170":"You earned that win.","1176":"Let's go again.","1179":"Save me a rematch."};
  // Signed MP3 frame boundaries measured on the original untrimmed takes.
- const excerpt={"97":25,"106":25,"120":29,"270":33,"570":34,"730":-96,"742":-47,"870":24,"873":24,"876":23,"879":23,"999":31,"1002":29,"1005":31,"1024":23,"1027":23,"1030":26.5,"1170":45,"1176":45,"1179":45};
+ const excerpt={"97":25,"106":26.6,"120":29.65,"270":33,"570":34.65,"730":-96,"742":-47,"870":24,"873":24,"876":23,"879":23,"999":31,"1002":29,"1005":31,"1024":23,"1027":26.8,"1030":27.6,"1170":46.7,"1176":45,"1179":45};
+ // Stop before the spurious final consonants heard in the studio.
+ const releaseFrame={270:71.8,570:69.8,1030:68.8};
  function revisedCast(cast){
    cast.forEach((actor,d)=>{
      let id=d*150;
@@ -8219,11 +8221,11 @@ const pitMixer=(()=>{
    const sr=input.sampleRate,x=input.getChannelData(0),n=x.length;
    if(excerpt[id]){
      const frame=excerpt[id],edge=Math.round(Math.abs(frame)*.024*sr)-trimmed;
-     const a=frame>0?edge:0,b=frame<0?edge:n;
+     const a=frame>0?edge:0,b=frame<0?edge:releaseFrame[id]?Math.min(n,Math.round(releaseFrame[id]*.024*sr)-trimmed):n;
      if(a<0||b>n||b-a<sr*.25)return input;
      const out=ac.createBuffer(1,b-a,sr),z=out.getChannelData(0);
      z.set(x.subarray(a,b));
-     const fade=Math.round(.007*sr);
+     const fade=Math.round((releaseFrame[id] ? .016 : .007)*sr);
      for(let i=0;i<fade;i++){z[i]*=i/fade;z[z.length-1-i]*=i/fade}
      return out
    }
