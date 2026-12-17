@@ -7,7 +7,7 @@ from kokoro_onnx import Kokoro
 out=pathlib.Path('previews')
 out.mkdir(exist_ok=True)
 model=Kokoro('kokoro.onnx','voices.bin')
-banks=json.load(open('tools/gp-lines.json'))
+banks=json.load(open('tools/gp-joy-lines.json'))
 rates=dict(pass_=1.035,strike=1.045,hit=1.02,lead=1.04,lost=1.02,dodge=.96,finish=1.025,defeat=.93,grid=.96,go=1.07,drift=1.01,launch=1.03,block=1.02)
 rates['pass']=rates.pop('pass_')
 start=time.time()
@@ -37,7 +37,7 @@ def smile(x,hz,d,event,i,line):
     if line in ('Woo hoo!','Woohoo!','Yes!','Yeah!','Oh yeah!'):
         melody=np.interp(phase,[0,.2,.42,.64,.89,1],[2,6,4,6,8,6])*a+.28*contour
     elif line=='Ha!':
-        melody=a*(8-9*phase+i%3)+.24*contour
+        melody=a*(7-9*phase+2.3*(i%3))+.24*contour
     call(pitch,'Remove points between',0,snd.duration)
     for when,note in zip(t,melody):
         call(pitch,'Add point',float(when),float(np.clip(baseline*2**(note/12),68,480)))
@@ -63,6 +63,7 @@ def phrase(b,d,event,i,line):
     x=smile(x,hz,d,event,i,line)
     assert np.isfinite(x).all()
 
+    x-=x.mean()
     x=np.tanh(x*.153/max(.01,np.sqrt(np.mean(x*x))))*.92
     x[:180]*=np.linspace(0,1,180)
     x[-480:]*=np.linspace(1,0,480)
@@ -71,7 +72,7 @@ def phrase(b,d,event,i,line):
 def breath(length,hz,seed):
     air=np.random.default_rng(seed).normal(size=length)
     air=sosfilt(butter(2,[850,4200],btype='bandpass',fs=hz,output='sos'),air)
-    return .052*air*np.sin(np.linspace(0,np.pi,length))**2
+    return .013*air*np.sin(np.linspace(0,np.pi,length))**2
 
 def render(b,d,event,i,line):
     parts=[]
@@ -80,13 +81,16 @@ def render(b,d,event,i,line):
         if part=='Ha ha!':
             h,hz=phrase(b,d,event,i,'Ha!')
             peak=np.argmax(np.convolve(np.abs(h),np.ones(300),mode='same'))
-            for k,(frac,gain) in enumerate([(.166,.95),(.145,.72),(.127,.39)]):
+            for k,(frac,gain) in enumerate([(.173,.8),(.128,.56),(.116,.24)]):
+                if k:
+                    h,hz=phrase(b,d,event,i+k,'Ha!')
+                    peak=np.argmax(np.convolve(np.abs(h),np.ones(300),mode='same'))
                 length=min(len(h),int(hz*frac))
-                onset=max(0,min(len(h)-length,peak-int(.061*hz)))
+                onset=max(0,min(len(h)-length,peak-int((.077-.009*k)*hz)))
                 pulse=h[onset:onset+length].copy()
                 pulse*=np.sin(np.linspace(0,np.pi,length))**1.35
                 air=breath(length,hz,100*d+i+k)
-                parts.extend([gain*(pulse+.58*air),np.zeros(380+190*k)])
+                parts.extend([gain*(pulse+2.1*air),np.zeros(380+190*k)])
         else:
             y,hz=phrase(b,d,event,i+j,part)
             parts.append(y)
@@ -101,8 +105,15 @@ def render(b,d,event,i,line):
     assert data[0]==255 and len(data)>1000
     return base64.b64encode(data).decode()
 
-pilot=[]
-for d,b in enumerate(banks):
-    for event,line in [('pass','Ha ha! See you later!'),('strike','Oh yeah! Did you see that?!'),('finish','Yes! We did it! Woo hoo!')]:
-        pilot.append(render(b,d,event,d%4,line))
-(out/'pilot.json').write_text(json.dumps(pilot))
+
+d=int(sys.argv[1])
+b=banks[d]
+clips=[]
+for event,lines in b['lines'].items():
+    for i,line in enumerate(lines):
+        clips.append(render(b,d,event,i,line))
+        if len(clips)%30==0:
+            n=len(clips)//30-1
+            (out/f'{d}-{n}.json').write_text(json.dumps(clips[-30:]))
+            print(b['name'],len(clips),round(time.time()-start),flush=True)
+assert len(clips)==150 and len(set(clips))==150
