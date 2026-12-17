@@ -8096,19 +8096,19 @@ const pitMixer=(()=>{
  // New recordings remain opt-in. Preview draws never alter gameplay history.
  const cues={pass:'Overtake',strike:'Item hit',hit:'Getting hit',lead:'Taking first',lost:'Losing first',dodge:'Close escape',finish:'Victory',defeat:'Defeat',grid:'Starting grid',go:'Go!',drift:'Drift',launch:'Jump',block:'Shield'};
  const studioBanks=new Map(),rotations=new Map(),auditions=new Map();
- let expanded=false,scriptRequest=null;
- try{expanded=localStorage.getItem('gp.directed')==='yes'}catch{}
+ let expanded=true,scriptRequest=null;
+ try{expanded=localStorage.getItem('gp.directed')!=='no'}catch{}
  function studioFetch(url){
    return fetch(url).then(r=>{if(!r.ok)throw Error('Preview unavailable');return r.json()})
  }
  function script(){
-   return scriptRequest??=studioFetch('tools/gp-lines.json?v=1').catch(e=>{scriptRequest=null;throw e})
+   return scriptRequest??=studioFetch('tools/gp-joy-lines.json?v=1').catch(e=>{scriptRequest=null;throw e})
  }
  function chunk(d,n){
    const id=d+'-'+n;
    if(!studioBanks.has(id)){
      if(studioBanks.size>=10)studioBanks.delete(studioBanks.keys().next().value);
-     studioBanks.set(id,studioFetch('assets/gp-voices/'+id+'.json?v=1').catch(e=>{studioBanks.delete(id);throw e}))
+     studioBanks.set(id,studioFetch('assets/gp-joy/'+id+'.json?v=1').catch(e=>{studioBanks.delete(id);throw e}))
    }
    return studioBanks.get(id)
  }
@@ -8119,7 +8119,7 @@ const pitMixer=(()=>{
    if(!Array.isArray(history)||history.some(i=>!Number.isInteger(i)||i<0||i>=count))history=[];
    const taken=history.length%count;
    const options=Array.from({length:count},(_,i)=>i).filter(i=>taken?!history.slice(-taken).includes(i):!history.slice(-Math.min(5,count-1)).includes(i));
-   const pick=options[Math.floor(Math.random()*options.length)]??0;
+   const pick=previewing&&!history.length?0:options[Math.floor(Math.random()*options.length)]??0;
    history.push(pick);if(history.length>=2*count)history.splice(0,count);
    cache.set(id,history);
    if(!previewing)try{localStorage.setItem(id,JSON.stringify(history))}catch{}
@@ -8134,33 +8134,41 @@ const pitMixer=(()=>{
      const data=await chunk(d,Math.floor(ix/30));
      const bytes=Uint8Array.from(atob(data[ix%30]),x=>x.charCodeAt(0));
      if(phrases.size>=40)phrases.delete(phrases.keys().next().value);
-     phrases.set(key,ac.decodeAudioData(bytes.buffer).catch(e=>{phrases.delete(key);throw e}))
+     phrases.set(key,ac.decodeAudioData(bytes.buffer).then(clip=>{
+       // Only these takes have a 2,850 sample inhalation at 24 kHz.
+       if(j%3===0&&['dodge','finish','lead'].includes(event)){
+         const x=clip.getChannelData(0),rate=clip.sampleRate;
+         for(let n=0;n<Math.min(x.length,.125*rate);n++)
+           x[n]*=.19+.81*lim((n/rate-.10)/.025,0,1);
+       }
+       return clip
+     }).catch(e=>{phrases.delete(key);throw e}))
    }
    return {clip:await phrases.get(key),line:lines[event][j],event}
  }
  function directed(clip,d,event,line){
-   // Anchor small pitch and level changes to actual voiced peaks.
-   const relief=event==='dodge'||event==='defeat',punch=['hit','strike','block','go'].includes(event);
-   const question=line.endsWith('?'),soft=relief||event==='grid';
-   const excited=['finish','strike','lead','pass','launch','go'].includes(event);
-   const label=d+':'+event+':'+line;
-   const shape=((lastShape.get(label)??Math.floor(Math.random()*3))+1+Math.floor(Math.random()*2))%3;
+   // Pitch and vowel length are baked into the recording. Follow the actual
+   // voiced peaks for dynamics and leave the end of the take at native pitch.
+   const beats=speechBeats(clip),label=d+':'+event+':'+line;
+   const shape=((lastShape.get(label)??0)+1+Math.floor(Math.random()*2))%3;
    lastShape.set(label,shape);
-   const pace=(excited?[1.025,1.036,1.015]:soft?[.989,1,.985]:[1.01,1,.995])[shape];
-
-   const emphasis=(punch?[.18,.32,.48]:relief?[.25,.44,.62]:[.44,.63,.8])[shape];
-   const beats=speechBeats(clip);
-   const accent=beats.reduce((best,b)=>!best||Math.abs(b.u-emphasis)<Math.abs(best.u-emphasis)?b:best,null);
-   const swing=castStyle[d][1]*(soft?.48:excited?1.2:.89)*[.88,1.05,1][shape];
-   const points=[{pos:0,time:0,r:punch?1.03:1,g:.94}];
-   if(accent&&accent.t>.09&&accent.t<clip.duration-.18){
-     points.push({pos:accent.t-.07,r:.99,g:.98},{pos:accent.t,r:1+swing,g:soft?1.05:1.12},{pos:accent.t+.12,r:1,g:1})
+   const energy=({finish:1,lead:.96,strike:.91,pass:.82,go:.86,launch:.8,dodge:.56,defeat:.18,grid:.37})[event]??.65;
+   const words=line.trim().split(/\s+/);
+   const stress=words.findIndex(w=>/^(first|won|win|victory|catch|see|yes|woo|shot|hit|close|flying|did|through|got|beat|look|scored|nailed|wow|made)\b/i.test(w));
+   const target=stress<0?[.32,.54,.72][shape]:(stress+.5)/words.length;
+   const points=[{pos:0,time:0,r:1,g:.96}];
+   function mark(pos,g){
+     if(pos>points.at(-1).pos+.004&&pos<clip.duration-.006)points.push({pos,time:pos,r:1,g})
    }
-   points.push({pos:clip.duration,r:question?1.06:relief?.947:excited&&shape===1?1.032:.976,g:soft?.81:.94});
-   for(const p of points)p.r*=pace;
-   for(let i=1;i<points.length;i++){
-     const a=points[i-1],b=points[i];b.time=a.time+2*(b.pos-a.pos)/(a.r+b.r)
+   if(beats.length){
+     const score=b=>b.power*.15-Math.abs(b.u-target);
+     const accent=beats.reduce((a,b)=>score(a)>score(b)?a:b);
+     mark(accent.t-.07,.98);
+     mark(accent.t,1+energy*[.12,.16,.19][shape]);
+     mark(accent.t+.09,1);
+     mark(beats.at(-1).t,.96+.15*energy);
    }
+   points.push({pos:clip.duration,time:clip.duration,r:1,g:.95});
    return points
  }
  function voiceStudio(){
@@ -8169,7 +8177,7 @@ const pitMixer=(()=>{
    $('hearDriver').after(button);
    modal.id='gpVoiceStudio';
    modal.style.cssText='box-sizing:border-box;width:min(92vw,430px);max-height:90dvh;overflow:auto;background:linear-gradient(145deg,#14254a,#09122d);color:white;border:1px solid #69e2ff;border-radius:22px;padding:20px;box-shadow:0 20px 80px #020513;font:600 15px system-ui';
-   modal.innerHTML='<form method="dialog"><button style="float:right" aria-label="Close voice studio">×</button></form><small style="color:#73e8ff;letter-spacing:2px">GRAND PRIX</small><h2 style="margin:5px 0 14px">Voice studio</h2><label>Driver<select id="gpSinger"></select></label><label>Reaction<select id="gpEmotion"></select></label><button id="gpSample">Play preview</button><p id="gpTake" aria-live="polite" style="min-height:3em;color:#bbf4ff">Listen to a new take with each press.</p><label><input type="checkbox" id="gpOptIn" style="width:auto"> Use expanded voices in this browser</label><p style="font-size:12px">Leave unchecked for the original recordings. Race voice and volume settings still apply.</p>';
+   modal.innerHTML='<form method="dialog"><button style="float:right" aria-label="Close voice studio">×</button></form><small style="color:#73e8ff;letter-spacing:2px">GRAND PRIX</small><h2 style="margin:5px 0 14px">Voice studio</h2><label>Driver<select id="gpSinger"></select></label><label>Reaction<select id="gpEmotion"></select></label><button id="gpSample">Play preview</button><p id="gpTake" aria-live="polite" style="min-height:3em;color:#bbf4ff">Listen to a new take with each press.</p><label><input type="checkbox" id="gpOptIn" style="width:auto"> Use expressive race voices</label><p style="font-size:12px">Switch off for the original race recordings. Preview always plays the new voices.</p>';
    document.body.append(modal);
    for(const select of modal.querySelectorAll('select'))select.style.cssText='display:block;width:100%;padding:9px;margin:5px 0 12px;background:#0c1941;color:white;border:1px solid #6179a1;border-radius:9px';
    names.forEach((name,d)=>$('gpSinger').add(new Option(name,d)));
@@ -8317,7 +8325,9 @@ const pitMixer=(()=>{
  function react(a,kind){
    if(kind==='bump'||kind==='pickup'||!voiceEnabled||!enabled||paused||replay||!active||!a||document.hidden||photo)return;
    const k=W.k[me],local=a.slot===me,now=performance.now();
-   const cheer=kind==='pass'||kind==='strike',priority=local&&cheer;
+   // A pass into first deserves one lead celebration, not two overlapping calls.
+   if(expanded&&local&&kind==='pass'&&!W.bowl&&!W.trial&&W.time>3.5&&order()[0]===k)kind='lead';
+   const cheer=kind==='pass'||kind==='strike',priority=local&&(cheer||kind==='lead');
    if(!local&&expanded&&dialog?.slot===me)return;
    if(priority&&protectedDriver===a.d&&(now<protectedUntil||dialog?.slot===me&&dialog.d===a.d&&(dialog.index>=8||dialog.index===5))){
      if(kind==='strike'&&dialog?.d===a.d&&dialog.index>=8&&dialog.index<20&&!pendingStrike)
@@ -8332,7 +8342,7 @@ const pitMixer=(()=>{
    if(!cheer&&commentaryOn&&(kind==='go'||kind==='finish'||window.speechSynthesis?.speaking))return;
    if(!cheer){
      const key=d+':'+kind;
-     if(kind!=='finish'&&now-(recent.get(key)??-Infinity)<(kind==='go'||kind==='grid'?45000:18000))return;
+     if(kind!=='finish'&&kind!=='lead'&&now-(recent.get(key)??-Infinity)<(kind==='go'||kind==='grid'?45000:18000))return;
      recent.set(key,now)
    }
    if(priority){protectedDriver=d;pendingStrike=null;stopCommentary();protectedUntil=now+1350}
@@ -8351,7 +8361,7 @@ const pitMixer=(()=>{
    if(standings.candidate!==first){standings.candidate=first;standings.since=W.time}
    if(standings.first!==first&&W.time-standings.since>.35){
      standings.first=first;
-     if(!W.bowl&&W.time>3.5)return first?'lead':'lost';
+     if(!W.bowl&&W.time>3.5&&(!first||performance.now()-(recent.get(k.d+':lead')??-Infinity)>2500))return first?'lead':'lost';
    }
    for(const s of W.shots||[]){
      if(s.owner===me||s.i===4||s.life<=0)continue;
