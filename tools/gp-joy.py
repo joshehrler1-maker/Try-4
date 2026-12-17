@@ -29,38 +29,57 @@ def smile(x,hz,d,event,i,line):
     u=np.clip((t-end+tail)/tail,0,1)
     phase=(t-start)/(end-start)
     contour=np.clip(12*np.log2(f/baseline),-7,8)
-    target=[5.4,4.8,6.0,4.2][i%4]+(1 if '?' in line[-2:] else 0)
+    target=[7.7,6.4,8.2,5.5][i%4]+(1 if '?' in line[-2:] else 0)
     rise=u*u*(3-2*u)
     arc=np.sin(np.pi*u)
-    melody=contour*(1+.11*a)+a*(1.7+1.5*np.sin(np.pi*phase*3+.4*i))
-    melody+=a*rise*(target-melody)+a*arc*[1.5,-1.0,.5,2.2][i%4]
+    melody=contour*(1+.11*a)+a*(3.2+2.6*np.sin(np.pi*phase*3+.4*i))
+    melody+=a*rise*(target-melody)+a*arc*[2.3,-.4,1.5,3.2][i%4]
+    if line in ('Woo hoo!','Woohoo!','Yes!','Yeah!','Oh yeah!'):
+        melody=np.interp(phase,[0,.2,.42,.64,.89,1],[1,7,4,6,10,8])*a+.28*contour
+    elif line=='Ha!':
+        melody=a*(8-9*phase+i%3)+.24*contour
     call(pitch,'Remove points between',0,snd.duration)
     for when,note in zip(t,melody):
         call(pitch,'Add point',float(when),float(np.clip(baseline*2**(note/12),68,480)))
     call([pitch,m],'Replace pitch tier')
     if energy>.65:
         duration=call(m,'Extract duration tier')
-        for when,stretch in [(max(0,end-tail),1),(end-tail*.44,1+a*(.36 if event=='finish' else .19)),(end,1)]:
+        for when,stretch in [(max(0,end-tail),1),(end-tail*.44,1+a*(.85 if line in ('Yes!','Woo hoo!','Woohoo!','Yeah!') else .48 if event=='finish' else .28)),(end,1)]:
             call(duration,'Add point',float(when),stretch)
         call([duration,m],'Replace duration tier')
     y=call(m,'Get resynthesis (overlap-add)').values[0]
     bright=sosfilt(butter(2,[1600,4700],btype='bandpass',fs=hz,output='sos'),y)
     return y+bright*.23*a
 
-def render(b,d,event,i,line):
+def phrase(b,d,event,i,line):
     speech=line.replace('Woohoo!','Woo hoo!').replace('Hahaha!', 'Ha ha ha!').replace('?!','?')
     speed=b['rate']*rates[event]*(1+(.025,-.014,.012)[i%3])
+    if line in ('Yes!','Woo hoo!','Woohoo!','Yeah!','Oh yeah!'):speed=.82
     samples,hz=model.create(speech,voice=b['voice'],speed=speed,lang='en-gb' if b['voice'][0]=='b' else 'en-us')
     x=np.asarray(samples,dtype=float).flatten()
     active=np.where(abs(x)>.008)[0]
     assert len(active)>500 and np.isfinite(x).all(),line
-    x=x[max(0,active[0]-1000):active[-1]+2600]
+    x=x[max(0,active[0]-460):active[-1]+900]
     x=smile(x,hz,d,event,i,line)
     assert np.isfinite(x).all()
 
     x=np.tanh(x*.153/max(.01,np.sqrt(np.mean(x*x))))*.92
     x[:180]*=np.linspace(0,1,180)
     x[-480:]*=np.linspace(1,0,480)
+    return x,hz
+
+def render(b,d,event,i,line):
+    parts=[]
+    for j,part in enumerate(re.split(r'(?<=[!?.]) +',line)):
+        if part=='Ha ha!':
+            h,hz=phrase(b,d,event,i,'Ha!')
+            for frac,gain in [(.135,.86),(.115,.66),(.15,.38)]:
+                parts.extend([np.interp(np.linspace(0,len(h)-1,int(hz*frac)),np.arange(len(h)),h)*gain,np.zeros(410)])
+        else:
+            y,hz=phrase(b,d,event,i+j,part)
+            parts.append(y)
+        parts.append(np.zeros(int(hz*(.065+.023*((i+j)%3)))))
+    x=np.concatenate(parts[:-1])
     enc=lameenc.Encoder()
     enc.set_bit_rate(56)
     enc.set_in_sample_rate(hz)
