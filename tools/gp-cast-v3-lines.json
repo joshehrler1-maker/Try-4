@@ -11,10 +11,10 @@
     "Room for a hero?",
     "Faster than a leap!",
     "Cape up! Slipped right by!",
-    "I found a way through! Look at me!",
+    "Look at that! I found a way through!",
     "Here comes Whisker! That was a tight squeeze!",
     "Red streak! I'll take that spot!",
-    "Up another place! Woohoo!",
+    "Woo hoo! Up another spot!",
     "Yeah, buddy! See you at the line!",
     "Super speed! Did you catch that pass?",
     "Made it around you! Hot paws!",
@@ -25,7 +25,7 @@
     "Here comes Whisker! I got the jump on you!",
     "I'm on my way up!",
     "Woohoo! That's how you sneak by!",
-    "Yeah, buddy! I'll wave as I go!",
+    "I'll wave as I go!",
     "Was that close or what? Super speed!",
     "Hot paws! Clean pass!",
     "Adventure time! I've got the edge!",
@@ -34,7 +34,7 @@
     "Look at me! Didn't see me coming?",
     "Another spot gained! Here comes Whisker!",
     "Red streak! That's my opening!",
-    "Woohoo! I'm through!"
+    "I'm through! Yes!"
    ],
    "strike": [
     "Oh yeah! Did you see that?!",
@@ -65,7 +65,7 @@
     "Look at me! Right on the bumper!",
     "Here comes Whisker! Got you on the move!",
     "That was close! Red streak!",
-    "Woohoo! Another hit for me!",
+    "Another hit for me!",
     "Yeah, buddy! I saw my chance!"
    ],
    "hit": [
@@ -83,7 +83,7 @@
     "Yikes! I can recover!"
    ],
    "lead": [
-    "Woo hoo! I'm in first!",
+    "I'm first! Can you believe it?",
     "Nobody ahead of me! Woohoo!",
     "Yeah, buddy! I took the lead!",
     "Super speed! It's my race to lead!",
@@ -125,11 +125,11 @@
     "Paws still shaking! I slipped away!"
    ],
    "finish": [
-    "Yes! We did it! Woo hoo!",
+    "Yes! We did it!",
     "Yes! We flew past them!",
     "I did it! Did you see me fly?!",
     "Oh yeah! That's how we do it!",
-    "For Pawtopia! Woo hoo!",
+    "We did it for Pawtopia!",
     "I knew we could do it!",
     "We won the whole thing!",
     "Hey Luna! We did it!",
@@ -162,10 +162,10 @@
    ],
    "go": [
     "For Pawtopia! We're off!",
-    "Here we go! Cape up!",
+    "Here we go, team!",
     "Look at me! Time to move!",
     "Here comes Whisker! Let's do this!",
-    "And away we go! Red streak!",
+    "And we're off like a rocket!",
     "Woohoo! Off we go!"
    ],
    "drift": [
@@ -197,27 +197,27 @@
     "I found a way through! Well, hello!",
     "Luna here! That was a tight squeeze!",
     "Oh, hey! I'll take that spot!",
-    "Up another place! Hee hee!",
+    "Up another place!",
     "Ooh, look! See you at the line!",
     "How about that? Did you catch that pass?",
     "Made it around you! Stars above!",
     "Bright idea! I'm out in front of you!",
     "Starlight! Keep up if you can!",
-    "That gap was tiny! Moon magic!",
+    "How did I fit through there?",
     "Well, hello! One more place for me!",
     "Luna here! I got the jump on you!",
     "I'm on my way up! Oh, hey!",
-    "Hee hee! That's how you sneak by!",
+    "Oh, wow! That's how you sneak by!",
     "Ooh, look! I'll wave as I go!",
     "Was that close or what? How about that?",
-    "Stars above! Clean pass!",
+    "Oh, what a clean pass!",
     "Bright idea! I've got the edge!",
     "Catch me if you can! Starlight!",
     "Moon magic! I'm moving up!",
     "Well, hello! Didn't see me coming?",
     "Another spot gained! Luna here!",
     "Oh, hey! That's my opening!",
-    "Hee hee! I'm through!"
+    "Oh, wow! I'm through!"
    ],
    "strike": [
     "Oh! Right between the stars!",
@@ -228,7 +228,7 @@
     "Well, hello! Right on target!",
     "Did you see that hit? Luna here!",
     "Oh, hey! Found the mark!",
-    "Hee hee! That one landed!",
+    "Did you see that land?",
     "Got you! Ooh, look!",
     "How about that? What a shot!",
     "Stars above! That counts!",
@@ -238,17 +238,17 @@
     "That's a point for me! Well, hello!",
     "Luna here! How did I hit that?",
     "Oh, hey! Tagged you!",
-    "I caught you moving! Hee hee!",
+    "I caught you moving!",
     "Ooh, look! That was a beauty!",
     "How about that? Got the angle right!",
     "Wait, that actually worked? Stars above!",
-    "Bright idea! Pinpoint aim!",
+    "Just where I aimed!",
     "Starlight! That's a clean hit!",
     "Couldn't miss that one! Moon magic!",
     "Well, hello! Right on the bumper!",
     "Luna here! Got you on the move!",
     "That was close! Oh, hey!",
-    "Hee hee! Another hit for me!",
+    "Oh, wow! Another hit for me!",
     "Ooh, look! I saw my chance!"
    ],
    "hit": [
@@ -267,17 +267,17 @@
    ],
    "lead": [
     "I can see the finish! I'm first!",
-    "Nobody ahead of me! Hee hee!",
+    "Nobody ahead of me!",
     "Ooh, look! I took the lead!",
     "How about that? It's my race to lead!",
     "All clear up front! Stars above!",
-    "Bright idea! I'm leading the pack!",
+    "Oh wow, I'm leading!",
     "Starlight! Look who's first!",
     "Now to hold this lead! Moon magic!",
     "Well, hello! First place is mine!",
     "Luna here! I've got the lead!",
     "I'm out front! Oh, hey!",
-    "Hee hee! I'm number one!"
+    "Oh, wow! I'm number one!"
    ],
    "lost": [
     "Oh! You took my lead!",
@@ -297,18 +297,18 @@
     "Whew! That brushed my tail!",
     "Oh, my moon! Too close!",
     "Good dodge! Missed me by a whisker!",
-    "Phew! How did I dodge that?",
+    "Whoa! How did I dodge that?",
     "Oh, my moon! That flew right past!",
     "Good dodge! I'm clear!",
-    "Phew! Barely made it!",
+    "Whoa! Barely made it!",
     "Oh, my moon! I can breathe again!",
     "Good dodge! That almost got me!",
-    "Phew! Talk about a close call!",
+    "Whoa! Talk about a close call!",
     "Oh, my moon! You nearly had me!",
     "Good dodge! I slipped away!"
    ],
    "finish": [
-    "We won! Oh, we really won!",
+    "We really won?! Oh my stars!",
     "Oh, we made it!",
     "Even the stars are cheering!",
     "We really did that?!",
@@ -336,7 +336,7 @@
     "That's okay. I learned a thing or two."
    ],
    "grid": [
-    "Bright idea! Ready when you are.",
+    "Ready when you are, partner!",
     "Starlight! Let's make this count.",
     "Moon magic! Here we are.",
     "Well, hello! Time to focus.",
@@ -349,7 +349,7 @@
     "Well, hello! Time to move!",
     "Luna here! Let's do this!",
     "And away we go! Oh, hey!",
-    "Hee hee! Off we go!"
+    "Oh, wow! Off we go!"
    ],
    "drift": [
     "Moon magic! What a slide!",
@@ -389,7 +389,7 @@
     "That gap was tiny! Steady!",
     "Watch closely! One more place for me!",
     "There it is! I got the jump on you!",
-    "I'm on my way up! All right!",
+    "Moving up, right on time!",
     "Eyes up! That's how you sneak by!",
     "No rush! I'll wave as I go!",
     "Was that close or what? Focus!",
@@ -421,7 +421,7 @@
     "That's a point for me! Watch closely!",
     "There it is! How did I hit that?",
     "All right! Tagged you!",
-    "I caught you moving! Eyes up!",
+    "Caught you on the move!",
     "No rush! That was a beauty!",
     "Focus! Got the angle right!",
     "Wait, that actually worked? Just like that!",
@@ -457,7 +457,7 @@
     "Got it! I'm leading the pack!",
     "Okay, then! Look who's first!",
     "Now to hold this lead! Steady!",
-    "Watch closely! First place is mine!",
+    "First place is mine!",
     "There it is! I've got the lead!",
     "I'm out front! All right!",
     "Eyes up! I'm number one!"
@@ -491,7 +491,7 @@
     "Breathe. I slipped away!"
    ],
    "finish": [
-    "Yes! That's our win!",
+    "Yes! We took it!",
     "Yes! Held it together!",
     "That's the one!",
     "I could get used to this!",
@@ -502,7 +502,7 @@
     "What a run!",
     "That trophy's ours!",
     "Solid teamwork!",
-    "First place! Yes!"
+    "First place, just like we planned!"
    ],
    "defeat": [
     "Respect. You earned that win.",
@@ -531,7 +531,7 @@
     "Here we go! Steady!",
     "Watch closely! Time to move!",
     "There it is! Let's do this!",
-    "And away we go! All right!",
+    "Here we go, nice and steady!",
     "Eyes up! Off we go!"
    ],
    "drift": [
@@ -560,11 +560,11 @@
     "Green streak coming through!",
     "What a lovely pass!",
     "Oh my stars! Slipped right by!",
-    "I found a way through! Well now!",
+    "I found a way through after all!",
     "What a treat! That was a tight squeeze!",
     "Goodness! I'll take that spot!",
     "Up another place! Happy paws!",
-    "Four leaves! See you at the line!",
+    "See you at the finish line!",
     "Lucky me! Did you catch that pass?",
     "Made it around you! Hooray!",
     "Oh, brilliant! I'm out in front of you!",
@@ -578,7 +578,7 @@
     "Was that close or what? Lucky me!",
     "Hooray! Clean pass!",
     "Oh, brilliant! I've got the edge!",
-    "Catch me if you can! Oh, lovely!",
+    "Catch me if you can!",
     "Oh my stars! I'm moving up!",
     "Well now! Didn't see me coming?",
     "Another spot gained! What a treat!",
@@ -595,7 +595,7 @@
     "Did you see that hit? What a treat!",
     "Goodness! Found the mark!",
     "Happy paws! That one landed!",
-    "Got you! Four leaves!",
+    "Got you fair and square!",
     "Lucky me! What a shot!",
     "Hooray! That counts!",
     "Bullseye! Oh, brilliant!",
@@ -660,7 +660,7 @@
     "Oh my! I see how it is!"
    ],
    "dodge": [
-    "Phew! Still got all my whiskers!",
+    "Whoa! Still got all my whiskers!",
     "Lucky stars! Too close!",
     "What luck! Missed me by a whisker!",
     "Oh, thank goodness! How did I dodge that?",
@@ -674,7 +674,7 @@
     "What luck! I slipped away!"
    ],
    "finish": [
-    "Woo hoo! We did it together!",
+    "We did it together! Hooray!",
     "I can't stop smiling!",
     "Oh, what a wonderful win!",
     "We did it! How lovely!",
@@ -723,7 +723,7 @@
    ],
    "launch": [
     "Well now! Up we go!",
-    "We're flying! What a treat!"
+    "Oh, what a lovely flight!"
    ],
    "block": [
     "What a treat! Blocked it!",
@@ -927,7 +927,7 @@
     "I'm a zoom bean!",
     "Aha! Slipped right by!",
     "I found a way through! Ooh, shiny!",
-    "Tee hee! That was a tight squeeze!",
+    "How did we squeeze through that?",
     "Boing! I'll take that spot!",
     "Up another place! Yay, yay!",
     "Eep! See you at the line!",
@@ -937,7 +937,7 @@
     "Yippee! Keep up if you can!",
     "That gap was tiny! Aha!",
     "Ooh, shiny! One more place for me!",
-    "Tee hee! I got the jump on you!",
+    "Oh, wow! I got the jump on you!",
     "I'm on my way up! Boing!",
     "Yay, yay! That's how you sneak by!",
     "Eep! I'll wave as I go!",
@@ -947,7 +947,7 @@
     "Catch me if you can! Yippee!",
     "Aha! I'm moving up!",
     "Ooh, shiny! Didn't see me coming?",
-    "Another spot gained! Tee hee!",
+    "Another spot gained!",
     "Boing! That's my opening!",
     "Yay, yay! I'm through!"
    ],
@@ -958,9 +958,9 @@
     "Mochi makes a splash!",
     "Sweet little surprise!",
     "Ooh, shiny! Right on target!",
-    "Did you see that hit? Tee hee!",
+    "Did you see that hit?",
     "Boing! Found the mark!",
-    "Yay, yay! That one landed!",
+    "Yay! It landed!",
     "Got you! Eep!",
     "Oh, wowie! What a shot!",
     "Ta da! That counts!",
@@ -968,7 +968,7 @@
     "Yippee! I timed that perfectly!",
     "Aha! Straight down the middle!",
     "That's a point for me! Ooh, shiny!",
-    "Tee hee! How did I hit that?",
+    "Oh, wow! How did I hit that?",
     "Boing! Tagged you!",
     "I caught you moving! Yay, yay!",
     "Eep! That was a beauty!",
@@ -978,7 +978,7 @@
     "Yippee! That's a clean hit!",
     "Couldn't miss that one! Aha!",
     "Ooh, shiny! Right on the bumper!",
-    "Tee hee! Got you on the move!",
+    "Oh, wow! Got you on the move!",
     "That was close! Boing!",
     "Yay, yay! Another hit for me!",
     "Eep! I saw my chance!"
@@ -1000,14 +1000,14 @@
    "lead": [
     "Me?! I'm in first?!",
     "Nobody ahead of me! Yay, yay!",
-    "Eep! I took the lead!",
+    "I took the lead?!",
     "Oh, wowie! It's my race to lead!",
     "All clear up front! Ta da!",
     "Mochi time! I'm leading the pack!",
     "Yippee! Look who's first!",
     "Now to hold this lead! Aha!",
     "Ooh, shiny! First place is mine!",
-    "Tee hee! I've got the lead!",
+    "Oh, wow! I've got the lead!",
     "I'm out front! Boing!",
     "Yay, yay! I'm number one!"
    ],
@@ -1029,18 +1029,18 @@
     "Eek! That was almost my tail!",
     "Tiny escape! Too close!",
     "Oh, goodness! Missed me by a whisker!",
-    "Eep, phew! How did I dodge that?",
+    "How did I dodge that?!",
     "Tiny escape! That flew right past!",
     "Oh, goodness! I'm clear!",
-    "Eep, phew! Barely made it!",
+    "Oh, whiskers! Barely made it!",
     "Tiny escape! I can breathe again!",
     "Oh, goodness! That almost got me!",
-    "Eep, phew! Talk about a close call!",
+    "Oh, whiskers! Talk about a close call!",
     "Tiny escape! You nearly had me!",
     "Oh, goodness! I slipped away!"
    ],
    "finish": [
-    "Yay! We won! Woo hoo!",
+    "We won! Yay!",
     "Oh my gosh! We did it!",
     "I want to do that again!",
     "Yay! We get a trophy!",
@@ -1072,14 +1072,14 @@
     "Yippee! Let's make this count.",
     "Aha! Here we are.",
     "Ooh, shiny! Time to focus.",
-    "Tee hee! I can feel it.",
+    "Oh, wow! I can feel it.",
     "Boing! Ready for this?"
    ],
    "go": [
     "Yippee! We're off!",
     "Here we go! Aha!",
     "Ooh, shiny! Time to move!",
-    "Tee hee! Let's do this!",
+    "Oh, wow! Let's do this!",
     "And away we go! Boing!",
     "Yay, yay! Off we go!"
    ],
@@ -1089,10 +1089,10 @@
    ],
    "launch": [
     "Ooh, shiny! Up we go!",
-    "We're flying! Tee hee!"
+    "We're flying!"
    ],
    "block": [
-    "Tee hee! Blocked it!",
+    "Oh, wow! Blocked it!",
     "Safe behind my shield! Boing!"
    ]
   }
@@ -1121,7 +1121,7 @@
     "That gap was tiny! Full power!",
     "Burn bright! One more place for me!",
     "Oh, yes! I got the jump on you!",
-    "I'm on my way up! That's it!",
+    "Yes! I'm moving up!",
     "All in! That's how you sneak by!",
     "Let's go! I'll wave as I go!",
     "Was that close or what? Bring it!",
@@ -1137,7 +1137,7 @@
    "strike": [
     "Yeah! What a hit!",
     "Scorching hit!",
-    "Saffron strikes!",
+    "Another point for the team!",
     "That's a firecracker!",
     "Spark meets bumper!",
     "Burn bright! Right on target!",
@@ -1223,7 +1223,7 @@
     "Nice try! I slipped away!"
    ],
    "finish": [
-    "Oh yeah! We won!",
+    "Yes! We took the win!",
     "We finished on fire!",
     "I love that feeling!",
     "Nobody could stop us!",
@@ -1263,7 +1263,7 @@
     "Here we go! Full power!",
     "Burn bright! Time to move!",
     "Oh, yes! Let's do this!",
-    "And away we go! That's it!",
+    "And away we go!",
     "All in! Off we go!"
    ],
    "drift": [
@@ -1292,28 +1292,28 @@
     "My turn up front!",
     "Did I leave the oven on?",
     "Well, fancy that! Slipped right by!",
-    "I found a way through! Plot twist!",
-    "Ha, classic! That was a tight squeeze!",
+    "Plot twist! I found a gap!",
+    "Classic! That was a tight squeeze!",
     "Oh, snap! I'll take that spot!",
     "Up another place! Quick update!",
     "Well, surprise! See you at the line!",
     "Would you look at that! Did you catch that pass?",
-    "Made it around you! Yep, that's me!",
+    "I'm right here! Well, ahead of you!",
     "Oh, really? I'm out in front of you!",
-    "Fun fact! Keep up if you can!",
+    "Think you can keep up?",
     "That gap was tiny! Well, fancy that!",
     "Plot twist! One more place for me!",
-    "Ha, classic! I got the jump on you!",
+    "Classic! I got the jump on you!",
     "I'm on my way up! Oh, snap!",
-    "Quick update! That's how you sneak by!",
+    "Sneaky, wasn't it?",
     "Well, surprise! I'll wave as I go!",
     "Was that close or what? Would you look at that!",
     "Yep, that's me! Clean pass!",
     "Oh, really? I've got the edge!",
-    "Catch me if you can! Fun fact!",
+    "Catch me if you can, speedy!",
     "Well, fancy that! I'm moving up!",
     "Plot twist! Didn't see me coming?",
-    "Another spot gained! Ha, classic!",
+    "Another spot gained! Classic!",
     "Oh, snap! That's my opening!",
     "Quick update! I'm through!"
    ],
@@ -1322,9 +1322,9 @@
     "That's going on the highlight reel!",
     "Knock, knock!",
     "The dominoes fall!",
-    "I meant to do that!",
+    "Just like I drew it up!",
     "Plot twist! Right on target!",
-    "Did you see that hit? Ha, classic!",
+    "Did you see that hit? Classic!",
     "Oh, snap! Found the mark!",
     "Quick update! That one landed!",
     "Got you! Well, surprise!",
@@ -1333,18 +1333,18 @@
     "Bullseye! Oh, really?",
     "Fun fact! I timed that perfectly!",
     "Well, fancy that! Straight down the middle!",
-    "That's a point for me! Plot twist!",
-    "Ha, classic! How did I hit that?",
+    "Plot twist! I scored!",
+    "Classic! How did I hit that?",
     "Oh, snap! Tagged you!",
     "I caught you moving! Quick update!",
     "Well, surprise! That was a beauty!",
     "Would you look at that! Got the angle right!",
-    "Wait, that actually worked? Yep, that's me!",
+    "Wait, that actually worked?!",
     "Oh, really? Pinpoint aim!",
     "Fun fact! That's a clean hit!",
     "Couldn't miss that one! Well, fancy that!",
     "Plot twist! Right on the bumper!",
-    "Ha, classic! Got you on the move!",
+    "Classic! Got you on the move!",
     "That was close! Oh, snap!",
     "Quick update! Another hit for me!",
     "Well, surprise! I saw my chance!"
@@ -1373,7 +1373,7 @@
     "Fun fact! Look who's first!",
     "Now to hold this lead! Well, fancy that!",
     "Plot twist! First place is mine!",
-    "Ha, classic! I've got the lead!",
+    "Classic! I've got the lead!",
     "I'm out front! Oh, snap!",
     "Quick update! I'm number one!"
    ],
@@ -1438,14 +1438,14 @@
     "Fun fact! Let's make this count.",
     "Well, fancy that! Here we are.",
     "Plot twist! Time to focus.",
-    "Ha, classic! I can feel it.",
+    "Classic! I can feel it.",
     "Oh, snap! Ready for this?"
    ],
    "go": [
-    "Fun fact! We're off!",
+    "And we're off! I knew that!",
     "Here we go! Well, fancy that!",
     "Plot twist! Time to move!",
-    "Ha, classic! Let's do this!",
+    "Classic! Let's do this!",
     "And away we go! Oh, snap!",
     "Quick update! Off we go!"
    ],
@@ -1455,10 +1455,10 @@
    ],
    "launch": [
     "Plot twist! Up we go!",
-    "We're flying! Ha, classic!"
+    "We're flying! Classic!"
    ],
    "block": [
-    "Ha, classic! Blocked it!",
+    "Classic! Blocked it!",
     "Safe behind my shield! Oh, snap!"
    ]
   }
