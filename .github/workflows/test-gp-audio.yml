@@ -1,0 +1,74 @@
+name: Verify Grand Prix audio
+on:
+  push:
+    branches: [review/gp-dialogue-mix-1]
+    paths: ['.github/workflows/test-gp-audio.yml']
+permissions:
+  contents: read
+jobs:
+  check:
+    if: github.event.repository.private == false
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          sparse-checkout: |
+            /assets/gp.js
+            /assets/gp-cast-v3/
+            /assets/gp-cast-*.json
+            /tools/gp-cast-v3-lines.json
+            /pawtopia-grand-prix.html
+          sparse-checkout-cone-mode: false
+      - run: |
+          pip install playwright
+          python -m http.server 8124 --bind 127.0.0.1 >/dev/null 2>&1 &
+          python - <<'PY'
+          from playwright.sync_api import sync_playwright
+          from pathlib import Path
+          import json
+          src=Path('assets/gp.js').read_text()
+          injected="""window.checkVoice=async()=>{
+            if(!ac)init();await ac.resume();
+            const banks=await script();let count=0,peak=0,boost=0;
+            for(let d=0;d<8;d++)for(const [e,lines] of Object.entries(banks[d].lines)){
+              const seen=new Set();
+              for(let i=0;i<lines.length;i++){
+                const {clip,line}=await take(d,e,true);
+                if(!lines.includes(line)||seen.has(line))throw Error('Rotation '+line);
+                seen.add(line);
+                const pts=directed(clip,d,e,line);
+                if(!clipStats.has(clip)||pts.some((p,j)=>!Number.isFinite(p.time)||p.r>1.09||p.r<1||j&&p.time<=pts[j-1].time)||Math.abs(spokenPosition(pts,pts.at(-1).time)-clip.duration)>.001)throw Error('Timing '+line);
+                if(pts.some(p=>p.r>1))boost++;
+                const y=clip.getChannelData(0);
+                let max=0;for(let n=0;n<y.length;n++)max=Math.max(max,Math.abs(y[n]));
+                if(!(max>.08&&max<.821))throw Error('Peak '+line+max);
+                peak=Math.max(max,peak);count++;
+              }
+            }
+            for(const e of ['bump','pickup','use'])if(voiceCue([[1,2,e,0,0,1]],0,{}))throw Error(e);
+            return {count,peak,boost}
+          };"""
+          injected=injected.split("for(const e of ['bump'")[0]+"return {count,peak,boost}};"
+          Path('assets/gp.js').write_text(src.replace(' voiceStudio();',' voiceStudio();'+injected))
+          with sync_playwright() as p:
+              b=p.chromium.launch(channel='chrome',args=['--autoplay-policy=no-user-gesture-required','--enable-unsafe-swiftshader'])
+              page=b.new_page()
+              page.on('pageerror',lambda err:print('PAGEERROR',err))
+              page.goto('http://127.0.0.1:8124/pawtopia-grand-prix.html',wait_until='domcontentloaded')
+              out=page.evaluate('window.checkVoice()')
+              print('MIXTEST',out,flush=True)
+              assert out['count']==1200
+              page.evaluate("""()=>{document.getElementById('hearDriver').nextElementSibling.click()}""")
+              page.select_option('#gpSinger','5')
+              page.select_option('#gpEmotion','strike')
+              page.wait_for_function("document.querySelector('#gpLine').options.length===31")
+              page.select_option('#gpLine','3')
+              page.click('#gpSample')
+              page.wait_for_function("document.querySelector('#gpTake').textContent.includes('Mochi makes a splash')")
+              page.click('#gpSample')
+              page.wait_for_function("document.querySelector('#gpTake').textContent.includes('Mochi makes a splash')")
+              print('REPLAY OK')
+              b.close()
+          PY
