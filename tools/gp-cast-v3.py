@@ -1,6 +1,7 @@
 import parselmouth as pm
 from parselmouth.praat import call
 from scipy.signal import butter,sosfilt
+import soundfile as sf,io
 import re,sys
 import json, pathlib, base64, numpy as np, lameenc, time
 from kokoro_onnx import Kokoro
@@ -45,8 +46,9 @@ def smile(x,hz,d,event,i,line,cue):
     pitch_st=12*np.log2(f/baseline)
     # Reject octave jumps without forcing an accent on consonants.
     contour=np.clip(np.where(abs(pitch_st)>10,pitch_st-12*np.sign(pitch_st),pitch_st),-7,8)
-    boost=1.29 if old_span<4 else 1.04
-    strength=a*(1.13 if priority<=2 else 1)
+    boost=1.36 if old_span<4 else 1.05
+    strength=a*(1.19 if priority<=2 else 1)
+    if d in (3,6):strength*=1.12
     crest=[2.45,2.15,1.45,2.5,1.7,2.85,2.7,1.65][d]
     melody=contour*boost+strength*(1.85+crest*opening+3.3*accent)
     # Contrast a question, a released smile and a sustained cheer.
@@ -57,7 +59,11 @@ def smile(x,hz,d,event,i,line,cue):
     melody+=a*(rise*(goal-melody)+arc*(1.9 if release else .68))
     if event=='defeat':melody=contour*.83+.9*accent-.35*rise
     if event=='dodge':melody=contour*.85+2.6*opening+1.5*accent-.75*rise
-    melody=np.clip(melody,-6,9.5)
+    if energy>.65:
+        melody+=a*(1.35*np.sin(np.pi*phase*2.6)+.85)
+    if event=='finish' or 'Woo hoo' in line:
+        melody+=a*np.interp(phase,[0,.16,.42,.74,.92,1],[.4,1.5,-.7,.8,1.9,1.35])
+    melody=np.clip(melody,-6,10.5)
     call(pitch,'Remove points between',0,snd.duration)
     for when,note in zip(t,melody):
         call(pitch,'Add point',float(when),float(np.clip(baseline*2**(note/12),68,480)))
@@ -82,7 +88,8 @@ def phrase(b,d,event,i,line,cue):
         assert 'mˈoʊtʃˈiː' in model.tokenizer.phonemize(speech,lang='en-us'),speech
     speed=b['rate']*rates[event]*(1+(.025,-.014,.012)[i%3])
     speed*=[1.01,.98,.97,1.02,1.025,.965,1.02,.975][d]
-    if event=='finish':speed*=.965
+    if event=='finish':speed*=.84
+    elif d in (0,5,6):speed*=.953
     samples,hz=model.create(speech,voice=b['voice'],speed=speed,lang='en-gb' if b['voice'][0]=='b' else 'en-us')
     x=np.asarray(samples,dtype=float).flatten()
     active=np.where(abs(x)>.008)[0]
@@ -107,6 +114,12 @@ def render(b,d,event,i,line,cue):
     enc.set_quality(2)
     data=enc.encode((x*32767).astype('<i2').tobytes())+enc.flush()
     assert data[0]==255 and len(data)>1000
+    z,sr=sf.read(io.BytesIO(data))
+    assert sr==24000 and len(z)>=len(x) and np.isfinite(z).all() and np.max(abs(z))>.1
+    f=pm.Sound(z,sr).to_pitch(time_step=.01,pitch_floor=75,pitch_ceiling=530).selected_array['frequency']
+    notes=12*np.log2(f[f>0])
+    assert len(notes)>10,line
+    print('V3CHECK',d,event,i,round(len(z)/sr,2),round(float(np.percentile(notes,90)-np.percentile(notes,10)),1),round(float(np.median(notes[-5:])-np.median(notes[-20:-9])),1))
     return base64.b64encode(data).decode()
 
 
