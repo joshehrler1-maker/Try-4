@@ -8035,6 +8035,23 @@ const speed=lim(k.v/MAX,0,1),subdued=calm()||!!photo,intro=subdued?0:lim((-W.tim
    Object.assign(fxCamera,{sn,cs,si,co,F});
    $('play').dataset.cameraClearance=clear.fraction.toFixed(3);
  }else arenaEye=null;
+ // Frame the full grid and overhead title before the lights change, then
+ // settle behind the player's row. Keep the quiet and photo views fixed.
+ let gridView=0;
+ if(!W.bowl&&!subdued&&!replay&&W.time<.4){
+   const p=path[0],s=sin(p.h),c=cos(p.h),u=lim((.4-W.time)/1.7,0,1);
+   gridView=u*u*(3-2*u);
+   const long=(k.x-p.x)*s+(k.z-p.z)*c,side=(k.x-p.x)*c-(k.z-p.z)*s;
+   const wide=lim(1.7*h/w,1,1.62),reach=26*wide+travel*47;
+   const shift=side*.25*(1-travel)+travel*13*(W.id%2?-1:1);
+   const x=p.x+s*(long-reach)+c*shift,z=p.z+c*(long-reach)-s*shift;
+   const y=height(k.x,k.z)+7.4+travel*15;
+   const pan=view+wrap(p.h-Math.atan2(shift,reach-long)-view)*gridView;
+   const tilt=pitch+wrap(-.025-travel*.155-pitch)*gridView;
+   sn=sin(pan);cs=cos(pan);si=sin(tilt);co=cos(tilt);
+   F+=(Math.min(h*.79,w*.66)-F)*gridView;
+   Object.assign(fxCamera,{x:fxCamera.x+(x-fxCamera.x)*gridView,y:fxCamera.y+(y-fxCamera.y)*gridView,z:fxCamera.z+(z-fxCamera.z)*gridView,sn,cs,si,co,F});
+ }
  // Reveal the mirror globe above the decks, then cut back before the grid countdown.
  if(W.bowl&&!subdued&&!photo&&W.time< -START_COUNT-.75){
    const progress=lim((W.time+START_COUNT+GRID_INTRO)/(GRID_INTRO-.75),0,1);
@@ -8089,7 +8106,7 @@ const speed=lim(k.v/MAX,0,1),subdued=calm()||!!photo,intro=subdued?0:lim((-W.tim
    place(p.m)
  }
  function model(key,fn){if(!models.has(key))models.set(key,make(fn));return models.get(key)}
- function visible(a){let dx=a.x-k.x,dz=a.z-k.z;return (photo||intro||Math.abs(pitch)>.6||dx*sn+dz*cs> -5)&&dx*dx+dz*dz<170*170}
+ function visible(a){let dx=a.x-k.x,dz=a.z-k.z;return (photo||intro||gridView||Math.abs(pitch)>.6||dx*sn+dz*cs> -5)&&dx*dx+dz*dz<170*170}
  function prop(a,type,h=0,dy=0){if(visible(a)||(type==='gate'&&dist(a,k)<300))place(model(type,()=>object(type)),a.x,height(a.x,a.z)+dy,a.z,h,grade(a.x,a.z,h),grade(a.x,a.z,h+Math.PI/2))}
  for(let a of W.k)if((a.end==null||a===k)&&visible(a)){let surfaceH=chassisBearing(a),yaw=wrap(a.h-surfaceH),far=a!==k&&(adaptiveLow||detail===0||dist(a,k)>[22,40,55,76][detail]),pose=poseRoad(a),py=height(a.x,a.z)+pose.y,tilt=pose.pitch+grade(a.x,a.z,surfaceH)*cos(pose.pitch),
    roadRoll=bankOf(a)+grade(a.x,a.z,surfaceH+Math.PI/2),
@@ -8855,7 +8872,7 @@ function gridWelcome(w,h){
  const width=Math.min(w*.65,390),size=Math.min(width/10,h*.069,28);
  const cup=W.cup?W.id>>2:-1,accent=cup<0?'#8cfff0':cupColors[cup];
  const score=W.cupBoard?.[me],extra=W.cup&&score;
- const half=size*(W.bowl?2.05:extra?1.73:1.31),y=Math.max(49+half,h*.27);
+ const half=size*(W.bowl?2.05:extra?1.73:1.31),y=Math.max(49+half,h*(W.bowl?.27:.71));
  ctx.save();ctx.translate(w/2,y);
  if(!calm())ctx.globalAlpha=lim((1-progress)*6,0,1);
  ctx.fillStyle='#07122bf2';ctx.beginPath();
@@ -9115,7 +9132,9 @@ function draw(){
  }
  const phantom=ghostPose();if(phantom){ctx.fillStyle='#53fff6';ctx.fillRect(mx+phantom.x*sc-3,my+phantom.z*sc-3,6,6)}for(let a of [...W.k.filter(a=>a!==k&&a.end==null),k]){ctx.fillStyle=a===k?'#ffce47':'#293043';ctx.beginPath();ctx.arc(mx+a.x*sc,my+a.z*sc,a===k?4:2,0,TAU);ctx.fill()}
  ctx.translate(mx+k.x*sc,my+k.z*sc);ctx.rotate(-k.h);ctx.fillStyle='#ffdb59';ctx.strokeStyle='#121827';ctx.lineWidth=1.4;ctx.beginPath();ctx.moveTo(0,8);ctx.lineTo(-5,-5);ctx.lineTo(0,-3);ctx.lineTo(5,-5);ctx.closePath();ctx.fill();ctx.stroke();ctx.restore();
- $('hud').textContent=W.trial?'Time trial':W.bowl?k.score+' hits · '+battleClock(W.time):(order().indexOf(k)+1)+'/12 · Lap '+lim(1+Math.floor(k.q/N),1,3)+'/3';rackHUD(k);const signal=startSignal(W.time);if(signal===null)gridWelcome(w,h);$('msg').textContent=signal===null?'':signal>0?signal:W.time<.65?'GO!':k.end?'Finished':!W.bowl&&W.playerFinish!=null&&W.time-W.playerFinish>=50?'Finish in '+Math.max(0,Math.ceil(60-W.time+W.playerFinish))+'s':k.spinUntil?'Double spin':k.charge>.55?'Mini-turbo ready':k.driftSide?'Powerslide':k.hop>0?'Hop':'';
+ $('hud').textContent=W.trial?'Time trial':W.bowl?k.score+' hits · '+battleClock(W.time):(order().indexOf(k)+1)+'/12 · Lap '+lim(1+Math.floor(k.q/N),1,3)+'/3';rackHUD(k);const signal=startSignal(W.time);if(signal===null)gridWelcome(w,h);
+ const gridCount=!W.bowl&&!calm()&&signal!==null&&signal>0;
+ $('msg').classList.toggle('gridCount',gridCount);$('msg').textContent=signal===null?'':signal>0?signal:W.time<.65?'GO!':k.end?'Finished':!W.bowl&&W.playerFinish!=null&&W.time-W.playerFinish>=50?'Finish in '+Math.max(0,Math.ceil(60-W.time+W.playerFinish))+'s':k.spinUntil?'Double spin':k.charge>.55?'Mini-turbo ready':k.driftSide?'Powerslide':k.hop>0?'Hop':'';
 }
 for(let [id,list] of [['driver',names],['car',cars],['track',courses]])list.forEach((v,i)=>$(id).add(new Option(v,i)));
 // Display options stay local. Physics and multiplayer snapshots are independent of detail.
@@ -9138,6 +9157,38 @@ gpStyle.textContent+=`
  #play #district[data-cue="warn"]{color:#ffdfc5;border-color:#ff9567!important}
  @media(max-width:540px){#play #district{font-size:11px!important;letter-spacing:0!important}}
  #gpPreview canvas{filter:drop-shadow(0 3px 6px #02051c9c)}
+ #play #msg.gridCount{top:46%;left:50%;width:auto;transform:translateX(-50%);padding:2px 16px;border-radius:12px;color:#fff5cc;background:#071737da;border:1px solid #fff2ae;line-height:1.18}
+ #menu #setupPanel #status:empty{display:none}
+ #menu #gpPreview>div{min-width:0}
+ @media(min-width:850px) and (max-height:880px){
+   #menu:has(#setupPanel:not([hidden])){padding-block:10px}
+   #menu:has(#setupPanel:not([hidden])) nav{margin-bottom:6px}
+   #menu #setupPanel.panel{padding:14px 20px}
+   #menu #setupPanel>button[data-back],#menu #setupPanel>button[data-options]{float:right;position:relative;z-index:1;margin:13px 12px 0 0;background:#091739ef}
+   #menu #setupPanel>header{min-height:71px;margin:0;padding:8px 14px 8px 18px}
+   #menu #setupPanel #garage{height:58px;width:66px;margin-right:16px}
+   #menu #setupPanel #eventName{font-size:28px;margin:2px 0 0}
+   #menu #setupPanel #heading{margin:7px 0;font-size:20px}
+   #menu #setupPanel #fields{gap:6px 10px}
+   #menu #setupPanel #fields select{min-height:38px;padding:6px 10px}
+   #menu #setupPanel #info{padding:5px 9px}
+   #menu #setupPanel #castFace{width:46px;height:46px}
+   #menu #setupPanel #voiceBar{margin:7px 0}
+   #menu #setupPanel #voiceBar>div{display:flex;align-items:center;gap:7px}
+   #menu #setupPanel #voiceBar button{padding:5px 11px;min-height:37px}
+   #menu #setupPanel #circuitRail{margin:6px 0}
+   #menu #setupPanel #circuitRail div button{min-height:clamp(76px,12vh,105px)}
+   #menu #setupPanel #route{margin:7px 0}
+   #menu #setupPanel #gpPreview{min-height:86px;padding:5px 14px}
+   #menu #setupPanel #gpPreview canvas{max-width:142px}
+   #menu #setupPanel #gpPreview #loopCrest{max-width:76px}
+ }
+ @media(max-width:520px){
+   #menu #gpPreview{display:grid;grid-template-columns:1fr auto;gap:6px 10px;padding:10px}
+   #menu #gpPreview>canvas:first-child{width:100%;max-width:152px}
+   #menu #gpPreview>div{grid-column:1/-1;grid-row:1}
+   #menu #gpPreview #loopCrest{width:72px!important}
+ }
 `;
 document.head.append(gpStyle);
 function circuitCard(id){
@@ -9171,7 +9222,7 @@ function circuitCard(id){
  }
  pts.forEach((p,i)=>p.h=p.rail??angle(pts[(i+pts.length-1)%pts.length],pts[(i+1)%pts.length]));
  roundEdges(pts);
- const routes=makeCut(id,false,pts),length=lapMetres(pts),size=(length/1000).toFixed(2)+' km';
+ const routes=makeCut(id,false,pts),length=lapMetres(pts),size=(length/1609.344).toFixed(2)+' mi';
  el.querySelector('span').firstChild.nodeValue=size+' per lap · '+(weatherOn?atmospheres[id]:'Clear')+' · '+routes.length+' alternate routes';
  el.querySelector('canvas').setAttribute('aria-label',courses[id]+', '+size+' per lap. Alternate routes in turquoise. '+routes.map(c=>c.name).join(', '));
  const all=pts.concat(...routes.map(c=>c.pts));
@@ -10614,7 +10665,7 @@ const cups=['Pawprint Cup','Wildlight Cup','Starlight Cup'],meters=courses.map((
 function preview(){garage();$('difficulty').hidden=val('eventMode')===3&&$('difficulty').parentElement===$('fields');let mode=val('eventMode'),id=mode===2?8:val('track'),cup=id>>2;
  $('track').parentElement.hidden=mode===1||mode===2;
  if(mode===1)id=cup*4;
- gallery(mode===2?12:id);document.querySelector('header').style.backgroundPosition='center,'+(id%3*50)+'% '+(Math.floor(id/3)*100/3)+'%';$('route').textContent=mode===3?'One timed lap · personal ghost · no traffic':mode===2?'Skydeck Clash · 5 minutes · Hold F for Pulse, Space for weapons. 1–3 select, Q cycles, T targets. C selects a combo, fire both to use it. R fires your special.':mode===1?'':cups[cup]+' · '+(meters[id]/1609.344).toFixed(2)+' mi × 3 laps · 340 mph boost';
+ gallery(mode===2?12:id);document.querySelector('header').style.backgroundPosition='center,'+(id%3*50)+'% '+(Math.floor(id/3)*100/3)+'%';$('route').textContent=mode===3?'One timed lap · personal ghost · no traffic':mode===2?'Skydeck Clash · 5 minutes · Hold F for Pulse, Space for weapons. 1–3 select, Q cycles, T targets. C selects a combo, fire both to use it. R fires your special.':mode===1?'':cups[cup]+' · 3 laps · 340 mph boost';
  const route=$('route');route.classList.toggle('cupPlan',mode===1);
  if(mode===1){
    route.style.setProperty('--cup',cupColors[cup]);
