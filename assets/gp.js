@@ -2426,7 +2426,7 @@ function offset(p,d){return {x:p.x+cos(p.h)*d,z:p.z-sin(p.h)*d}}
 let arenaCameraBoxes;
 function arenaCameraHit(target,eye){
  if(!arenaCameraBoxes){arenaCameraBoxes=GPBattleDecks.rails.map(r=>({lo:[r.x-r.w-.25,r.y-.2,r.z-r.l-.25],hi:[r.x+r.w+.25,r.y+2.1,r.z+r.l+.25]}));for(const t of GPBattleDecks.towers)for(const x of [-45,45])for(const z of [-27,27])arenaCameraBoxes.push({lo:[t.x+x-2.18,-1,t.z+z-2.18],hi:[t.x+x+2.18,27,t.z+z+2.18]});}
- let hit=GPBattleDecks.raycast(target,eye);for(const box of arenaCameraBoxes){if(Math.max(target.x,eye.x)<box.lo[0]||Math.min(target.x,eye.x)>box.hi[0]||Math.max(target.z,eye.z)<box.lo[2]||Math.min(target.z,eye.z)>box.hi[2])continue;let near=0,far=1;for(const [i,key] of ['x','y','z'].entries()){const delta=eye[key]-target[key];if(Math.abs(delta)<1e-8){if(target[key]<box.lo[i]||target[key]>box.hi[i]){far=-1;break;}continue;}let a=(box.lo[i]-target[key])/delta,b=(box.hi[i]-target[key])/delta;if(a>b)[a,b]=[b,a];near=Math.max(near,a);far=Math.min(far,b);}if(near>.001&&near<=far&&near<=1&&(!hit||near<hit.t))hit={t:near};}return hit;
+ let hit=GPBattleDecks.raycast(target,eye);for(const box of arenaCameraBoxes){if(Math.max(target.x,eye.x)<box.lo[0]||Math.min(target.x,eye.x)>box.hi[0]||Math.max(target.z,eye.z)<box.lo[2]||Math.min(target.z,eye.z)>box.hi[2])continue;let near=0,far=1,axis;for(const [i,key] of ['x','y','z'].entries()){const delta=eye[key]-target[key];if(Math.abs(delta)<1e-8){if(target[key]<box.lo[i]||target[key]>box.hi[i]){far=-1;break;}continue;}let a=(box.lo[i]-target[key])/delta,b=(box.hi[i]-target[key])/delta;if(a>b)[a,b]=[b,a];if(a>near){axis=key;near=a};far=Math.min(far,b);}if(near>.001&&near<=far&&near<=1&&(!hit||near<hit.t))hit={t:near,axis};}return hit;
 }
 function arenaCamera(target,eye,allowLift=true){
  const hit=arenaCameraHit(target,eye);if(!hit)return {...eye,fraction:1};
@@ -2465,7 +2465,7 @@ function stadiumThreat(k,world){
    if(s.owner===k.slot||s.i===4||Math.abs(s.y-(k.battleY||0)-.8)>2.5)continue;
    const dx=s.x-k.x,dz=s.z-k.z;
    if(dx*dx+dz*dz>48*48)continue;
-   const vx=68*sin(s.h)-k.v*sin(k.h),vz=68*cos(s.h)-k.v*cos(k.h);
+   const vx=(s.speed??68)*sin(s.h)-k.v*sin(k.h),vz=(s.speed??68)*cos(s.h)-k.v*cos(k.h);
    const eta=-(dx*vx+dz*vz)/Math.max(1,vx*vx+vz*vz);
    if(eta<0||eta>Math.min(.86,s.life??1)||best&&eta>=best.eta)continue;
    const miss=Math.hypot(dx+vx*eta,dz+vz*eta);
@@ -2756,19 +2756,20 @@ const mass=[1,1.22,1.28,.96,1.68,.69,1.06,.76];
 const docks=[[1.08,1.04,1.46,1.37],[1.12,1.17,1.54,1.56],[1.15,1.23,1.4,1.47],[1.05,1.06,1.52,1.46],[1.34,1.68,1.72,1.66],[.57,.92,1.1,1.14],[.99,.91,1.47,1.37],[.66,.98,1.18,1.21]];
 function supply(i){return GPBattleDecks.boxes[i].supply}
 function setupCombat(k){
- Object.assign(k,{pod:0,podTime:0,flat:0,slipTime:0,bastion:0,tow:0,ram:0,trap:0,rack:[null,null,null],selected:0,item:-1,lock:-1,manual:false,nextItemAt:0,castAt:-5,castId:-1,fireYaw:0,superAt:-60,shortAt:-60,gotAt:-60,spent:null,scanAt:0,hp:100,heat:0,jam:0,amp:0,superReady:false,mode:1,dxHit:0,dzHit:0,down:0,chain:0,shield:0,immune:0,stun:0,air:0,vy:0,v:0,slide:0,turn:0,boost:0,navGoal:null,deckRoute:0,rollHit:0,burn:0})
+ Object.assign(k,{botEscapeUntil:0,botStuck:0,battlePad:0,battleBlocked:false,hop:0,driftSide:0,charge:0,driftHeld:false,bounceAt:-60,hitAt:-60,need:0,pod:0,podTime:0,flat:0,slipTime:0,bastion:0,tow:0,ram:0,trap:0,rack:[null,null,null],selected:0,item:-1,lock:-1,manual:false,nextItemAt:0,castAt:-5,castId:-1,fireYaw:0,superAt:-60,shortAt:-60,gotAt:-60,spent:null,scanAt:0,hp:100,heat:0,jam:0,amp:0,superReady:false,mode:1,dxHit:0,dzHit:0,down:0,chain:0,shield:0,immune:0,stun:0,air:0,vy:0,v:0,slide:0,turn:0,boost:0,navGoal:null,deckRoute:0,rollHit:0,burn:0})
 }
-function equip(k,i){k.selected=i;k.item=k.rack[i]?.id??-1;k.lock=-1;k.manual=false;k.scanAt=0}
+function equip(k,i){k.need=0;k.selected=i;k.item=k.rack[i]?.id??-1;k.lock=-1;k.manual=false;k.scanAt=0}
 function cycleArm(k){for(let n=1;n<=3;n++){const i=(k.selected+n)%3;if(k.rack[i])return equip(k,i)}equip(k,0)}
 function discardArm(k,w){
  if(W.drops.length>=18)W.drops.shift();
- W.drops.push({x:k.x,z:k.z,y:k.battleY,id:w.id,ammo:w.ammo,owner:k.slot,until:W.time+9})
+ const floor=GPBattleDecks.surface(k.x,k.z,k.battleY+.05);
+ W.drops.push({x:k.x,z:k.z,y:floor.y,id:w.id,ammo:w.ammo,owner:k.slot,until:W.time+9})
 }
 function collectArm(k,id,ammo=ammoLimit){
  if(!armTypes.includes(id)||!Number.isInteger(ammo)||ammo<1)return false;
  ammo=Math.min(ammo,ammoLimit);
  let j=k.rack.findIndex(w=>w?.id===id);
- if(j>=0){const w=k.rack[j],cap=ammoLimit;if(w.ammo>=cap)return false;w.ammo=Math.min(cap,w.ammo+ammo);return true}
+ if(j>=0){const w=k.rack[j],cap=ammoLimit;if(w.ammo>=cap)return false;w.ammo=Math.min(cap,w.ammo+ammo);k.need=0;return true}
  j=k.rack.indexOf(null);
 
  if((id===4||id===5||id===6)&&!k.rack[2])j=2;
@@ -2851,6 +2852,11 @@ function impact(k,s){
  }
  if(!k.hp){
    for(const w of k.rack)if(w)discardArm(k,w);
+   k.rack.fill(null);equip(k,0);
+   k.superReady=false;k.superAt=-60;k.bastion=k.ram=k.pod=k.podTime=k.jam=k.amp=k.boost=0;
+   k.spent=null;k.gotAt=-60;
+   for(const driver of W.k)if(driver.lock===k.slot)driver.lock=-1;
+   for(const shot of W.shots)if(shot.lock===k.slot)shot.lock=-1;
    k.down=W.time+2.7;k.v=0;k.lock=-1;k.deaths=(k.deaths||0)+1;a.kos=(a.kos||0)+1;
    emitFX('hit',6,k,a.slot)
  }
@@ -2870,8 +2876,11 @@ function combatTick(k,dt){
  if(k.burn)k.v*=Math.exp(-dt*.75);
  if(!k.air)for(let j=W.drops.length-1;j>=0;j--){
    const p=W.drops[j];
-   if(p.until<=W.time||p.owner===k.slot&&p.until>W.time+7||dist(p,k)>3||Math.abs(p.y-k.battleY)>2||k.rack.every(Boolean)&&!k.rack.some(w=>w.id===p.id))continue;
-   if(collectArm(k,p.id,p.ammo)){W.drops.splice(j,1);emitFX('pickup',p.id,k);break}
+   if(p.until<=W.time||p.owner===k.slot&&p.until>W.time+7||dist(p,k)>3||Math.abs(p.y-k.battleY)>2||blocked(k,{...p,battleY:p.y})||k.rack.every(Boolean)&&!k.rack.some(w=>w.id===p.id))continue;
+   const before=k.rack.find(w=>w?.id===p.id)?.ammo||0;
+   if(collectArm(k,p.id,p.ammo)){k.got=p.id;k.gotAt=W.time;
+     const left=before+p.ammo-ammoLimit;
+     if(left>0)p.ammo=left;else W.drops.splice(j,1);emitFX('pickup',p.id,k);break}
  }
  return true
 }
@@ -2977,7 +2986,7 @@ function armStep(k,a){
    if(mode&&variable(id,mode))need=Math.max(2,Math.min(need,w.ammo));
    if(k.bot&&need>w.ammo){mode=0;need=1}
    if(need<=w.ammo){
-     if(mode)k.mode=mode;
+     k.need=0;if(mode)k.mode=mode;
      volley(k,id,mode,false,need);
      k.nextItemAt=now+(mode?1.32:gun?.2:id===9?.23:.84);
      w.ammo-=need;
@@ -3015,8 +3024,9 @@ function moveArms(dt){
  for(const s of W.shots){
    if(s.life<=0)continue;
    s.age+=dt;s.life-=dt;
+   const prevY=s.y;
    const id=s.i,m=s.effect;
-   if([3,6,8].includes(id)&&W.k.some(k=>k.bastion&&k.slot!==s.owner&&dist(k,s)<13&&Math.abs(k.battleY-s.y)<12)){
+   if([3,6,8].includes(id)&&W.k.some(k=>!k.down&&k.bastion&&k.slot!==s.owner&&dist(k,s)<13&&Math.abs(k.battleY-s.y)<12&&!arenaCameraHit(s,{x:k.x,y:k.battleY+1,z:k.z}))){
      comicEvent(2,id,m,s);     s.life=0;emitFX('block',id,W.k[s.owner]);continue
    }
    if(s.i===3){
@@ -3044,26 +3054,42 @@ function moveArms(dt){
    }
    const prevX=s.x,prevZ=s.z;
    s.x+=sin(s.h)*s.speed*dt;s.z+=cos(s.h)*s.speed*dt;
-   const terrain=GPBattleDecks.shotBlocked(s);
+   // Sweep fast shots through thin rails and deck planes between physics ticks.
+   const last={x:prevX,y:prevY,z:prevZ};
+   const contact=s.speed||s.y!==prevY?arenaCameraHit(last,s):null;
+   const terrain=contact||s.y<=0||GPBattleDecks.shotBlocked(s);
+   if(contact){
+     s.x=prevX+(s.x-prevX)*contact.t;s.z=prevZ+(s.z-prevZ)*contact.t;
+     s.y=Math.max(0,prevY+(s.y-prevY)*contact.t)
+   }
    if(terrain&&id===5&&m===3&&(s.bounces||0)<4){
      s.bounces=(s.bounces||0)+1;
-     comicEvent(3,id,m,s,s.h);     s.h=GPBattleDecks.shotBlocked({...s,z:prevZ})?-s.h:Math.PI-s.h;s.x=prevX;s.z=prevZ;continue
+     comicEvent(3,id,m,s,s.h);
+     if(s.y<=0||contact&&(!contact.axis||contact.axis==='y')){
+       s.aimY=-(s.aimY||0);
+       s.y=prevY
+     }else{
+       const hitX=contact?contact.axis==='x':GPBattleDecks.shotBlocked({...s,z:prevZ});
+       s.h=hitX?-s.h:Math.PI-s.h;s.y=prevY
+     }
+     s.x=prevX;s.z=prevZ;continue
    }
    const fireball=id===9&&m===1,patch=id===4&&m===2;
    if(terrain&&!fireball){if(id!==4)comicEvent(1,id,m,s,s.h);s.life=0;continue}
    if(id===4&&s.age<.48)continue;
    if(id===6&&s.age<1.1)continue;
-   const close=k=>!k.down&&k.slot!==s.owner&&Math.abs(k.battleY+.8-s.y)<2.6;
-   const splash=id===6||fireball&&(terrain||s.life<=0||W.k.some(k=>close(k)&&dist(k,s)<3))||patch&&W.k.some(k=>close(k)&&dist(k,s)<3);
+   const close=k=>!k.down&&k.slot!==s.owner&&Math.abs(k.battleY+.8-s.y)<2.6&&!(id===4&&k.pod===16&&m!==3);
+   const trigger=k=>close(k)&&dist(k,s)<3&&!arenaCameraHit(s,{x:k.x,y:k.battleY+1,z:k.z});
+   const splash=id===6||fireball&&(terrain||s.life<=0||W.k.some(trigger))||patch&&W.k.some(trigger);
    if(splash){
      if(patch)for(const t of W.shots)if(t.cast===s.cast)t.life=0;
      if(id===6&&m===2){if(W.pits.length>=10)W.pits.shift();W.pits.push({x:s.x,z:s.z,y:s.floor,until:W.time+6})}
      comicEvent(1,id,m,s,s.h);     emitFX('use',id,W.k[s.owner])
    }
    for(const k of W.k){
-     if(!close(k)||k.immune||id===4&&k.pod===16&&m!==3)continue;
+     if(!close(k)||k.immune)continue;
      if(dist(k,s)>(splash?(id===6&&m===2?15:10):id===4&&m===1?8:id===2?2.15:id===9?3.8:3))continue;
-     if(splash&&blocked({x:s.x,z:s.z,battleY:s.floor},k))continue;
+     if(arenaCameraHit(s,{x:k.x,y:k.battleY+1+hoverLift(k),z:k.z}))continue;
      if(!splash||k.shield)comicEvent(k.shield?2:1,id,m,{x:k.x,y:k.battleY+1,z:k.z},s.h);
       impact(k,s);
      if(!splash){if(!(id===9&&m>=2))s.life=0;break}
@@ -3288,11 +3314,12 @@ function step(dt,inputs){
      const b=boxes[i],dx=k.x-b.x,dz=k.z-b.z;
      if(b.branch!=null||dx*dx+dz*dz>=range2||W.cool[i]>W.time)continue;
      if(W.bowl&&Math.abs((b.y||0)-(k.battleY||0))>=2)continue;
+     if(W.bowl&&blocked(k,{...b,battleY:b.y||0}))continue;
      awardBox(k,i);break;
    }
  }
  }
- if(W.bowl)for(const k of W.k)if(k.ram&&!k.down)for(const b of W.k)if(b!==k&&dist(k,b)<3.6&&Math.abs(b.battleY-k.battleY)<2)impact(b,{owner:k.slot,i:8,h:k.h,power:1.55,mode:1,effect:1});
+ if(W.bowl)for(const k of W.k)if(k.ram&&!k.down)for(const b of W.k)if(b!==k&&dist(k,b)<3.6&&Math.abs(b.battleY-k.battleY)<2&&!blocked(k,b))impact(b,{owner:k.slot,i:8,h:k.h,power:1.55,mode:1,effect:1});
   const prePush=W.bowl?W.k.map(k=>({x:k.x,z:k.z})):null;
  for(let k of W.k)for(let j=k.slot+1;j<W.k.length;j++){let b=W.k[j],d=dist(k,b);if(!k.down&&!b.down&&k.end==null&&b.end==null&&!k.fall&&!b.fall&&d>0&&d<2.8&&Math.abs(poseRoad(k).y-poseRoad(b).y)<2.5){let v=(2.8-d)*.5/d,x=(k.x-b.x)*v,z=(k.z-b.z)*v;k.x+=x;k.z+=z;b.x-=x;b.z-=z}}
  // Resolve kart-to-kart pushes and segment changes before the next snapshot.
@@ -7750,7 +7777,7 @@ const speed=lim(k.v/MAX,0,1),subdued=calm()||!!photo,intro=subdued?0:lim((-W.tim
    if(s.i===3&&s.effect===1)place(model('decoyTail',()=>{for(let j=0;j<6;j++)orb(0,0,-1.5-j*1.1,.38-j*.04,.38-j*.04,.76,j<3?'#fff698':'#ff732e',6,3)}),s.x,s.y,s.z,s.h);
    if(s.i===5&&s.effect===1){place(model('heavyShot',()=>orb(0,0,0,1,1,1,'#64ff90',10,6)),s.x,s.y,s.z);continue}
    if(s.i===9&&s.effect===2){place(model('oilPatch',()=>{orb(0,0,0,2.9,.045,1.9,'#201632',12,3);orb(.34,.04,.15,1.4,.015,.25,'#53427a',8,3)}),s.x,s.floor+.1,s.z,s.h);continue}
-   if(s.i===9&&s.effect===3){if(!subdued&&!leanArena)continue;place(model('flameWall',()=>{for(let j=-1;j<=1;j++)orb(j*.88,1.2,0,.63,j?1.65:2.4,.55,j?'#ff5c22':'#ffbb29',8,4)}),s.x,s.y,s.z,s.h);continue}
+   if(s.i===9&&s.effect===3){place(model('flameWall',()=>{for(let j=-1;j<=1;j++)orb(j*.88,1.2,0,.63,j?1.65:2.4,.55,j?'#ff5c22':'#ffbb29',8,4)}),s.x,s.y,s.z,s.h);continue}
     if(s.i===2){place(model('armBolt',()=>{orb(0,0,0,.23,.23,.89,'#5bffff',7,4);orb(0,0,.74,.17,.17,.35,'#fffdd6',6,3)}),s.x,s.y,s.z,s.h);continue}
    const small=leanArena||dist(s,k)>45,base=(s.y||0)-.8;
    const spin=subdued?0:s.i===5?W.time*5:s.i===2?W.time*2:s.i===3?.13*sin(W.time*7):0;
@@ -8802,7 +8829,7 @@ function rackHUD(k){
  const label=$('use').lastChild;
  const put=(id,t)=>{if($(id).textContent!==t)$(id).textContent=t};
  const threat=W.shots.some(s=>s.i===3&&s.lock===k.slot&&!k.jam&&dist(s,k)<40);
- const status=k.down?'Rebuild '+Math.ceil(k.down-W.time)+'s':threat?'⚠ MISSILE':k.need>0&&W.time-k.shortAt<1?'Need '+k.need+' ammo':W.time-k.superAt<1.6?heroMoves[k.d]:W.time-k.gotAt<1.4?arsenal[k.got]:[['Shield',k.shield],['Jam',k.jam],['Amp',k.amp],['Burn',k.burn],['Flat',k.flat],['Bastion',k.bastion],[arsenal[k.pod],k.podTime]].filter(v=>v[1]>0).map(v=>v[0]+' '+Math.ceil(v[1])).join(' ');
+ const status=k.down?'Rebuild '+Math.max(1,Math.ceil(k.down-W.time))+'s':threat?'⚠ MISSILE':k.need>0&&W.time-k.shortAt<1?'Need '+k.need+' ammo':W.time-k.superAt<1.6?heroMoves[k.d]:W.time-k.gotAt<1.4?arsenal[k.got]:[['Shield',k.shield],['Jam',k.jam],['Amp',k.amp],['Burn',k.burn],['Flat',k.flat],['Bastion',k.bastion],[arsenal[k.pod],k.podTime]].filter(v=>v[1]>0).map(v=>v[0]+' '+Math.ceil(v[1])).join(' ');
  put('armorRead','HP '+k.hp+'   ·   KO '+(k.kos||0)+(sequence&&W.time-lastDir<=1.45?' · '+arrows(sequence):'')+(status?'   ·   '+status:''));
  $('armorRead').style.color=threat||k.hp<=30?'#ff997f':'#bcfff2';
  const id=k.item,m=k.mode;
