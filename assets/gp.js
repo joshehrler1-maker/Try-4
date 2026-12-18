@@ -2756,7 +2756,7 @@ const mass=[1,1.22,1.28,.96,1.68,.69,1.06,.76];
 const docks=[[1.08,1.04,1.46,1.37],[1.12,1.17,1.54,1.56],[1.15,1.23,1.4,1.47],[1.05,1.06,1.52,1.46],[1.34,1.68,1.72,1.66],[.57,.92,1.1,1.14],[.99,.91,1.47,1.37],[.66,.98,1.18,1.21]];
 function supply(i){return GPBattleDecks.boxes[i].supply}
 function setupCombat(k){
- Object.assign(k,{pod:0,podTime:0,flat:0,slipTime:0,bastion:0,tow:0,ram:0,trap:0,rack:[null,null,null],selected:0,item:-1,lock:-1,manual:false,nextItemAt:0,castAt:-5,castId:-1,fireYaw:0,superAt:-5,shortAt:-5,gotAt:-5,spent:null,scanAt:0,hp:100,heat:0,jam:0,amp:0,superReady:false,mode:1,dxHit:0,dzHit:0,down:0,chain:0,shield:0,immune:0,stun:0,air:0,vy:0,v:0,slide:0,turn:0,boost:0,navGoal:null,deckRoute:0,rollHit:0,burn:0})
+ Object.assign(k,{pod:0,podTime:0,flat:0,slipTime:0,bastion:0,tow:0,ram:0,trap:0,rack:[null,null,null],selected:0,item:-1,lock:-1,manual:false,nextItemAt:0,castAt:-5,castId:-1,fireYaw:0,superAt:-60,shortAt:-60,gotAt:-60,spent:null,scanAt:0,hp:100,heat:0,jam:0,amp:0,superReady:false,mode:1,dxHit:0,dzHit:0,down:0,chain:0,shield:0,immune:0,stun:0,air:0,vy:0,v:0,slide:0,turn:0,boost:0,navGoal:null,deckRoute:0,rollHit:0,burn:0})
 }
 function equip(k,i){k.selected=i;k.item=k.rack[i]?.id??-1;k.lock=-1;k.manual=false;k.scanAt=0}
 function cycleArm(k){for(let n=1;n<=3;n++){const i=(k.selected+n)%3;if(k.rack[i])return equip(k,i)}equip(k,0)}
@@ -8802,7 +8802,7 @@ function rackHUD(k){
  const label=$('use').lastChild;
  const put=(id,t)=>{if($(id).textContent!==t)$(id).textContent=t};
  const threat=W.shots.some(s=>s.i===3&&s.lock===k.slot&&!k.jam&&dist(s,k)<40);
- const status=k.down?'Rebuild '+Math.ceil(k.down-W.time)+'s':threat?'⚠ MISSILE':W.time-k.shortAt<1?'Need '+k.need+' ammo':W.time-k.superAt<1.6?heroMoves[k.d]:W.time-k.gotAt<1.4?arsenal[k.got]:[['Shield',k.shield],['Jam',k.jam],['Amp',k.amp],['Burn',k.burn],['Flat',k.flat],['Bastion',k.bastion],[arsenal[k.pod],k.podTime]].filter(v=>v[1]>0).map(v=>v[0]+' '+Math.ceil(v[1])).join(' ');
+ const status=k.down?'Rebuild '+Math.ceil(k.down-W.time)+'s':threat?'⚠ MISSILE':k.need>0&&W.time-k.shortAt<1?'Need '+k.need+' ammo':W.time-k.superAt<1.6?heroMoves[k.d]:W.time-k.gotAt<1.4?arsenal[k.got]:[['Shield',k.shield],['Jam',k.jam],['Amp',k.amp],['Burn',k.burn],['Flat',k.flat],['Bastion',k.bastion],[arsenal[k.pod],k.podTime]].filter(v=>v[1]>0).map(v=>v[0]+' '+Math.ceil(v[1])).join(' ');
  put('armorRead','HP '+k.hp+'   ·   KO '+(k.kos||0)+(sequence&&W.time-lastDir<=1.45?' · '+arrows(sequence):'')+(status?'   ·   '+status:''));
  $('armorRead').style.color=threat||k.hp<=30?'#ff997f':'#bcfff2';
  const id=k.item,m=k.mode;
