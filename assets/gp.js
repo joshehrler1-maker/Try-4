@@ -6176,10 +6176,13 @@ function build(){contactDeck.clear();contactKey=null;foundation();
  // Mount signs behind the outside rail. Follow the bank at the foot only
  // so both chevrons remain upright and easy to read from the approach.
  function bendBoard(p,side){
-   const [x,y,z]=pt(p,side*13.55,1.1),h=p.h+side*.39;
-   const at=(u,v,d=0)=>[x+u*cos(h)-d*sin(h),y+v,z-u*sin(h)-d*cos(h)];
+   const [x,y,z]=pt(p,side*13.55,1.1);
+   const low=courseTurns.some(c=>c.side===side&&c.fans.some(o=>Math.hypot(x-o.edge.x,z-o.edge.z)<17));
+   // Use low, rail-mounted panels in front of the portrait holders.
+   const h=p.h+side*(low ? 1.29 : .39),w=low ? .72 : 1,heightScale=low ? .36 : 1;
+   const at=(u,v,d=0)=>[x+u*w*cos(h)-d*sin(h),y+v*heightScale,z-u*w*sin(h)-d*cos(h)];
    function panel(l,b,r,t,d,color){quad(at(l,b,d),at(l,t,d),at(r,t,d),at(r,b,d),color)}
-   for(const u of [-1.85,1.85])block(...at(u,.47),.115,.67,.115,deep);
+   for(const u of [-1.85,1.85])block(...at(u,.47),.115,low ? .49 : .67,.115,deep);
    panel(-2.85,.72,2.85,3.94,0,'#ffe28b');
    panel(-2.7,.87,2.7,3.79,.04,'#10182e');
    for(const u of [-1.12,1.12])for(const k of [-1,1]){
