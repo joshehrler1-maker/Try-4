@@ -1635,6 +1635,26 @@
     platforms.push({x:wall.x-160,y:wall.top+62,w:145,kind:'floor'});
     platforms.push({x:wall.x+24,y:wall.top+49,w:106,kind:'floor'});
   }
+  // Separate bonus launch pads from overlapping base terrain after all
+  // encounters have been placed, before indexing for drawing and collision.
+  // Zero-based stage, kind, original local x/y, revised local x/y.
+  const launchLanes={
+    0:[[5,'lift',1368,215,1368,147],[8,'spring',1307,239,1307,162]],
+    1:[[2,'lift',1280,206,1280,135]],
+    3:[[3,'spring',1054,280,966,263]],
+    9:[[3,'lift',1293,206,1293,124]],
+    10:[[3,'lift',1381,203,1381,119]],
+    11:[[0,'lift',1407,215,1407,138],[3,'spring',1346,239,1346,152]],
+    12:[[0,'pogo',1067,280,1067,185],[2,'pogo',1054,304,1054,207],[2,'pogo',1294,239,1294,161]],
+    15:[[5,'lift',1368,213,1368,119]],
+    20:[[3,'spring',1067,304,975,164],[3,'spring',1307,239,1307,207]],
+    22:[[0,'pogo',1067,292,992,203],[4,'pogo',1346,239,1346,144]]
+  };
+  for(const [stage,kind,x,y,newX,newY] of launchLanes[index]||[]){
+    const start=stageStarts[stage];
+    const pad=platforms.find(p=>p.kind===kind && p.x===start+x && p.y===y);
+    if(pad){pad.x=start+newX;pad.y=newY;}
+  }
   const platformBucketWidth=800;
   const platformBuckets=new Map();
   for(const ledge of platforms){
