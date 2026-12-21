@@ -1797,7 +1797,8 @@ function cornerGrip(k,drift){
  const u=segment(k).t,load=(p.load||0)*(1-u)+(q.load||0)*u;
  const limit=safe*(drift?1.42:1)*Math.sqrt(handling[k.c].grip);
  const overspeed=ease01((Math.abs(k.v)/limit-1)/.78);
- return 1-.84*load*overspeed
+ // Overspeed still widens the line, but never takes away most of the wheel.
+ return 1-(k.bot?.84:drift?.21:.36)*load*overspeed
 }
 function raceBotTurn(k,i,a,top){
  if(k.air||k.cutT!=null||k.assist||stunt(path[i]))return top;
@@ -1824,7 +1825,7 @@ function steerKart(k,a,dt,drift){
  const t=handling[k.c],input=lim(a.s||0,-1,1),speed=Math.abs(k.v)/(W.bowl&&k.bot?1.5:1);
  // Keep each chassis's turn-in time. A released or reversed control must
  // never keep steering a human driver in the previous direction.
- const rate=t.response*(!input||input*k.turn<0?1.48:1);
+ const rate=(W.bowl||k.bot?t.response:Math.max(15,t.response))*(!input||input*k.turn<0?1.48:1);
  if(!k.bot){
    if(input*k.turn<0)k.turn=0;
    else if(Math.abs(input)<Math.abs(k.turn))k.turn=input
@@ -1837,11 +1838,19 @@ function steerKart(k,a,dt,drift){
  // Let a driver turn away from a wall at a crawl, using only their own input.
  const tightTurn=k.bot?W.bowl&&k.battleY<1:(W.bowl?k.battleBlocked:k.wallSide);
  const turningSpeed=tightTurn&&!k.air?3:9;
- k.h+=(k.air?.63:1)*steer*yaw*cornerGrip(k,drift)*lim(k.v/(turningSpeed*(W.bowl&&k.bot?1.5:1)),-1,1)*dt;
+ const yawStep=(k.air?.63:1)*steer*yaw*cornerGrip(k,drift)*lim(k.v/(turningSpeed*(W.bowl&&k.bot?1.5:1)),-1,1)*dt;
+ k.h+=yawStep;
  const load=lim(speed/(W.bowl?40:MAX),0,1)*Math.abs(k.turn);
  const slip=drift?-t.drift*k.driftSide*Math.abs(k.turn):-.06*k.turn*(1+load*.36)/t.grip;
  const recovery=drift?4.6*t.grip:9*t.grip;
- k.slide+=(slip-k.slide)*(1-Math.exp(-dt*recovery));
+ const slipStep=(slip-k.slide)*(1-Math.exp(-dt*recovery));
+ // Velocity uses heading + slide. Keep new slip from overpowering a turn
+ // or flicking the kart back across the lane when the drift ends.
+ if(!W.bowl&&!k.bot){
+   const change=yawStep*slipStep<0?Math.sign(slipStep)*Math.min(Math.abs(slipStep),.48*Math.abs(yawStep)):slipStep;
+   if(input&&Math.abs(k.v)>.01)k.slide+=change;
+   else k.slide+=lim(slipStep,-dt*1.45,dt*1.45)
+ }else k.slide+=slipStep;
  const lean=k.air?0:k.turn*lim(speed/(W.bowl?28:62),0,1);
  k.lean=(k.lean||0)+(lean-(k.lean||0))*(1-Math.exp(-dt*t.response*.62));
 }
@@ -3929,9 +3938,9 @@ function step(dt,inputs){
    }
  }
  if(k.spinUntil&&W.time+1e-9>=k.spinUntil){
-   k.spinUntil=0;k.wallHits=[];k.boost=Math.max(k.boost,1.15);emitFX('drift',13,k);
+   k.spinUntil=0;k.wallHits=[];if(W.bowl||k.bot||!k.wallSide&&!a.b&&a.g)k.boost=Math.max(k.boost,1.15);emitFX('drift',13,k);
  }
- if(k.spinUntil)a={s:0,g:.35,b:false,d:false,u:false};
+ if(k.spinUntil)a=W.bowl||k.bot?{s:0,g:.35,b:false,d:false,u:false}:{s:a.s||0,g:a.g||0,b:!!a.b,d:false,u:false};
  for(let key of ['boost','shield','stun','immune','mag'])k[key]=Math.max(0,k[key]-dt);
  if(!k.boost)k.jet=0;if(W.bowl)armStep(k,a);else if(a.u){fire(k);if(!k.bot)a.u=false}
  if(k.fall){recoverFall(k,dt);continue}
@@ -10469,18 +10478,35 @@ let pointer=null,analog=0,reach=40,mid=0,displayed=null,queued=0,padHeld=false,p
 function pulse(){if(active&&W.time>=0)queued=performance.now()+240}
 function clear(){sightMask=0;sequence='';armPending={};padMask=0;keys.clear();touch.clear();pointer=null;analog=queued=0;displayed=null;padHeld=true;buttons.forEach(b=>b.classList.remove('down'));$('hub').style.transform='';wheel.setAttribute('aria-valuenow','0')}
 window.onblur=()=>{pausedInput=true;clear()};window.onfocus=()=>pausedInput=false;
-document.addEventListener('visibilitychange',()=>{if(document.hidden)clear()});window.addEventListener('resize',clear);window.addEventListener('pagehide',clear);
+document.addEventListener('visibilitychange',()=>{if(document.hidden)clear()});window.addEventListener('resize',()=>{
+   displayed=null;
+   if(pointer!==null)measureWheel()
+ });window.addEventListener('pagehide',clear);
 for(let id of ['steering','hand','response','throttle']){let el=$(id);try{el.selectedIndex=lim(parseInt(localStorage.getItem('gp.control.'+id))||0,0,el.options.length-1)}catch{}el.onchange=()=>{layout();try{localStorage.setItem('gp.control.'+id,el.selectedIndex)}catch{}}}
 function layout(){clear();wheel.hidden=val('steering')===1;$('arrows').hidden=!wheel.hidden;$('deck').classList.toggle('mirror',val('hand')===1)}layout();
 function curve(v,dz){if(!Number.isFinite(v))return 0;return Math.sign(v)*lim((Math.abs(v)-dz)/(1-dz),0,1)**[1.18,1.68,.84][val('response')]}
-wheel.onpointerdown=e=>{if(pointer!==null||e.button!==0)return;let rect=wheel.getBoundingClientRect();mid=rect.left+rect.width*.5;reach=rect.width*.5-22;pointer=e.pointerId;wheel.setPointerCapture(pointer);wheel.onpointermove(e)};
+function measureWheel(){
+ const rect=wheel.getBoundingClientRect();
+ mid=rect.left+rect.width*.5;reach=Math.max(1,rect.width*.5-22)
+}
+wheel.onpointerdown=e=>{if(pointer!==null||e.button!==0)return;measureWheel();pointer=e.pointerId;wheel.setPointerCapture(pointer);wheel.onpointermove(e)};
 wheel.onpointermove=e=>{if(pointer===e.pointerId)analog=curve((e.clientX-mid)/reach,.055)};
 wheel.onpointerup=wheel.onpointercancel=wheel.onlostpointercapture=e=>{if(pointer===e.pointerId){analog=0;pointer=null}};
 $('deck').oncontextmenu=e=>e.preventDefault();
 for(let btn of buttons){btn.onpointerdown=e=>{if(e.button!==0)return;btn.setPointerCapture(e.pointerId);touch.set(e.pointerId,btn.dataset.k);armPress(btn.dataset.k);if(btn.dataset.k===' ')pulse()};btn.onlostpointercapture=btn.onpointercancel=btn.onpointerup=e=>touch.delete(e.pointerId)}
+// A captured thumb can cross the gap between the two steering buttons.
+for(const btn of buttons)if(['ArrowLeft','ArrowRight'].includes(btn.dataset.k)){
+ btn.onpointermove=e=>{
+   if(!touch.has(e.pointerId)||!btn.hasPointerCapture(e.pointerId))return;
+   const r=$('arrows').getBoundingClientRect();
+   if(!r.width)return;
+   const dx=e.clientX-r.left-r.width/2;
+   if(Math.abs(dx)>2)touch.set(e.pointerId,dx<0?'ArrowLeft':'ArrowRight')
+ }
+}
 $('gas').onpointermove=e=>{if(!touch.has(e.pointerId)||!$('gas').hasPointerCapture(e.pointerId))return;let r=$('drift').getBoundingClientRect();touch.set(e.pointerId,e.clientX>=r.left-2&&e.clientX<=r.right+2&&e.clientY>=r.top-6&&e.clientY<=r.bottom+6?'gasDrift':'ArrowUp')};
 const binds={KeyW:'ArrowUp',KeyA:'ArrowLeft',KeyD:'ArrowRight',KeyS:'ArrowDown',ShiftLeft:'Shift',ShiftRight:'Shift',Space:' '};
-window.onkeydown=e=>{if(active&&W.bowl&&/^(Key[FQTCR]|Digit[123])$/.test(e.code)){keys.add(e.code);if(!e.repeat)armPress(e.code);e.preventDefault();return}let k=binds[e.code]||e.key;if(active&&['ArrowUp','ArrowLeft','ArrowRight','ArrowDown',' ','Shift'].includes(k)){if(W.bowl&&!e.repeat&&k.startsWith('Arrow'))pushDir(k[5]);keys.add(e.code||k);if(k===' '&&!e.repeat)pulse();e.preventDefault()}};window.onkeyup=e=>keys.delete(e.code||e.key);
+window.onkeydown=e=>{if(active&&W.bowl&&/^(Key[FQTCR]|Digit[123])$/.test(e.code)){keys.add(e.code);if(!e.repeat)armPress(e.code);e.preventDefault();return}let k=binds[e.code]||e.key;if(active&&['ArrowUp','ArrowLeft','ArrowRight','ArrowDown',' ','Shift'].includes(k)){if(W.bowl&&!e.repeat&&k.startsWith('Arrow'))pushDir(k[5]);if(!e.repeat)keys.delete(e.code||k);keys.add(e.code||k);if(k===' '&&!e.repeat)pulse();e.preventDefault()}};window.onkeyup=e=>keys.delete(e.code||e.key);
 function input(){
  if(pausedInput||document.hidden)return {s:0,g:0,d:false,b:false,u:false};
  let held=new Set([...keys].map(k=>binds[k]||k));touch.forEach(k=>held.add(k));let pad=null;try{pad=Array.from(navigator.getGamepads?.()||[]).find(p=>p?.connected&&p.mapping==='standard')}catch{}
@@ -10489,7 +10515,13 @@ function input(){
  if(held.has('gasDrift')){held.add('ArrowUp');held.add('Shift')}
  let g=held.has('ArrowUp')||val('throttle')===1||press(12)?1:lim(((pad?.buttons[7]?.value||0)-.04)/.96,0,1);
  if(held.has('ArrowDown'))g=0;if(g)held.add('ArrowUp');else held.delete('ArrowUp');
- let digital=+held.has('ArrowRight')-held.has('ArrowLeft'),s=pointer!==null?analog:held.has('ArrowLeft')||held.has('ArrowRight')?digital:curve(pad?.axes[0]||0,.13),u=queued>performance.now();
+ // When keys overlap during a reversal, honour the latest press.
+ let digital=0;
+ const direction=key=>{if(key==='ArrowLeft')digital=-1;else if(key==='ArrowRight')digital=1};
+ if(press(14)!==press(15))digital=press(15)?1:-1;
+ for(const key of keys)direction(binds[key]||key);
+ touch.forEach(direction);
+ const s=digital||(pointer!==null?analog:curve(pad?.axes[0]||0,.13)),u=queued>performance.now();
  let n=Math.round(s*100);if(n!==displayed){displayed=n;$('hub').style.transform='translateX('+s*(wheel.clientWidth*.5-22)+'px)';wheel.setAttribute('aria-valuenow',n)}
  buttons.forEach(b=>b.classList.toggle('down',held.has(b.dataset.k)));$('drift').classList.toggle('charged',W.k[me].charge>.55);
  if(W.bowl){
