@@ -329,9 +329,19 @@ for(let id=0;id<12;id++){
 }
 
 // Cycle all driver/chassis pairings across the calendar. The driver is cosmetic.
+// Compare clean laps from the same grid slot. A win here is a pace
+// comparison, independent of collisions, pickup luck or starting position.
+const lapTotals=cars.map(()=>0),leaders=new Set();
+for(const field of ['response','yaw','fast','drift']){
+ assert.equal(new Set(handling.map(t=>t[field])).size,cars.length,field)
+}
+for(const [i,t] of handling.entries()){
+ assert(cruise(i)===t.mph*MPH&&cruise(i)<=MAX);
+}
 for(let id=0;id<courses.length;id++){
  begin(id,false,2);
  const starter=W.k[0];
+ const lapTimes=[];
  for(let c=0;c<cars.length;c++){
    const d=(id+c)%names.length,label=courses[id]+' / '+names[d]+' / '+cars[c];
    const kart={...starter,...offset(path[N-1],0),c,d,bot:true};
@@ -341,6 +351,7 @@ for(let id=0;id<courses.length;id++){
      assert(!kart.fall&&!kart.wallHits&&!kart.spinUntil,label+' off line at '+kart.q);
    }
    assert(kart.end!=null&&kart.q>=N,label+' unfinished');
+   lapTimes.push(kart.end);lapTotals[c]+=kart.end;
    // Enter every branch at 80 m/s using only throttle and steering, with no heading resets.
    for(const [index,cut] of shortcuts.entries()){
      const a=cut.pts[0],k={...starter,c,d,x:a.x+.3*sin(a.h),z:a.z+.3*cos(a.h),h:a.h,q:N+cut.start,v:80,bot:false};
@@ -354,7 +365,12 @@ for(let id=0;id<courses.length;id++){
      assert(k.cutT==null&&Math.abs(k.q-N-cut.end)<=1&&!k.wallHits,label+' merge '+cut.name);
    }
  }
+ const best=Math.min(...lapTimes);
+ assert(Math.max(...lapTimes)<=best*1.035,'pace spread '+courses[id]+' '+lapTimes);
+ lapTimes.forEach((v,c)=>{if(v===best)leaders.add(c)});
 }
+assert(Math.max(...lapTotals)<=Math.min(...lapTotals)*1.01,'season pace '+lapTotals);
+assert.equal(leaders.size,cars.length,'each chassis should lead or tie on at least one course');
 
 {
  begin(0,false,1);W.k.length=2;W.time=1;
