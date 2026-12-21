@@ -181,16 +181,49 @@ for(let id=0;id<12;id++){
  begin(id,false,0);W.trial=true;pose(W.k[0],loopStage.first+6,0);guardLoop();assert(!W.volley)
 }
 
-// Moving power-ups must be equally fast at every compass heading.
-for(const bowl of [false,true]){
- begin(0,bowl,1);W.time=1;
- W.k.length=1;W.k[0].bot=false;
- for(const h of [0,Math.PI/4,Math.PI/2,Math.PI,-Math.PI/3]){
-   const s={i:2,owner:0,x:0,z:0,h,life:2};W.shots=[s];
-   step(1/60,[{}]);
-   assert(Math.abs(Math.hypot(s.x,s.z)*60-(bowl?68:MAX+42))<1e-6);
-   assert(Math.abs(wrap(angle({x:0,z:0},s)-h))<1e-6);
+// Exercise real launch data for each mode, including offset hardpoints.
+for(const bowl of [false,true])for(const h of [0,Math.PI/4,Math.PI/2,Math.PI,-Math.PI/3]){
+ begin(0,bowl,1);W.time=1;W.k.length=1;
+ const k=W.k[0];Object.assign(k,{bot:false,h});
+ if(bowl){k.x=k.z=0;collectArm(k,2);armStep(k,{u:true})}
+ else{k.item=2;fire(k)}
+ const s=W.shots[0],origin={...s};
+ step(1/60,[{}]);
+ assert(Math.abs(dist(origin,s)*60-(bowl?112:MAX+42))<1e-6);
+ assert(Math.abs(wrap(angle(origin,s)-h))<1e-6);
+}
+// A shot can cross the entire hit zone between updates. Ignore upper decks.
+for(const upper of [true,false]){
+ begin(0,false,1);W.k.length=2;
+ const [a,b]=W.k;a.item=2;fire(a);
+ const s=W.shots[0];
+ Object.assign(b,{q:a.q,x:s.x+sin(s.h)*3.23,z:s.z+cos(s.h)*3.23,air:1,airY:s.y+(upper?12:0),vy:0});
+ moveRaceShots(1/30);
+ assert.equal(s.life>0,upper);assert.equal(b.immune>0,!upper);
+}
+// Test actual mounted weapons, including mine arming and the three-hit gun.
+for(let c=0;c<8;c++)for(const id of armTypes)for(const shield of [0,5]){
+ begin(0,true,1);W.time=1;W.k.length=2;
+ const [a,b]=W.k;
+ Object.assign(a,{x:0,z:0,h:0,c,bot:false});
+ Object.assign(b,{x:0,z:15,h:0,bot:false,shield});
+ assert(collectArm(a,id));
+ for(let n=0;n<(id===2?3:1);n++){
+   armStep(a,{sight:2,u:true});
+   const s=W.shots.at(-1);assert(s&&s.i===id);
+   if(id===4){b.x=s.x;b.z=s.z}
+   for(let i=0;i<120&&s.life>0;i++){W.time+=1/60;moveArms(1/60)}
+   assert(Number.isFinite(s.x+s.y+s.z)&&s.life<=0);
+   W.time+=.5;b.immune=0;
  }
+ assert.equal(b.hp<100,!shield,arsenal[id]+' on '+cars[c]);
+ assert.equal(a.score,shield?0:1);
+}
+{
+ begin(0,false,1);W.k.length=2;W.time=1;
+ const [a,b]=W.k;a.bot=b.bot=false;
+ Object.assign(b,{q:a.q,x:a.x,z:a.z,h:a.h});
+ step(1/60,[{},{}]);assert(dist(a,b)>2.79,'overlapping karts');
 }
 // Reversing off the loop cancels the warning while preserving the throw count.
 begin(0,false,1);W.time=1;
@@ -305,7 +338,8 @@ for(let id=0;id<12;id++){
 
 
 
-for(let bowl of [true,false])for(let i=0;i<10;i++){
+for(let i=0;i<10;i++){
+ const bowl=false;
  begin(0,bowl,1);W.time=1;for(let a of W.k){a.bot=false;a.item=-1;if(a.slot>1)a.end=0}
  let [a,b]=W.k;Object.assign(b,{x:a.x,z:a.z,q:a.q});a.item=i;fire(a);assert(W.fx.some(e=>e[2]==='use'&&e[3]===i));step(1/120,[]);
  let attack=[2,3,4,5,6,9].includes(i);assert.equal(W.fx.some(e=>e[2]==='hit'&&e[3]===i&&e[4]===1&&e[5]===0),attack);
@@ -398,28 +432,7 @@ begin(0,false,1);W.time=0;let k=W.k[0];k.bot=false;k.v=30;for(let i=0;i<36;i++)s
 {let s=fs.readFileSync('assets/gp.js','utf8'),bank=new Function(s.slice(s.indexOf('const pitSounds='),s.indexOf('const pitMixer='))+'return pitSounds')(),hashes=new Set();assert.equal(bank.keys.length,45);for(let key of bank.keys){let a=bank.pcm(key),peak=0,sum=0;for(let v of a){assert(Number.isFinite(v));peak=Math.max(peak,Math.abs(v));sum+=v*v}assert(peak<.8&&peak>.7&&sum/a.length>.0001&&a[0]===0&&a.at(-1)===0,key);hashes.add(require('crypto').createHash('sha256').update(Buffer.from(a.buffer)).digest('hex'))}assert.equal(hashes.size,45);for(let i=0;i<12;i++){const impact=bank.pcm("guardian"+i);assert(impact.length>12000&&impact.reduce((e,v)=>e+v*v,0)/impact.length>.035)}}
 
 
-{
- const source=fs.readFileSync('assets/gp.js','utf8');
-{
- const deck=source.slice(source.indexOf(' // [id,time,kind,item'),source.indexOf(' function react(a,kind)'));
- const {nextCheer,voiceCue}=new Function('W','me','dist','const castLines=new Map();'+deck+'return {nextCheer,voiceCue}')({time:1,k:[{slot:0},{slot:1}]},0,()=>1);
- for(let d=0;d<8;d++)for(const kind of ['pass','strike']){
-   let last=-1;
-   for(let r=0;r<10;r++){
-     const seen=new Set;
-     for(let i=0;i<12;i++){
-       const n=nextCheer(d,kind);
-       assert(n!==last&&n>=(kind==='pass'?8:20)&&n<(kind==='pass'?20:32));seen.add(n);last=n
-     }
-     assert.equal(seen.size,12)
-   }
- }
- const cue=(kind,target,owner)=>voiceCue([[1,1,kind,3,target,owner]],0,{slot:0});
- assert(!cue('pickup',0,0)&&!cue('pickup',1,1)&&!cue('use',0,0));
- assert.equal(cue('hit',1,0)[0].slot,0);assert.equal(cue('hit',1,0)[1],'strike');
- assert.equal(cue('block',1,0)[1],'block');assert.equal(cue('pass',0,1)[1],'pass');
-}
-}
+assert(!/\b(?:voiceCue|nextCheer|speechSynthesis)\b/.test(fs.readFileSync('assets/gp.js','utf8')),'driver speech re-enabled');
 
 {
  const s=fs.readFileSync('assets/gp.js','utf8');
