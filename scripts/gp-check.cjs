@@ -234,7 +234,30 @@ begin(0,false,1);W.time=1;
  Object.assign(a,{q:loopStage.first-1,railT:null});
  guardLoop();assert.equal(W.volley.result,'Miss');assert.equal(W.volley.count,1)
 }
-
+{
+ let rewards=0,late=0;
+ for(let id=0;id<12;id++){
+   begin(id,false,1);W.time=1.25;
+   assert(path.filter(p=>p.brakeMark).length>=15);
+   assert(path.some(p=>p.softPost));
+   const deck=path.filter(p=>p.spanT!=null);
+   assert.equal(deck.length,24);
+   assert.equal(deckLift(deck[0]),0);
+   assert.equal(deckLift(deck[12])!==0,[0,4,8].includes(id));
+   for(const [index,c] of shortcuts.entries()){
+     const k={...W.k[0],bot:false,q:c.start,cutBase:c.start,cutIndex:index,v:MAX,shield:0};
+     const move=j=>{const p=c.pts[j];Object.assign(k,{x:p.x,z:p.z,h:p.h,cutT:j});bypass(k,1/600,{g:1,s:0})};
+     if(c.nextTurn&&c.nextTurn.entry-path[c.end].floorMetres<110){
+       k.cutT=71.99;assert(raceGuide(k,'')[0].includes('MPH'),c.name);late++
+     }
+     move(72);assert.equal(k.shield,0);
+     move(36);move(72);assert.equal(k.shield,c.extraRows?3.5:0,c.name);
+     if(c.extraRows)rewards++;
+     k.shield=0;move(72);assert.equal(k.shield,0)
+   }
+ }
+ assert.equal(rewards,30);assert(late>0)
+}
 
 // Cycle all driver/chassis pairings across the calendar. The driver is cosmetic.
 for(let id=0;id<courses.length;id++){
@@ -596,5 +619,25 @@ for(let id=0;id<12;id++){
 }
 assert.equal(casts,144);assert.equal(tails,648);assert.equal(bursts,792);assert.equal(pieces,2568)
 
+ `)(assert)
+}
+
+{
+ const s=fs.readFileSync('assets/gp.js','utf8');
+ const geom=s.slice(s.indexOf('const cache=new Map();function vert'),s.indexOf('function decal('));
+ const show=s.slice(s.indexOf('function festival('),s.indexOf('function circuitShow('));
+ new Function('assert',simulation+'let mesh=[],frustum=null;'+geom+show+`
+ const detail=2,adaptiveLow=false,calm=()=>false;
+ const seen=new Set();
+ function model(key,fn){
+   if(!seen.has(key)){mesh=[];fn();assert(mesh.length>0&&mesh.length%27===0&&mesh.every(Number.isFinite),key);seen.add(key)}
+   return key
+ }
+ function place(key,...args){assert(args.every(Number.isFinite),key)}
+ for(let id=0;id<12;id++){
+   begin(id,false,1);W.time=3.25;
+   for(const p of path)if(p.softPost||p.type==='tunnel'||p.spanT!=null)festival({...W.k[0],x:p.x,z:p.z},model)
+ }
+ for(const name of ['foam','reef-fish0','falls','water','glowbug7'])assert(seen.has(name),name)
  `)(assert)
 }
