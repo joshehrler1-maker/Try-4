@@ -1,6 +1,157 @@
 global.GPBattleDecks=require('../assets/gp-battle-decks.js');
-const fs=require('fs'),assert=require('assert');new Function('assert',fs.readFileSync('assets/gp.js','utf8').split('const $=')[0]+`
+const fs=require('fs'),assert=require('assert');
+const simulation=fs.readFileSync('assets/gp.js','utf8').split('const $=')[0];
 
+// Run on its own with node scripts/gp-check.cjs --steering
+new Function('assert',simulation+`
+// Full-speed magnet entries, off-centre travel and roll interpolation for human controls.
+for(let id=0;id<12;id++){
+ begin(id,false,2);
+ const starter=W.k[0];
+ for(const type of ['loop','screw']){
+   const j=path.findIndex(p=>p.magnet===type),pad=path[j];
+   // With only the throttle pressed, magnets must not turn the kart.
+   const straight={...starter,...offset(pad,0),q:j,h:pad.h,bot:false,v:MAX,boost:20};
+   W.k=[straight];W.time=1;W.done=false;
+   let ticks=0;
+   while(!straight.fall&&(straight.q===j||path[straight.q].type===type)&&ticks++<1100){
+     step(1/60,[{g:1}]);
+     assert.equal(straight.h,pad.h,'automatic turn on '+type+' '+id);
+   }
+   assert(ticks<1100&&straight.q>j);
+   for(let c=0;c<8;c++)for(const lane of [-7,0,7]){
+     const k={...starter,...offset(pad,lane),c,q:j,h:pad.h,bot:false,v:MAX,boost:20};
+     W.k=[k];W.time=1;W.done=false;
+     let inverted=false,frames=0;
+     while((k.q===j||path[k.q].type===type)&&frames++<1100){
+       // A test driver follows the corkscrew using ordinary steering input.
+       const prev={...k},{a,b,t}=segment(k),dir=a.h+wrap(b.h-a.h)*t;
+       const curvature=wrap(b.h-a.h)/Math.hypot(dist(a,b),(b.y||0)-(a.y||0));
+       const yaw=k.v*curvature+3.9*wrap(dir-k.h)-.067*((k.lane??lane)-lane);
+       const s=type==='loop'?0:lim(yaw/handling[c].fast,-1,1);
+       step(1/60,[{g:1,s}]);
+       if(!s)assert.equal(k.h,prev.h,'uncommanded steering');
+       assert(!k.fall&&!k.wallHits&&k.v>=MAX-.001,'unstable '+id+' '+type+' '+c);
+       if(k.railT==null)continue;
+       // Loops are straight until the join with the next piece of road.
+       const straightLoop=type==='loop'&&path[k.q+1].type==='loop';
+       const tolerance=straightLoop ? .01 : (type==='loop'?1.5:5);
+       assert(k.assist&&Math.abs(k.lane-lane)<tolerance,'lane drift '+id+' '+type+' '+k.lane);
+       if(cos(poseRoad(k).pitch)*cos(bankOf(k))<-.98)inverted=true;
+       if(prev.railT!=null){
+         const mid=tweenKart(prev,k,.5);
+         assert(Math.abs(raceProgress(mid)-(raceProgress(k)+raceProgress(prev))*.5)<.0001);
+         assert(Number.isFinite(poseRoad(mid).y)&&Math.abs(wrap(bankOf(mid)-bankOf(prev)))<.15)
+       }
+     }
+     assert(inverted&&frames<1100&&k.railT==null&&!k.assist&&k.q>j+1,'incomplete '+type);
+   }
+ }
+ // Scraping a shortcut barrier may cost speed, never heading.
+ for(const [index,cut] of shortcuts.entries())for(const side of [-1,1]){
+   const i=Math.floor(cut.pts.length/2),a=cut.pts[i];
+   const k={...starter,...offset(a,side*(a.roadHalf-.35)),h:a.h+side*.56,
+     bot:false,v:64,cutT:i,cutIndex:index,cutBase:cut.start,q:cut.start};
+   const h=k.h;
+   assert(bypass(k,1/60,{g:1})&&k.v<64);
+   assert.equal(k.h,h,'shortcut rail '+cut.name);
+ }
+ // Hold the gas against a wall longer than the bot recovery timeout.
+ const a=path[2],b=path[3];
+ const edge=p=>offset(p,13.25*p.width*cos(p.bank||0)-1.4);
+ const l=edge(a),r=edge(b),h=angle(l,r)+Math.PI/2;
+ const stopped={...starter,x:(l.x+r.x)/2,z:(l.z+r.z)/2,h,q:2,v:55,bot:false};
+ W.k=[stopped];W.time=1;W.done=false;
+ for(let n=0;n<480;n++){
+   step(1/60,[{g:1}]);
+   assert.equal(stopped.h,h,'automatic wall recovery');
+ }
+ assert(stopped.wallSide);
+ for(let n=0;n<150&&stopped.wallSide;n++)step(1/60,[{s:-1,g:1}]);
+ assert(!stopped.wallSide,'unable to steer away from wall');
+}
+
+// At the crown, left/right still operate in road coordinates, including reverse.
+for(let id=0;id<12;id++){
+ begin(id,false,1);const driver=W.k[0];
+ for(const type of ['loop','screw']){
+   const i=path.findIndex(p=>p.type===type&&cos(p.pitch||0)*cos(p.bank||0)<-.97);
+   assert(i>0);
+   for(const side of [-1,1]){
+     const k={...driver,...offset(path[i],0),q:i,h:path[i].h,v:65,bot:false,assist:1};
+     W.k=[k];W.time=1;W.done=false;
+     for(let n=0;n<15;n++)step(1/60,[{g:1,s:side}]);
+     assert(k.lane*side>.2&&wrap(k.h-chassisBearing(k))*side>0&&!k.fall,'inverted input');
+     k.turn=k.slide=0;k.h=chassisBearing(k);k.v=2;
+     const before=raceProgress(k);
+     for(let n=0;n<24;n++)step(1/60,[{b:true}]);
+     assert(k.v<0&&raceProgress(k)<before&&!k.fall&&k.assist,'reverse');
+   }
+ }
+}
+
+// Apply identical inputs to every chassis on level pavement and in Battle.
+for(const bowl of [false,true]){
+ begin(0,bowl,1);W.time=1;
+ const results=[];
+ for(let c=0;c<8;c++){
+   const t=handling[c];assert.strictEqual(t.name,cars[c]);
+   const k={...W.k[0],c,bot:false,h:0,v:0};
+   for(let i=0;i<30;i++){driveSpeed(k,{g:1},1/60,bowl?37:cruise(c),false);steerKart(k,{},1/60,false)}
+   const launch=k.v;assert.equal(k.h,0);
+   k.v=36;for(let i=0;i<12;i++)driveSpeed(k,{b:true},1/60,36,false);
+   const braking=36-k.v;
+   k.v=bowl?34:90;
+   for(let i=0;i<12;i++)steerKart(k,{s:1},1/60,false);
+   const angle=k.h;assert(angle>0&&Number.isFinite(k.lean));
+   assert(c===5||c===7?t.roll<0:t.roll>0);
+   k.driftSide=1;for(let i=0;i<45;i++)steerKart(k,{s:1},1/60,true);
+   const slip=Math.abs(k.slide);
+   const heading=k.h;
+   steerKart(k,{s:0},1/60,true);
+   assert.equal(k.h,heading,'drift must release steering');
+   steerKart(k,{s:-1},1/60,true);
+   assert(k.h<heading,'countersteer');
+   const left=k.h;
+   steerKart(k,{s:1},1/60,false);
+   assert(k.h>left,'reverse steering');
+   const right=k.h;
+   for(let i=0;i<50;i++)steerKart(k,{s:0},1/60,false);
+   assert(Math.abs(k.slide)<.012&&Math.abs(k.turn)<.002);
+   assert.equal(k.h,right,'released steering');
+   k.v=87;for(let i=0;i<30;i++)driveSpeed(k,{g:1},1/60,MAX,true);
+   results.push({launch,braking,angle,slip,rough:k.v})
+ }
+ assert(new Set(results.map(v=>v.angle.toFixed(4))).size===8);
+ assert(results[5].angle>results[7].angle&&results[7].angle>results[4].angle);
+ assert(results[1].slip>results[3].slip&&results[3].slip>results[6].slip);
+ assert(results[6].braking>results[4].braking&&results[5].launch>results[7].launch);
+ assert(results[2].rough>results[4].rough&&results[4].rough>results[6].rough);
+}
+
+let ordinary=0,loops=0,screws=0;
+for(let id=0;id<12;id++){begin(id,false,1);
+ for(let i=0;i<N;i++){
+ let a=path[i],b=path[(i+1)%N],h=angle(a,b),nx=cos(h),nz=-sin(h);
+ for(let side of [-1,1]){
+  const edge=p=>offset(p,side*(13.25*(p.width||1)*cos(p.bank||0)-1.4)),l=edge(a),r=edge(b),dir=angle(l,r),x=(l.x+r.x)/2,z=(l.z+r.z)/2;
+  let k={x:x+side*2*cos(dir),z:z-side*2*sin(dir),h:dir+side*.9,v:95,slot:0};
+ let before=JSON.stringify(k);roadEdge(k,i);
+ if(a.type==='loop'||a.type==='screw'){assert(before===JSON.stringify(k));a.type==='loop'?loops++:screws++;continue}
+ let lane=(k.x-a.x)*nx+(k.z-a.z)*nz;
+  assert(dist(k,{x,z})<.001,'edge '+id+' '+i);assert(k.v>0&&k.v<95);ordinary++;
+   assert.equal(k.h,dir+side*.9,'wall straightened player '+id+' '+i);
+ for(let flag of ['air','fall','cutT']){let free={...JSON.parse(before),[flag]:1},old=JSON.stringify(free);roadEdge(free,i);assert(old===JSON.stringify(free))}
+ }
+ }
+}
+assert(ordinary&&loops&&screws);return {ordinary,loops,screws}`)(assert);
+if(process.argv.includes('--steering')){
+ console.log('Manual steering checks passed');
+ return;
+}
+
+new Function('assert',simulation+`
 
 // Each race loop throws three times across leader changes. Test the geometry
 // independently of WebGL, and lock impacts to a lane rather than tracking dodges.
@@ -51,51 +202,6 @@ begin(0,false,1);W.time=1;
  guardLoop();assert.equal(W.volley.result,'Miss');assert.equal(W.volley.count,1)
 }
 
-// Full-speed magnet entries, off-centre travel and roll interpolation for human controls.
-for(let id=0;id<12;id++){
- begin(id,false,2);
- const starter=W.k[0];
- for(const type of ['loop','screw']){
-   const j=path.findIndex(p=>p.magnet===type),pad=path[j];
-   for(let c=0;c<8;c++)for(const lane of [-7,0,7]){
-     const k={...starter,...offset(pad,lane),c,q:j,h:pad.h,bot:false,v:MAX,boost:20};
-     W.k=[k];W.time=1;W.done=false;
-     let inverted=false,frames=0;
-     while((k.q===j||path[k.q].type===type)&&frames++<1100){
-       const prev={...k};step(1/60,[{g:1}]);
-       assert(!k.fall&&!k.wallHits&&k.v>=MAX-.001,'unstable '+id+' '+type+' '+c);
-       if(k.railT==null)continue;
-       assert(k.assist&&Math.abs(k.lane-lane)<.01,'lane drift '+id+' '+type+' '+k.lane);
-       if(cos(poseRoad(k).pitch)*cos(bankOf(k))<-.98)inverted=true;
-       if(prev.railT!=null){
-         const mid=tweenKart(prev,k,.5);
-         assert(Math.abs(raceProgress(mid)-(raceProgress(k)+raceProgress(prev))*.5)<.0001);
-         assert(Number.isFinite(poseRoad(mid).y)&&Math.abs(wrap(bankOf(mid)-bankOf(prev)))<.15)
-       }
-     }
-     assert(inverted&&frames<1100&&k.railT==null&&!k.assist&&k.q>j+1,'incomplete '+type);
-   }
- }
-}
-
-// At the crown, left/right still operate in road coordinates, including reverse.
-for(let id=0;id<12;id++){
- begin(id,false,1);const driver=W.k[0];
- for(const type of ['loop','screw']){
-   const i=path.findIndex(p=>p.type===type&&cos(p.pitch||0)*cos(p.bank||0)<-.97);
-   assert(i>0);
-   for(const side of [-1,1]){
-     const k={...driver,...offset(path[i],0),q:i,h:path[i].h,v:65,bot:false,assist:1};
-     W.k=[k];W.time=1;W.done=false;
-     for(let n=0;n<15;n++)step(1/60,[{g:1,s:side}]);
-     assert(k.lane*side>.2&&wrap(k.h-chassisBearing(k))*side>0&&!k.fall,'inverted input');
-     k.turn=k.slide=0;k.h=chassisBearing(k);k.v=2;
-     const before=raceProgress(k);
-     for(let n=0;n<24;n++)step(1/60,[{b:true}]);
-     assert(k.v<0&&raceProgress(k)<before&&!k.fall&&k.assist,'reverse');
-   }
- }
-}
 
 // Cycle all driver/chassis pairings across the calendar. The driver is cosmetic.
 for(let id=0;id<courses.length;id++){
@@ -137,34 +243,6 @@ for(let id=0;id<courses.length;id++){
  W.time+=3;b.fall=1;checkPasses();b.fall=0;place(a,.15);checkPasses();
  assert.equal(W.fx.length,2);
  place(a,.95);checkPasses();assert.equal(W.fx.length,3);
-}
-// Apply identical inputs to every chassis on level pavement and in Battle.
-for(const bowl of [false,true]){
- begin(0,bowl,1);W.time=1;
- const results=[];
- for(let c=0;c<8;c++){
-   const t=handling[c];assert.strictEqual(t.name,cars[c]);
-   const k={...W.k[0],c,bot:false,h:0,v:0};
-   for(let i=0;i<30;i++){driveSpeed(k,{g:1},1/60,bowl?37:cruise(c),false);steerKart(k,{},1/60,false)}
-   const launch=k.v;assert.equal(k.h,0);
-   k.v=36;for(let i=0;i<12;i++)driveSpeed(k,{b:true},1/60,36,false);
-   const braking=36-k.v;
-   k.v=bowl?34:90;
-   for(let i=0;i<12;i++)steerKart(k,{s:1},1/60,false);
-   const angle=k.h;assert(angle>0&&Number.isFinite(k.lean));
-   assert(c===5||c===7?t.roll<0:t.roll>0);
-   k.driftSide=1;for(let i=0;i<45;i++)steerKart(k,{s:1},1/60,true);
-   const slip=Math.abs(k.slide);
-   for(let i=0;i<50;i++)steerKart(k,{s:0},1/60,false);
-   assert(Math.abs(k.slide)<.012&&Math.abs(k.turn)<.002);
-   k.v=87;for(let i=0;i<30;i++)driveSpeed(k,{g:1},1/60,MAX,true);
-   results.push({launch,braking,angle,slip,rough:k.v})
- }
- assert(new Set(results.map(v=>v.angle.toFixed(4))).size===8);
- assert(results[5].angle>results[7].angle&&results[7].angle>results[4].angle);
- assert(results[1].slip>results[3].slip&&results[3].slip>results[6].slip);
- assert(results[6].braking>results[4].braking&&results[5].launch>results[7].launch);
- assert(results[2].rough>results[4].rough&&results[4].rough>results[6].rough);
 }
 for(let id=0;id<12;id++){
  begin(id,false,1);W.time=1;
@@ -319,23 +397,6 @@ begin(0,false,1);W.time=0;let k=W.k[0];k.bot=false;k.v=30;for(let i=0;i<36;i++)s
 `)(assert)
 {let s=fs.readFileSync('assets/gp.js','utf8'),bank=new Function(s.slice(s.indexOf('const pitSounds='),s.indexOf('const pitMixer='))+'return pitSounds')(),hashes=new Set();assert.equal(bank.keys.length,45);for(let key of bank.keys){let a=bank.pcm(key),peak=0,sum=0;for(let v of a){assert(Number.isFinite(v));peak=Math.max(peak,Math.abs(v));sum+=v*v}assert(peak<.8&&peak>.7&&sum/a.length>.0001&&a[0]===0&&a.at(-1)===0,key);hashes.add(require('crypto').createHash('sha256').update(Buffer.from(a.buffer)).digest('hex'))}assert.equal(hashes.size,45);for(let i=0;i<12;i++){const impact=bank.pcm("guardian"+i);assert(impact.length>12000&&impact.reduce((e,v)=>e+v*v,0)/impact.length>.035)}}
 
-;new Function('assert',fs.readFileSync('assets/gp.js','utf8').split('const $=')[0]+`
-let ordinary=0,loops=0,screws=0;
-for(let id=0;id<12;id++){begin(id,false,1);
- for(let i=0;i<N;i++){
- let a=path[i],b=path[(i+1)%N],h=angle(a,b),nx=cos(h),nz=-sin(h);
- for(let side of [-1,1]){
-  const edge=p=>offset(p,side*(13.25*(p.width||1)*cos(p.bank||0)-1.4)),l=edge(a),r=edge(b),dir=angle(l,r),x=(l.x+r.x)/2,z=(l.z+r.z)/2;
-  let k={x:x+side*2*cos(dir),z:z-side*2*sin(dir),h:dir+side*.9,v:95,slot:0};
- let before=JSON.stringify(k);roadEdge(k,i);
- if(a.type==='loop'||a.type==='screw'){assert(before===JSON.stringify(k));a.type==='loop'?loops++:screws++;continue}
- let lane=(k.x-a.x)*nx+(k.z-a.z)*nz;
-  assert(dist(k,{x,z})<.001,'edge '+id+' '+i);assert(k.v>0&&k.v<95);ordinary++;
- for(let flag of ['air','fall','cutT']){let free={...JSON.parse(before),[flag]:1},old=JSON.stringify(free);roadEdge(free,i);assert(old===JSON.stringify(free))}
- }
- }
-}
-assert(ordinary&&loops&&screws);return {ordinary,loops,screws}`)(assert);
 
 {
  const source=fs.readFileSync('assets/gp.js','utf8');
