@@ -1988,15 +1988,25 @@ function stunt(p){return p.type==='loop'||p.type==='screw'}
 // Reversing past the grid is legal. Reject invalid counters without freezing every guest.
 function validCheckpoint(q){return Number.isSafeInteger(q)&&Math.abs(q)<=1000000}
 function trackIndex(checkpoint){return (checkpoint%N+N)%N}
-function segment(k){let i=trackIndex(k.q??0),a=path[i],b=path[(i+1)%N],dx=b.x-a.x,dz=b.z-a.z;
- let t=stunt(a)&&k.railT!=null?k.railT:lim(((k.x-a.x)*dx+(k.z-a.z)*dz)/(dx*dx+dz*dz||1),0,1);
+// The road joins on lines perpendicular to the authored heading. Project
+// onto both end lines so the same wheel position has one height at a join.
+function gateDistance(k,p){return (k.x-p.x)*sin(p.h)+(k.z-p.z)*cos(p.h)}
+function segment(k){const i=trackIndex(k.q??0),a=path[i],b=path[(i+1)%N];
+ let t;
+ if(stunt(a)){
+   const dx=b.x-a.x,dz=b.z-a.z;
+   t=k.railT??lim(((k.x-a.x)*dx+(k.z-a.z)*dz)/(dx*dx+dz*dz||1),0,1)
+ }else{
+   const from=gateDistance(k,a),to=-gateDistance(k,b);
+   t=from<=0?0:to<=0?1:from/(from+to)
+ }
  return {a,b,t}}
 function poseRoad(k){if(W.bowl)return {y:k.battleY||0,pitch:GPBattleDecks.pitch(k)};if(k.cutT!=null){const pts=shortcuts[k.cutIndex].pts,j=Math.min(pts.length-2,Math.floor(k.cutT)),a=pts[j],b=pts[j+1];return {y:a.y+(b.y-a.y)*(k.cutT-j),pitch:Math.atan2(b.y-a.y,dist(a,b))}}if(k.fall)return {y:k.dropY,pitch:k.dropPitch};let {a,b,t}=segment(k),y=a.lip?0:(a.y||0)+deckLift(a),Y=(b.y||0)+deckLift(b);
  if(stunt(a)&&k.railT!=null){
    const roll=(a.bank||0)+wrap((b.bank||0)-(a.bank||0))*t;
    return {y:y+(Y-y)*t+k.lane*sin(roll),pitch:(a.pitch||0)+wrap((b.pitch||0)-(a.pitch||0))*t};
  }
- let lane=(k.x-a.x)*cos(a.h)-(k.z-a.z)*sin(a.h);return {y:k.air?k.airY:y+(Y-y)*t+lane*Math.tan(a.type==="screw"?0:bankOf(k)),pitch:k.air?Math.atan2(k.vy,Math.max(35,k.v))*.45:a.type==='loop'?a.pitch+wrap((b.pitch||0)-a.pitch)*t:Math.atan2(Y-y,dist(a,b))}}
+ const bearing=a.h+wrap(b.h-a.h)*t,lane=(k.x-a.x-(b.x-a.x)*t)*cos(bearing)-(k.z-a.z-(b.z-a.z)*t)*sin(bearing);return {y:k.air?k.airY:y+(Y-y)*t+lane*Math.tan(a.type==="screw"?0:bankOf(k)),pitch:k.air?Math.atan2(k.vy,Math.max(35,k.v))*.45:a.type==='loop'?a.pitch+wrap((b.pitch||0)-a.pitch)*t:Math.atan2(Y-y,dist(a,b))}}
 function specials(k,dt){
  if(W.bowl)return;
  if(k.air){k.vy-=(k.air===2?18:38)*dt;k.airY+=k.vy*dt;if(k.airY<=0){emitFX("land",12,k);k.air=0;k.airY=k.vy=0}}
@@ -2043,13 +2053,13 @@ function displayPose(k){
  const pose=poseRoad(k);
  if(W.bowl||k.air||k.fall||k.railT!=null)return pose;
  const {line,i,t}=viewRouteSample(k),a=line[i],b=line[i+1];
- if(a.spanT!=null||!b||a.lip||stunt(a)||stunt(b))return pose;
+ if(!b||a.lip||stunt(a)||stunt(b))return pose;
  const edge=t<.5?line[i-1]:line[i+2];
  if(!edge||edge.lip||stunt(edge)||b.lip&&t>=.5)return pose;
  const d=dist(a,b),weight=.5*(1-ease01(Math.min(t,1-t)*d/Math.max(.001,Math.min(6,d*.5))));
  if(weight>0){
    const left=t<.5?edge:b,right=t<.5?a:edge;
-   const slope=Math.atan2((right.y||0)-(left.y||0),dist(left,right));
+   const slope=Math.atan2((right.y||0)+deckLift(right)-(left.y||0)-deckLift(left),dist(left,right));
    pose.pitch+=wrap(slope-pose.pitch)*weight
  }
  return pose
@@ -2102,7 +2112,8 @@ function tweenKart(b,a,u){
    if(!a.fall&&a.cutT==null&&b.cutT==null&&a.q===b.q+1&&b.air===a.air){
      const q=path[trackIndex(a.q)];
      if((sample.x-q.x)*sin(q.h)+(sample.z-q.z)*cos(q.h)<0)sample.q=b.q
-   }
+   if(!a.fall&&a.cutT==null&&b.cutT==null&&a.q===b.q-1&&b.air===a.air&&gateDistance(sample,path[trackIndex(b.q)])>=0)sample.q=b.q;
+ }
  }
  if(a.battleY!=null&&b.battleY!=null){sample.battleY=b.battleY+(a.battleY-b.battleY)*u;GPBattleDecks.resolve(sample,b);}
  return tweenPosture(sample,b,a,u)
@@ -3960,17 +3971,19 @@ function step(dt,inputs){
    const c=shortcuts[k.cutIndex];k.q=k.cutBase+Math.floor((c.end-c.start)*k.cutT/(c.pts.length-1));
    continue;
  }
- roadEdge(k,q);
+
  const dx=next.x-p.x,dz=next.z-p.z,len=Math.hypot(dx,dz)||1;
  const along=((k.x-p.x)*dx+(k.z-p.z)*dz)/len;
- const advance=((k.x-previousX)*dx+(k.z-previousZ)*dz)/len;
+
  if(!k.bot||!throttle||k.stallSegment!==k.q||Math.abs(along-k.stallAlong)>=.15){
    k.stall=0;k.stallSegment=k.q;k.stallAlong=along;
  }else k.stall+=dt;
- if(advance<0&&along<-.15&&dist(k,p)<Math.max(24,18*(p.width||1))){
+ const passed=gateDistance(k,next),behind=gateDistance(k,p);
+ if(behind<-.15&&dist(k,p)<Math.max(24,18*(p.width||1))){
    k.q--;k.stall=0;
- }else if(advance>0&&along>=len&&dist(k,next)<Math.max(24,18*(next.width||1))){k.q++;k.stall=0;if(stunt(next)&&!k.air)stuntDrive(k,0,Math.max(0,along-len));if(next.lip){emitFX("launch",11,k);k.air=next.type==='glider'?2:1;k.airY=next.y;k.vy=k.air===2?19:12;if(k.air===2)k.boost=1.1}}
+ }else if(passed>=0&&dist(k,next)<Math.max(24,18*(next.width||1))){k.q++;k.stall=0;if(stunt(next)&&!k.air)stuntDrive(k,0,passed);if(next.lip){emitFX("launch",11,k);k.air=next.type==='glider'?2:1;k.airY=next.y;k.vy=k.air===2?19:12;if(k.air===2)k.boost=1.1}}
  else if(dist(k,p)>Math.max(50,dist(p,next)+24)||(k.bot&&k.stall>7)){Object.assign(k,{x:p.x,z:p.z,h:angle(p,next),v:4,stall:0,air:0,airY:0})}
+ if(!k.fall&&!k.air)roadEdge(k,trackIndex(k.q));
  markLap(k);if(k.q>=(W.trial?1:3)*N){k.end=W.time;W.finish??=W.time;if(!k.bot)W.playerFinish??=W.time}}
  if(!W.bowl&&!k.air)for(let i of [q,(q+1)%N]){let kind=feature(i);if(kind&&(kind==='gate'?hitsCourseHazard(k,i):dist(k,featurePos(i))<3)){if(kind==='pad')k.boost=Math.max(k.boost,.85);else if(!k.immune&&!k.shield){emitFX("bump",13,k);k.v*=.57;k.immune=1;k.stun=.28}}}
  if(!k.air&&(W.bowl||k.item<0)&&!W.trial){
@@ -6107,11 +6120,19 @@ function buildPatches(){lots=cityLots();
 // the upper and lower decks of a loop separate.
 const contactDeck=new Map(),contactFloor=new Float64Array(4);
 let contactKey=null;
+// Match partial curb strips to the same moving surface as the road shader.
+function spanWeight(a,b,x,z){
+ const d=Math.abs((x-a.x)*sin(a.h)+(z-a.z)*cos(a.h));
+ const e=Math.abs((x-b.x)*sin(b.h)+(z-b.z)*cos(b.h));
+ return d/(d+e||1)
+}
 function deckFace(p,q,r,s){
  if(contactKey==null)return;
  let faces=contactDeck.get(contactKey);
  if(!faces){faces=[];contactDeck.set(contactKey,faces)}
- faces.push({points:[p,q,r,s],
+ const a=path[contactKey],b=path[contactKey+1],points=[p,q,r,s];
+ const lift=a?.spanT!=null&&[0,4,8].includes(W.id)?points.map(pt=>spanWeight(a,b,pt[0],pt[2])):null;
+ faces.push({points,lift,
    x0:Math.min(p[0],q[0],r[0],s[0]),x1:Math.max(p[0],q[0],r[0],s[0]),
    y0:Math.min(p[1],q[1],r[1],s[1]),y1:Math.max(p[1],q[1],r[1],s[1]),
    z0:Math.min(p[2],q[2],r[2],s[2]),z1:Math.max(p[2],q[2],r[2],s[2])})
@@ -6178,12 +6199,14 @@ function contactPass(k,y,h,pitch,roll,yaw,steer){
  for(let n=idx-2;n<=idx+2;n++){
    const list=contactDeck.get(cut?'b'+k.cutIndex+'/'+n:trackIndex(n));
    if(!list)continue;
+   const start=path[trackIndex(n)],end=path[trackIndex(n+1)];
+   const lo=!cut&&start.spanT!=null?deckLift(start):0,hi=!cut&&start.spanT!=null?deckLift(end):0;
    for(const f of list){
-   const moving=!cut&&path[trackIndex(n)].spanT!=null;
-     if(k.x<f.x0-3||k.x>f.x1+3||k.z<f.z0-3||k.z>f.z1+3||y<f.y0-3||y>f.y1+3)continue;
+     const moving=f.lift;
+     if(k.x<f.x0-3||k.x>f.x1+3||k.z<f.z0-3||k.z>f.z1+3||y<f.y0+Math.min(lo,hi)-3||y>f.y1+Math.max(lo,hi)+3)continue;
      // Inverse of the vertex shader's turn(), including local steering yaw.
      for(let j=0;j<4;j++){
-       const p=f.points[j],dx=p[0]-k.x,dy=p[1]-y+(moving?deckLift(path[trackIndex(n+((j===2||j===3)?1:0))]):0),dz=p[2]-k.z,
+       const p=f.points[j],dx=p[0]-k.x,dy=p[1]-y+(moving?lo+(hi-lo)*moving[j]:0),dz=p[2]-k.z,
          side=dx*ch-dz*sh,along=dx*sh+dz*ch,up=dy*cp-along*sp,forward=dy*sp+along*cp,
          across=side*cr+up*sr;
        const X=across*cy-forward*sy,Y=up*cr-side*sr,Z=across*sy+forward*cy;
@@ -6641,8 +6664,8 @@ if(a.type){strip(p,q,s*13.4,s*13.4,-.7,.12,theme);if(a.type==='bridge'){strip(p,
  if(a.spanT!=null&&[0,4,8].includes(W.id)){
    
    for(let n=deckStart;n<mesh.length;n+=9){
-     const along=p=>Math.abs((mesh[n]-p.x)*sin(p.h)+(mesh[n+2]-p.z)*cos(p.h));
-     const d=along(a),t=d/(d+along(b)||1);
+     const t=spanWeight(a,b,mesh[n],mesh[n+2]);
+
      mesh[n+4]=30+(1-t)*sin(Math.PI*a.spanT)**2+t*sin(Math.PI*(a.spanT+1/24))**2;
    }
  }
