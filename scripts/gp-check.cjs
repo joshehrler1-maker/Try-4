@@ -128,7 +128,38 @@ for(const bowl of [false,true]){
  assert(results[6].braking>results[4].braking&&results[5].launch>results[7].launch);
  assert(results[2].rough>results[4].rough&&results[4].rough>results[6].rough);
 }
-
+// Test player physics without bot steering. The simulated driver supplies only pedal and steering inputs.
+{
+ let misses=[],n=0;for(let id=0;id<12;id++){begin(id,false,1);let starter=W.k[0];for(let turn of courseTurns)for(let c=0;c<8;c++){
+ const i=turn.inlet-2,p=path[i],k={...starter,...offset(p,0),q:i,bot:false,c,h:p.h,v:turn.speed};W.k=[k];W.time=1;W.done=false;
+ for(let frame=0;frame<600&&k.q<turn.exit+2;frame++){
+ let aim=k.q,m=path[k.q].floorMetres+segment(k).t*dist(path[k.q],path[k.q+1])+Math.max(12,k.v*.35);
+ while(path[aim+1].floorMetres<m)aim++;
+ let a=path[aim],b=path[aim+1],f=(m-a.floorMetres)/(b.floorMetres-a.floorMetres),goal={x:a.x+(b.x-a.x)*f,z:a.z+(b.z-a.z)*f};
+ let s=lim(3.45*wrap(angle(k,goal)-k.h-k.slide*.6),-1,1);
+ step(1/60,[{s,g:k.v<turn.speed?1:0}]);if(k.wallHits?.length||k.fall)break
+ }
+ if(k.q<turn.exit+2||k.wallHits?.length||k.fall)misses.push([id,c,turn.num,k.q]);n++
+}}
+ assert(n===480&&!misses.length,'corner contact '+JSON.stringify(misses.slice(0,4)))
+}
+{
+ let min=1,worst=0,back=0,checks=0;
+for(let id=0;id<12;id++){begin(id,false,1);for(let turn of courseTurns)for(let c=0;c<8;c++)for(let s of [-1,1]){
+const p=path[turn.j],k={...W.k[0],...offset(p,0),bot:false,q:turn.j,h:p.h,v:MAX,c};min=Math.min(min,cornerGrip(k,false));
+for(let j=0;j<6;j++){steerKart(k,{s},1/60,false);let d=s*(k.h+k.slide-p.h);if(d<0)back++;worst=Math.min(worst,d);checks++}
+}}
+ assert(min>=.63&&back===0&&checks===5760,'wrong-way turn-in '+[min,worst,back])
+}
+{
+ begin(0,false,1);W.time=3;
+ const p=path[2],k={...W.k[0],...offset(p,0),q:2,h:p.h,bot:false,v:32,spinUntil:3.2};
+ W.k=[k];
+ step(1/60,[{s:-1,b:true}]);
+ assert(k.h<p.h&&k.v<32,'spin swallowed steering or braking');
+ for(let j=0;j<13;j++)step(1/60,[{s:1,b:true}]);
+ assert(!k.boost&&k.h>p.h,'spin forced boost through brakes')
+}
 let ordinary=0,loops=0,screws=0;
 for(let id=0;id<12;id++){begin(id,false,1);
  for(let i=0;i<N;i++){
@@ -146,6 +177,30 @@ for(let id=0;id<12;id++){begin(id,false,1);
  }
 }
 assert(ordinary&&loops&&screws);return {ordinary,loops,screws}`)(assert);
+{
+ const src=fs.readFileSync('assets/gp.js','utf8');
+ const controls=src.slice(src.indexOf("const wheel=$('wheel'),buttons="),src.indexOf('function show(v)'));
+ new Function('assert',`
+ const handlers={},window={addEventListener:(name,fn)=>handlers[name]=fn},document={addEventListener(){},querySelectorAll:()=>[left,right]},navigator={},performance={now:()=>1000};
+ const W={bowl:false,time:1,k:[{}]},active=true,keys=new Set(),touch=new Map(),me=0,armPress=()=>{},val=()=>0,lim=(x,l,h)=>Math.max(l,Math.min(x,h));
+ let armPending={},sightMask=0,sequence='',padMask=0;
+ const nodes={},$=id=>nodes[id]??={style:{},clientWidth:120,classList:{remove(){},toggle(){}},setAttribute(){},getBoundingClientRect:()=>({left:0,width:120}),setPointerCapture(){},hasPointerCapture:()=>true};
+ const left=$('left'),right=$('right');left.dataset={k:'ArrowLeft'};right.dataset={k:'ArrowRight'};
+ `+controls+`
+ const key=(code,repeat=false)=>window.onkeydown({code,key:code,repeat,preventDefault(){}});
+ key('KeyW');key('KeyA');key('KeyD');key('KeyA',true);
+ assert(input().s===1);
+ handlers.resize();assert(input().s===1&&input().g===1);
+ window.onkeyup({code:'KeyD'});assert(input().s===-1);
+ window.onblur();window.onfocus();assert(input().s===0&&input().g===0);
+ const e={button:0,pointerId:2,clientX:5};
+ left.onpointerdown(e);assert(input().s===-1);
+ left.onpointermove({...e,clientX:110});assert(input().s===1);
+ left.onpointerup(e);assert(input().s===0);
+ wheel.onpointerdown(e);handlers.resize();assert(input().s===-1);
+ wheel.onpointercancel(e);assert(input().s===0);
+ `)(assert)
+}
 if(process.argv.includes('--steering')){
  console.log('Manual steering checks passed');
  return;
