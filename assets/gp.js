@@ -4173,7 +4173,7 @@ const cast=[
  {pace:1.03,look:.55,ears:.74,beat:2,fur:'#efab55',trim:'#e89561',iris:'#357a67'},
  {pace:.95,look:.52,ears:1,beat:3,fur:'#343449',trim:'#9896d7',iris:'#68d7df'}
 ];
-// Distinct voice takes and gestures for an overtake, in driver order.
+// Overtake gestures in driver order.
 const cheers=[
  {motion:(f,w)=>[.96*w,.13*f,.06*w,.06*f]},
  {motion:(f,w)=>[.21*w,-.82*f,-.08*f,.10*f]},
@@ -4213,8 +4213,7 @@ function expression(a,world,stillFrame=false){
  const duck=warning&&warning.miss>=3.2?lim(1-warning.eta*4,0,1):0;
  const brace=world.bowl&&a.air===3&&a.vy<0&&!stillFrame?lim(-a.vy/18,0,1):0;
  const blink=stillFrame?0:lim(1-Math.abs((s%3.66)-1.7)*9,0,1);
- const talking=stillFrame?0:pitMixer.mouth(a.slot);
- const mouth=pitMixer.status().speakingSlot===a.slot&&!stillFrame?talking:lim(Math.max(joy*.7,hurt*.83,grid*.18),0,1);
+ const mouth=lim(Math.max(joy*.7,hurt*.83,grid*.18),0,1);
  const nod=stillFrame?0:sin(s*3)*.028+joy*.08*sin(s*9)+.18*hurt-.17*landing+.16*jump-.075*focus;
  let rival=0,near=8;
  if(!stillFrame&&!hurt&&!finished&&t>0&&world.k&&Math.abs(turn)<.6){
@@ -9597,17 +9596,17 @@ function sentinelHUD(k,w,h){
 }
 function reactionInset(k,w,h){
  if(replay||W.time<0||h<300)return;
- const a=expression(k,W,calm()),talk=pitMixer.status().speakingSlot===k.slot;
- if(!talk&&a.hurt<.18&&a.joy<.22&&a.focus<.55)return;
+ const a=expression(k,W,calm());
+ if(a.hurt<.18&&a.joy<.22&&a.focus<.55)return;
  const r=Math.min(h*.066,w*.055,38);
  const x=Math.round(w*.025+r),y=Math.min(h*.47,141+r);
  drawFace(ctx,k.d,a,x,y,r);
- const take=talk?pitMixer.status().take:null;
- if(a.passing||take>=8){
-   const width=Math.min(174,w*.37);
-   ctx.save();ctx.translate(x+r-2,y);ctx.fillStyle='#081627ed';ctx.fillRect(0,-18,width,36);
-   ctx.font='800 10px system-ui';ctx.textAlign='left';ctx.fillStyle='#68ffdc';ctx.fillText(take>=20?'DIRECT HIT':take>=8?'OVERTAKE':'NICE MOVE',7,-4);
-   ctx.font='italic 800 13px system-ui';ctx.fillStyle='#fff';ctx.fillText(take>=8?pitMixer.status().line:'★',7,12,width-12);ctx.restore()
+ if(a.passing){
+   const hit=(W.fx||[]).some(e=>e[2]==='hit'&&e[5]===k.slot&&e[4]!==k.slot&&e[1]<=W.time&&W.time-e[1]<=1.05);
+   const label=hit?'DIRECT HIT':'OVERTAKE';
+   ctx.save();ctx.translate(x+r-2,y);ctx.font='italic 800 11px system-ui';ctx.textAlign='left';ctx.textBaseline='middle';
+   const width=ctx.measureText(label).width+18;ctx.fillStyle='#081627ed';ctx.fillRect(0,-12,width,24);
+   ctx.fillStyle='#68ffdc';ctx.fillText(label,9,0);ctx.restore()
  }
 }
 function broadcast(k,w,h){
@@ -9979,9 +9978,6 @@ gpStyle.textContent+=`
    #menu #setupPanel #fields select{min-height:38px;padding:6px 10px}
    #menu #setupPanel #info{padding:5px 9px}
    #menu #setupPanel #castFace{width:46px;height:46px}
-   #menu #setupPanel #voiceBar{margin:7px 0}
-   #menu #setupPanel #voiceBar>div{display:flex;align-items:center;gap:7px}
-   #menu #setupPanel #voiceBar button{padding:5px 11px;min-height:37px}
    #menu #setupPanel #circuitRail{margin:6px 0}
    #menu #setupPanel #circuitRail div button{min-height:clamp(76px,12vh,105px)}
    #menu #setupPanel #route{margin:7px 0}
@@ -10404,18 +10400,9 @@ const tour=(()=>{
  try{return {...fresh,...JSON.parse(localStorage.getItem(key)||'{}')}}catch{return fresh}
 })();
 const liveries=['Factory finish','Lagoon pearl','Solar gold','Orchid chrome'];
-let paused=false,sessionLap=0,tape=[],ghostRun=null,tapeAt=0,position=0,positionNote='',positionUntil=0,wrongSince=null,commentaryOn=false,measuredFPS=0,frameSamples=0,fpsTime=0,rankList=[],lastCall='',notice='',noticeUntil=0;
+let paused=false,sessionLap=0,tape=[],ghostRun=null,tapeAt=0,position=0,positionNote='',positionUntil=0,wrongSince=null,measuredFPS=0,frameSamples=0,fpsTime=0,rankList=[],notice='',noticeUntil=0;
 function clockTime(s){if(!Number.isFinite(s))return '—';const ms=Math.round(s*1000);return Math.floor(ms/60000)+':'+String(Math.floor(ms/1000)%60).padStart(2,'0')+'.'+String(ms%1000).padStart(3,'0')}
 function persistTour(){try{localStorage.setItem('gp.club.v1',JSON.stringify(tour));return true}catch{return false}}
-let calling=null;
-function stopCommentary(){
- if(!calling)return;
- calling=null;window.speechSynthesis?.cancel()
-}
-function announce(line){
- if(!commentaryOn||!Number($('mixVolume').value)||pitMixer.status().recording!=null||!pitMixer.status().enabled||!window.speechSynthesis||!window.SpeechSynthesisUtterance||document.hidden||line===lastCall)return;
- lastCall=line;try{const u=new SpeechSynthesisUtterance(line);const voice=speechSynthesis.getVoices().find(v=>v.localService&&/^en/i.test(v.lang));if(!voice)return;u.voice=voice;u.volume=Number($('mixVolume').value)/100;u.rate=1.1;u.onend=u.onerror=()=>{if(calling===u)calling=null};speechSynthesis.speak(u);calling=u}catch{}
-}
 // A recorded driving line is only meaningful on the same pavement.
 let trialLayout='';
 function layoutStamp(){
@@ -10429,7 +10416,7 @@ function layoutStamp(){
 }
 function resetTiming(){
  trialLayout=W.trial?layoutStamp():'';
- sessionLap=0;tape=[];tapeAt=0;ghostRun=null;position=0;positionUntil=0;wrongSince=null;lastCall='';noticeUntil=0;
+ sessionLap=0;tape=[];tapeAt=0;ghostRun=null;position=0;positionUntil=0;wrongSince=null;noticeUntil=0;
  if(W.trial)try{let saved=JSON.parse(localStorage.getItem('gp.ghost.'+W.id));if(saved&&saved.layout===trialLayout&&Number.isFinite(saved.time)&&saved.time>0&&[saved.d,saved.c].every(v=>Number.isInteger(v)&&v>=0&&v<8)&&Array.isArray(saved.frames)&&saved.frames.length&&saved.frames.every(f=>Array.isArray(f)&&f.length===7&&f.every(Number.isFinite)))ghostRun=saved}catch{}
 }
 function ghostPose(){
@@ -10445,7 +10432,6 @@ function watchLap(){
    const pose=poseRoad(k);
    tape.push([k.x,k.z,height(k.x,k.z)+pose.y+hopHeight(k),k.h,pose.pitch,bankOf(k),k.q].map(v=>+v.toFixed(3)));tapeAt++
  }
- if(!W.bowl&&W.time<.2)announce('Go!');
  if(k.laps>sessionLap){
    sessionLap=k.laps;
    const name=(W.trial?'trial':'race')+W.id;
@@ -10458,7 +10444,6 @@ function watchLap(){
      try{localStorage.setItem('gp.ghost.'+W.id,JSON.stringify({layout:trialLayout,frames:tape,time:k.split,d:k.d,c:k.c}))}catch{notice+=' · Ghost storage full'}
    }
    noticeUntil=W.time+3;
-   if(k.laps===2)announce('Final lap!');
  }
 }
 function raceInfo(k){
@@ -10477,7 +10462,7 @@ function raceInfo(k){
    if(W.time<noticeUntil)parts=[notice];
    else if(W.cup&&W.time<5)parts=[cups[W.id>>2]+' · Race '+(W.id%4+1)+'/4'];
    if(!W.trial){const rank=order().indexOf(k)+1;
-     if(position&&rank!==position){positionNote=(position>rank?'▲ ':'▼ ')+Math.abs(rank-position);positionUntil=W.time+1.7;if(rank===1&&W.time>6&&!(W.fx||[]).some(e=>e[2]==='pass'&&e[4]===me))announce('You took the lead!')}
+     if(position&&rank!==position){positionNote=(position>rank?'▲ ':'▼ ')+Math.abs(rank-position);positionUntil=W.time+1.7}
      position=rank;if(positionUntil>W.time)parts.push(positionNote)
    }else if(ghostRun)parts.push('Ghost '+clockTime(ghostRun.time));
  }else{const leaders=order(),leader=leaders[0],rank=leaders.findIndex(a=>a.slot===k.slot)+1,left=Math.max(0,Math.ceil(BATTLE_SECONDS-W.time));bar.classList.toggle('warn',left<=10);parts.push('LEADER '+names[leader.d]+' · '+leader.score+' hits','YOU #'+rank,left<=10?'FINAL '+left+'s':championshipPhase(W.time)||'MATCH LANDING RINGS');}
@@ -10535,8 +10520,6 @@ function awardResult(rows,trial=false){
  $('gpCeremony').hidden=false;
  $('gpAward').textContent=(W.bowl?'SKYDECK CLASH • ':'')+(trial?(finished?'Time trial complete':'Trial ended'):finished?'Place '+(rank+1)+' of '+rows.length:'Did not finish')+'  ·  +'+xp+' XP'+(saved?'':' · Session only');
  $('gpRibbon').textContent=finished&&tour.xp>=120&&tour.xp-xp<120?'Unlocked  ·  Grand Touring edition + Lagoon pearl':trial?notice:W.bowl?'MOST HITS WINS • '+(W.k[player.slot]?.score||0)+' HITS • '+(rank===0?'ARENA CHAMPION':'READY FOR A REMATCH?'):tour.medals.join('  /  ')+'   gold · silver · bronze';
- if(finished)pitMixer.podiumVoice(player.d,trial||rank===0);
- if(finished)announce(trial?'Time trial complete!':rank===0?'Victory!':rank<3?'Podium finish!':'Race complete!');
  podiumStart=performance.now();cancelAnimationFrame(podiumRAF);podiumRAF=requestAnimationFrame(podiumFrame);
 }
 let podiumStart=0,podiumRAF=0;
@@ -10592,14 +10575,13 @@ function podiumFrame(now){
 $('eventMode').add(new Option('Time trial · personal ghost','3'));
 $('heading').insertAdjacentHTML('afterend','<section id="gpCeremony" hidden><strong id="gpAward"></strong><canvas id="gpWinners" width="720" height="245"></canvas><small id="gpRibbon"></small></section>');
 $('switchRoom').insertAdjacentHTML('afterend','<details id="gpClub"><summary>Motor Club · rewards & lap records</summary><h3 id="gpLevel"></h3><progress id="gpProgress" max="120"></progress><p id="gpMedals"></p><p id="gpBadges"></p><label>Garage finish<select id="gpPaint"></select></label><label><input type="checkbox" id="gpVariant"> <span id="gpVariantText"></span></label><h3>Multiplayer points by driver · this device</h3><p id="gpRanks"></p><table id="gpTimes"></table></details>');
-$('botPref').insertAdjacentHTML('afterend','<label><input type="checkbox" id="gpFps"> Show frame rate</label><label><input type="checkbox" id="gpCommentary"> Race calls · requires sound and a local English voice</label>');
+$('botPref').insertAdjacentHTML('afterend','<label><input type="checkbox" id="gpFps"> Show frame rate</label>');
 $('quit').insertAdjacentHTML('beforebegin','<button id="gpPause" aria-label="Pause race">Ⅱ</button>');
 $('play').insertAdjacentHTML('beforeend','<span hidden id="gpTiming"></span><div id="gpBreak" hidden><strong>Race paused</strong><button id="gpResume">Resume</button><button id="gpRestart">Restart round</button><button id="gpExit">Exit event</button></div>');
 document.head.insertAdjacentHTML('beforeend','<style>#gpBreak:not([hidden]){position:absolute;inset:0;z-index:40;background:#081127e8;display:flex;gap:12px;flex-wrap:wrap;align-content:center;justify-content:center}#gpBreak strong{width:100%;text-align:center;font:900 27px system-ui;color:#79ffe6}#gpCeremony{padding:15px;text-align:center;background:radial-gradient(ellipse at bottom,#18496f,#0b1230);border:1px solid #ffd365;border-radius:18px;color:#ffdc7a}#gpWinners{display:block;width:100%;max-width:510px;margin:auto}#gpTiming{position:absolute;top:86px;left:2%;background:#09132ed9;color:#99ffec;border-radius:6px;padding:3px 7px;font:700 clamp(10px,2vw,13px) monospace;pointer-events:none;max-width:71%}#gpTiming.warn{color:white;background:#b42342}#feedback{top:113px!important}#gpClub summary,#gpLevel{color:#8dffeb}#gpProgress,#gpTimes{width:100%;accent-color:#4effcc}#gpTimes{font-size:13px;font-variant-numeric:tabular-nums}#gpTimes td{padding:5px 2px;border-bottom:1px solid #345171}#gpTimes tr:first-child{color:#ffd96b}#gpPause{min-width:36px;padding:6px}#play aside{gap:3px}#play aside button{flex-shrink:0}@media(max-width:610px){#play aside button{padding:5px;font-size:11px}#hud{font-size:10px;padding:3px}}</style>');
 clubSummary();
 $('gpVariant').onchange=()=>{tour.special=$('gpVariant').checked;persistTour();redrawStudio()};
 $('gpPaint').onchange=()=>{tour.paint=val('gpPaint');persistTour();redrawStudio()};
-$('gpCommentary').onchange=()=>{commentaryOn=$('gpCommentary').checked;if(commentaryOn)window.speechSynthesis?.getVoices();else stopCommentary()};
 let photo=null;
 $('gpResume').insertAdjacentHTML('afterend','<button id="snap">Photo mode</button>');
 $('play').insertAdjacentHTML('beforeend','<div id="speedPod" hidden><div><b id="speedMPH">0</b> MPH</div><span id="chargeLabel">TURBO</span><i><em id="chargeBar"></em></i></div><div id="lensTools" hidden><label>Orbit <input id="lensOrbit" type="range" min="-180" max="180" value="0"></label><label>Distance <input id="lensRange" type="range" min="4" max="14" value="7"></label><label>Height <input id="lensHeight" type="range" min="1" max="5" step=".1" value="2.7"></label><button id="bendView" hidden>Turn tour</button><button id="saveFrame">Save PNG</button><button id="closeLens">Back</button></div>');
@@ -10691,7 +10673,7 @@ function frame(now){requestAnimationFrame(frame);let elapsed=Math.max(0,(now-pre
 }
 requestAnimationFrame(frame);
 
-// Patch layers: material, onset, decay length, initial and final frequency, level.
+// Keep the selected portrait with the vehicle stats in event setup.
 function castPreview(){
  const canvas=$('castFace'),d=val('driver');
  if(!canvas||d<0||active||panel!=='setup'||document.hidden)return;
@@ -10699,15 +10681,16 @@ function castPreview(){
  const t=performance.now()/1000,face=expression({d,slot:-1},{time:-6,fx:[]},calm());
  face.glance=calm()?0:.23*sin(t*cast[d].pace*2);
  face.blink=calm()?0:lim(1-Math.abs((t%3.2)-1.6)*10,0,1);
- face.mouth=calm()?.18:Math.max(.15,pitMixer.mouth(-1));face.joy=.45;
+ face.mouth=calm()?.18:.15;face.joy=.45;
  if(!paintedDriver(g,d,72,72,69))drawFace(g,d,face,72,72,69)
 }
-$('driver').addEventListener('change',()=>{$('voiceNote').textContent=names[val('driver')]+' · signature cheers';castPreview()});
+$('driver').addEventListener('change',castPreview);
 let nextFace=0,castFrame=0;
 function drawCast(now){if(panel==='setup'&&!active){if(now>=nextFace){castPreview();nextFace=now+15}castFrame=requestAnimationFrame(drawCast)}}
-$('fields').insertAdjacentHTML('afterend','<div id="voiceBar"><canvas id="castFace" width="144" height="144" aria-hidden="true"></canvas><div><button id="hearDriver">Hear driver</button> <span id="voiceNote" role="status">Race celebrations</span></div></div>');
-$('studio').insertAdjacentHTML('beforebegin','<label><input type="checkbox" id="racerVoices" checked> Racer voices · with Sound on</label><details><summary>Racer voice credits</summary><p>Eight distinct synthetic voices created offline with <a href="https://huggingface.co/hexgrad/Kokoro-82M">Kokoro</a>. Original race dialogue for Pawtopia Grand Prix.</p></details>');
-document.head.insertAdjacentHTML('beforeend','<style>#voiceBar{display:flex;align-items:center;gap:12px;margin:8px 0}#castFace{width:64px;height:64px;flex:none}#voiceNote{color:#a6e8ef;font-size:12px;display:block;margin:4px 0}#racerVoices{width:auto}</style>');
+$('info').insertAdjacentHTML('beforebegin','<div id="rideSummary"><canvas id="castFace" width="144" height="144" aria-hidden="true"></canvas></div>');
+$('rideSummary').append($('info'));
+document.head.insertAdjacentHTML('beforeend','<style>#rideSummary{display:flex;grid-column:1/-1;align-items:center;gap:10px}#rideSummary #info{flex:1;min-width:0}#castFace{width:54px;height:54px;flex:none}</style>');
+// Patch layers: material, onset, decay length, initial and final frequency, level.
 const pitSounds=(()=>{
 const bell=(f,t=0,d=.45,v=.35)=>['bell',t,d,f,f*.998,v],bass=(f=135,d=.22,v=.7,t=0)=>['body',t,d,f,48,v],air=(f,g,d=.32,v=.42,t=0)=>['air',t,d,f,g,v],zap=(f,g,d=.28,t=0,v=.48)=>['reed',t,d,f,g,v],chord=(notes,step=.06,d=.36)=>notes.map((f,j)=>bell(f,j*step,d)),glass=()=>[bell(1175,0,.44),bell(1760,.045,.42,.23),bell(2349,.08,.35,.16)],crack=()=>air(3700,900,.085,.65);
 const patches={
@@ -10758,7 +10741,7 @@ function pcm(key,rate=24000){
  out[idx+j]+=v*env*s}}
  // Short early reflection and peak headroom.
  if(key.startsWith('guardian')||key==='deflect'){
-   // Saturate only the impact layer, leaving the music and voices untouched.
+   // Saturate only the impact layer, leaving the music untouched.
    for(let j=0;j<out.length;j++)out[j]=Math.tanh(out[j]*1.35)
  }
  let peak=.01,delay=Math.floor(.052*rate);for(let j=out.length-1;j>=delay;j--)out[j]+=.10*out[j-delay];for(let v of out)peak=Math.max(peak,Math.abs(v));for(let j=0;j<out.length;j++)out[j]*=.76/peak;
@@ -10767,572 +10750,17 @@ function pcm(key,rate=24000){
 return {pcm,keys:Object.keys(patches)}
 })();
 const pitMixer=(()=>{
- let echo,crowd,rival,rivalGain,panNode;let field,tones,locked=false;let ac,master,bus,dialogue,engine,motor,wind,tyres,enabled=false,track=null,last=0,count=null,lap=0,flags={},version=0,preview=false;
- const buffers=new Map(),voices=new Set(),volume=$('mixVolume');
+ let echo,crowd,rival,rivalGain,panNode;let field,tones,locked=false;let ac,master,bus,engine,motor,wind,tyres,enabled=false,track=null,last=0,count=null,lap=0,flags={},version=0,preview=false;
+ const buffers=new Map(),effectSources=new Set(),volume=$('mixVolume');
  try{let v=localStorage.getItem('gp.volume');if(v!==null)volume.value=v}catch{}
  function smooth(param,v,t=.045){param.setTargetAtTime(v,ac.currentTime,t)}
  function levels(){if(ac)smooth(master.gain,!document.hidden&&(enabled||preview)?Number(volume.value)/100:0,.012)}
- volume.oninput=()=>{if(!Number(volume.value))stopCommentary();levels();try{localStorage.setItem('gp.volume',volume.value)}catch{}};
-// The bank is fetched only on audio opt-in. Decode once per take, not per frame.
- const castLines=new Map(),banks=new Map();let dialog=null,voiceVersion=0,voiceGap=0,voiceEnabled=true,voicePath=null;
- const phrases=new Map(),choices=new Map();
- // Base tempo, pitch excursion and relative emphasis of the first beat.
- const castStyle=[
-   [1.055,.070,.95], // Whisker
-   [1.018,.055,.65], // Luna
-   [.978,.047,1.15], // Onyx
-   [1.045,.064,.74], // Clover
-   [1.005,.047,.64], // Nimbus
-   [1.065,.078,1.04], // Mochi
-   [1.035,.069,1.12], // Saffron
-   [1.010,.056,.88]  // Domino
- ];
- const envelopes=new WeakMap(),lastShape=new Map();
- function speechBeats(clip){
-   if(envelopes.has(clip))return envelopes.get(clip);
-   const x=clip.getChannelData(0),step=Math.max(1,Math.round(clip.sampleRate*.02)),energy=[];
-   let peak=0;
-   for(let i=0;i<x.length;i+=step){
-     let sum=0;
-     for(let j=i;j<Math.min(i+step,x.length);j+=2)sum+=x[j]*x[j];
-     const rms=Math.sqrt(sum*2/step);
-     energy.push(rms);peak=Math.max(peak,rms)
-   }
-   const start=energy.findIndex(v=>v>=peak*.1);
-   let end=energy.length-1;while(end>start&&energy[end]<peak*.1)end--;
-   const span=end-start+1;
-   const beats=[];
-   for(let i=start+1;i<end;i++){
-     if(energy[i]<peak*.29||energy[i]<energy[i-1]||energy[i]<energy[i+1])continue;
-     const t=(i+.5)*step/clip.sampleRate;
-     if(t<.045||clip.duration-t<.045)continue;
-     beats.push({t,u:(i-start)/span,power:energy[i]/peak})
-   }
-   envelopes.set(clip,beats);return beats
- }
- function expression(clip,d,index){
-   const [tempo,swing,attack]=castStyle[d],big=index>=8||index===5;
-   const intensity=big?1:index===1||index===4?.81:index===2||index===7?.37:.57;
-   const rate=tempo*(1+(big?.044:index===2||index===7?-.016:.017)+(Math.random()-.5)*.035);
-   const key=d+':'+index,shape=((lastShape.get(key)??Math.floor(Math.random()*3))+1+Math.floor(Math.random()*2))%3;
-   lastShape.set(key,shape);
-   const beats=speechBeats(clip);
-   const punch=index>=20||index===6;
-   const targets=[[.15,.68],[.29,.84],[.16,.52,.85]][shape];
-   const accents=[];
-   for(const target of targets){
-     let best=null,score=-Infinity;
-     for(const b of beats){
-       if(accents.some(a=>Math.abs(a.t-b.t)<.165))continue;
-       const s=b.power-2.8*Math.abs(target-b.u);
-       if(s>score){best=b;score=s}
-     }
-     if(best&&score>-.15)accents.push(best)
-   }
-   // Integrate the linear rate ramps so lips and emphasis stay on the recorded syllables.
-   const points=[{pos:0,r:rate*(1-.022*intensity),g:.97,time:0}];
-   for(const b of accents.sort((a,b)=>a.t-b.t)){
-     const first=b.u<.42,weight=first?attack*(punch?1.12:.89):punch?.82:1.04;
-     const lift=weight*intensity*(.84+Math.random()*.22);
-     points.push({pos:b.t-.044,r:rate*(1-.025*lift),g:.96},
-                 {pos:b.t,r:rate*(1+swing*lift),g:1+.16*lift},
-                 {pos:Math.min(b.t+.105,clip.duration-.001),r:rate*(1-.037*lift),g:.97})
-   }
-   points.push({pos:clip.duration,r:rate*(1-.034*intensity),g:.96});
-   for(let i=1;i<points.length;i++){
-     const a=points[i-1],b=points[i];b.time=a.time+2*(b.pos-a.pos)/(a.r+b.r)
-   }
-   return points
- }
- function spokenPosition(points,t){
-   for(let i=1;i<points.length;i++){
-     const a=points[i-1],b=points[i];
-     if(t<=b.time){const dt=t-a.time;return a.pos+dt*(a.r+.5*dt*(b.r-a.r)/(b.time-a.time))}
-   }
-   return points.at(-1).pos
- }
- // New recordings remain opt-in. Preview draws never alter gameplay history.
- const cues={pass:'Overtake',strike:'Item hit',hit:'Getting hit',lead:'Taking first',lost:'Losing first',dodge:'Close escape',finish:'Victory',defeat:'Defeat',grid:'Starting grid',go:'Go!',drift:'Drift',launch:'Jump',block:'Shield'};
- const studioBanks=new Map(),rotations=new Map(),auditions=new Map();
- let expanded=true,scriptRequest=null;
- try{expanded=localStorage.getItem('gp.directed')!=='no'}catch{}
- function studioFetch(url){
-   return fetch(url).then(r=>{if(!r.ok)throw Error('Preview unavailable');return r.json()})
- }
- function script(){
-   return scriptRequest??=studioFetch('tools/gp-cast-v3-lines.json?v=1').then(revisedCast).catch(e=>{scriptRequest=null;throw e})
- }
- function chunk(d,n){
-   const id=d+'-'+n;
-   if(!studioBanks.has(id)){
-     if(studioBanks.size>=10)studioBanks.delete(studioBanks.keys().next().value);
-     studioBanks.set(id,studioFetch('assets/gp-cadence/'+id+'.json?v=1').catch(e=>{studioBanks.delete(id);throw e}))
-   }
-   return studioBanks.get(id)
- }
- function rotate(d,event,count,previewing){
-   const id='gp.acting.1.'+d+'.'+event,cache=previewing?auditions:rotations;
-   let history=cache.get(id);
-   if(!history&&!previewing)try{history=JSON.parse(localStorage.getItem(id))}catch{}
-   if(!Array.isArray(history)||history.some(i=>!Number.isInteger(i)||i<0||i>=count))history=[];
-   const taken=history.length%count;
-   const options=Array.from({length:count},(_,i)=>i).filter(i=>taken?!history.slice(-taken).includes(i):!history.slice(-Math.min(5,count-1)).includes(i));
-   const pick=previewing&&!history.length?0:options[Math.floor(Math.random()*options.length)]??0;
-   history.push(pick);if(history.length>=2*count)history.splice(0,count);
-   cache.set(id,history);
-   if(!previewing)try{localStorage.setItem(id,JSON.stringify(history))}catch{}
-   return pick
- }
- async function take(d,event,previewing){
-   const lines=(await script())[d].lines,keys=Object.keys(lines);
-   const fixed=previewing&&$('gpVoiceStudio').open?$('gpLine').selectedIndex-1:-1;
-   const j=fixed>=0&&fixed<lines[event].length?fixed:rotate(d,event,lines[event].length,previewing);
-   const ix=keys.slice(0,keys.indexOf(event)).reduce((s,k)=>s+lines[k].length,0)+j;
-   const id=d*150+ix;
-   if(alternate[id]!==undefined){
-     const replacement=await decodeLine(d,alternate[id]);
-     clipStats.set(replacement.clip,id);
-     return {...replacement,event}
-   }
-   const key='directed:'+d+':'+ix;
-   if(!phrases.has(key)){
-     const data=await chunk(d,Math.floor(ix/30));
-     const bytes=Uint8Array.from(atob(data[ix%30]),x=>x.charCodeAt(0));
-     if(phrases.size>=40)phrases.delete(phrases.keys().next().value);
-     phrases.set(key,ac.decodeAudioData(bytes.buffer).then(clip=>masterTake(clip,d*150+ix)).catch(e=>{phrases.delete(key);throw e}))
-   }
-   return {clip:await phrases.get(key),line:lines[event][j],event}
- }
- // Per take, measured after cadence rendering: tenths of LUFS, leading
- // quiet frames, trailing quiet frames, duration in 10 ms frames.
- const castMix=[[-193,10,4,108],[-187,11,7,122],[-191,9,4,108],[-191,10,8,117],[-187,11,3,112],[-186,10,4,144],[-191,10,5,165],[-187,12,8,213],[-189,11,4,165],[-191,11,13,136],[-188,11,10,163],[-187,11,7,194],[-187,11,7,153],[-189,11,3,220],[-187,11,8,192],[-190,11,4,160],[-189,11,4,177],[-189,11,7,216],[-186,9,4,108],[-189,10,5,170],[-189,11,9,120],[-187,10,8,201],[-191,10,8,146],[-187,10,7,184],[-190,12,7,187],[-191,11,6,136],[-190,10,3,158],[-194,11,7,218],[-189,11,8,170],[-188,10,10,103],[-185,10,4,134],[-193,10,6,108],[-193,10,10,105],[-191,10,5,110],[-192,11,7,100],[-191,11,5,146],[-190,11,4,201],[-190,10,6,156],[-187,9,4,134],[-187,11,4,124],[-189,10,9,146],[-192,9,2,127],[-191,11,12,151],[-188,11,6,211],[-189,11,7,148],[-188,11,4,153],[-189,11,11,201],[-191,11,7,127],[-190,11,4,148],[-188,10,1,153],[-189,10,10,177],[-189,10,7,208],[-187,11,9,182],[-188,11,8,182],[-189,10,5,156],[-188,11,3,153],[-187,11,8,196],[-191,10,4,146],[-191,9,2,115],[-188,10,5,163],[-191,11,5,108],[-188,11,8,182],[-190,11,9,158],[-186,11,11,124],[-191,11,9,139],[-191,11,11,127],[-189,11,10,146],[-187,11,4,153],[-187,11,11,144],[-186,11,12,124],[-191,11,13,148],[-191,11,7,136],[-190,11,17,163],[-185,10,5,168],[-188,10,3,163],[-187,10,4,201],[-190,10,4,177],[-188,11,12,213],[-188,10,9,182],[-187,10,3,182],[-191,10,5,177],[-187,11,5,194],[-191,10,4,158],[-188,11,8,132],[-186,11,9,132],[-191,11,10,177],[-190,11,6,146],[-190,11,7,146],[-191,11,15,165],[-188,11,7,172],[-186,11,4,141],[-191,11,12,129],[-191,11,12,146],[-190,12,8,129],[-188,11,15,163],[-188,11,8,141],[-187,13,5,124],[-190,11,8,148],[-189,11,6,247],[-190,12,4,156],[-188,11,9,182],[-189,11,9,175],[-192,13,9,132],[-190,12,10,177],[-189,11,7,232],[-190,14,6,175],[-190,11,10,168],[-187,11,5,201],[-186,10,3,124],[-190,11,8,160],[-190,11,4,199],[-190,11,5,177],[-186,11,3,170],[-187,10,3,134],[-191,10,4,132],[-191,10,3,148],[-190,10,5,165],[-190,10,5,175],[-186,10,4,134],[-187,10,3,163],[-187,12,13,163],[-188,11,8,163],[-187,12,6,201],[-190,11,11,170],[-187,12,17,163],[-187,11,5,264],[-190,11,9,148],[-190,12,8,158],[-187,12,6,244],[-190,11,7,172],[-190,12,8,180],[-188,12,6,247],[-188,12,8,201],[-189,12,10,199],[-191,11,5,129],[-190,11,7,160],[-188,11,7,192],[-190,11,8,148],[-191,10,7,136],[-187,11,7,110],[-188,10,4,136],[-196,10,12,158],[-186,10,6,144],[-187,9,1,112],[-190,10,4,136],[-186,12,4,153],[-192,10,4,129],[-187,10,3,172],[-190,11,13,158],[-190,11,11,196],[-189,11,5,170],[-189,12,9,127],[-190,11,6,117],[-187,11,8,132],[-191,10,2,136],[-186,10,3,192],[-187,11,8,192],[-190,11,5,199],[-201,10,3,177],[-219,11,8,120],[-187,11,7,160],[-188,11,7,213],[-187,11,7,204],[-187,11,7,196],[-187,11,8,182],[-190,10,3,146],[-187,11,5,201],[-194,11,8,196],[-189,10,3,156],[-191,11,10,192],[-189,10,4,180],[-187,10,4,213],[-189,10,4,146],[-207,11,4,187],[-190,11,8,180],[-189,11,9,177],[-189,11,4,187],[-187,11,4,196],[-187,11,6,172],[-194,11,7,129],[-186,11,7,172],[-189,11,7,146],[-190,11,9,98],[-186,9,1,100],[-186,9,2,103],[-187,10,5,184],[-190,11,8,187],[-186,10,2,151],[-191,10,6,127],[-187,11,3,124],[-189,12,5,168],[-189,11,7,156],[-194,11,6,151],[-188,11,7,211],[-186,11,7,204],[-189,11,9,189],[-187,11,7,182],[-186,10,4,122],[-188,11,11,112],[-186,11,4,151],[-190,11,6,199],[-187,11,6,242],[-187,11,6,124],[-190,11,5,170],[-188,11,7,192],[-189,11,6,189],[-189,11,7,182],[-187,11,4,134],[-187,10,4,184],[-189,10,2,165],[-185,11,8,115],[-189,11,5,199],[-189,11,8,175],[-186,11,9,139],[-190,12,5,158],[-186,11,6,144],[-189,11,10,170],[-190,13,9,168],[-190,12,7,160],[-185,11,7,146],[-189,12,7,158],[-189,12,8,146],[-188,10,5,201],[-189,11,6,139],[-187,12,9,163],[-200,12,8,223],[-187,11,6,223],[-186,11,4,141],[-187,11,7,168],[-189,11,7,230],[-187,11,3,211],[-186,10,3,192],[-189,10,7,163],[-190,10,3,170],[-186,11,7,141],[-187,11,7,192],[-187,12,6,160],[-186,11,5,172],[-187,13,8,184],[-190,11,6,187],[-187,11,9,163],[-190,12,8,146],[-190,12,8,156],[-188,11,6,151],[-187,12,8,192],[-188,11,8,168],[-190,13,6,177],[-186,11,8,184],[-190,11,6,220],[-186,12,5,194],[-189,11,5,230],[-190,11,7,148],[-186,12,7,163],[-187,12,9,225],[-187,11,6,211],[-186,12,6,201],[-190,11,8,211],[-190,11,9,196],[-188,11,5,232],[-190,12,8,151],[-187,10,3,196],[-190,10,4,151],[-189,11,7,160],[-189,10,6,168],[-190,11,6,124],[-187,10,3,170],[-187,10,4,134],[-189,10,5,211],[-190,11,4,151],[-189,11,5,206],[-187,11,8,187],[-189,11,7,189],[-195,11,10,204],[-189,11,9,199],[-188,11,8,201],[-189,11,7,247],[-189,11,9,180],[-187,11,8,192],[-187,11,8,232],[-189,11,8,208],[-187,11,8,211],[-190,11,8,235],[-187,11,7,160],[-190,11,6,208],[-186,11,7,172],[-188,11,7,199],[-197,11,5,180],[-188,11,6,158],[-186,11,4,124],[-190,11,8,165],[-190,10,5,170],[-189,11,5,160],[-189,10,10,156],[-218,11,6,146],[-186,11,3,172],[-187,11,6,172],[-186,11,9,163],[-187,11,6,153],[-190,11,4,148],[-187,11,8,204],[-189,11,12,168],[-190,11,6,105],[-190,11,5,136],[-191,10,5,117],[-191,11,11,146],[-187,12,8,153],[-189,11,6,208],[-190,11,8,189],[-189,11,7,168],[-188,11,19,163],[-190,11,8,168],[-189,12,7,196],[-188,11,8,194],[-190,11,9,175],[-190,11,9,199],[-190,11,7,170],[-187,11,10,223],[-201,11,5,199],[-187,11,12,151],[-190,11,9,187],[-190,11,9,175],[-187,11,8,192],[-190,12,9,168],[-190,11,8,151],[-187,11,8,192],[-190,11,11,141],[-187,11,8,201],[-187,11,8,194],[-189,11,12,170],[-190,11,8,129],[-186,11,8,141],[-185,12,6,81],[-187,11,5,103],[-192,11,6,108],[-187,12,10,124],[-190,11,15,187],[-188,11,8,182],[-191,11,8,148],[-187,11,10,151],[-191,11,6,117],[-190,14,8,136],[-190,11,10,156],[-191,11,12,122],[-190,11,8,218],[-187,12,8,163],[-190,11,8,206],[-190,12,9,175],[-186,11,6,124],[-187,11,8,115],[-187,11,9,163],[-188,13,6,172],[-191,11,10,247],[-191,11,12,139],[-191,11,7,175],[-191,11,10,165],[-213,11,9,201],[-190,12,9,180],[-191,11,7,139],[-190,11,9,175],[-187,11,7,163],[-187,13,10,112],[-189,13,9,165],[-188,12,7,182],[-191,13,8,129],[-191,13,8,117],[-188,11,8,153],[-187,12,10,153],[-186,13,10,132],[-191,11,9,156],[-187,12,7,124],[-191,14,11,120],[-188,11,7,153],[-190,13,9,165],[-190,11,8,189],[-187,11,9,163],[-189,13,8,196],[-190,11,9,216],[-186,11,14,165],[-190,11,8,180],[-187,11,10,192],[-190,13,9,139],[-199,12,10,180],[-190,11,6,146],[-190,11,14,156],[-191,12,7,136],[-189,14,9,160],[-188,11,9,172],[-187,12,8,163],[-186,14,9,144],[-188,11,11,201],[-191,13,12,146],[-191,14,10,110],[-188,11,8,163],[-187,13,8,141],[-186,15,9,151],[-188,11,7,163],[-190,11,8,136],[-189,12,9,148],[-188,14,11,184],[-190,12,8,180],[-186,11,7,180],[-187,12,10,134],[-191,13,9,153],[-189,13,11,201],[-187,12,10,189],[-189,12,7,199],[-187,12,10,168],[-189,13,12,160],[-188,12,11,139],[-187,12,9,189],[-187,12,11,124],[-190,11,7,172],[-188,12,9,175],[-187,12,11,163],[-188,12,7,117],[-188,12,8,163],[-186,12,9,112],[-195,11,10,165],[-190,12,9,158],[-188,14,10,242],[-191,11,11,177],[-187,12,7,182],[-189,13,10,189],[-188,11,6,184],[-190,11,12,180],[-189,14,11,247],[-191,11,7,175],[-187,11,11,172],[-187,13,11,225],[-188,11,7,194],[-190,11,11,208],[-189,13,14,228],[-187,11,9,172],[-190,11,8,211],[-187,12,10,134],[-189,11,8,228],[-189,12,9,187],[-188,11,9,163],[-188,11,9,144],[-187,13,6,132],[-190,11,10,177],[-186,11,7,141],[-190,13,8,168],[-187,11,10,132],[-187,12,8,144],[-188,12,8,204],[-189,11,6,177],[-188,11,8,148],[-188,11,9,144],[-190,11,8,206],[-189,9,4,151],[-188,13,9,141],[-189,11,11,156],[-187,10,7,151],[-191,11,5,136],[-189,10,9,187],[-192,10,5,175],[-190,11,7,196],[-187,11,6,184],[-189,10,5,189],[-190,10,5,151],[-186,11,7,194],[-188,11,11,153],[-189,11,9,199],[-188,11,4,196],[-189,10,8,199],[-187,11,6,184],[-189,11,9,189],[-189,10,8,165],[-188,11,8,201],[-189,11,10,199],[-187,11,8,201],[-190,11,7,148],[-189,11,5,187],[-187,11,5,124],[-189,11,10,180],[-189,11,11,180],[-189,11,8,196],[-189,11,9,180],[-190,11,10,148],[-223,11,7,141],[-188,11,7,129],[-190,10,4,115],[-190,11,10,127],[-191,11,10,132],[-189,10,5,168],[-188,10,7,184],[-190,11,10,151],[-190,11,8,180],[-188,11,6,134],[-186,12,9,144],[-187,12,7,141],[-189,11,7,160],[-204,11,8,225],[-188,11,7,199],[-189,11,7,163],[-188,10,7,182],[-187,11,13,132],[-188,11,7,187],[-188,12,11,177],[-188,11,5,177],[-188,11,8,204],[-189,10,4,187],[-189,11,7,187],[-189,11,5,187],[-189,10,10,180],[-190,10,7,180],[-191,11,8,148],[-190,11,8,187],[-187,11,6,182],[-202,11,8,139],[-189,11,9,177],[-189,11,8,177],[-186,11,9,163],[-190,11,13,127],[-189,11,7,156],[-187,11,8,184],[-190,11,9,139],[-189,11,8,165],[-190,11,7,160],[-186,11,7,132],[-188,11,7,160],[-189,11,10,180],[-187,11,5,213],[-187,12,8,180],[-186,12,8,204],[-189,11,10,180],[-187,11,5,211],[-189,11,9,192],[-187,11,5,220],[-189,11,9,196],[-188,11,6,182],[-189,10,5,168],[-190,11,8,175],[-187,11,5,170],[-189,11,9,168],[-189,11,11,170],[-187,11,8,184],[-186,11,10,156],[-189,11,8,189],[-189,11,11,175],[-186,11,9,127],[-186,11,7,170],[-187,11,8,172],[-190,11,9,160],[-189,11,5,165],[-187,11,8,204],[-189,11,8,196],[-188,11,13,204],[-187,11,7,254],[-189,11,7,230],[-189,11,8,158],[-189,12,8,235],[-187,12,9,223],[-188,11,9,192],[-193,11,8,273],[-187,11,9,201],[-190,11,10,180],[-188,11,6,201],[-188,11,10,184],[-189,10,3,206],[-188,11,7,184],[-189,11,10,237],[-189,12,8,208],[-189,11,9,136],[-189,12,12,196],[-186,11,11,187],[-187,12,8,192],[-189,12,8,204],[-188,12,9,151],[-189,11,7,177],[-189,13,9,168],[-190,11,11,177],[-189,11,10,189],[-189,11,8,172],[-190,11,11,220],[-190,11,10,175],[-187,11,11,172],[-189,11,9,208],[-189,11,6,196],[-187,11,13,192],[-189,11,11,218],[-187,11,9,201],[-187,11,5,211],[-189,11,11,175],[-189,11,5,189],[-188,11,11,192],[-186,11,7,151],[-190,10,5,151],[-190,10,5,170],[-187,11,9,163],[-188,11,10,144],[-189,11,6,170],[-190,11,9,156],[-186,11,7,180],[-190,11,9,168],[-189,11,6,148],[-188,11,8,168],[-191,11,10,146],[-187,11,7,201],[-190,11,8,168],[-190,10,6,158],[-187,11,4,151],[-191,11,4,148],[-187,11,5,163],[-187,11,7,232],[-188,9,4,223],[-187,11,3,232],[-187,10,5,223],[-190,11,5,206],[-187,10,3,225],[-188,11,6,223],[-187,10,5,223],[-189,11,7,230],[-189,11,7,228],[-187,11,6,242],[-188,10,3,232],[-189,11,5,225],[-190,11,6,199],[-190,10,7,225],[-190,11,2,235],[-189,11,7,247],[-190,10,5,201],[-189,11,8,216],[-188,11,6,232],[-188,9,3,232],[-188,11,7,213],[-187,11,5,232],[-188,11,8,213],[-190,10,4,175],[-189,12,5,206],[-188,11,6,180],[-190,10,3,160],[-190,12,6,175],[-187,11,4,134],[-190,10,6,216],[-189,11,7,208],[-190,11,8,192],[-187,10,5,194],[-187,10,4,172],[-187,9,3,184],[-190,9,3,158],[-190,10,6,177],[-187,10,4,264],[-187,11,8,232],[-190,10,5,216],[-189,11,7,206],[-187,10,6,172],[-187,11,7,204],[-188,9,2,220],[-188,11,5,213],[-188,11,7,264],[-189,11,4,206],[-189,10,7,216],[-188,11,5,232],[-190,10,2,220],[-187,9,3,211],[-190,11,4,189],[-190,11,4,199],[-188,11,7,225],[-187,11,3,141],[-187,11,5,232],[-189,12,8,230],[-188,11,4,180],[-188,11,7,192],[-189,11,7,199],[-189,11,4,196],[-189,11,9,201],[-187,11,8,201],[-187,11,3,160],[-190,11,6,177],[-189,11,8,208],[-190,10,3,199],[-189,10,5,240],[-188,11,6,223],[-188,10,3,252],[-189,10,4,256],[-188,11,4,235],[-187,10,4,225],[-189,11,5,268],[-189,11,7,252],[-187,11,5,223],[-188,9,3,213],[-188,10,5,204],[-190,11,5,187],[-189,11,6,237],[-187,11,7,213],[-189,11,5,206],[-187,11,7,218],[-189,11,7,240],[-187,10,3,194],[-188,11,6,184],[-190,12,7,211],[-189,12,9,170],[-187,11,5,223],[-187,11,6,201],[-189,12,4,225],[-187,11,7,232],[-189,11,9,266],[-188,11,7,256],[-189,11,6,290],[-190,11,8,216],[-190,11,6,228],[-189,11,6,290],[-189,11,6,259],[-189,11,8,276],[-187,11,5,261],[-190,11,5,242],[-189,10,4,259],[-187,10,1,148],[-189,10,5,240],[-190,11,5,180],[-187,11,8,196],[-190,11,6,204],[-187,10,4,204],[-190,10,4,220],[-187,11,3,211],[-187,11,5,206],[-189,10,3,213],[-189,11,5,206],[-190,11,4,249],[-188,12,6,213],[-190,11,7,249],[-189,11,5,268],[-188,12,10,228],[-189,11,6,309],[-189,12,6,249],[-190,12,7,230],[-189,11,5,276],[-190,11,4,256],[-188,12,7,242],[-188,11,5,283],[-190,11,9,230],[-187,11,7,254],[-190,11,4,211],[-190,11,9,230],[-187,11,7,211],[-190,11,6,206],[-187,9,3,175],[-188,11,7,194],[-188,11,7,196],[-189,10,5,177],[-187,11,8,204],[-187,11,5,163],[-189,11,7,216],[-185,10,3,223],[-190,11,5,187],[-190,11,6,201],[-190,11,8,168],[-189,10,3,259],[-187,9,5,204],[-189,10,5,98],[-183,11,6,136],[-192,11,8,120],[-185,10,8,112],[-189,11,2,148],[-188,10,5,182],[-191,10,5,141],[-185,10,4,160],[-186,11,5,172],[-189,10,5,151],[-187,10,4,204],[-188,10,4,160],[-187,11,4,201],[-189,11,7,160],[-185,11,5,153],[-189,10,3,194],[-187,10,3,182],[-187,10,2,136],[-189,9,5,187],[-190,11,6,151],[-187,10,6,218],[-185,10,5,134],[-185,10,5,194],[-190,11,6,156],[-190,11,6,127],[-190,10,3,180],[-182,10,3,122],[-190,11,8,158],[-186,10,3,124],[-186,9,2,127],[-190,9,4,98],[-187,9,3,112],[-188,10,5,139],[-190,9,5,136],[-188,10,2,180],[-190,9,4,108],[-189,11,5,136],[-185,10,3,103],[-192,11,9,96],[-195,9,3,156],[-189,10,7,120],[-189,11,2,148],[-186,10,4,187],[-186,11,7,153],[-188,10,3,182],[-189,11,4,168],[-188,10,3,108],[-187,9,4,163],[-186,10,4,132],[-189,10,4,187],[-186,11,5,201],[-188,9,3,177],[-189,10,4,151],[-185,11,6,148],[-187,11,5,172],[-189,9,4,192],[-190,10,6,127],[-190,9,3,168],[-186,11,5,141],[-190,11,6,115],[-188,11,5,189],[-189,11,6,170],[-189,11,5,139],[-186,11,9,141],[-210,11,7,151],[-190,11,7,156],[-188,11,8,160],[-186,11,7,158],[-189,11,5,127],[-189,11,7,146],[-188,11,5,148],[-193,11,4,134],[-186,11,4,194],[-185,11,5,103],[-192,10,3,206],[-186,11,6,184],[-189,10,3,208],[-188,11,3,148],[-186,10,2,172],[-187,10,2,204],[-189,10,3,180],[-188,11,5,136],[-187,12,8,163],[-186,11,6,141],[-186,11,7,177],[-188,11,6,160],[-189,11,6,170],[-185,11,7,168],[-187,11,5,184],[-190,11,5,148],[-188,11,6,129],[-189,11,8,158],[-189,11,6,139],[-186,11,7,184],[-188,10,5,151],[-187,11,8,184],[-188,11,4,177],[-187,11,9,237],[-190,12,7,134],[-186,11,7,218],[-186,11,9,163],[-188,12,6,206],[-187,11,6,213],[-189,11,7,230],[-188,11,8,240],[-190,11,7,206],[-192,11,8,211],[-186,9,3,122],[-186,10,4,184],[-185,10,2,153],[-186,11,8,165],[-186,10,4,132],[-190,10,5,148],[-191,9,3,127],[-202,10,2,182],[-185,10,6,182],[-190,10,1,129],[-184,10,2,124],[-184,10,3,127],[-189,11,7,158],[-187,11,5,184],[-189,11,7,220],[-187,11,8,165],[-188,11,5,196],[-189,11,7,268],[-186,11,6,151],[-186,11,8,184],[-188,11,6,252],[-189,11,7,175],[-187,11,6,213],[-189,11,9,256],[-187,11,7,194],[-186,11,6,172],[-187,12,8,124],[-188,11,6,196],[-186,10,5,172],[-188,11,5,139],[-184,11,6,105],[-186,11,8,120],[-189,10,2,170],[-187,9,3,134],[-188,9,2,136],[-186,9,3,144],[-184,11,6,134],[-189,11,6,189],[-189,10,2,148],[-186,9,1,93],[-185,10,2,134],[-189,10,6,180],[-190,9,3,168],[-191,10,2,139],[-187,10,4,136],[-187,10,3,146],[-191,10,5,117],[-190,10,5,165],[-188,10,9,187],[-189,9,2,180],[-191,10,6,158],[-186,10,4,153],[-191,11,5,156],[-184,9,5,175],[-186,9,4,184],[-190,13,9,180],[-188,9,2,189],[-189,10,6,177],[-187,11,7,192],[-189,10,2,177],[-187,10,1,112],[-189,9,2,177],[-191,11,2,175],[-190,10,7,187],[-187,11,4,168],[-190,10,3,160],[-188,11,5,182],[-187,12,8,151],[-189,9,4,177],[-187,11,8,192],[-191,11,6,158],[-190,11,13,110],[-187,11,8,103],[-186,9,3,103],[-188,11,10,139],[-188,10,4,124],[-187,10,6,134],[-186,9,2,165],[-188,10,7,175],[-191,11,10,139],[-190,9,4,139],[-191,10,5,115],[-185,9,4,122],[-187,9,5,156],[-187,9,3,122],[-189,10,5,225],[-190,9,4,168],[-188,10,8,175],[-186,9,4,156],[-192,11,6,120],[-186,11,13,144],[-188,11,9,151],[-185,9,4,160],[-189,10,5,235],[-190,9,4,148],[-186,9,4,177],[-188,10,4,177],[-186,10,6,177],[-190,11,10,168],[-192,9,2,129],[-190,11,8,160],[-188,10,4,156],[-191,11,12,132],[-190,11,9,189],[-191,11,8,151],[-190,11,6,156],[-191,11,8,136],[-188,11,7,134],[-187,11,13,182],[-191,12,8,156],[-188,11,9,141],[-190,11,9,148],[-192,12,10,146],[-191,11,5,129],[-186,11,4,134],[-187,10,4,175],[-191,11,15,160],[-189,10,3,180],[-187,10,4,213],[-190,10,4,175],[-186,10,3,175],[-190,10,4,199],[-186,10,3,194],[-189,10,3,158],[-186,11,9,141],[-187,11,11,153],[-187,11,8,160],[-190,12,10,187],[-191,11,8,146],[-186,11,8,184],[-191,12,14,163],[-191,11,7,177],[-190,11,12,168],[-188,11,8,132],[-191,11,9,144],[-187,11,9,165],[-188,12,20,177],[-187,11,11,144],[-190,13,10,168],[-187,12,8,177],[-190,11,12,208],[-189,14,7,208],[-188,12,9,223],[-190,11,10,146],[-187,13,9,172],[-187,12,13,232],[-188,11,11,199],[-189,13,10,220],[-187,12,12,211],[-187,11,10,172],[-189,10,3,146],[-188,10,2,156],[-190,11,6,148],[-190,10,3,172],[-190,10,4,182],[-191,9,4,127],[-190,10,6,156],[-188,10,3,129],[-186,10,3,144],[-187,10,5,151],[-186,10,5,139],[-191,10,3,108],[-190,11,10,187],[-187,12,12,144],[-187,11,12,204],[-188,11,11,194],[-185,12,10,153],[-190,11,10,242],[-188,11,9,184],[-186,12,8,153],[-188,12,11,232],[-190,11,7,206],[-187,12,8,175],[-190,12,16,240],[-190,12,8,168],[-187,13,7,213],[-187,12,10,151],[-186,11,6,182],[-186,11,8,153],[-188,11,10,136],[-190,11,8,129],[-188,9,3,141],[-186,11,6,151],[-186,9,3,134],[-191,10,4,105],[-190,10,4,120],[-190,10,2,148],[-187,11,7,172],[-189,10,3,146],[-191,11,5,146],[-186,9,3,132],[-190,11,10,187],[-188,10,2,129],[-215,11,7,189],[-192,10,6,120],[-187,10,4,124],[-187,10,5,163],[-188,10,4,230],[-188,10,13,189],[-186,10,5,206],[-189,11,10,201],[-188,11,3,194],[-188,11,5,235],[-188,10,4,244],[-187,10,3,211],[-225,11,12,216],[-190,10,4,132],[-190,10,6,235],[-187,11,6,223],[-189,10,5,208],[-208,10,3,189],[-187,9,4,134],[-197,11,7,247],[-189,11,8,242],[-194,10,5,187],[-188,10,4,201],[-192,11,4,172],[-188,10,3,208],[-187,11,4,201],[-187,10,4,204],[-189,11,6,196],[-188,10,7,163],[-188,10,6,146],[-208,10,6,187],[-190,9,2,108],[-188,11,6,134],[-184,10,4,153],[-189,10,3,199],[-188,10,6,172],[-186,11,4,172],[-197,10,5,196],[-186,10,3,177],[-189,10,2,184],[-186,9,3,172],[-197,10,4,158],[-189,11,5,232],[-188,10,4,237],[-188,10,5,163],[-189,13,4,180],[-187,11,5,148],[-192,15,11,201],[-186,11,7,218],[-188,10,5,223],[-188,10,3,170],[-188,9,3,187],[-189,11,6,170],[-188,11,7,223],[-187,10,5,204],[-189,10,4,180],[-188,10,4,182],[-191,11,8,204],[-188,11,3,230],[-188,11,4,180],[-189,11,7,187],[-189,11,7,220],[-188,11,6,211],[-190,11,5,136],[-186,11,5,182],[-202,11,4,232],[-187,11,9,151],[-187,11,7,189],[-203,11,10,199],[-211,11,15,134],[-187,11,4,182],[-189,10,3,180],[-189,10,4,237],[-188,10,5,228],[-188,11,6,252],[-189,11,5,240],[-188,10,3,218],[-190,10,3,187],[-191,10,3,268],[-189,10,4,249],[-189,10,4,177],[-187,9,3,201],[-190,11,7,196],[-188,11,7,213],[-186,11,6,194],[-189,11,5,199],[-190,10,5,240],[-189,11,8,180],[-187,11,4,254],[-190,11,5,218],[-191,11,7,129],[-189,11,6,206],[-190,11,6,208],[-189,11,5,170],[-186,11,7,204],[-188,11,7,247],[-189,11,8,206],[-188,12,5,232],[-189,11,6,199],[-189,11,6,235],[-186,12,7,184],[-193,11,7,172],[-188,11,5,237],[-192,12,6,244],[-189,11,7,218],[-187,11,11,228],[-189,12,7,218],[-190,10,5,237],[-189,10,5,228],[-189,10,2,187],[-186,10,5,184],[-191,10,4,201],[-187,10,3,196],[-188,10,5,206],[-189,10,3,175],[-189,10,5,201],[-187,11,3,223],[-229,10,4,201],[-187,10,3,184],[-188,11,8,216],[-190,13,6,256],[-189,11,6,225],[-188,11,7,230],[-189,11,8,259],[-191,11,4,312],[-187,11,7,213],[-198,11,7,259],[-187,11,9,292],[-189,11,8,240],[-189,11,6,288],[-188,11,4,264],[-191,11,6,218],[-202,12,6,220],[-189,11,6,208],[-190,11,6,208],[-188,11,6,175],[-189,11,8,180],[-187,10,5,141],[-188,10,6,201],[-187,10,4,182],[-188,10,3,139],[-189,9,6,187],[-188,10,4,172],[-186,10,5,211],[-189,10,3,196],[-190,10,6,180],[-190,10,5,170],[-186,12,6,136],[-189,10,5,235]];
- const clipStats=new WeakMap();
- // Eight shouted openings run through the /s/ into the next word.
- // Locate the end of that consonant from its high-frequency noise.
- const yesLines=new Map([[108,93],[109,88],[119,85],[408,105],[409,92],[918,62],[1008,79],[1014,86]]);
- function separateCheer(input,id){
-   if(!yesLines.has(id))return input;
-   const sr=input.sampleRate,x=input.getChannelData(0),step=Math.round(sr*.005);
-   let run=0,cut=0;
-   for(let i=Math.round(sr*.185);i+step<Math.min(x.length,sr*.73);i+=step){
-     let power=0,diff=0;
-     for(let j=i;j<i+step;j++){power+=x[j]*x[j];diff+=(x[j]-x[j-1])**2}
-     if(power/step>.000025&&diff>power*(.22*(44100/sr)**2)){run++;continue}
-     if(run>=6){cut=i;break}
-     run=0
-   }
-   if(!cut||cut>x.length-sr*.18)return input;
-   const gap=Math.round(sr*yesLines.get(id)/1000),m=Math.round(sr*.005);
-   const result=ac.createBuffer(1,x.length+gap,sr),y=result.getChannelData(0);
-   y.set(x.subarray(0,cut));y.set(x.subarray(cut),cut+gap);
-   for(let i=0;i<m;i++){y[cut-1-i]*=i/m;y[cut+gap+i]*=i/m}
-   return result
- }
- function masterTake(input,id){
-   const row=castMix[id],sr=input.sampleRate,x=input.getChannelData(0);
-   if(!row||Math.abs(input.duration-row[3]/100)>.04)return input;
-   const [loud,lead,tail]=row;
-   const cut=Math.round(sr*Math.max(0,lead-2)/100);
-   const size=x.length-cut-Math.round(sr*Math.max(0,tail-4)/100);
-   const out=ac.createBuffer(1,size,sr),y=out.getChannelData(0);
-   // A short detector on the high band reduces only prominent sibilants.
-   const lp=1-Math.exp(-2*Math.PI*4250/sr),fast=1-Math.exp(-1/(sr*.004));
-   const slow=1-Math.exp(-1/(sr*.055)),fade=sr*.005;
-   let lo=0,total=0,air=0,reduction=0,peak=0;
-   for(let i=0;i<size;i++){
-     const v=x[cut+i];
-     lo+=lp*(v-lo);
-     const hi=v-lo;
-     air+=fast*(hi*hi-air);total+=fast*(v*v-total);
-     const target=.38*lim((air/(total+.0006)-.115)*4,0,1);
-     reduction+=(target>reduction?fast:slow)*(target-reduction);
-     y[i]=(v-hi*reduction)*Math.min(1,i/fade,(size-i-1)/fade);
-     peak=Math.max(peak,Math.abs(y[i]));
-   }
-   const trim=Math.min(.82/Math.max(.01,peak),10**((-18.3-loud/10)/20));
-   for(let i=0;i<size;i++)y[i]*=trim;
-   const result=polishTake(separateCheer(out,id),id,cut);
-   clipStats.set(result,id);
-   return result
- }
- // Voice review, indexed in script order. Only flagged lines have a score.
- // [issue, phrase break %, stress %, energy, question shape, opening cheer]
- const score={"0":[0,22,65,6,0,0],"2":[1,55,57,6,0,0],"3":[3,55,57,6,1,0],"4":[1,55,57,6,0,0],"5":[0,39,32,6,0,0],"6":[0,37,93,6,0,0],"7":[0,44,75,6,0,0],"8":[0,32,93,6,0,0],"9":[4,33,42,6,0,1],"11":[3,33,94,6,1,0],"12":[2,70,44,6,0,0],"13":[1,40,73,6,0,0],"15":[2,66,24,6,0,0],"16":[0,32,69,6,0,0],"17":[1,44,75,6,0,0],"19":[4,23,94,6,0,1],"20":[1,55,57,6,0,0],"21":[2,68,42,6,1,0],"23":[1,45,75,6,0,0],"24":[2,62,38,6,0,0],"25":[0,40,33,6,0,0],"26":[0,38,72,6,1,0],"27":[1,50,28,6,0,0],"28":[0,35,71,6,0,0],"29":[4,70,52,6,0,0],"30":[0,33,70,7,1,0],"32":[1,55,88,7,0,0],"34":[1,55,85,7,0,0],"35":[0,44,89,7,0,0],"36":[2,53,48,7,1,0],"37":[2,41,91,7,0,0],"38":[4,28,87,7,0,1],"39":[0,44,12,7,0,0],"40":[0,47,91,7,0,0],"41":[0,47,76,7,0,0],"42":[5,14,61,7,0,0],"43":[0,36,71,7,0,0],"45":[0,64,84,7,0,0],"46":[3,48,84,7,2,0],"48":[4,75,89,7,0,0],"49":[0,36,71,7,0,0],"50":[1,36,44,7,0,0],"51":[2,74,46,7,1,0],"52":[2,59,93,7,0,0],"53":[1,42,94,7,0,0],"54":[2,67,42,7,0,0],"55":[0,39,72,7,0,0],"56":[1,46,52,7,0,0],"57":[2,62,38,7,0,0],"59":[0,37,72,7,0,0],"60":[0,27,15,4,0,0],"63":[0,20,11,4,0,0],"65":[0,27,67,4,0,0],"66":[0,16,9,4,0,0],"67":[1,33,70,4,0,0],"69":[0,21,11,4,0,0],"70":[1,48,77,4,0,0],"71":[0,28,68,4,0,0],"72":[3,30,23,6,1,0],"73":[4,77,90,6,0,0],"74":[0,39,93,6,0,0],"75":[0,33,94,6,0,0],"76":[2,67,59,6,0,0],"77":[1,45,67,6,0,0],"79":[2,69,62,6,0,0],"80":[0,37,45,6,0,0],"81":[1,50,95,6,0,0],"82":[2,59,49,6,0,0],"83":[4,29,89,6,0,1],"84":[0,21,64,3,0,0],"86":[1,26,37,3,0,0],"87":[0,16,62,3,0,0],"88":[1,31,93,3,0,0],"92":[0,23,66,3,0,0],"93":[0,22,65,3,0,0],"94":[1,33,74,3,0,0],"95":[0,24,66,3,0,0],"97":[5,55,73,5,0,0],"98":[1,40,48,5,0,0],"99":[0,17,73,5,2,0],"101":[1,64,91,5,0,0],"104":[1,46,76,5,0,0],"105":[0,15,75,5,0,0],"106":[5,55,57,5,0,0],"107":[1,50,77,5,0,0],"108":[0,26,64,8,0,0],"109":[0,19,64,8,0,0],"110":[3,36,18,8,1,0],"111":[4,29,68,8,0,1],"113":[1,55,57,8,0,0],"114":[1,55,26,8,0,0],"115":[0,46,74,8,0,0],"116":[1,55,57,8,0,0],"118":[4,55,15,8,0,0],"119":[0,21,85,8,0,0],"120":[5,55,57,2,0,0],"122":[1,51,8,2,0,0],"123":[0,32,42,2,0,0],"124":[1,43,74,2,0,0],"125":[2,36,6,2,0,0],"126":[1,35,88,2,0,0],"128":[2,39,6,2,0,0],"131":[2,37,6,2,0,0],"132":[1,44,54,4,0,0],"134":[0,39,72,4,0,0],"135":[0,43,74,4,0,0],"136":[1,54,79,4,0,0],"137":[0,38,53,4,1,0],"139":[1,75,66,7,0,0],"140":[0,44,90,7,0,0],"141":[1,59,82,7,0,0],"143":[4,36,48,7,0,1],"144":[0,41,73,5,0,0],"145":[2,53,33,5,0,0],"146":[0,51,78,6,0,0],"147":[2,37,23,6,0,0],"149":[2,70,43,5,0,0],"151":[1,55,57,6,0,0],"153":[1,55,57,6,0,0],"154":[1,55,57,6,0,0],"156":[2,67,59,6,0,0],"159":[1,55,11,6,0,0],"160":[0,28,68,6,0,0],"161":[3,40,95,6,2,0],"162":[2,62,39,6,0,0],"163":[1,31,69,6,0,0],"168":[2,71,65,6,0,0],"171":[2,61,38,6,2,0],"173":[1,35,71,6,0,0],"174":[2,74,46,6,0,0],"177":[2,62,35,6,0,0],"179":[0,46,86,6,0,0],"184":[1,55,57,7,0,0],"185":[1,41,89,7,0,0],"186":[2,64,58,7,1,0],"189":[2,49,13,7,0,0],"191":[0,57,81,7,0,0],"192":[2,39,24,7,0,0],"193":[1,24,66,7,0,0],"195":[2,67,41,7,0,0],"197":[0,43,74,7,0,0],"198":[1,55,57,7,0,0],"199":[0,32,69,7,0,0],"200":[1,43,50,7,2,0],"201":[2,66,41,7,1,0],"204":[2,65,41,7,0,0],"205":[5,22,89,7,0,0],"207":[2,65,40,7,0,0],"210":[5,25,14,4,0,0],"211":[1,27,7,4,0,0],"217":[1,33,9,4,0,0],"222":[1,72,93,6,0,0],"224":[0,34,92,6,0,0],"225":[1,40,95,6,2,0],"226":[2,58,51,6,0,0],"228":[0,35,90,6,0,0],"229":[2,67,60,6,0,0],"232":[2,62,52,6,0,0],"235":[1,28,68,3,0,0],"236":[0,20,32,3,0,0],"240":[1,16,62,3,0,0],"243":[1,19,64,3,0,0],"246":[1,19,63,5,0,0],"248":[1,30,22,5,0,0],"251":[0,55,40,5,0,0],"252":[1,20,64,5,0,0],"255":[1,15,75,5,0,0],"257":[1,40,29,5,0,0],"260":[1,55,57,8,0,0],"265":[4,26,67,8,0,1],"267":[1,55,57,8,0,0],"269":[4,62,83,8,0,0],"270":[5,55,57,2,0,0],"274":[1,39,73,2,0,0],"278":[1,31,69,2,0,0],"281":[1,29,68,2,0,0],"285":[1,40,73,4,0,0],"287":[3,35,50,4,1,0],"289":[2,56,49,7,0,0],"290":[1,41,90,7,0,0],"292":[2,69,62,7,0,0],"295":[2,56,35,5,0,0],"297":[2,49,30,6,0,0],"299":[2,73,45,5,0,0],"302":[1,55,57,6,0,0],"303":[5,55,57,6,0,0],"305":[0,30,92,6,0,0],"306":[2,62,55,6,0,0],"307":[0,37,72,6,0,0],"309":[2,69,8,6,0,0],"310":[0,27,67,6,0,0],"313":[0,24,66,6,0,0],"315":[2,74,27,6,0,0],"316":[1,34,70,6,0,0],"318":[0,42,35,6,0,0],"319":[0,27,22,6,0,0],"321":[2,79,49,6,1,0],"323":[0,28,68,6,0,0],"324":[2,67,41,6,0,0],"326":[0,40,73,6,1,0],"327":[2,58,32,6,0,0],"329":[0,47,37,6,0,0],"330":[0,43,74,7,0,0],"334":[1,55,39,7,0,0],"335":[0,46,90,7,0,0],"336":[2,60,55,7,1,0],"338":[0,33,88,7,0,0],"339":[2,50,14,7,0,0],"340":[0,33,89,7,0,0],"342":[0,47,62,7,0,0],"343":[1,31,69,7,0,0],"344":[0,24,66,7,0,0],"345":[2,62,38,7,0,0],"346":[3,41,82,7,2,0],"350":[1,24,33,7,0,0],"351":[2,62,38,7,1,0],"352":[0,41,12,7,0,0],"354":[2,76,47,7,0,0],"355":[0,40,73,7,0,0],"356":[0,39,45,7,0,0],"357":[2,62,39,7,0,0],"359":[0,31,69,7,0,0],"360":[0,25,66,4,0,0],"361":[0,17,63,4,0,0],"363":[5,19,63,4,0,0],"364":[0,31,69,4,0,0],"365":[1,26,67,4,0,0],"366":[0,15,62,4,0,0],"367":[0,21,64,4,0,0],"369":[0,19,64,4,0,0],"371":[1,27,67,4,0,0],"372":[0,48,11,6,0,0],"373":[2,73,45,6,0,0],"374":[0,33,92,6,0,0],"375":[1,22,93,6,0,0],"376":[2,54,48,6,0,0],"377":[0,29,58,6,0,0],"379":[2,77,69,6,0,0],"380":[1,55,13,6,0,0],"382":[2,59,50,6,0,0],"383":[1,34,90,6,0,0],"384":[0,20,64,3,0,0],"385":[0,17,63,3,0,0],"386":[1,25,36,3,0,0],"387":[0,15,62,3,0,0],"390":[0,17,63,3,0,0],"392":[1,22,65,3,0,0],"394":[0,21,70,3,0,0],"396":[0,25,66,5,0,0],"398":[0,22,33,5,0,0],"400":[0,26,14,5,0,0],"401":[0,43,86,5,0,0],"402":[1,21,12,5,0,0],"404":[1,27,67,5,0,0],"405":[1,16,9,5,0,0],"406":[0,25,14,5,0,0],"407":[0,30,68,5,0,0],"408":[0,25,66,8,0,0],"409":[0,20,64,8,0,0],"410":[5,55,57,8,0,0],"412":[1,55,57,8,0,0],"414":[1,55,57,8,0,0],"416":[5,55,57,8,0,0],"417":[1,55,52,8,0,0],"418":[1,55,57,8,0,0],"421":[2,50,12,2,0,0],"423":[1,29,40,2,0,0],"424":[0,44,10,2,0,0],"425":[2,24,15,2,0,0],"427":[1,41,10,2,0,0],"430":[2,37,9,2,0,0],"431":[1,24,66,2,0,0],"432":[5,28,40,4,0,0],"434":[0,30,68,4,0,0],"435":[1,45,75,4,0,0],"437":[3,38,52,4,1,0],"439":[2,68,59,7,0,0],"440":[1,45,91,7,0,0],"441":[0,52,78,7,0,0],"443":[0,41,53,7,0,0],"444":[0,31,69,5,0,0],"445":[2,51,32,5,0,0],"447":[2,45,28,6,0,0],"448":[0,57,80,5,0,0],"449":[2,71,44,5,0,0],"450":[0,37,92,6,0,0],"451":[1,55,89,6,0,0],"454":[1,55,90,6,0,0],"455":[0,45,94,6,0,0],"458":[0,27,92,6,0,0],"459":[2,63,7,6,0,0],"461":[0,31,94,6,1,0],"462":[4,76,89,6,0,0],"463":[0,31,69,6,0,0],"465":[2,60,22,6,0,0],"466":[1,25,66,6,0,0],"467":[0,34,70,6,0,0],"468":[2,73,67,6,0,0],"469":[0,33,95,6,0,0],"471":[2,70,43,6,1,0],"472":[4,41,87,6,0,1],"473":[0,36,71,6,0,0],"475":[0,46,94,6,0,0],"477":[2,60,34,6,0,0],"479":[0,53,88,6,0,0],"481":[1,21,64,7,0,0],"482":[5,55,57,7,0,0],"485":[1,36,88,7,0,0],"486":[2,62,57,7,1,0],"487":[0,35,90,7,0,0],"490":[0,45,91,7,0,0],"491":[4,41,73,7,0,1],"492":[2,39,24,7,0,0],"493":[0,34,70,7,0,0],"494":[0,37,72,7,0,0],"495":[2,71,44,7,0,0],"497":[0,40,73,7,0,0],"498":[2,64,40,7,0,0],"499":[1,37,72,7,0,0],"500":[0,34,42,7,0,0],"501":[4,79,90,7,1,0],"504":[2,62,38,7,0,0],"505":[0,31,69,7,0,0],"507":[2,67,42,7,0,0],"509":[0,38,72,7,0,0],"510":[5,24,13,4,0,0],"511":[1,17,63,4,0,0],"513":[0,31,8,4,0,0],"514":[0,31,69,4,0,0],"516":[0,26,7,4,0,0],"517":[1,21,64,4,0,0],"518":[0,29,8,4,0,0],"519":[1,33,8,4,0,0],"520":[5,33,70,4,0,0],"521":[0,32,9,4,0,0],"523":[2,67,42,6,0,0],"524":[1,40,93,6,0,0],"525":[0,31,94,6,0,0],"526":[4,73,64,6,0,0],"528":[0,46,92,6,0,0],"529":[2,63,57,6,0,0],"530":[1,29,38,6,0,0],"532":[2,65,54,6,0,0],"533":[1,40,91,6,0,0],"535":[1,17,63,3,0,0],"537":[0,27,67,3,0,0],"538":[1,19,91,3,0,0],"540":[1,30,68,3,0,0],"542":[1,27,67,3,0,0],"544":[0,21,70,3,0,0],"546":[0,16,62,5,0,0],"548":[1,27,37,5,0,0],"549":[0,41,81,5,2,0],"550":[1,38,72,5,0,0],"551":[5,55,57,5,0,0],"554":[1,32,69,5,0,0],"555":[1,39,82,5,0,0],"556":[0,37,72,5,0,0],"557":[1,35,71,5,0,0],"558":[4,76,23,8,0,0],"559":[1,55,57,8,0,0],"560":[5,15,67,8,0,0],"561":[0,49,26,8,0,0],"562":[3,41,74,8,3,0],"564":[1,55,57,8,0,0],"567":[1,55,57,8,0,0],"569":[1,55,17,8,0,0],"570":[5,55,57,2,0,0],"573":[0,33,43,2,0,0],"574":[1,38,72,2,0,0],"575":[0,24,7,2,0,0],"577":[1,36,71,2,0,0],"581":[1,25,7,2,0,0],"582":[0,36,46,4,0,0],"583":[0,37,72,4,0,0],"586":[1,44,75,4,0,0],"587":[3,33,48,4,1,0],"588":[5,53,92,7,0,0],"589":[2,52,46,7,0,0],"590":[1,35,89,7,0,0],"591":[0,49,77,7,0,0],"592":[2,71,64,7,0,0],"593":[0,47,58,7,0,0],"594":[1,47,76,5,0,0],"595":[2,61,38,5,0,0],"598":[0,54,79,5,0,0],"599":[2,75,46,5,0,0],"601":[1,55,57,6,0,0],"604":[1,55,84,6,0,0],"609":[2,67,8,6,0,0],"611":[0,27,93,6,1,0],"612":[2,62,39,6,0,0],"613":[1,30,69,6,0,0],"615":[2,61,22,6,0,0],"616":[1,32,69,6,0,0],"618":[5,55,81,6,0,0],"621":[2,74,46,6,1,0],"623":[1,35,71,6,0,0],"624":[2,69,43,6,0,0],"625":[1,45,93,6,0,0],"627":[2,66,37,6,0,0],"631":[1,55,42,7,0,0],"633":[1,55,57,7,0,0],"634":[1,55,57,7,0,0],"636":[2,68,62,7,1,0],"639":[2,40,11,7,0,0],"640":[1,39,90,7,0,0],"642":[2,40,25,7,0,0],"644":[0,36,71,7,0,0],"646":[3,33,79,7,2,0],"648":[2,68,42,7,0,0],"649":[5,40,73,7,0,0],"651":[1,66,85,7,1,0],"653":[1,34,93,7,0,0],"654":[2,63,39,7,0,0],"657":[2,62,39,7,0,0],"659":[0,41,73,7,0,0],"660":[5,25,14,4,0,0],"662":[3,23,6,4,2,0],"663":[1,19,10,4,0,0],"666":[5,15,8,4,0,0],"668":[1,29,8,4,0,0],"671":[1,32,9,4,0,0],"673":[2,70,44,6,0,0],"674":[1,43,93,6,0,0],"676":[2,58,51,6,0,0],"679":[5,55,57,6,0,0],"681":[1,35,93,6,0,0],"682":[2,59,50,6,0,0],"683":[5,36,90,6,0,0],"684":[0,20,64,3,0,0],"686":[1,30,41,3,0,0],"690":[0,17,63,3,0,0],"691":[1,46,76,3,0,0],"694":[1,36,75,3,0,0],"696":[0,19,63,5,0,0],"697":[1,52,87,5,0,0],"698":[2,30,40,5,0,0],"699":[3,39,80,5,2,0],"701":[2,54,89,5,0,0],"702":[1,44,75,5,0,0],"704":[2,35,22,5,0,0],"705":[1,36,81,5,0,0],"707":[2,39,24,5,0,0],"709":[1,55,57,8,0,0],"712":[5,37,72,8,0,0],"714":[1,55,57,8,0,0],"718":[4,55,57,8,0,0],"719":[1,55,32,8,0,0],"720":[1,42,74,2,0,0],"722":[2,39,88,2,0,0],"724":[1,43,74,2,0,0],"725":[2,26,16,2,0,0],"726":[1,49,90,2,0,0],"728":[2,28,18,2,0,0],"729":[1,41,91,2,0,0],"730":[5,37,71,2,0,0],"731":[2,26,16,2,0,0],"733":[1,32,69,4,0,0],"736":[1,39,72,4,0,0],"737":[3,38,52,4,1,0],"739":[2,53,47,7,0,0],"740":[1,44,90,7,0,0],"742":[5,55,90,7,0,0],"744":[1,46,76,5,0,0],"745":[2,53,33,5,0,0],"746":[1,51,78,6,0,0],"747":[2,53,33,6,0,0],"749":[2,71,44,5,0,0],"750":[4,17,91,6,0,1],"753":[1,55,57,6,0,0],"754":[5,26,67,6,0,0],"756":[0,67,60,6,0,0],"758":[0,20,92,6,0,0],"759":[2,69,8,6,0,0],"761":[0,31,94,6,1,0],"762":[2,73,45,6,0,0],"763":[1,33,70,6,0,0],"764":[4,24,49,6,0,1],"765":[2,77,28,6,0,0],"767":[0,25,66,6,0,0],"768":[2,81,74,6,0,0],"769":[0,27,94,6,0,0],"771":[2,70,43,6,1,0],"772":[0,45,88,6,0,0],"774":[2,76,47,6,0,0],"775":[0,28,91,6,0,0],"776":[0,35,71,6,1,0],"777":[1,55,56,6,0,0],"778":[0,22,65,6,0,0],"779":[5,25,88,6,0,0],"784":[1,55,57,7,0,0],"788":[0,29,80,7,0,0],"789":[2,67,18,7,0,0],"791":[5,28,68,7,0,0],"792":[2,37,23,7,0,0],"793":[0,22,65,7,0,0],"795":[2,67,42,7,0,0],"796":[0,28,78,7,2,0],"797":[0,31,69,7,0,0],"798":[2,70,43,7,0,0],"800":[0,34,42,7,0,0],"801":[0,76,89,7,1,0],"802":[1,52,92,7,0,0],"803":[4,27,92,7,0,1],"804":[2,78,49,7,0,0],"805":[0,35,71,7,0,0],"807":[2,76,47,7,0,0],"808":[0,29,66,7,0,0],"810":[1,25,66,4,0,0],"811":[5,26,7,4,0,0],"812":[0,23,6,4,2,0],"813":[1,19,63,4,0,0],"814":[5,43,12,4,0,0],"815":[1,31,8,4,0,0],"816":[0,15,62,4,0,0],"817":[5,31,9,4,0,0],"818":[0,29,8,4,0,0],"819":[1,19,64,4,0,0],"820":[5,46,13,4,0,0],"821":[1,32,9,4,0,0],"823":[1,73,88,6,0,0],"824":[4,55,88,6,1,0],"826":[2,70,61,6,0,0],"828":[0,32,90,6,0,0],"829":[2,79,72,6,0,0],"832":[2,73,61,6,0,0],"833":[4,34,90,6,0,1],"834":[1,20,64,3,0,0],"835":[0,27,67,3,0,0],"836":[1,30,41,3,0,0],"838":[5,29,92,3,0,0],"839":[0,25,66,3,0,0],"841":[5,40,73,3,0,0],"843":[1,21,64,3,0,0],"844":[5,31,73,3,0,0],"845":[0,28,68,3,0,0],"847":[1,57,88,5,0,0],"849":[3,55,68,5,2,0],"850":[1,43,75,5,0,0],"851":[0,55,89,5,0,0],"853":[1,40,73,5,0,0],"856":[1,43,74,5,0,0],"857":[1,40,73,5,0,0],"858":[4,66,50,8,0,0],"861":[4,19,87,8,0,1],"864":[0,50,38,8,0,0],"866":[1,56,90,8,0,0],"869":[4,77,40,8,0,0],"870":[5,55,57,2,0,0],"872":[1,53,28,2,0,0],"873":[5,55,15,2,0,0],"875":[1,38,20,2,0,0],"876":[5,55,81,2,0,0],"877":[1,38,72,2,0,0],"879":[5,55,85,2,0,0],"881":[1,38,20,2,0,0],"882":[0,37,48,4,0,0],"884":[0,27,67,4,0,0],"885":[1,39,73,4,0,0],"886":[0,33,70,4,0,0],"887":[3,24,42,4,1,0],"888":[0,39,89,7,0,0],"889":[2,71,62,7,0,0],"890":[1,40,90,7,0,0],"891":[0,38,72,7,0,0],"892":[2,79,71,7,0,0],"893":[4,41,53,7,0,1],"895":[2,57,35,5,0,0],"898":[0,43,74,5,0,0],"899":[2,82,51,5,0,0],"900":[0,77,90,6,0,0],"901":[1,55,57,6,0,0],"902":[1,55,57,6,0,0],"904":[1,55,44,6,0,0],"905":[0,41,93,6,0,0],"906":[2,69,61,6,0,0],"907":[0,25,66,6,0,0],"908":[0,32,93,6,0,0],"909":[2,70,8,6,0,0],"910":[0,28,68,6,0,0],"911":[0,28,93,6,1,0],"912":[2,67,41,6,0,0],"913":[0,28,23,6,0,0],"914":[0,40,59,6,0,0],"915":[2,64,23,6,0,0],"916":[1,27,67,6,0,0],"917":[0,25,66,6,0,0],"918":[0,22,91,6,0,0],"919":[0,27,94,6,0,0],"920":[1,28,68,6,0,0],"921":[2,73,45,6,1,0],"922":[1,52,90,6,0,0],"923":[0,33,27,6,0,0],"924":[2,61,38,6,0,0],"925":[0,42,93,6,0,0],"926":[3,33,70,6,1,0],"927":[2,71,39,6,0,0],"928":[0,34,70,6,0,0],"929":[0,46,86,6,0,0],"930":[0,27,89,7,0,0],"931":[1,55,84,7,0,0],"932":[1,55,57,7,0,0],"933":[5,55,57,7,0,0],"934":[1,55,57,7,0,0],"935":[0,39,88,7,0,0],"936":[2,72,66,7,1,0],"937":[1,40,91,7,0,0],"938":[0,32,88,7,0,0],"939":[2,49,13,7,0,0],"940":[0,41,90,7,0,0],"941":[0,52,78,7,0,0],"942":[5,26,67,7,0,0],"943":[1,37,71,7,0,0],"944":[0,34,70,7,0,0],"945":[2,69,43,7,0,0],"946":[0,28,78,7,2,0],"947":[1,45,75,7,0,0],"948":[2,71,44,7,0,0],"949":[0,32,69,7,0,0],"950":[1,31,39,7,0,0],"951":[0,70,87,7,1,0],"952":[0,46,91,7,0,0],"953":[0,43,94,7,0,0],"954":[2,65,41,7,0,0],"955":[1,33,70,7,0,0],"956":[1,26,34,7,0,0],"957":[2,62,39,7,0,0],"958":[1,28,65,7,0,0],"959":[0,32,70,7,0,0],"960":[0,41,12,4,0,0],"961":[5,28,68,4,0,0],"962":[0,15,8,4,2,0],"963":[0,32,9,4,0,0],"964":[5,46,76,4,0,0],"965":[0,21,11,4,0,0],"966":[0,27,8,4,0,0],"967":[5,34,70,4,0,0],"968":[0,20,11,4,0,0],"969":[0,33,9,4,0,0],"970":[5,49,77,4,0,0],"971":[0,22,12,4,0,0],"972":[0,22,12,6,0,0],"973":[2,73,45,6,0,0],"974":[0,34,92,6,0,0],"975":[0,28,94,6,0,0],"976":[2,63,56,6,0,0],"977":[0,33,60,6,0,0],"978":[0,49,92,6,0,0],"979":[2,67,60,6,0,0],"980":[1,31,40,6,0,0],"981":[0,30,92,6,0,0],"982":[2,59,50,6,0,0],"983":[1,33,90,6,0,0],"984":[0,34,70,3,0,0],"985":[5,29,68,3,0,0],"986":[0,20,32,3,0,0],"987":[0,27,67,3,0,0],"988":[5,32,93,3,0,0],"989":[1,16,62,3,0,0],"990":[0,31,69,3,0,0],"991":[5,43,74,3,0,0],"992":[0,18,63,3,0,0],"993":[1,35,71,3,0,0],"994":[5,33,74,3,0,0],"995":[0,19,63,3,0,0],"996":[5,42,74,5,0,0],"997":[1,53,87,5,0,0],"998":[1,29,39,5,0,0],"999":[5,55,68,5,2,0],"1000":[0,39,73,5,0,0],"1001":[0,53,89,5,0,0],"1002":[5,55,57,5,0,0],"1003":[1,36,71,5,0,0],"1004":[1,35,71,5,0,0],"1005":[5,55,71,5,0,0],"1006":[1,38,72,5,0,0],"1007":[0,38,72,5,0,0],"1008":[0,20,91,8,0,0],"1009":[4,55,57,8,0,0],"1011":[4,55,57,8,0,0],"1012":[1,55,57,8,0,0],"1013":[4,55,57,8,0,0],"1014":[0,24,88,8,0,0],"1015":[1,55,57,8,0,0],"1016":[0,60,91,8,0,0],"1018":[1,55,57,8,0,0],"1019":[4,55,57,8,0,0],"1020":[1,33,70,2,0,0],"1021":[0,44,58,2,0,0],"1022":[2,44,89,2,0,0],"1023":[1,36,46,2,0,0],"1024":[5,38,72,2,0,0],"1025":[2,30,18,2,0,0],"1026":[0,39,88,2,0,0],"1027":[5,36,71,2,0,0],"1028":[1,33,70,2,0,0],"1030":[5,32,69,2,0,0],"1032":[5,55,57,4,0,0],"1033":[1,40,73,4,0,0],"1034":[0,41,73,4,0,0],"1035":[1,37,72,4,0,0],"1036":[0,33,70,4,0,0],"1037":[3,38,52,4,1,0],"1038":[0,56,92,7,0,0],"1039":[2,56,49,7,0,0],"1040":[1,38,89,7,0,0],"1041":[0,38,72,7,0,0],"1043":[0,40,52,7,0,0],"1044":[1,43,74,5,0,0],"1045":[2,59,37,5,0,0],"1046":[0,45,75,6,0,0],"1047":[2,59,36,6,0,0],"1048":[0,43,74,5,0,0],"1049":[2,71,44,5,0,0],"1053":[1,55,62,6,0,0],"1054":[3,55,57,6,1,0],"1057":[0,22,65,6,0,0],"1059":[2,59,7,6,0,0],"1060":[1,37,72,6,0,0],"1061":[0,50,95,6,1,0],"1065":[2,55,20,6,0,0],"1066":[1,26,67,6,0,0],"1067":[0,22,65,6,0,0],"1068":[2,70,64,6,0,0],"1069":[3,42,74,6,1,0],"1071":[2,52,32,6,1,0],"1072":[1,59,91,6,0,0],"1074":[2,76,47,6,0,0],"1076":[3,32,69,6,1,0],"1077":[2,74,41,6,0,0],"1078":[0,33,70,6,0,0],"1079":[0,57,41,6,0,0],"1083":[1,55,57,7,0,0],"1085":[1,38,88,7,0,0],"1086":[2,75,69,7,1,0],"1087":[0,38,91,7,0,0],"1088":[1,43,90,7,0,0],"1089":[2,39,11,7,0,0],"1090":[0,64,94,7,0,0],"1091":[0,58,81,7,0,0],"1092":[2,41,25,7,1,0],"1095":[1,48,77,7,0,0],"1096":[3,25,77,7,2,0],"1097":[0,44,75,7,0,0],"1098":[2,60,37,7,0,0],"1099":[1,41,74,7,0,0],"1100":[0,53,58,7,0,0],"1101":[0,19,63,7,1,0],"1103":[0,33,93,7,0,0],"1104":[2,57,35,7,0,0],"1105":[1,32,70,7,0,0],"1106":[0,24,31,7,0,0],"1107":[2,64,40,7,0,0],"1108":[1,38,70,7,0,0],"1110":[1,49,77,4,1,0],"1111":[0,21,64,4,0,0],"1112":[3,26,20,4,2,0],"1113":[1,40,73,4,1,0],"1114":[0,37,72,4,0,0],"1115":[0,34,26,4,0,0],"1117":[0,26,67,4,0,0],"1118":[0,33,25,4,0,0],"1119":[1,41,73,4,1,0],"1120":[0,40,73,4,0,0],"1121":[0,36,28,4,0,0],"1123":[2,63,39,6,0,0],"1124":[0,44,93,6,0,0],"1126":[2,57,50,6,0,0],"1127":[1,35,61,6,1,0],"1129":[2,59,53,6,0,0],"1131":[0,27,92,6,0,0],"1132":[2,61,51,6,0,0],"1133":[1,44,91,6,0,0],"1136":[0,34,44,3,0,0],"1137":[1,34,70,3,1,0],"1140":[1,38,72,3,1,0],"1141":[0,34,70,3,0,0],"1143":[1,43,74,3,1,0],"1144":[0,26,71,3,0,0],"1145":[0,31,69,3,0,0],"1147":[1,50,86,5,0,0],"1148":[2,30,21,5,0,0],"1149":[3,21,74,5,2,0],"1150":[0,36,71,5,0,0],"1151":[2,54,39,5,0,0],"1152":[1,25,66,5,0,0],"1154":[2,35,25,5,0,0],"1155":[1,19,76,5,0,0],"1156":[1,36,71,5,0,0],"1157":[2,39,28,5,0,0],"1164":[4,55,57,8,0,0],"1165":[1,55,57,8,0,0],"1169":[3,55,87,8,1,0],"1170":[5,55,57,2,0,0],"1173":[1,35,45,2,0,0],"1174":[1,59,82,2,0,0],"1175":[2,25,16,2,0,0],"1176":[5,55,81,2,0,0],"1177":[1,57,81,2,0,0],"1178":[2,28,17,2,0,0],"1179":[5,55,85,2,0,0],"1180":[1,53,79,2,0,0],"1183":[2,30,19,4,0,0],"1185":[1,37,71,4,0,0],"1186":[1,30,68,4,0,0],"1187":[3,36,51,4,1,0],"1188":[2,54,47,7,0,0],"1189":[2,47,41,7,0,0],"1190":[1,37,89,7,0,0],"1191":[0,34,70,7,0,0],"1192":[2,68,62,7,0,0],"1193":[1,52,61,7,0,0],"1195":[2,60,37,5,0,0],"1197":[2,62,39,6,0,0],"1198":[0,39,73,5,0,0],"1199":[2,72,45,5,0,0]};
- const alternate={"42":26,"205":30,"210":2,"303":12,"510":2,"551":7,"618":15,"679":0,"754":9,"779":12,"791":27,"942":25,"996":7,"1032":0};
- const revisedText={"42":"Ha! Super paws strike again!","97":"Too close!","106":"Nearly had me!","120":"You earned that win.","205":"Yes! A stellar shot!","210":"Oh! That tickles!","270":"You earned that win.","303":"That's my lane now!","510":"Oh, you got me!","551":"Whoopsie!","570":"You earned that win.","618":"Storming through!","679":"Clear skies ahead!","742":"And away we go!","754":"Whee! I'm so fast!","779":"Yes! Got a spot!","791":"Yippee! Nailed that one!","811":"Oh, oh! That caught me off guard!","814":"Oh, oh! Nice aim!","817":"Oh, oh! That shook me up!","820":"Oh, oh! Good shot!","838":"Oh, oh! I'll take it back!","841":"Oh, oh! You're quick!","844":"Oh, oh! I want first back!","870":"You earned that win.","873":"Next one's mine.","876":"Let's go again.","879":"Save me a rematch.","942":"Boom! Extra spicy!","996":"Whoa, spicy!","999":"How did I dodge that?","1002":"Barely made it!","1005":"Talk about a close call!","1024":"That was tough.","1027":"I'll get there.","1030":"Can't win them all.","1032":"Turn up the heat!","1170":"You earned that win.","1176":"Let's go again.","1179":"Save me a rematch."};
- // Signed MP3 frame boundaries measured on the original untrimmed takes.
- const excerpt={"97":25,"106":28.3,"120":29.65,"270":33,"570":35.45,"730":-96,"742":-47,"870":24,"873":24,"876":23,"879":23,"999":31,"1002":29,"1005":31,"1024":23,"1027":26.8,"1030":27.6,"1170":46.7,"1176":45,"1179":45};
- // Stop before the spurious final consonants heard in the studio.
- const releaseFrame={270:71.8,570:68.7,1030:67.2};
- function revisedCast(cast){
-   cast.forEach((actor,d)=>{
-     let id=d*150;
-     for(const lines of Object.values(actor.lines))for(let j=0;j<lines.length;j++,id++){
-       if(revisedText[id])lines[j]=revisedText[id]
-     }
-   });
-   return cast
- }
- function polishTake(input,id,trimmed){
-   const entry=score[id];
-   if(!entry)return input;
-   const sr=input.sampleRate,x=input.getChannelData(0),n=x.length;
-   if(excerpt[id]){
-     const frame=excerpt[id],edge=Math.round(Math.abs(frame)*.024*sr)-trimmed;
-     const a=frame>0?edge:0,b=frame<0?edge:releaseFrame[id]?Math.min(n,Math.round(releaseFrame[id]*.024*sr)-trimmed):n;
-     if(a<0||b>n||b-a<sr*.25)return input;
-     const out=ac.createBuffer(1,b-a,sr),z=out.getChannelData(0);
-     z.set(x.subarray(a,b));
-     const fade=Math.round((releaseFrame[id] ? .016 : .007)*sr);
-     for(let i=0;i<fade;i++){z[i]*=i/fade;z[z.length-1-i]*=i/fade}
-     return out
-   }
-   // Extend only a confirmed low-energy boundary. Never slice a vowel.
-   if(yesLines.has(id)||!(entry[0]===0||id>=961&&id<=994&&entry[0]===5))return input;
-   const goal=Math.round(n*entry[1]/100),step=Math.round(sr*.0025);
-   const span=Math.min(.13*sr,n*.105);
-   let cost=Infinity,cut=0;
-   for(let i=Math.max(Math.round(.12*sr),Math.round(goal-span));i<Math.min(n-.15*sr,goal+span);i+=step){
-     let energy=0;
-     for(let j=i-step*2;j<i+step*2;j++)energy+=x[j]*x[j];
-     const value=energy/(4*step);
-     const penalty=value+.000065*((i-goal)/span)**2;
-     if(value<.00013&&penalty<cost){cost=penalty;cut=i}
-   }
-   if(!cut)return input;
-   let left=cut,right=cut;
-   while(left>0&&Math.abs(x[left-1])<.012)left--;
-   while(right<n&&Math.abs(x[right])<.012)right++;
-   const gap=Math.round(sr*(.044+.004*entry[3]))-(right-left);
-   if(gap<.012*sr)return input;
-   const out=ac.createBuffer(1,n+gap,sr),z=out.getChannelData(0);
-   z.set(x.subarray(0,cut));z.set(x.subarray(cut),cut+gap);
-   for(let j=0;j<step;j++){z[cut-1-j]*=j/step;z[cut+gap+j]*=j/step}
-   return out
- }
- function directed(clip){
-   const id=clipStats.get(clip),entry=score[id],duration=clip.duration;
-   if(!entry)return [{pos:0,time:0,r:1,g:1},{pos:duration,time:duration,r:1,g:1}];
-   const [kind,split,focus,energy,question,opening]=entry;
-   const f=split/100,c=focus/100;
-   const points=[];
-   // Integrate each linear rate ramp for the animation clock as well.
-   for(let i=0;i<=32;i++){
-     const t=i/32,bell=(at,w)=>Math.exp(-(((t-at)/w)**2));
-     const accent=bell(c,.125),lift=bell(.89,.105),beat=bell(f,.085);
-     let r=1,g=1;
-     if(kind===0){
-       r+=.012*accent-.047*beat+.016*bell(f+.14,.09);
-       g+=.048*accent-.036*beat
-     }else if(kind===1){
-       r+=energy*(.0068*accent+.002*lift-.002*bell(c-.18,.11));
-       g+=.012*energy*accent-.025*bell(c-.2,.12)
-     }else if(kind===2){
-       r+=.034*beat+.023*bell(f+(1-f)*.39,.14)-.011*lift;
-       g+=.045*accent-.058*bell(f+(1-f)*.65,.2)
-     }else if(kind===4){
-       const peak=opening?f*.48:f+(1-f)*.48;
-       r+=.074*bell(peak,.118)-.028*bell(peak+.13,.09)+.018*accent;
-       g+=.095*bell(peak,.16)+.032*accent
-     }else if(kind===5){
-       r+=.022*accent-.025*bell(f,.12);
-       g+=.055*accent;
-       if(id>=811&&id<=844)r+=.045*bell(f*.27,.085)-.018*bell(f*.74,.08)
-     }
-     if(question===1)r+=.077*lift-.018*bell(.66,.12);
-     if(question===2)r+=.055*bell(id===849?.1:f+.08,.105)-.021*lift;
-     if(question===3)r+=.07*beat+.031*accent;
-     if(question)g+=.05*accent;
-     r=Math.min(1.085,Math.max(.945,r));
-     const prev=points.at(-1),pos=t*duration;
-     const time=prev?prev.time+2*(pos-prev.pos)/(prev.r+r):0;
-     points.push({pos,time,r,g})
-   }
-   return points
- }
- function voiceStudio(){
-   const button=document.createElement('button'),modal=document.createElement('dialog');
-   button.type='button';button.textContent='Voice studio';button.style.cssText='font-size:12px;padding:6px 9px;margin-left:4px';
-   $('hearDriver').after(button);
-   modal.id='gpVoiceStudio';
-   modal.style.cssText='box-sizing:border-box;width:min(92vw,430px);max-height:90dvh;overflow:auto;background:linear-gradient(145deg,#14254a,#09122d);color:white;border:1px solid #69e2ff;border-radius:22px;padding:20px;box-shadow:0 20px 80px #020513;font:600 15px system-ui';
-   modal.innerHTML='<form method="dialog"><button style="float:right" aria-label="Close voice studio">×</button></form><small style="color:#73e8ff;letter-spacing:2px">GRAND PRIX</small><h2 style="margin:5px 0 14px">Voice studio</h2><label>Driver<select id="gpSinger"></select></label><label>Reaction<select id="gpEmotion"></select></label><label>Line<select id="gpLine"><option>Shuffle lines</option></select></label><button id="gpSample">Play preview</button><p id="gpTake" aria-live="polite" style="min-height:3em;color:#bbf4ff">Choose a line or shuffle through this reaction.</p><label><input type="checkbox" id="gpOptIn" style="width:auto"> Use expressive race voices</label><p style="font-size:12px">Switch off for the original race recordings. Preview always plays the new voices.</p>';
-   document.body.append(modal);
-   for(const select of modal.querySelectorAll('select'))select.style.cssText='display:block;width:100%;padding:9px;margin:5px 0 12px;background:#0c1941;color:white;border:1px solid #6179a1;border-radius:9px';
-   names.forEach((name,d)=>$('gpSinger').add(new Option(name,d)));
-   for(const [event,label] of Object.entries(cues))$('gpEmotion').add(new Option(label,event));
-   $('gpOptIn').checked=expanded;
-   $('gpOptIn').onchange=()=>{expanded=$('gpOptIn').checked;try{localStorage.setItem('gp.directed',expanded?'yes':'no')}catch{}};
-   button.onclick=()=>{$('gpSinger').value=String(val('driver'));modal.showModal();refreshLines()};
-   const cancel=()=>{if(!active){version++;stop();$('gpTake').textContent='Choose a line or shuffle through this reaction.'}};
-   let revision=0;
-   async function refreshLines(){
-     const stamp=++revision,select=$('gpLine');
-     select.replaceChildren(new Option('Shuffle lines',''));
-     try{
-       const lines=(await script())[val('gpSinger')].lines[$('gpEmotion').value];
-       if(stamp!==revision||!modal.open)return;
-       lines.forEach((line,i)=>select.add(new Option((i+1)+' · '+line,String(i))));
-     }catch{if(stamp===revision)$('gpTake').textContent='Could not load lines. Reopen Voice studio to retry.'}
-   }
-   modal.onclose=cancel;$('gpLine').onchange=cancel;
-   $('gpSinger').onchange=$('gpEmotion').onchange=()=>{cancel();refreshLines()};
-   $('gpSample').onclick=async()=>{
-     if(active)return;
-     if(!Number(volume.value)){$('gpTake').textContent='Driver volume is muted in Options.';return}
-     const token=++version,d=val('gpSinger'),event=$('gpEmotion').value;
-     try{
-       if(!ac)init();await ac.resume();if(token!==version||active)return;
-       stop();preview=true;levels();$('gpTake').textContent='Loading recording…';
-       const ok=await perform(d,studioIndex(event),-1,0,true,event);
-       if(token===version&&!ok)$('gpTake').textContent='Preview unavailable. Try again.';
-     }catch{$('gpTake').textContent='Could not start audio.'}
-   }
- }
- const studioIndex=event=>({grid:0,go:1,hit:2,drift:3,launch:4,finish:5,block:6,pass:8,strike:20,lead:32,lost:33,dodge:34,defeat:35})[event];
- voiceStudio();
-
- let previewHit=false;
- function bank(d){
-   if(!banks.has(d))banks.set(d,fetch('assets/gp-cast-'+d+'.json?v=1').then(r=>{
-     if(!r.ok)throw Error('Voice bank unavailable');return r.json()
-   }).then(data=>{castLines.set(d,data.lines);return data}).catch(e=>{banks.delete(d);throw e}));
-   return banks.get(d)
- }
- async function decodeLine(d,index){
-   const data=await bank(d),key=d+':'+index;
-   if(!phrases.has(key)){
-     const bytes=Uint8Array.from(atob(data.clips[index]),c=>c.charCodeAt(0));
-     if(phrases.size>=40)phrases.delete(phrases.keys().next().value);
-     phrases.set(key,ac.decodeAudioData(bytes.buffer).catch(e=>{phrases.delete(key);throw e}))
-   }
-   return {clip:await phrases.get(key),line:data.lines[index]}
- }
- function mouth(slot){
-   if(!dialog||dialog.slot!==slot||!ac||ac.state!=='running')return 0;
-   const samples=dialog.clip.getChannelData(0),pos=Math.floor(spokenPosition(dialog.points,ac.currentTime-dialog.time)*dialog.clip.sampleRate);
-   if(pos<0||pos>=samples.length)return 0;
-   let sum=0,n=0;
-   for(let i=Math.max(0,pos-480);i<Math.min(samples.length,pos+480);i+=8){sum+=samples[i]*samples[i];n++}
-   return lim(Math.sqrt(sum/Math.max(1,n))*5,0,1)
- }
- function releaseLine(old){
-   if(!old||old.releasing)return;
-   old.releasing=true;
-   const now=ac.currentTime;
-   old.fade.gain.cancelScheduledValues(now);
-   old.fade.gain.setValueAtTime(old.fade.gain.value,now);
-   old.fade.gain.linearRampToValueAtTime(0,now+.035);
-   old.source.stop(now+.04)
- }
- function hush(){
-   pendingStrike=null;protectedUntil=0;voiceVersion++;if(dialog){releaseLine(dialog);dialog=null}
- }
- async function perform(d,index,slot,pan=0,listen=false,event=null){
-   if(!ac||document.hidden||(!listen&&(!enabled||!voiceEnabled||paused||replay)))return false;
-   const v=++voiceVersion;
-   try{
-     const requested=performance.now();
-     let recording;
-     if(event){
-       try{recording=await take(d,event,listen)}
-       catch(e){if(index>=32||listen&&$('gpVoiceStudio').open)throw e}
-     }
-     const {clip,line}=recording||await decodeLine(d,index);
-     if(event&&!listen&&index!==5&&index!==0&&performance.now()-requested>850)return false;
-     if(v!==voiceVersion||document.hidden||ac.state!=='running'||!listen&&(!active||paused||replay||!enabled||!voiceEnabled))return false;
-     if(!listen&&((index===0&&W.time>=-3.5)||(index===1&&W.time>.75)))return false;
-     const source=ac.createBufferSource(),gain=ac.createGain(),p=ac.createStereoPanner?.(),points=recording?directed(clip):expression(clip,d,index);
-     if(listen&&$('gpVoiceStudio').open)$('gpTake').textContent=names[d]+' · '+line;
-     const level=listen||slot===me?.86:.38,at=ac.currentTime+.012;
-     source.buffer=clip;
-     for(const beat of points){
-       const method=beat.time?'linearRampToValueAtTime':'setValueAtTime';
-       source.playbackRate[method](beat.r,at+beat.time);
-       gain.gain[method](level*beat.g,at+beat.time)
-     }
-     const highpass=ac.createBiquadFilter(),presence=ac.createBiquadFilter(),compress=ac.createDynamicsCompressor();
-     highpass.type='highpass';highpass.frequency.value=76;
-     presence.type='peaking';presence.frequency.value=[2750,2450,3100,2400,3150,2200,2500,3000][d];presence.Q.value=.78;presence.gain.value=[.8,.35,1.35,.35,1.2,.25,.5,1][d];
-     compress.threshold.value=-14;compress.knee.value=7;compress.ratio.value=2;compress.attack.value=.012;compress.release.value=.105;
-     const fade=ac.createGain();
-     fade.gain.setValueAtTime(0,at);fade.gain.linearRampToValueAtTime(1,at+.009);
-     source.connect(highpass).connect(presence).connect(compress).connect(gain).connect(fade);if(p){p.pan.value=pan;fade.connect(p);p.connect(dialogue)}else fade.connect(dialogue);
-     const old=dialog;dialog={slot,clip,line,source,points,time:at,d,index,fade};
-     releaseLine(old);
-     source.onended=()=>{
-       source.disconnect();highpass.disconnect();presence.disconnect();compress.disconnect();fade.disconnect();gain.disconnect();p?.disconnect();
-       if(dialog?.source===source){
-         if(!listen&&slot===me&&index>=8)protectedUntil=Math.max(protectedUntil,performance.now()+460);
-         dialog=null;if(listen){preview=false;levels();sleep()}}
-     };
-     source.start(at);return true
-   }catch{
-     if(v===voiceVersion){voiceGap=performance.now()+4000;if(listen){preview=false;levels();sleep();$('voiceNote').textContent='Voice clip unavailable. Try again.'}}
-     return false
-   }
- }
- // [id,time,kind,item,target,owner]. Pickups and item activation use effects only.
- // Give the scorer first call and combine simultaneous multi-hits into one cheer.
- function voiceCue(events,last,k){
- let best=null,priority=-1;
- for(const e of events){
-   if(!Array.isArray(e)||e[0]<=last||e[1]>W.time)continue;
-   const kind=e[2],slot=e[4],owner=e[5];
-   if(kind==='bump'||kind==='guardian'||kind==='warning'||kind==='pickup'||kind==='use'||kind==='land'||W.time-e[1]>=(kind==='pass'||kind==='hit'?.78:.24))continue;
-   const strike=kind==='hit'&&slot!==owner&&W.k[owner];
-   if(strike&&owner!==me&&slot===me){if(priority<5){priority=5;best=[k,'hit']}continue}
-   const speaker=strike?owner:slot,a=W.k[speaker];
-   if(!a||speaker!==me&&dist(k,a)>13)continue;
-   const rank=(speaker===me?4:0)+(strike?3:kind==='pass'?2:1);
-   if(rank>priority){priority=rank;best=[a,strike?'strike':kind]}
- }
- return best
- }
- // Keep full rotations and recent openings across races and reloads.
- const decks=new Map(),recent=new Map();
- let protectedUntil=0,protectedDriver=-1,pendingStrike=null;
- function nextCheer(d,kind){
-   const key='gp.cast2.'+d,base=kind==='pass'?8:20;
-   let state=decks.get(d);
-   if(!state){
-     try{state=JSON.parse(localStorage.getItem(key))}catch{}
-     if(!state||![state.pass,state.strike,state.words].every(Array.isArray))state={pass:[],strike:[],words:[]};
-     decks.set(d,state)
-   }
-   const history=state[kind],lines=castLines.get(d);
-   const opening=i=>lines?.[i]?.toLowerCase().match(/[a-z]+/)?.[0];
-   const used=history.length%12;
-   const pool=Array.from({length:12},(_,i)=>base+i).filter(i=>!used||!history.slice(-used).includes(i));
-   // Save a different opener for the end of either deck, even across event types.
-   const other=kind==='pass'?state.strike:state.pass;
-   const pending=other.length%12===11?Array.from({length:12},(_,i)=>28-base+i).find(i=>!other.slice(-11).includes(i)):null;
-   function score(i){
-     const word=opening(i),prior=state.words.lastIndexOf(word);
-     const left=pool.filter(j=>j!==i);
-     const trapped=left.length&&left.every(j=>opening(j)===word);
-     const clash=pending!=null&&opening(pending)===word;
-     const repeated=prior>=0?(prior===state.words.length-1?50:prior+1):0;
-     const count=pool.filter(j=>opening(j)===word).length;
-     return Math.random()+count*.35-repeated-(history.slice(-5).includes(i)?6:0)-(trapped||clash?12:0)
-   }
-   let best=-Infinity,pick=pool[0];
-   for(const i of pool){const n=score(i);if(n>best){best=n;pick=i}}
-   history.push(pick);if(history.length===24)history.splice(0,12);
-   if(opening(pick)){state.words.push(opening(pick));if(state.words.length>3)state.words.shift()}
-   try{localStorage.setItem(key,JSON.stringify(state))}catch{}
-   return pick
- }
- function react(a,kind){
-   if(kind==='bump'||kind==='pickup'||!voiceEnabled||!enabled||paused||replay||!active||!a||document.hidden||photo)return;
-   const k=W.k[me],local=a.slot===me,now=performance.now();
-   // A pass into first deserves one lead celebration, not two overlapping calls.
-   if(expanded&&local&&kind==='pass'&&!W.bowl&&!W.trial&&W.time>3.5&&order()[0]===k)kind='lead';
-   const cheer=kind==='pass'||kind==='strike',priority=local&&(cheer||kind==='lead');
-   if(!local&&dialog?.slot===me)return;
-   // Never interrupt a player's reaction mid-word for another local cue.
-   if(priority&&dialog?.slot===me&&dialog.index<8){
-     if(kind==='strike'&&dialog.index!==5&&!pendingStrike)pendingStrike={d:a.d,expires:now+1250};
-     return
-   }
-   if(priority&&protectedDriver===a.d&&(now<protectedUntil||dialog?.slot===me&&dialog.d===a.d&&(dialog.index>=8||dialog.index===5))){
-     if(kind==='strike'&&dialog?.d===a.d&&dialog.index>=8&&dialog.index<20&&!pendingStrike)
-       pendingStrike={d:a.d,expires:now+1550};
-     return
-   }
-   if(expanded&&local&&kind==='hit'&&dialog?.slot!==me)voiceGap=0;
-   if(!local&&(dist(k,a)>13||now<voiceGap+1450)||!priority&&(dialog||now<voiceGap))return;
-   const d=a.d;
-   const index=cheer?nextCheer(d,kind):studioIndex(kind);
-   if(!Number.isInteger(index))return;
-   if(!cheer&&commentaryOn&&(kind==='go'||kind==='finish'||window.speechSynthesis?.speaking))return;
-   if(!cheer){
-     const key=d+':'+kind;
-     if(kind!=='finish'&&kind!=='lead'&&now-(recent.get(key)??-Infinity)<(kind==='go'||kind==='grid'?45000:18000))return;
-     recent.set(key,now)
-   }
-   if(priority){protectedDriver=d;pendingStrike=null;stopCommentary();protectedUntil=now+1350}
-   voiceGap=now+(local?2200:3000);
-   const side=(a.x-k.x)*cos(k.h)-(a.z-k.z)*sin(k.h);
-   perform(d,index,a.slot,local?0:lim(side/14,-.64,.64),false,expanded?kind:null)
- }
- let standings=null,nearShots=new WeakMap();
- function sceneCue(k){
-   if(!expanded||!voiceEnabled||replay||W.trial||W.done||k.end!=null||W.time<1.5)return;
-   const first=order()[0]===k&&(!W.bowl||W.k.every(a=>a===k||k.score>a.score));
-   if(!standings||standings.path!==path||standings.time>W.time){
-     standings={path,time:W.time,first,candidate:first,since:W.time};nearShots=new WeakMap();
-   }
-   standings.time=W.time;
-   if(standings.candidate!==first){standings.candidate=first;standings.since=W.time}
-   if(standings.first!==first&&W.time-standings.since>.35){
-     standings.first=first;
-     if(!W.bowl&&W.time>3.5&&(!first||performance.now()-(recent.get(k.d+':lead')??-Infinity)>2500))return first?'lead':'lost';
-   }
-   for(const s of W.shots||[]){
-     if(s.owner===me||s.i===4||s.life<=0)continue;
-     if(W.bowl?Math.abs((k.battleY||0)+.8-s.y)>2.45:poseRoad(k).y>=3)continue;
-     const range=dist(k,s),closest=nearShots.get(s)??Infinity;
-     if(range<closest)nearShots.set(s,range);
-     else if(closest>=3.2&&closest<5.6&&range>closest+1.6){
-       nearShots.set(s,0);
-       if(!(W.fx||[]).some(e=>e[4]===me&&['hit','block'].includes(e[2])&&W.time-e[1]<.6))return 'dodge';
-     }
-   }
- }
- function raceLines(k){
-   if(voicePath!==path){hush();voicePath=path;protectedUntil=0;voiceGap=0;choices.clear()}
-   if(!voiceEnabled||replay)return;
-   if(pendingStrike){
-     const now=performance.now();
-     if(pendingStrike.d!==k.d||now>pendingStrike.expires||k.end!=null)pendingStrike=null;
-     else if(!dialog&&now>=protectedUntil){pendingStrike=null;react(k,'strike')}
-   }
-   if(W.time< -3.5&&!choices.has('intro')){
-     choices.set('intro',1);react(k,'grid')
-   }
-   if(W.time>=0&&W.time<.35&&!choices.has('go')){
-     choices.set('go',1);react(k,'go')
-   }
-   if(k.end!=null&&!choices.has('end')){
-     choices.set('end',1);voiceGap=0;
-     if(order()[0]===k||W.trial)react(k,'finish')
-   }
- }
- function podiumVoice(d,won=true){
-   if(!won&&!expanded)return;
-   if(!enabled||commentaryOn||!voiceEnabled)return;
-   const ticket=version;
-   setTimeout(async()=>{
-     if(active||document.hidden||version!==ticket||panel!=='setup'||!enabled||!voiceEnabled)return;
-     try{await ac.resume();if(active||version!==ticket||!enabled||!voiceEnabled)return;
-       preview=true;levels();await perform(d,won?5:35,me,0,true,expanded?(won?"finish":"defeat"):null)
-     }catch{preview=false;levels()}
-   },720)
- }
- async function audition(){
-   const token=++version;
-   try{
-     if(!ac)init();await ac.resume();if(token!==version||document.hidden||active)return;
-     stop();preview=true;levels();const d=val('driver');
-     await bank(d);if(token!==version||active||document.hidden||d!==val('driver')){if(token===version&&!active){preview=false;levels();sleep()}return}
-     $('voiceNote').textContent=names[d]+(previewHit?' · item hit':' · overtake');
-     await perform(d,nextCheer(d,previewHit?'strike':'pass'),-1,0,true,expanded?(previewHit?'strike':'pass'):null);previewHit=!previewHit
-   }catch{$('voiceNote').textContent='Audio unavailable';preview=false;levels()}
- }
- try{voiceEnabled=localStorage.getItem('gp.voices')!=='off'}catch{}
- $('racerVoices').checked=voiceEnabled;
- $('racerVoices').onchange=()=>{
-   voiceEnabled=$('racerVoices').checked;if(!voiceEnabled){hush();preview=false;levels();sleep()}
-   try{localStorage.setItem('gp.voices',voiceEnabled?'on':'off')}catch{}
- };
- $('hearDriver').onclick=audition;
- function stop(){stopCommentary();hush();for(let s of voices){s.stop();voices.delete(s)}preview=false;if(ac){locked=false;for(let n of [field,motor,wind.g,tyres.g,crowd.g,rivalGain])smooth(n.gain,0,.01)}levels()}
+ volume.oninput=()=>{levels();try{localStorage.setItem('gp.volume',volume.value)}catch{}};
+ function stop(){for(let s of effectSources){s.stop();effectSources.delete(s)}preview=false;if(ac){locked=false;for(let n of [field,motor,wind.g,tyres.g,crowd.g,rivalGain])smooth(n.gain,0,.01)}levels()}
  function init(){
   ac=new AudioContext({latencyHint:'interactive'});master=ac.createGain();master.gain.value=0;const limiter=ac.createDynamicsCompressor();
   limiter.threshold.value=-2;limiter.knee.value=2;limiter.ratio.value=12;limiter.attack.value=.002;limiter.release.value=.09;
   master.connect(limiter).connect(ac.destination);
-  dialogue=ac.createGain();dialogue.connect(master);
   bus=ac.createDynamicsCompressor();bus.threshold.value=-17;bus.knee.value=10;bus.ratio.value=5;bus.attack.value=.004;bus.release.value=.14;bus.connect(master);
   const walls=ac.createDelay(.4);echo=ac.createGain();echo.gain.value=0;walls.delayTime.value=.126;
   bus.connect(walls);walls.connect(echo);echo.connect(master);
@@ -11371,19 +10799,19 @@ const pitMixer=(()=>{
  }
  function cue(key,level=.40,pan=0,priority=false){
   if(!ac||ac.state!=='running'||document.hidden||(!enabled&&!preview))return;
-  if(voices.size>=(priority?8:4)){if(!priority)return;let s=voices.values().next().value;s.stop();voices.delete(s)}
+  if(effectSources.size>=(priority?8:4)){if(!priority)return;let s=effectSources.values().next().value;s.stop();effectSources.delete(s)}
   prepareCue(key);if(!buffers.has(key))return;
   let s=ac.createBufferSource(),g=ac.createGain(),p=ac.createStereoPanner?.();s.buffer=buffers.get(key);
   if(active&&key.startsWith('guardian'))s.playbackRate.value=[1,1.058,.925][W.volley?.count-1]||1;
   g.gain.value=level;s.connect(g);if(p){p.pan.value=pan;g.connect(p);p.connect(bus)}else g.connect(bus);
-  voices.add(s);s.onended=()=>{voices.delete(s);s.disconnect();g.disconnect();p?.disconnect();if(!voices.size&&!dialog){preview=false;levels();sleep()}};s.start();
+  effectSources.add(s);s.onended=()=>{effectSources.delete(s);s.disconnect();g.disconnect();p?.disconnect();if(!effectSources.size){preview=false;levels();sleep()}};s.start();
  }
- function sleep(){if(ac&&!introSource&&(!enabled||!active||document.hidden)&&!voices.size&&!dialog&&!preview&&ac.state==='running')ac.suspend().catch(()=>{})}
+ function sleep(){if(ac&&!introSource&&(!enabled||!active||document.hidden)&&!effectSources.size&&!preview&&ac.state==='running')ac.suspend().catch(()=>{})}
  function labels(){for(let el of [$('sound'),$('garageSound')]){el.textContent=enabled?'Sound on':'Sound off';el.setAttribute('aria-pressed',String(enabled))}}
  async function unlock(sample){let token=++version;try{
   if(!ac)init();if(!sample&&enabled){enabled=false;stop();labels();sleep();return}
   await ac.resume();if(token!==version||document.hidden)return;
-  if(sample){stop();preview=true;levels();cue(sample,.44,0,true)}else{enabled=true;labels();levels();cue('ready');if(voiceEnabled)bank(active?W.k[me].d:val("driver")).catch(()=>{})}
+  if(sample){stop();preview=true;levels();cue(sample,.44,0,true)}else{enabled=true;labels();levels();cue('ready')}
  }catch{enabled=false;labels();$('garageSound').textContent='Audio unavailable'}}
  $('sound').onclick=$('garageSound').onclick=()=>{wantEffects=!enabled;unlock(null)};
  const titles={deflect:'Guardian · shield deflect',pad:'Loop boost',loop:'Loop cleared',wing:'Wings open',land:'Touchdown',block:'Shield block',ready:'Drift ready',tick:'Countdown',go:'Start',bump:'Cone contact'};
@@ -11401,7 +10829,6 @@ const pitMixer=(()=>{
    version++;
    if(on){
      enabled=true;primeAudio();
-     if(voiceEnabled)bank(active?W.k[me].d:val("driver")).catch(()=>{})
    }else{enabled=false;stop();sleep()}
    levels();labels()
  }
@@ -11409,7 +10836,6 @@ const pitMixer=(()=>{
  document.addEventListener('visibilitychange',()=>state(active&&!paused));window.addEventListener('pagehide',()=>state(false));
  function tick(){if(paused||!active||!W||!enabled||!ac||ac.state!=='running'||document.hidden)return;
  let k=W.k[me];if(track!==path){track=path;last=0;lap=0;count=null;flags={}}
- raceLines(k);
  let n=startSignal(W.time);if(n!==null&&count!==n&&W.time<.4)cue(n?'tick':'go');count=n;
  let l=Math.max(0,Math.floor(k.q/N));if(!W.bowl&&l>lap&&l<3)cue('lap');lap=l;
  let on=!!k.assist&&!k.air&&!k.fall&&k.end==null,base=98+.44*k.v+22*(1-cos(poseRoad(k).pitch)*cos(bankOf(k)));
@@ -11418,9 +10844,6 @@ const pitMixer=(()=>{
  let rail=stunt(segment(k).a);if(k.fall&&!flags.fall)cue('fall');if(!k.fall&&flags.fall)cue('rescue');else if(flags.rail&&!rail&&!k.fall)cue('loop');if(k.charge>.55&&!flags.charged)cue('ready',.23);
  flags={fall:k.fall,rail,charged:k.charge>.55};
  let events=Array.isArray(W.fx)?W.fx.slice(-32):[],selected=[];
- const best=voiceCue(events,last,k);
- const extra=sceneCue(k);
- if(best)react(...best);else if(extra)react(k,extra);
  for(let e of events){if(!Array.isArray(e))continue;let [id,start,kind,i,slot,owner]=e,a=W.k[slot];if(id<=last||!a||W.time-start>.24||start>W.time)continue;
  let local=slot===me,confirm=owner===me,range=dist(a,k);if(!local&&!confirm&&range>45)continue;
  const deflected=kind==='block'&&W.volley?.result==='Blocked'&&slot===W.volley.slot&&Math.abs(start-W.volley.impact)<.01;
@@ -11429,7 +10852,7 @@ const pitMixer=(()=>{
  let dx=(a.x-k.x)*cos(k.h)-(a.z-k.z)*sin(k.h);
  selected.push({key,level:local?(kind==='guardian'?.68:deflected?.53:.42):confirm?.31:.16/(1+range*.08),pan:local?0:lim(dx/14,-.68,.68),priority:local||confirm})}
  last=Math.max(last,W.fxId||0);let used=new Set();for(let a of selected.sort((a,b)=>b.level-a.level)){if(used.size>=3)break;if(!used.has(a.key)){cue(a.key,a.level,a.pan,a.priority);used.add(a.key)}}
- let speed=lim(Math.abs(k.v)/MAX,0,1),rpm=[43,33,38,35,26,68,52,59][k.c]+speed*[67,54,60,57,44,116,98,88][k.c]+19*((speed*4.8)%1),duck=dialog?.38:voices.size?.56:1;
+ let speed=lim(Math.abs(k.v)/MAX,0,1),rpm=[43,33,38,35,26,68,52,59][k.c]+speed*[67,54,60,57,44,116,98,88][k.c]+19*((speed*4.8)%1),duck=effectSources.size?.56:1;
  let nearest=null,range=38;for(let a of W.k){const d=dist(k,a);if(a!==k&&a.end==null&&d<range){nearest=a;range=d}}
   if(nearest){smooth(rival.frequency,33+nearest.c*3+nearest.v*.48);if(panNode)smooth(panNode.pan,lim(((nearest.x-k.x)*cos(k.h)-(nearest.z-k.z)*sin(k.h))/9,-1,1))}
   smooth(rivalGain.gain,(1-range/38)*.049*duck);
@@ -11471,25 +10894,13 @@ const pitMixer=(()=>{
    gain.gain.value=music.volume;s.buffer=introBuffer;s.loop=true;s.connect(gain);gain.connect(ac.destination);
    s.onended=()=>{if(introSource===s)introSource=null;s.disconnect();gain.disconnect();sleep()};s.start()
  }
- function warmDriver(){
-   if(!ac||!voiceEnabled||!Number(volume.value))return;
-   const d=val('driver');
-   if(expanded)Promise.all([script(),chunk(d,4),chunk(d,0),chunk(d,1)]).catch(()=>{});
-   bank(d).then(()=>{
-     if(!voiceEnabled||!wantEffects||!Number(volume.value)||d!==val('driver'))return;
-     // Warm just the two opening lines without advancing the cheer rotation.
-     for(const index of [0,1]){
-       if(!phrases.has(d+':'+index))decodeLine(d,index).then(({clip})=>speechBeats(clip)).catch(()=>{})
-     }
-   }).catch(()=>{})
- }
  function startGrid(){
    if(!enabled||!ac)return;
    const v=version;
    const start=()=>{if(v===version&&active&&!paused&&!document.hidden){levels();tick()}};
    if(ac.state==='running')start();else ac.resume().then(start).catch(()=>{})
  }
- return {state,mouth,podiumVoice,primeAudio,raceSound,warmDriver,startGrid,finishEffects,gridIntro,fadeIntro,introLevel,finish:()=>{if(enabled)unlock('finish')},status:()=>({enabled,speakingSlot:dialog?.slot??null,line:dialog?.line,take:dialog?.index??null,recording:dialog?.d??null,decoded:phrases.size,magneticGain:field?.gain.value||0,voices:voices.size,context:ac?.state,loaded:buffers.size,intro:!!introSource})}
+ return {state,primeAudio,raceSound,startGrid,finishEffects,gridIntro,fadeIntro,introLevel,finish:()=>{if(enabled)unlock('finish')},status:()=>({enabled,magneticGain:field?.gain.value||0,effects:effectSources.size,context:ac?.state,loaded:buffers.size,intro:!!introSource})}
 })();
 const cupColors=['#ffdb75','#6cfac5','#daacff'];
 const cups=['Pawprint Cup','Wildlight Cup','Starlight Cup'],meters=courses.map((_,i)=>{let ps=routePoints(i,false);return ps.reduce((v,p,j)=>v+Math.hypot(dist(p,ps[(j+1)%ps.length]),(ps[(j+1)%ps.length].y||0)-(p.lip?0:p.y||0)),0)});
@@ -11598,7 +11009,6 @@ async function startWithAudio(){
  const ticket=arming={};
  $('setupPanel').inert=true;$('start').disabled=true;$('start').textContent='Preparing audio…';
  const effects=wantEffects||wantMusic?pitMixer.primeAudio(wantEffects):null;
- if(wantEffects)pitMixer.warmDriver();
  musicOn=wantMusic;
  if(musicOn){
    prepareSong(selectedSong());
@@ -11637,7 +11047,7 @@ function score(){let i=active?(W.bowl?12:W.id):selectedSong();
  for(let id of ['musicRace','musicGarage']){let b=$(id),s=musicOn?(playing===-2?'Tap for music':playing===-3?'Backup music':'Music on'):'Music off';if(b.textContent!==s)b.textContent=s;b.setAttribute('aria-pressed',String(musicOn))}
  if(paused||!musicOn||document.hidden)return;
  const mixState=pitMixer.status(),mixNow=performance.now();
- const mixTarget=mixState.recording!=null?(mixState.speakingSlot===me||mixState.speakingSlot===-1?.34:.64):mixState.voices?.65:active&&(W.fx||[]).some(e=>e[4]===me&&W.time-e[1]<.45&&['hit','block'].includes(e[2]))?.82:1;
+ const mixTarget=mixState.effects?.65:active&&(W.fx||[]).some(e=>e[4]===me&&W.time-e[1]<.45&&['hit','block'].includes(e[2]))?.82:1;
  musicMix+=(mixTarget-musicMix)*(1-Math.exp(-Math.max(0,mixNow-mixStamp)/(mixTarget<musicMix?38:335)));
  mixStamp=mixNow;music.volume=Number($('musicVolume').value)/100*musicMix;
  pitMixer.introLevel(music.volume);
@@ -11652,7 +11062,6 @@ $('musicRace').onclick=$('musicGarage').onclick=()=>{if(musicOn&&playing===-2)pl
 prepareSong(selectedSong());
 $('track').addEventListener('change',prepareSelection);
 $('eventMode').addEventListener('change',prepareSelection);
-$('driver').addEventListener('change',()=>{if(!active&&panel==='setup'&&wantEffects)pitMixer.warmDriver()});
 document.addEventListener('visibilitychange',()=>{if(document.hidden){if(arming&&!peer)cancelOpening();pitMixer.fadeIntro();playing=-1;token++;music.pause()}else score()});window.addEventListener('pagehide',()=>{cancelOpening();musicStop()});setInterval(score,120);score();
 
 let panel='title',mode=0,trail=[],menuIndex=0,raceFormat=0;
@@ -11742,9 +11151,6 @@ document.head.insertAdjacentHTML('beforeend',`<style>.gpStage,#fleetPanel,#setup
 #gpBio small{color:#ffda82;font-size:11px}
 #gpBio p{margin:0 0 12px}
 #gpBio button{width:100%}
-#gpBio #voiceBar{display:block}
-#gpBio #castFace{display:none}
-#gpBio #voiceNote{min-height:16px;text-align:center}
 #gpRoster{display:grid;grid-template-columns:repeat(8,minmax(0,1fr));gap:5px;flex:1;max-width:610px}
 #gpRoster button{padding:3px;border:1px solid transparent;background:#0e1830;border-radius:50%;min-height:0}
 #gpRoster [aria-pressed=true]{border-color:#ffdf83;box-shadow:0 0 0 2px #ffce66}
@@ -11774,7 +11180,6 @@ document.head.insertAdjacentHTML('beforeend',`<style>.gpStage,#fleetPanel,#setup
 .gpTiles strong{font-size:21px}.gpTiles span{font-size:12px}
 #gpCast{margin:5px 0;gap:12px}#gpOrbit{min-height:clamp(164px,55dvh,250px)}
 #gpOrbit button{width:min(48%,39dvh)}#gpBio h2{font-size:29px;margin:2px 0}
-#gpBio #voiceBar{margin:3px 0}#gpBio #voiceNote{font-size:11px;margin:2px 0}
 #gpRoster{max-width:420px}#gpRoster button{padding:0}
 #gpRooms{margin:4px 0}#gpEvents button{min-height:87px;padding:8px 8px 10px 58px}
 #gpEvents svg{top:calc(50% - 22px);left:8px}#gpEvents strong{font-size:19px;margin:3px 0}
@@ -11855,9 +11260,9 @@ function gpPortrait(c,d,time,live){
  const face=expression({d,slot:-1},{time:-6,fx:[]},still);
  face.glance=still?0:.32*sin(time*cast[d].pace*2);
  face.blink=still?0:lim(1-Math.abs((time%3.2)-1.6)*10,0,1);
- face.mouth=still?.17:Math.max(.17,pitMixer.mouth(-1));face.joy=.55;
+ face.mouth=.17;face.joy=.55;
  g.clearRect(0,0,c.width,c.height);
- const radius=r*(.92+(still?0:.014*sin(time*2)+.018*pitMixer.mouth(-1)));
+ const radius=r*(.92+(still?0:.014*sin(time*2)));
  if(!paintedDriver(g,d,r,r,radius))drawFace(g,d,face,r,r,r*.92)
 }
 let gpFrame=0,gpLast=0,gpSwipe=null,gpBlock=0;
@@ -11870,8 +11275,7 @@ function gpAnimate(t){
 }
 function gpSelect(index){
  const d=(index+8)%8,orbit=$('gpOrbit');loadDrivers();
- if(val('driver')!==d){pitMixer.state(false);$('driver').selectedIndex=d;$('driver').dispatchEvent(new Event('change'))}
- $('voiceNote').textContent=names[d]+' · signature cheers';
+ if(val('driver')!==d){$('driver').selectedIndex=d;$('driver').dispatchEvent(new Event('change'))}
  $('gpName').textContent=names[d];$('gpNumber').textContent='DRIVER 0'+(d+1)+' / 08';
  $('gpQuote').textContent=gpQuotes[d];$('gpConfirm').textContent='Select '+names[d]+' →';
  if(driverGallery.open)showDriverArt();
@@ -11920,10 +11324,7 @@ $('gpOrbit').onpointerup=e=>{
 };
 $('gpPrev').onclick=()=>gpSelect(val('driver')-1);$('gpNext').onclick=()=>gpSelect(val('driver')+1);
 $('driversPanel').onkeydown=e=>{if(['ArrowLeft','ArrowRight'].includes(e.key)){e.preventDefault();gpSelect(val('driver')+(e.key==='ArrowRight'?1:-1))}};
-$('gpConfirm').onclick=()=>{
- if(wantEffects)pitMixer.warmDriver();
- openPanel('fleet')
-};
+$('gpConfirm').onclick=()=>openPanel('fleet');
 let gpBattleStats=false;
 $('fleetMode').onclick=()=>{gpBattleStats=!gpBattleStats;pick(highlight)};
 document.querySelectorAll('[data-pace]').forEach(b=>b.onclick=()=>{
@@ -11956,7 +11357,6 @@ function openPanel(to,push=true,restore=null){
   trail[menuIndex]={panel,el:document.activeElement,y:scrollY};
   history.pushState({gpMenu:to,gpIndex:++menuIndex},'','#'+to)
  }
- if(panel==='drivers'||panel==='setup'&&!active&&pitMixer.status().speakingSlot===-1)pitMixer.state(false);
  cancelAnimationFrame(gpFrame);
  panel=to;
  if(to==='pace')document.querySelectorAll('[data-pace]').forEach(b=>{
@@ -11964,10 +11364,10 @@ function openPanel(to,push=true,restore=null){
    b.querySelector('em')?.remove();if(selected)b.insertAdjacentHTML('beforeend','<em>Current</em>')
  });
  if(to==='drivers'){
-   $('gpBio').insertBefore($('voiceBar'),$('gpConfirm'));gpSelect(val('driver'));gpFrame=requestAnimationFrame(gpAnimate)
- }else if($('voiceBar').parentElement===$('gpBio'))$('fields').after($('voiceBar'));
+   gpSelect(val('driver'));gpFrame=requestAnimationFrame(gpAnimate)
+ }
  if(to==='events')gpFormats(Number(mode>=2));
- if(to==='setup'&&!active){prepareSelection();if(wantEffects){pitMixer.primeAudio();pitMixer.warmDriver()}}
+ if(to==='setup'&&!active){prepareSelection();if(wantEffects)pitMixer.primeAudio()}
  if(to==='setup'){cancelAnimationFrame(castFrame);castFrame=requestAnimationFrame(drawCast)}
  for(let id of ['title','pace','drivers','events','fleet','setup','options'])$(id+'Panel').hidden=id!==to;
  if(!calm()&&$(to+'Panel').animate)$(to+'Panel').animate([{opacity:.55,transform:'translateY(7px)'},{opacity:1,transform:'translateY(0)'}],{duration:185,easing:'ease-out'});
