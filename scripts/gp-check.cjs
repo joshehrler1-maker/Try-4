@@ -234,6 +234,20 @@ begin(0,false,1);W.time=1;
  Object.assign(a,{q:loopStage.first-1,railT:null});
  guardLoop();assert.equal(W.volley.result,'Miss');assert.equal(W.volley.count,1)
 }
+// Check both edges of every ordinary road join, including banked tunnels.
+for(let id=0;id<12;id++){
+ begin(id,false,1);
+ for(let i=0;i<N;i++){
+   const a=path[i],b=path[(i+1)%N];
+   if(stunt(a)||stunt(b)||a.lip||b.lip)continue;
+   for(const side of [-1,1]){
+     const k={...W.k[0],q:i,...offset(b,side*11*b.width*cos(b.bank||0)),h:b.h};
+     const before=poseRoad(k).y;
+     k.q++;
+     assert(Math.abs(before-poseRoad(k).y)<.0001,'road step '+[id,i,side])
+   }
+ }
+}
 {
  let rewards=0,late=0;
  for(let id=0;id<12;id++){
@@ -491,8 +505,13 @@ function verifyContact(k){
    let nearest=Infinity;
    const onBranch=k.cutT!=null,segmentId=onBranch?Math.floor(k.cutT):k.q;
    for(let i=segmentId-1;i<=segmentId+1;i++)for(const face of contactDeck.get(onBranch?'b'+k.cutIndex+'/'+i:trackIndex(i))||[]){
-     if(k.x<face.x0-3||k.x>face.x1+3||k.z<face.z0-3||k.z>face.z1+3||y<face.y0-3||y>face.y1+3)continue;
-     const pts=face.points;
+     if(k.x<face.x0-3||k.x>face.x1+3||k.z<face.z0-3||k.z>face.z1+3||y<face.y0-5.5||y>face.y1+5.5)continue;
+     const pts=face.lift?face.points.map(([x,y,z])=>{
+       const a=path[trackIndex(i)],b=path[trackIndex(i+1)];
+       const d=Math.abs((x-a.x)*sin(a.h)+(z-a.z)*cos(a.h));
+       const e=Math.abs((x-b.x)*sin(b.h)+(z-b.z)*cos(b.h));
+       return [x,y+bridgePose(a,b,d/(d+e||1)),z]
+     }):face.points;
      for(let j=1;j<3;j++){
        const A=pts[0],B=pts[j],C=pts[j+1];
        const u=B.map((b,n)=>b-A[n]),v=C.map((c,n)=>c-A[n]);
@@ -505,7 +524,7 @@ function verifyContact(k){
          const l=(vv*du-uv*dv)/(len*len),m=(uu*dv-uv*du)/(len*len);
          if(l<0||m<0||l+m>1)continue;
          // Left-side curb strips can wind in reverse. Split roads are upright.
-         const gap=dot(d,normal)/len*(onBranch&&normal[1]<0?-1:1);
+         const gap=dot(d,normal)/len*((onBranch||face.lift)&&normal[1]<0?-1:1);
          nearest=Math.min(nearest,gap)
        }
      }
@@ -517,6 +536,17 @@ function verifyContact(k){
 }
 for(let id=0;id<12;id++){
  begin(id,false,2);build();
+ if([0,4,8].includes(id)){
+   const first=path.findIndex(p=>p.spanT!=null);
+   for(const time of [1,3.7,6.5])for(const j of [2,6,12,18,22]){
+     W.time=time;
+     const q=first+j,p=path[q],b=path[q+1];
+     for(const side of [-1,0,1]){
+       const a0=offset(p,side*12.16*p.width),a1=offset(b,side*12.16*b.width);
+       verifyContact({...W.k[0],q,x:a0.x*.62+a1.x*.38,z:a0.z*.62+a1.z*.38,h:p.h,c:(j+side)%8})
+     }
+   }
+ }
  for(const [index,c] of shortcuts.entries()){
    for(const j of [0,1,70,71]){
      const a=c.pts[j],b=c.pts[j+1];
