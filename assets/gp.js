@@ -597,7 +597,7 @@ let previousLeader=-1,leaderTime=-10,leaderClock=-10;
 let stadiumVisual={time:0,crowdTime:0,quiet:true,levels:{bass:0,mid:0,treble:0,active:false},beams:[]};
 const names=['Whisker','Luna','Onyx','Clover','Nimbus','Mochi','Saffron','Domino'],cars=['Comet','Moon Skiff','Volt','Honeybee','Glacier','Ribbon','Copper GT','Midnight'],courses=['Clocktower Run','Petal Switchback','Tideport Loop','Amethyst Hollow','Foundry Rush','Sphinx Dunes','Frostbell Pass','Sporewood Trail','Beacon Headland','Neon Crossing','Cloud Citadel','Orbit Gardens'],items=['Turbo','Shield','Pulse','Seeker','Slick','Triple','Nova','Magnet','Rocket','Frost'],colors=['#58bea1','#f192b2','#39bcc3','#a883ed','#f58244','#edbe63','#abddff','#97c95c','#75a4c6','#ee62cf','#ffbd84','#8186ff'];
 const TAU=Math.PI*2,cos=Math.cos,sin=Math.sin,lim=(v,a,b)=>Math.max(a,Math.min(b,v)),dist=(a,b)=>Math.hypot(a.x-b.x,a.z-b.z),angle=(a,b)=>Math.atan2(b.x-a.x,b.z-a.z),wrap=a=>Math.atan2(sin(a),cos(a));let N=120;
-const MPH=.44704,MAX=340*MPH,cruise=ch=>(305+5*ch)*MPH;
+const MPH=.44704,MAX=340*MPH,cruise=ch=>handling[ch].mph*MPH;
 let mapScale=.035,path=[],boxes=[],W,grid=[],me=0,settings,points=[],round=0;
 const districts=[["Bell District","Windup Works","Butter Market","Jubilee Midway","Tram Square"],["Blossom Bank","Shrine Steps","Kite Festival","Tea Lane","Koi Crossing"],["Regatta Row","Rigger’s Dock","Coral Parade","Surf Beach","Catch Market"],["Geode Gallery","Prospector Line","Glow Grotto","Prism Studio","Crown Vault"],["Pouring Hall","Hammer Yard","Drive Works","Assembly Line","Dragon Stack"],["Sun Court","Oasis Bend","Spice Caravan","Fossil Camp","Royal Tomb"],["Rime Forest","Chalet Square","Ski Depot","Winter Fair","Ice Pavilion"],["Mushroom Ring","Acorn Hamlet","Dew Meadow","Beetle Parade","Honey Hollow"],["Lantern Point","Rescue Yard","Basalt Bluff","Weather Station","Keeper’s Cove"],["Marquee Mile","Token Alley","Midnight Market","Maglev Depot","Remix Plaza"],["Crown Terrace","Airship Docks","Rainbow Pasture","Choir Court","Sky Post"],["Lens Ridge","Launch Yard","Planet Walk","Alien Arboretum","Seed Station"],["Trophy Terrace","Cheer Section","Snack Stands","Broadcast Deck","Captain’s Stand"]];
 const artPath=id=>'assets/gp-decor/venue-'+id+'.webp';
@@ -1778,14 +1778,14 @@ function markLap(k){
 // Chassis settings shared by the simulation, animation and vehicle selector.
 // Rates in s^-1, yaw in rad/s, acceleration and braking in m/s².
 const handling=[
- {name:'Comet',feel:'Nimble and forgiving',accel:31,brake:66,yaw:2.04,fast:2.42,response:16,grip:1.04,drift:.43,rotate:1.32,shoulder:35,drag:4,roll:.067,pitch:.036},
- {name:'Moon Skiff',feel:'Loose rear, long slides',accel:27,brake:59,yaw:1.91,fast:2.25,response:12,grip:.86,drift:.57,rotate:1.46,shoulder:51,drag:3.6,roll:.084,pitch:.049},
- {name:'Volt',feel:'Quick low turns, strong dirt grip',accel:29,brake:64,yaw:2.11,fast:2.22,response:14,grip:1.08,drift:.385,rotate:1.26,shoulder:74,drag:4.8,roll:.094,pitch:.053},
- {name:'Honeybee',feel:'Steady turns, planted rear',accel:26,brake:63,yaw:1.84,fast:2.19,response:11.5,grip:1.02,drift:.36,rotate:1.24,shoulder:48,drag:3.9,roll:.085,pitch:.047},
- {name:'Glacier',feel:'Heavy steering, broad drifts',accel:24,brake:54,yaw:1.70,fast:2.08,response:9.8,grip:.89,drift:.52,rotate:1.39,shoulder:68,drag:5.4,roll:.123,pitch:.065},
- {name:'Ribbon',feel:'Fast lean, sharp turn-in',accel:34,brake:73,yaw:2.32,fast:2.55,response:20,grip:1.17,drift:.32,rotate:1.18,shoulder:24,drag:5,roll:-.47,pitch:.055},
- {name:'Copper GT',feel:'High grip, late braking',accel:32,brake:80,yaw:2.13,fast:2.59,response:18,grip:1.29,drift:.295,rotate:1.23,shoulder:22,drag:4.5,roll:.032,pitch:.022},
- {name:'Midnight',feel:'Smooth lean, sweeping turns',accel:28,brake:61,yaw:1.86,fast:2.16,response:12.5,grip:.98,drift:.405,rotate:1.28,shoulder:31,drag:3.3,roll:-.32,pitch:.041}
+ {name:'Comet',feel:"Quick turn-in, forgiving exits",mph:325,accel:32,brake:68,yaw:2.1,fast:2.48,response:18,grip:1.04,drift:0.415,rotate:1.31,shoulder:35,drag:4,roll:.067,pitch:.036},
+ {name:'Moon Skiff',feel:"Loose rear, long power slides",mph:335,accel:30,brake:65,yaw:1.94,fast:2.26,response:15.8,grip:0.97,drift:0.54,rotate:1.46,shoulder:51,drag:3.6,roll:.084,pitch:.049},
+ {name:'Volt',feel:"Tight low turns, best on dirt",mph:330,accel:30.5,brake:66,yaw:2.16,fast:2.24,response:17.2,grip:1.07,drift:0.385,rotate:1.26,shoulder:74,drag:4.8,roll:.094,pitch:.053},
+ {name:'Honeybee',feel:"Planted rear, steady braking",mph:333,accel:29.5,brake:70,yaw:1.88,fast:2.22,response:15.4,grip:1.08,drift:0.35,rotate:1.24,shoulder:48,drag:3.9,roll:.085,pitch:.047},
+ {name:'Glacier',feel:"Heavy turn-in, fastest straight",mph:340,accel:29,brake:63,yaw:1.78,fast:2.11,response:15,grip:0.96,drift:0.5,rotate:1.42,shoulder:68,drag:5.4,roll:.123,pitch:.065},
+ {name:'Ribbon',feel:"Fastest launch, sharp lean",mph:320,accel:34,brake:71,yaw:2.32,fast:2.55,response:21,grip:1.13,drift:0.32,rotate:1.18,shoulder:24,drag:5,roll:-.47,pitch:.055},
+ {name:'Copper GT',feel:"Late braking, tightest fast turns",mph:323,accel:31,brake:79,yaw:2.19,fast:2.58,response:19.5,grip:1.21,drift:0.295,rotate:1.2,shoulder:22,drag:4.5,roll:.032,pitch:.022},
+ {name:'Midnight',feel:"Smooth lean, sweeping turns",mph:331,accel:30.5,brake:65,yaw:1.91,fast:2.3,response:16.4,grip:1.01,drift:0.405,rotate:1.29,shoulder:31,drag:3.3,roll:-.32,pitch:.041}
 ];
 const launchRate=(t,bowl)=>t.accel*(bowl?.62:1),brakeRate=(t,bowl)=>t.brake*(bowl?.58:1);
 // At speed, tire grip limits yaw. A hop into a drift lets the chassis
@@ -1825,14 +1825,14 @@ function steerKart(k,a,dt,drift){
  const t=handling[k.c],input=lim(a.s||0,-1,1),speed=Math.abs(k.v)/(W.bowl&&k.bot?1.5:1);
  // Keep each chassis's turn-in time. A released or reversed control must
  // never keep steering a human driver in the previous direction.
- const rate=(W.bowl||k.bot?t.response:Math.max(15,t.response))*(!input||input*k.turn<0?1.48:1);
+ const rate=t.response*(!input||input*k.turn<0?1.48:1);
  if(!k.bot){
    if(input*k.turn<0)k.turn=0;
    else if(Math.abs(input)<Math.abs(k.turn))k.turn=input
  }
  k.turn+=(input-k.turn)*(1-Math.exp(-dt*rate));
  const fast=W.bowl?0:lim((speed-45)/58,0,1);
- const yaw=t.yaw+(t.fast-t.yaw)*fast;
+ const yaw=t.yaw+(t.fast-t.yaw)*ease01(fast);
  // Drift changes grip and side slip. Yaw always follows the wheel.
  const steer=drift?k.turn*t.rotate:k.turn;
  // Let a driver turn away from a wall at a crawl, using only their own input.
@@ -11413,8 +11413,8 @@ function studioFrame(t){studioRAF=0;if(panel!=='fleet'||document.hidden)return;
  let w=Math.max(1,Math.round(c.clientWidth*density)),h=Math.max(1,Math.round(c.clientHeight*density));if(c.width!==w||c.height!==h){c.width=w;c.height=h}let ctx=c.getContext('2d');ctx.clearRect(0,0,w,h);if(!race3D.studio(c,highlight,yaw,val('driver')))sprite(ctx,val('driver'),highlight,w/2,h*.82,h*.76,yaw)}
  if(spinOn||!ready)studioRAF=requestAnimationFrame(studioFrame)}
 function redrawStudio(){lastStudio=0;if(!studioRAF&&panel==='fleet')studioRAF=requestAnimationFrame(studioFrame)}
-function pick(n){highlight=(n+cars.length)%cars.length;for(let key of ['rim','trim','stripe'])$('kit'+key).selectedIndex=garageKit(highlight)[key]||0;let i=highlight,battle=gpBattleStats,speed=(battle?37+i*.65:cruise(i))/MPH,t=handling[i],acc=launchRate(t,battle),steer=t.yaw*180/Math.PI;
- $('fleetMode').textContent=battle?'Battle ⇄':'Race ⇄';$('ghost').textContent='0'+(i+1);$('serial').textContent='CHASSIS / 0'+(i+1)+' OF 08';$('modelName').textContent=cars[i];$('modelClass').textContent=editions[i]+' · '+t.feel;$('take').textContent='Select '+cars[i]+' →';$('fleetPanel').style.setProperty('--lac',enamel[i]);$('specs').innerHTML=[['Top speed',Math.round(speed)+' mph',speed/(battle?93:340)],['Acceleration',acc.toFixed(1)+' m/s²',acc/launchRate(handling[5],battle)],['Low-speed steering',Math.round(steer)+'°/s',steer/134],['Braking',Math.round(brakeRate(t,battle))+' m/s²',t.brake/80]].map(([k,v,f])=>'<div><strong>'+v+'</strong>'+k+'<i style="--fill:'+Math.min(100,f*100)+'%"></i></div>').join('');
+function pick(n){highlight=(n+cars.length)%cars.length;for(let key of ['rim','trim','stripe'])$('kit'+key).selectedIndex=garageKit(highlight)[key]||0;let i=highlight,battle=gpBattleStats,speed=(battle?37+i*.65:cruise(i))/MPH,t=handling[i],acc=launchRate(t,battle),steer=(battle?t.yaw:t.fast)*180/Math.PI;
+ $('fleetMode').textContent=battle?'Battle ⇄':'Race ⇄';$('ghost').textContent='0'+(i+1);$('serial').textContent='CHASSIS / 0'+(i+1)+' OF 08';$('modelName').textContent=cars[i];$('modelClass').textContent=editions[i]+' · '+t.feel;$('take').textContent='Select '+cars[i]+' →';$('fleetPanel').style.setProperty('--lac',enamel[i]);$('specs').innerHTML=[[battle?'Top speed':'Cruise speed',Math.round(speed)+' mph',speed/(battle?93:340)],['Acceleration',acc.toFixed(1)+' m/s²',acc/launchRate(handling[5],battle)],[battle?'Low-speed steering':'High-speed steering',Math.round(steer)+'°/s',steer/(battle?134:149)],['Braking',Math.round(brakeRate(t,battle))+' m/s²',t.brake/80]].map(([k,v,f])=>'<div><strong>'+v+'</strong>'+k+'<i style="--fill:'+Math.min(100,f*100)+'%"></i></div>').join('');
  [...$('samples').children].forEach((el,j)=>el.setAttribute('aria-pressed',j===i));yaw=2.38;$('spin').textContent=spinOn?'Pause rotation':'Rotate vehicle';redrawStudio()}
 cars.forEach((name,i)=>{let b=document.createElement('button');b.textContent='0'+(i+1);b.setAttribute('aria-label','Preview '+name);b.style.setProperty('--chip',enamel[i]);b.onclick=()=>pick(i);$('samples').append(b)});
 $('leftCar').onclick=()=>pick(highlight-1);$('rightCar').onclick=()=>pick(highlight+1);
