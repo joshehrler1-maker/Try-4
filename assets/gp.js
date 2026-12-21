@@ -1833,7 +1833,26 @@ function bypass(k,dt,input,drift=false){
      offset(path[trackIndex(end+1)],shortcuts[k.cutIndex].side*Math.min(5,dist(pts[last],path[end])*.45)):pts[next];
    input={...input,g:1,s:lim(2.8*wrap(angle(k,target)-k.h),-1,1)};
  }
- const cap=k.bot?cruise(k.c)*[.69,.85,1][W.difficulty]:cruise(k.c);
+ let cap=cruise(k.c);
+ if(k.bot){
+   cap*=[.69,.85,1][W.difficulty];
+   // Allow braking distance for tight shortcut curves and the first turn after merging.
+   const at=pts[j].floorMetres,remaining=pts[last].floorMetres-at;
+   const brake=brakeRate(handling[k.c],false)*.84;
+   for(let i=j;i<last;i++){
+     const a=pts[i],b=pts[i+1],ahead=a.floorMetres-at;
+     if(ahead>300)break;
+     const curve=Math.abs(wrap(b.h-a.h))/Math.max(.1,b.floorMetres-a.floorMetres);
+     if(curve>.012)cap=Math.min(cap,Math.sqrt(84**2+2*brake*Math.max(0,ahead-16)));
+   }
+   if(remaining<320)for(const turn of courseTurns){
+     const gap=turn.entry-path[end].floorMetres;
+     if(gap<0||gap+remaining>320)continue;
+     const speed=turn.speed*(.83+.045*W.difficulty)*Math.min(1,Math.sqrt(handling[k.c].grip));
+     cap=Math.min(cap,Math.sqrt(speed*speed+2*brake*Math.max(0,remaining+gap-32)));
+   }
+   if(k.v>cap+2)input.b=true;
+ }
  driveSpeed(k,input,dt,cap,false);
  steerKart(k,input,dt,drift);
  k.x+=sin(k.h+k.slide)*k.v*dt;k.z+=cos(k.h+k.slide)*k.v*dt;
@@ -1925,7 +1944,7 @@ function recoverFall(k,dt){
  k.dropPitch+=wrap(-.62-k.dropPitch)*(1-Math.exp(-dt*2));
  if(k.fall>=1.8||k.dropY< -5){
    const p=path[trackIndex(k.retry)];
-   Object.assign(k,{q:k.retry,x:p.x,z:p.z,h:p.h,v:36,turn:0,slide:0,charge:0,railT:null,fall:0,assist:0,boost:0,stun:0,immune:1.3,stall:0});
+   Object.assign(k,{q:k.retry,x:p.x,z:p.z,h:p.h,v:36,turn:0,slide:0,charge:0,driftSide:0,counterStep:0,hop:0,wallSide:0,railT:null,fall:0,assist:0,boost:0,stun:0,immune:1.3,stall:0});
  }
 }
 function chassisBearing(k){
@@ -3621,7 +3640,8 @@ function raceShotHeight(s,dt){
 }
 function moveRaceShots(dt){
  for(const s of W.shots){
-   s.life-=dt;
+ const x=s.x,z=s.z,y=s.y;
+ s.life-=dt;
    if(s.i===3){
      let closest=Infinity,target;
      for(const k of W.k)if(k.slot!==s.owner&&k.end==null&&!k.fall&&Math.abs(poseRoad(k).y-s.y)<4){
@@ -3632,9 +3652,19 @@ function moveRaceShots(dt){
    if(s.i!==4){
      const travel=(MAX+42)*dt;s.x+=sin(s.h)*travel;s.z+=cos(s.h)*travel;raceShotHeight(s,dt);
    }
-   for(const k of W.k)if(s.life>0&&k.slot!==s.owner&&k.end==null&&!k.fall&&dist(k,s)<3.2&&Math.abs(poseRoad(k).y-s.y)<(s.i===4?1.2:3)){
-     hit(k,s.owner,s.i,s.cast);s.life=0;break
-   }
+ // Check the full flight segment, including height, before choosing a victim.
+ const dx=s.x-x,dz=s.z-z,length2=dx*dx+dz*dz;
+ let first=Infinity,victim;
+ for(const k of W.k){
+   if(k.slot===s.owner||k.end!=null||k.fall)continue;
+   const rx=k.x-x,rz=k.z-z;
+   const t=length2?lim((rx*dx+rz*dz)/length2,0,1):0;
+   if((rx-dx*t)**2+(rz-dz*t)**2>=3.2**2||t>=first)continue;
+   if(Math.abs(poseRoad(k).y-(y+(s.y-y)*t))>=(s.i===4?1.2:3))continue;
+   first=t;victim=k;
+ }
+ if(victim&&s.life>0){hit(victim,s.owner,s.i,s.cast);s.life=0}
+
  }
 }
 function fire(k){
@@ -3866,7 +3896,7 @@ function step(dt,inputs){
  }
  if(W.bowl)for(const k of W.k)if(k.ram&&!k.down)for(const b of W.k)if(b!==k&&dist(k,b)<3.6&&Math.abs(b.battleY-k.battleY)<2&&!blocked(k,b))impact(b,{owner:k.slot,i:8,h:k.h,power:1.55,mode:1,effect:1});
   const prePush=W.bowl?W.k.map(k=>({x:k.x,z:k.z})):null;
- for(let k of W.k)for(let j=k.slot+1;j<W.k.length;j++){let b=W.k[j],d=dist(k,b);if(!k.down&&!b.down&&k.end==null&&b.end==null&&!k.fall&&!b.fall&&d>0&&d<2.8&&Math.abs(poseRoad(k).y-poseRoad(b).y)<2.5){let v=(2.8-d)*.5/d,x=(k.x-b.x)*v,z=(k.z-b.z)*v;k.x+=x;k.z+=z;b.x-=x;b.z-=z}}
+ for(let k of W.k)for(let j=k.slot+1;j<W.k.length;j++){let b=W.k[j],d=dist(k,b);if(!k.down&&!b.down&&k.end==null&&b.end==null&&!k.fall&&!b.fall&&d<2.8&&Math.abs(poseRoad(k).y-poseRoad(b).y)<2.5){const v=(2.8-d)*.5,x=(d?(k.x-b.x)/d:cos(k.h))*v,z=(d?(k.z-b.z)/d:-sin(k.h))*v;k.x+=x;k.z+=z;b.x-=x;b.z-=z}}
  // Resolve kart-to-kart pushes and segment changes before the next snapshot.
  if(W.bowl)for(let k of W.k)GPBattleDecks.resolve(k,prePush[k.slot]);else for(let k of W.k)roadEdge(k,trackIndex(k.q));
  if(W.bowl)moveArms(dt);else moveRaceShots(dt);
