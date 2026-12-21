@@ -1781,15 +1781,24 @@ function raceBotTurn(k,i,a,top){
 }
 function steerKart(k,a,dt,drift){
  const t=handling[k.c],input=lim(a.s||0,-1,1),speed=Math.abs(k.v)/(W.bowl&&k.bot?1.5:1);
+ // Keep each chassis's turn-in time. A released or reversed control must
+ // never keep steering a human driver in the previous direction.
  const rate=t.response*(!input||input*k.turn<0?1.48:1);
+ if(!k.bot){
+   if(input*k.turn<0)k.turn=0;
+   else if(Math.abs(input)<Math.abs(k.turn))k.turn=input
+ }
  k.turn+=(input-k.turn)*(1-Math.exp(-dt*rate));
  const fast=W.bowl?0:lim((speed-45)/58,0,1);
  const yaw=t.yaw+(t.fast-t.yaw)*fast;
- const steer=drift?k.driftSide*(.72+.48*k.turn*k.driftSide)*t.rotate:k.turn;
- const turningSpeed=W.bowl&&k.bot&&k.battleY<1&&!k.air?3:9;
+ // Drift changes grip and side slip. Yaw always follows the wheel.
+ const steer=drift?k.turn*t.rotate:k.turn;
+ // Let a driver turn away from a wall at a crawl, using only their own input.
+ const tightTurn=k.bot?W.bowl&&k.battleY<1:(W.bowl?k.battleBlocked:k.wallSide);
+ const turningSpeed=tightTurn&&!k.air?3:9;
  k.h+=(k.air?.63:1)*steer*yaw*cornerGrip(k,drift)*lim(k.v/(turningSpeed*(W.bowl&&k.bot?1.5:1)),-1,1)*dt;
  const load=lim(speed/(W.bowl?40:MAX),0,1)*Math.abs(k.turn);
- const slip=drift?-t.drift*k.driftSide:-.06*k.turn*(1+load*.36)/t.grip;
+ const slip=drift?-t.drift*k.driftSide*Math.abs(k.turn):-.06*k.turn*(1+load*.36)/t.grip;
  const recovery=drift?4.6*t.grip:9*t.grip;
  k.slide+=(slip-k.slide)*(1-Math.exp(-dt*recovery));
  const lean=k.air?0:k.turn*lim(speed/(W.bowl?28:62),0,1);
@@ -1841,8 +1850,7 @@ function bypass(k,dt,input,drift=false){
  if(over>0){
    if(sharedExit(k,shortcuts[k.cutIndex],j,a.y+(following.y-a.y)*u))return true;
    k.x-=side*cos(dir)*over;k.z+=side*sin(dir)*over;
-   const outward=side*sin(k.h+k.slide-dir)*Math.sign(k.v);
-   if(outward>0){if(outward*Math.abs(k.v)>1)wallStrike(k,side,dir);k.h=dir+(cos(k.h+k.slide-dir)<0?Math.PI:0)-k.slide;k.v*=1-.24*outward*outward}
+   contactEdge(k,side,dir,true)
  }
  if(along<-.15&&j===0){k.q=k.cutBase-1;k.cutT=null;return true}
  k.q=k.cutBase+Math.floor((end-start)*t/last);k.cutT=j===last-1&&remaining<=0?null:t;k.stall=0;return true;
@@ -1941,35 +1949,11 @@ function tweenPosture(sample,b,a,u){
  }
  return sample
 }
-// Sample the rendered route by distance so a turn doesn't move the
-// camera target by an entire segment at every checkpoint.
+// Sample the route for the rendered suspension and pitch.
 function viewRouteSample(k){
  const fork=k.cutT==null?null:shortcuts[k.cutIndex],line=fork?fork.pts:path;
  const i=fork?lim(Math.floor(k.cutT),0,line.length-2):trackIndex(k.q);
  return {line,i,t:fork?lim(k.cutT-i,0,1):segment(k).t}
-}
-function roadLead(k){
- if(W.bowl||k.air||k.fall||k.railT!=null||k.v<=28||k.q<0)return 0;
- const {line,i,t}=viewRouteSample(k),p=line[i],b=line[i+1];
- const blocked=x=>!x||stunt(x)||x.lip||x.junction;
- if(blocked(p)||blocked(b))return 0;
- const h=p.h+wrap(b.h-p.h)*t;
- const at=p.floorMetres+(b.floorMetres-p.floorMetres)*t,target=at+lim(k.v*.45,16,61);
- // Fade the lead back in over real metres after an exit or a split.
- let start=line[0].floorMetres;
- for(let j=i-1;j>=0&&at-line[j+1].floorMetres<28;j--){
-   if(blocked(line[j])){start=line[j+1].floorMetres;break}
- }
- let goal=h;
- for(let j=i;j<line.length-1;j++){
-   const a=line[j],q=line[j+1];
-   if(blocked(q))break;
-   const u=lim((target-a.floorMetres)/Math.max(.001,q.floorMetres-a.floorMetres),0,1);
-   goal=a.h+wrap(q.h-a.h)*u;
-   if(u<1)break
- }
- const align=ease01(1-Math.abs(wrap(k.h-h))/.86);
- return ease01((at-start)/28)*align*ease01((k.v-28)/62)*lim(.29*wrap(goal-h),-.095,.095)
 }
 // Round the rendered pitch at crests. The physical contact height,
 // launch impulse and magnetic track frame still come from poseRoad.
@@ -2072,8 +2056,8 @@ function stuntDrive(k,dt,carry=0){
  }
  // Integrate the ordinary driving velocity in longitudinal and lateral surface coordinates.
  const bearing=a.h+wrap(b.h-a.h)*t,relative=wrap(k.h+k.slide-bearing);
- // Transport the chassis in the rotating track frame, without changing
- // player yaw relative to the road or applying any lane correction.
+ // The magnetic pad supplies surface contact. Drivers have to follow
+ // the curve themselves. Only bots track changes in its bearing.
  k.lane+=sin(relative)*k.v*dt;
  let travel=carry+cos(relative)*k.v*dt;
  while(Math.abs(travel)>1e-8){
@@ -2085,7 +2069,7 @@ function stuntDrive(k,dt,carry=0){
    k.q+=forward?1:-1;
    a=path[trackIndex(k.q)];b=path[trackIndex(k.q+1)];
    if(!stunt(a)){
-     k.h+=wrap(exitPoint.h-bearing);
+     if(k.bot)k.h+=wrap(exitPoint.h-bearing);
      const p=offset(exitPoint,k.lane);
      k.x=p.x+sin(exitPoint.h)*travel;k.z=p.z+cos(exitPoint.h)*travel;
      k.railT=null;k.assist=0;k.stall=0;return;
@@ -2093,7 +2077,7 @@ function stuntDrive(k,dt,carry=0){
    k.railT=forward?0:1;
  }
  t=k.railT;const h=a.h+wrap(b.h-a.h)*t,roll=(a.bank||0)+wrap((b.bank||0)-(a.bank||0))*t;
- k.h+=wrap(h-bearing);
+ if(k.bot)k.h+=wrap(h-bearing);
  k.x=a.x+(b.x-a.x)*t+cos(h)*k.lane*cos(roll);
  k.z=a.z+(b.z-a.z)*t-sin(h)*k.lane*cos(roll);k.stall=0;
  if(Math.abs(k.lane)>13.4*(a.width+(b.width-a.width)*t)||(!k.assist&&cos(poseRoad(k).pitch)*cos(roll)<0)){
@@ -3726,8 +3710,28 @@ function wallStrike(k,side,dir){
  hits.push(W.time);k.wallHits=hits;
  if(hits.length<3)return;
  k.wallHits=[];k.spinSide=side;k.spinUntil=W.time+wallSpinDuration;
- k.h=dir;k.v=lim(Math.abs(k.v)*.52,10,46);k.slide=k.turn=k.charge=k.driftSide=k.hop=k.boost=0;
+ if(k.bot)k.h=dir;
+ k.v=(!k.bot&&k.v<0?-1:1)*lim(Math.abs(k.v)*.52,10,46);
+ k.slide=k.turn=k.charge=k.driftSide=k.hop=k.boost=0;
  emitFX('bump',13,k);
+}
+// The edge has already displaced the chassis out of the barrier. A
+// scrape costs speed, but only the CPU can align its wheels to the rail.
+function contactEdge(k,side,dir,branch=false){
+ const err=wrap(k.h+(k.slide||0)-dir),out=side*sin(err)*Math.sign(k.v);
+ if(out<=0)return;
+ if(k.bot){
+   const reverse=branch?cos(err)<0:Math.abs(err)>Math.PI*.56;
+   k.h=dir+(reverse?Math.PI:0)-(k.slide||0)
+ }
+ if(branch&&out*Math.abs(k.v)>1)wallStrike(k,side,dir);
+ k.v*=1-.24*out*out;
+ if(branch)return;
+ const impact=out*Math.abs(k.v);
+ if(impact>1)wallStrike(k,side,dir);
+ if(impact>9&&W.time>=(k.edgeCue||0)){
+   emitFX('bump',13,k);k.edgeCue=W.time+.45
+ }
 }
 function roadEdge(k,i){
  if(W.bowl||k.air||k.fall||k.cutT!=null||k.end!=null)return;
@@ -3741,14 +3745,7 @@ function roadEdge(k,i){
  if(over<-.75)k.wallSide=0;
  if(over<=1e-7)return;
  k.x-=side*nx*over;k.z-=side*nz*over;
- // Deflect outward travel along the edge. Leave inward steering untouched.
- let dir=edgeHeading,err=wrap(k.h+(k.slide||0)-dir),out=side*sin(err)*Math.sign(k.v);
- if(out>0){
-  let tangent=Math.abs(err)>Math.PI*.56?dir+Math.PI:dir;
-  k.h=tangent-(k.slide||0);k.v*=1-.24*out*out;
-  if(out*Math.abs(k.v)>1)wallStrike(k,side,dir);
-  if(out*Math.abs(k.v)>9&&W.time>=(k.edgeCue||0)){emitFX('bump',13,k);k.edgeCue=W.time+.45}
- }
+ contactEdge(k,side,edgeHeading)
 }
 const hopDuration=.28;
 function driftInput(k,a,dt,blocked){
@@ -3807,6 +3804,7 @@ function step(dt,inputs){
  if(!k.boost)k.jet=0;if(W.bowl)armStep(k,a);else if(a.u){fire(k);if(!k.bot)a.u=false}
  if(k.fall){recoverFall(k,dt);continue}
  const onStunt=stunt(p);
+ // The assist flag on the network marks magnetic grip for loops, effects and sound.
  if(!onStunt){
    if(!p.magnet||k.air)k.assist=0;
    else if(!k.assist){
@@ -3845,13 +3843,13 @@ function step(dt,inputs){
  const dx=next.x-p.x,dz=next.z-p.z,len=Math.hypot(dx,dz)||1;
  const along=((k.x-p.x)*dx+(k.z-p.z)*dz)/len;
  const advance=((k.x-previousX)*dx+(k.z-previousZ)*dz)/len;
- if(!throttle||k.stallSegment!==k.q||Math.abs(along-k.stallAlong)>=.15){
+ if(!k.bot||!throttle||k.stallSegment!==k.q||Math.abs(along-k.stallAlong)>=.15){
    k.stall=0;k.stallSegment=k.q;k.stallAlong=along;
  }else k.stall+=dt;
  if(advance<0&&along<-.15&&dist(k,p)<Math.max(24,18*(p.width||1))){
    k.q--;k.stall=0;
  }else if(advance>0&&along>=len&&dist(k,next)<Math.max(24,18*(next.width||1))){k.q++;k.stall=0;if(stunt(next)&&!k.air)stuntDrive(k,0,Math.max(0,along-len));if(next.lip){emitFX("launch",11,k);k.air=next.type==='glider'?2:1;k.airY=next.y;k.vy=k.air===2?19:12;if(k.air===2)k.boost=1.1}}
- else if(dist(k,p)>Math.max(50,dist(p,next)+24)||k.stall>7){Object.assign(k,{x:p.x,z:p.z,h:angle(p,next),v:4,stall:0,air:0,airY:0})}
+ else if(dist(k,p)>Math.max(50,dist(p,next)+24)||(k.bot&&k.stall>7)){Object.assign(k,{x:p.x,z:p.z,h:angle(p,next),v:4,stall:0,air:0,airY:0})}
  markLap(k);if(k.q>=(W.trial?1:3)*N){k.end=W.time;W.finish??=W.time;if(!k.bot)W.playerFinish??=W.time}}
  if(!W.bowl&&!k.air)for(let i of [q,(q+1)%N]){let kind=feature(i);if(kind&&(kind==='gate'?hitsCourseHazard(k,i):dist(k,featurePos(i))<3)){if(kind==='pad')k.boost=Math.max(k.boost,.85);else if(!k.immune&&!k.shield){emitFX("bump",13,k);k.v*=.57;k.immune=1;k.stun=.28}}}
  if(!k.air&&(W.bowl||k.item<0)&&!W.trial){
@@ -8734,8 +8732,7 @@ function render(k,w,h){if(dead)return false;try{
  const ratio=renderDpr*(photo?1:scale),X=Math.max(1,Math.round(w*ratio)),Y=Math.max(1,Math.round(h*ratio));
  if(canvas.width!==X||canvas.height!==Y){canvas.width=X;canvas.height=Y}gl.viewport(0,0,X,Y);gl.clearColor(0,0,0,0);gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT);
  let follow=1-Math.exp(-dt*10),baseH=chassisBearing(k);
- let viewH=k.railT==null||k.fall?k.h+k.slide*.47:baseH+wrap(k.h+k.slide*.47-baseH)*cos(bankOf(k))*cos(poseRoad(k).pitch);
- if(!calm()&&!replay&&!photo)viewH+=roadLead(k);
+ const viewH=k.railT==null||k.fall?k.h+k.slide*.47:baseH+wrap(k.h+k.slide*.47-baseH)*cos(bankOf(k))*cos(poseRoad(k).pitch);
  const tourBend=photo&&photo.tour>=0?courseTurns[photo.tour]:null;
  if(!tourBend)heading+=wrap(viewH-heading)*follow;
 const speed=lim(k.v/MAX,0,1),subdued=calm()||!!photo,intro=subdued?0:lim((-W.time-START_COUNT)/GRID_INTRO,0,1),travel=intro*intro*(3-2*intro),cut=replay&&!subdued?lim((W.time-film[0].time)/Math.max(.01,film.at(-1).time-film[0].time),0,1):0,
