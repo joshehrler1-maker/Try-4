@@ -241,11 +241,35 @@ for(let id=0;id<12;id++){
  begin(id,false,0);W.trial=true;pose(W.k[0],loopStage.first+6,0);guardLoop();assert(!W.volley)
 }
 
+// Cross the entire raised floor in both directions, including the bevels.
+{
+ const d=GPBattleDecks,top=d.surface(0,0).y;
+ assert(top>0&&d.surface(d.half,0).y===top);
+ for(let n=0;n<8;n++){
+   const h=n*Math.PI/4,u=Math.sin(h),v=Math.cos(h);
+   const k={x:-77*u,z:-77*v,battleY:d.surface(-77*u,-77*v,4).y,v:60,h,air:0};
+   for(let i=-76;i<=77;i++){
+     const prev={...k};k.x=u*i;k.z=v*i;d.update(k,1/60,prev);
+     assert(!k.air&&!k.battleBlocked&&Math.abs(k.battleY-prev.battleY)<.17,'ramp step');
+     assert(Math.abs(k.battleY-d.surface(k.x,k.z,4).y)<1e-6);
+     if(i===0)assert.equal(k.battleY,top);
+   }
+   const hit=d.raycast({x:80*u,z:80*v,y:1},{x:0,z:0,y:1});
+   assert(hit&&Math.abs(d.surface(hit.x,hit.z,4).y-1)<1e-5);
+ }
+ for(const p of d.boxes.filter(p=>p.y<=top))assert.equal(d.surface(p.x,p.z,p.y+.01).y,p.y);
+ let panels=0;
+ d.mesh({quad(){},block(){},dance(points){
+   panels++;
+   for(const [x,y,z] of points)assert.equal(d.surface(x,z,y+.01).y,y);
+ }});
+ assert.equal(panels,11);
+}
 // Exercise real launch data for each mode, including offset hardpoints.
 for(const bowl of [false,true])for(const h of [0,Math.PI/4,Math.PI/2,Math.PI,-Math.PI/3]){
  begin(0,bowl,1);W.time=1;W.k.length=1;
  const k=W.k[0];Object.assign(k,{bot:false,h});
- if(bowl){k.x=k.z=0;collectArm(k,2);armStep(k,{u:true})}
+ if(bowl){k.x=k.z=0;k.battleY=GPBattleDecks.surface(0,0).y;collectArm(k,2);armStep(k,{u:true})}
  else{k.item=2;fire(k)}
  const s=W.shots[0],origin={...s};
  step(1/60,[{}]);
@@ -265,8 +289,8 @@ for(const upper of [true,false]){
 for(let c=0;c<8;c++)for(const id of armTypes)for(const shield of [0,5]){
  begin(0,true,1);W.time=1;W.k.length=2;
  const [a,b]=W.k;
- Object.assign(a,{x:0,z:0,h:0,c,bot:false});
- Object.assign(b,{x:0,z:15,h:0,bot:false,shield});
+ Object.assign(a,{x:0,z:0,h:0,c,battleY:GPBattleDecks.surface(0,0).y,bot:false});
+ Object.assign(b,{x:0,z:15,h:0,battleY:GPBattleDecks.surface(0,0).y,bot:false,shield});
  assert(collectArm(a,id));
  for(let n=0;n<(id===2?3:1);n++){
    armStep(a,{sight:2,u:true});
