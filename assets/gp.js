@@ -133,7 +133,7 @@ const api={version:2,colors,model,battleModel,trail,icon};root.GPItemArt=api;
 })(typeof window==='object'?window:globalThis);
 
 }
-if(typeof GPBattleDecks==='undefined'||GPBattleDecks.version!==13){
+if(typeof GPBattleDecks==='undefined'||GPBattleDecks.version!==14){
 (function(root){
 'use strict';
 const scale=2.25,clamp=(v,a,b)=>Math.max(a,Math.min(b,v)),half=24,step=14,bound=92;
@@ -154,8 +154,16 @@ for(const t of towers)patches.push({t,level:2,x0:-6,x1:6,z0:16,z1:32,y:28});
 // over its outer edge while changing direction onto the deck.
 for(const t of towers){patches.push({t,level:1,x0:24,x1:40,z0:-24,z1:34,y:14});patches.push({t,level:2,x0:-40,x1:-24,z0:0,z1:32,y:28});}
 function patchHeight(p,x){return p.y+(p.ramp?(p.level===1?(x+24)/48:(24-x)/48)*step:0)}
+// Clip the corners so the toes meet, but never cross, the tower access lanes.
+const danceTop=2.4,danceSlope=danceTop/10,danceEdge=half+10,cut=14;
+const dancePlanes=[[0,0,0],[1,0,0],[-1,0,0],[0,1,0],[0,-1,0],[1,1,cut],[-1,1,cut],[-1,-1,cut],[1,-1,cut]];
+function danceHeight(x,z){
+ x=Math.abs(x);z=Math.abs(z);
+ return clamp(danceEdge-Math.max(x,z,x+z-cut),0,10)*danceSlope;
+}
 function surface(x,z,ceiling=Infinity){
- let hit={y:0,tower:-1,level:0,ramp:false};
+ const base=danceHeight(x,z);
+ let hit={y:base,tower:-1,level:0,ramp:base>0&&base<danceTop,dance:base>0};
  for(const p of patches){const u=x-p.t.x,v=z-p.t.z;if(p.z1<=p.z0||u<p.x0||u>p.x1||v<p.z0||v>p.z1)continue;
  const y=patchHeight(p,u);if(y<=ceiling+1e-6&&y>=hit.y)hit={y,tower:p.t.id,level:p.level,ramp:!!p.ramp};}
  return hit;
@@ -164,6 +172,15 @@ function raycast(a,b){
  const dx=b.x-a.x,dy=b.y-a.y,dz=b.z-a.z;
  let hit=null;
  if(dy<0&&a.y>=0&&b.y<=0){const t=-a.y/dy;if(t>.001&&t<=1)hit={x:a.x+dx*t,y:0,z:a.z+dz*t,t};}
+ if(Math.min(a.y,b.y)<=danceTop&&Math.max(a.y,b.y)>0)for(const [nx,nz,offset] of dancePlanes){
+   const den=dy+danceSlope*(nx*dx+nz*dz);
+   if(Math.abs(den)<1e-8)continue;
+   const start=nx||nz?(danceEdge+offset-nx*a.x-nz*a.z)*danceSlope:danceTop;
+   const t=(start-a.y)/den;
+   if(t<=.001||t>1||hit&&t>=hit.t)continue;
+   const x=a.x+dx*t,z=a.z+dz*t,y=a.y+dy*t;
+   if(y>0&&Math.abs(y-danceHeight(x,z))<1e-6)hit={x,y,z,t};
+ }
  for(const p of patches){if(p.z1<=p.z0)continue;
    const slope=p.ramp?(p.level===1?1:-1)*step/48:0,at=patchHeight(p,a.x-p.t.x),den=dy-slope*dx;if(Math.abs(den)<1e-8)continue;
    const t=(at-a.y)/den;if(t<=.001||t>1||hit&&t>=hit.t)continue;
@@ -179,7 +196,7 @@ const pads=towers.flatMap(t=>[
 // Repeat one supply plan per quadrant. Deck positions follow the identical
 // ramp orientation on each tower. Ground stations rotate around the center.
 const boxes=[];
-function depot(p,supply){boxes.push({...p,supply})}
+function depot(p,supply){boxes.push({...p,y:p.y||danceHeight(p.x,p.z),supply})}
 for(const t of towers){
  const add=(u,v,y,id)=>depot(point(t,u,v,y),id);
  for(const [u,v,id] of [[-15,-5,3],[0,1,14],[15,-5,5],[-11,17,9],[12,17,4],[32,-16,8],[32,4,13],[32,23,6]])add(u,v,step,id);
@@ -192,7 +209,30 @@ for(const t of towers){
    const [X,Z]=[[x,z],[-z,x],[-x,-z],[z,-x]][t.id];depot({x:X,z:Z,y:0},id)
  }
 }
-
+function danceFaces(canvas=false,time=0){
+ const out=[],pt=(x,z)=>({x,z,y:danceHeight(x,z)});
+ const rim=r=>[[r,-cut],[cut,-r],[-cut,-r],[-r,-cut],[-r,cut],[-cut,r],[cut,r],[r,cut]].map(([x,z])=>pt(x,z));
+ const a=rim(half),b=rim(danceEdge);
+ for(let i=0;i<8;i++){
+   const j=(i+1)%8;
+   out.push({points:[a[i],b[i],b[j],a[j]],color:i%2?'#394ca8':'#623ca6'});
+ }
+ if(!canvas){
+   for(let i=1;i<7;i+=2)out.push({points:[a[0],a[i],a[i+1],a[i+2]],color:'#502dbb'});
+ }else{
+   // Coarser tiles for the Canvas renderer. Clip boundary tiles to the bevels.
+   for(let x=-24;x<24;x+=4)for(let z=-24;z<24;z+=4){
+     const points=[],corners=[[x,z],[x,z+4],[x+4,z+4],[x+4,z]];
+     for(let i=0;i<4;i++){
+       const [u,v]=corners[i],[s,t]=corners[(i+1)%4],d=38-Math.abs(u)-Math.abs(v),e=38-Math.abs(s)-Math.abs(t);
+       if(d>=0)points.push(pt(u,v));
+       if(d*e<0)points.push(pt(u+(s-u)*d/(d-e),v+(t-v)*d/(d-e)));
+     }
+     if(points.length>=3)out.push({points,color:'hsl('+(time*24+Math.hypot(x+2,z+2)*12+x*7+z*4)+' 98% 56%)'});
+   }
+ }
+ return out;
+}
 
 
 
@@ -293,7 +333,7 @@ function routeGoal(k,foe,time=0){
  if(!Number.isInteger(k.deckTower))k.deckTower=k.slot%4;
  const t=towers[k.deckTower],route=k.deckRoute||0;
  // Reacquire the ramp entrance after a ground-level miss. Leave room to turn onto it.
- if(k.battleY<1&&!current.ramp&&(route>1||route===1&&k.x>t.x-21))k.deckRoute=0;
+ if((current.dance||k.battleY<1&&!current.ramp)&&(route>1||route===1&&k.x>t.x-21))k.deckRoute=0;
  if(k.battleY>27.4&&route<5)k.deckRoute=5;
  if(k.battleY>13&&k.battleY<15&&!current.ramp&&route>4)k.deckRoute=2;
  const r=k.deckRoute||0,waypoints=[[-30,-20],[22,-20],[33,5],[33,23],[-22,24],[0,0]];
@@ -306,6 +346,7 @@ function routeGoal(k,foe,time=0){
 function goal(k,foe,time=0){return navigate(k,routeGoal(k,foe,time));}
 function shotBlocked(s){
  const y=s.y||0;
+ if(y<danceHeight(s.x,s.z))return true;
  if(Math.max(Math.abs(s.x),Math.abs(s.z))>bound)return true;
  if(railHit(s.x,s.z,y,.15/scale))return true;
  if(y<27&&columns.some(p=>Math.abs(s.x-p.x)<(.85+.1/scale)&&Math.abs(s.z-p.z)<(.85+.1/scale)))return true;
@@ -462,15 +503,25 @@ function architecture(){
 }
 const world=p=>({...p,x:p.x*scale,z:p.z*scale}),local=p=>({...p,x:p.x/scale,z:p.z/scale});
 let wideFaces;const simpleFaces=[];
-const api={version:13,starts:starts.map(world),scale,towers:towers.map(world),patches:patches.map(p=>({...p,t:world(p.t),x0:p.x0*scale,x1:p.x1*scale,z0:p.z0*scale,z1:p.z1*scale})),pads:pads.map(world),boxes:boxes.map(world),rails:rails.map(r=>({...world(r),w:r.w*scale,l:r.l*scale})),
+const api={version:14,starts:starts.map(world),scale,towers:towers.map(world),patches:patches.map(p=>({...p,t:world(p.t),x0:p.x0*scale,x1:p.x1*scale,z0:p.z0*scale,z1:p.z1*scale})),pads:pads.map(world),boxes:boxes.map(world),rails:rails.map(r=>({...world(r),w:r.w*scale,l:r.l*scale})),
  surface:(x,z,ceiling)=>surface(x/scale,z/scale,ceiling),
  raycast:(a,b)=>{const hit=raycast(local(a),local(b));return hit?world(hit):null;},
  update:(k,dt,previous)=>{const p={...local(k),v:k.v/scale};update(p,dt,local(previous));Object.assign(k,p,{x:p.x*scale,z:p.z*scale,v:p.v*scale});return k;},
  resolve:(k,previous)=>{const p={...local(k),v:k.v/scale};resolve(p,local(previous));Object.assign(k,p,{x:p.x*scale,z:p.z*scale,v:p.v*scale});return k;},
  pitch:k=>{const p=local(k);return k.air===3?pitch(p):Math.atan(Math.tan(pitch(p))/scale);},
+ roll:k=>{
+   if(k.air||k.battleY>danceTop+.01)return 0;
+   const x=k.x/scale,z=k.z/scale,u=Math.cos(k.h)/scale,v=-Math.sin(k.h)/scale;
+   return Math.atan2(danceHeight(x+u,z+v)-danceHeight(x-u,z-v),2);
+ },
+ danceTiles:time=>danceFaces(true,time).map(f=>({...f,points:f.points.map(world)})),
  goal:(k,foe,time)=>{const p=local(k),g=goal(p,foe?local(foe):null,time);k.deckTower=p.deckTower;k.deckRoute=p.deckRoute;k.navGoal=p.navGoal;return world(g);},
  shotBlocked:s=>shotBlocked(local(s)),
- mesh:draw=>{const finish=[...finishFaces(),...courtyardFinish(),...architecture()];for(const f of finish){const p=f.points.map(p=>[p.x*scale,p.y,p.z*scale]),u=p[1].map((v,i)=>v-p[0][i]),v=p[2].map((v,i)=>v-p[0][i]),n=[u[1]*v[2]-u[2]*v[1],u[2]*v[0]-u[0]*v[2],u[0]*v[1]-u[1]*v[0]],len=Math.hypot(...n)||1;draw.quad(...p,f.color,n.map(x=>x/len));}return mesh({quad:(...args)=>draw.quad(...args.slice(0,4).map(p=>[p[0]*scale,p[1],p[2]*scale]),...args.slice(4)),block:(x,y,z,w,h,l,...args)=>draw.block(x*scale,y,z*scale,w*scale,h,l*scale,...args),tile:draw.tile?(points,i)=>draw.tile(points.map(world),i):undefined});},
+ mesh:draw=>{for(const f of danceFaces()){
+   const points=f.points.map(p=>[p.x*scale,p.y,p.z*scale]);
+   if(draw.dance)draw.dance(points);else draw.quad(...points,f.color,[0,1,0]);
+ }
+ const finish=[...finishFaces(),...courtyardFinish(),...architecture()];for(const f of finish){const p=f.points.map(p=>[p.x*scale,p.y,p.z*scale]),u=p[1].map((v,i)=>v-p[0][i]),v=p[2].map((v,i)=>v-p[0][i]),n=[u[1]*v[2]-u[2]*v[1],u[2]*v[0]-u[0]*v[2],u[0]*v[1]-u[1]*v[0]],len=Math.hypot(...n)||1;draw.quad(...p,f.color,n.map(x=>x/len));}return mesh({quad:(...args)=>draw.quad(...args.slice(0,4).map(p=>[p[0]*scale,p[1],p[2]*scale]),...args.slice(4)),block:(x,y,z,w,h,l,...args)=>draw.block(x*scale,y,z*scale,w*scale,h,l*scale,...args),tile:draw.tile?(points,i)=>draw.tile(points.map(world),i):undefined});},
  presentation:(time,quiet)=>presentation(time,quiet).map(f=>({...f,points:f.points.map(world)})),
  faces:(detail=2)=>{if(!wideFaces)wideFaces=[...faces(),...finishFaces(),...courtyardFinish(),...architecture()].map(f=>({...f,points:f.points.map(world)}));if(detail>1)return wideFaces;return simpleFaces[detail]||(simpleFaces[detail]=wideFaces.filter(f=>!f.part||['launch-housing','grip','ramp-arrow','beam'].includes(f.part)));},below,bound:bound*scale,half:half*scale,step,name:'Pawtopia Skydeck Arena'};
 if(typeof module==='object'&&module.exports)module.exports=api;else root.GPBattleDecks=api;
@@ -1932,7 +1983,7 @@ function bypass(k,dt,input,drift=false){
  if(j>=32&&j<=40&&k.v>0)k.routeStamp=k.cutBase;
  k.q=k.cutBase+Math.floor((end-start)*t/last);k.cutT=j===last-1&&remaining<=0?null:t;k.stall=0;return true;
 }
-function bankOf(k){if(k.cutT!=null||k.air||k.fall)return 0;let {a,b,t}=segment(k);return (a.bank||0)+wrap((b.bank||0)-(a.bank||0))*t}
+function bankOf(k){if(W.bowl)return GPBattleDecks.roll(k);if(k.cutT!=null||k.air||k.fall)return 0;let {a,b,t}=segment(k);return (a.bank||0)+wrap((b.bank||0)-(a.bank||0))*t}
 const labels={screw:'Corkscrew',tunnel:'Gallery tunnel',loop:'Sky loop',jump:'Hop ramp',bridge:'Sky bridge',hairpin:'Carousel · brake',glider:'Wing launch'};
 // Display the next decision in metres, accounting for uneven checkpoint spacing.
 function raceGuide(k,district){
@@ -4571,7 +4622,7 @@ void main(){
    point.xy=upperJoint.xy+vec2(d.x*cos(r)-d.y*sin(r),d.y*cos(r)+d.x*sin(r));
    normal=vec3(0.,0.,norm.z);
  }
- if(col.b< -8.8){
+ if(col.b< -8.8&&col.b> -19.5){
    float a=titan.x,phase=norm.z*2.31;
    if(col.b< -10.5){
      float q=.06*sin(a*1.9+phase);
@@ -4776,6 +4827,7 @@ void main(){
    if(col.b== -18.)shade+=popGlow;
  }
  if(col.b== -19.){shade=norm;tex=col;}
+ if(col.b== -20.){shade=vec3(stadiumPulse.x*stadiumPulse.w);tex=col;}
  }`],[gl.FRAGMENT_SHADER,`precision mediump float;varying mediump vec3 popGlow;varying mediump vec3 roadLocal;uniform mediump vec3 climate;uniform float airlight;uniform vec3 haze;varying mediump vec3 mirrorRay;
 uniform sampler2D panoramaMap;
 uniform mediump vec3 keyLight;
@@ -4786,6 +4838,30 @@ vec3 reflected(vec3 ray){
  return texture2D(panoramaMap,vec2(.5+lng*.159154943,.5-atan(ray.y,max(.001,length(ray.xz)))*.318309886)).rgb;
 }
 uniform mediump float arenaMode;uniform sampler2D groundFloor;uniform sampler2D raceFloor;uniform sampler2D cutFloor;uniform sampler2D shops;uniform sampler2D hall;uniform sampler2D art;uniform sampler2D livery;varying mediump vec3 facade;varying vec3 shade;varying float depth;varying vec3 tex;void main(){float fog=smoothstep(48.-climate.y*18.,225.-climate.y*65.,depth);vec3 color=shade;
+ // Prismatic glass floor. World coordinates keep grout and ramp markings seamless.
+ if(tex.b< -19.5){
+   vec2 p=tex.xy,m=abs(p);
+   float r=max(max(m.x,m.y),m.x+m.y-14.);
+   vec2 cell=floor(p*.5)+.5;
+   float wave=length(cell)*.43-climate.z*.698132;
+   float hue=climate.z/15.+dot(cell,vec2(.047,.033))+.14*sin(wave)+.12*mod(cell.x+cell.y,2.);
+   vec3 neonTile=clamp(abs(fract(hue+vec3(0.,.66667,.33333))*6.-3.)-1.,0.,1.);
+   vec2 uv=abs(fract(p*.5)-.5);
+   float edge=length(max(uv-.38,0.))-.087;
+   float soft=.012+.048*smoothstep(20.,145.,depth);
+   float glow=.66+.16*cos(wave)+.13*shade.x;
+   vec3 glass=neonTile*glow+vec3(.045,.04,.098)+.16*(1.-smoothstep(.0,.42,length(uv)));
+   glass+=vec3(.32,.31,.38)*(1.-smoothstep(.0,.045,abs(edge+.035)));
+   vec3 rgb=mix(glass,vec3(.036,.026,.102)+.18*neonTile,smoothstep(-soft,soft,edge));
+   if(r>24.){
+     float side=min(m.x,m.y)>14.?abs(m.x-m.y)*.5:min(m.x,m.y);
+     float stripe=abs(fract((r-.64*abs(mod(side+3.5,7.)-3.5))/3.5+climate.z/3.)-.5);
+     float arrow=(1.-smoothstep(.07,.10+soft,stripe))*smoothstep(0.,1.,34.-r);
+     rgb=.27*rgb+vec3(.05,.045,.16)+arrow*(.54*neonTile+vec3(.29,.48,.52));
+   }
+   rgb+=vec3(.36,.49,.5)*(1.-smoothstep(.08,.32,abs(r-24.)));
+   gl_FragColor=vec4(mix(rgb,haze,.42*fog),1.);return;
+ }
  if(tex.b< -16.5){gl_FragColor=vec4(shade,1.);return;}
  if(tex.b< -15.5){
    vec3 ray=normalize(mirrorRay);
@@ -6290,7 +6366,12 @@ function stadiumTileMesh(points,index){
  for(const j of [0,1,2,0,2,3]){const a=p[j],U=vertical?(Math.abs(n[0])>.5?a[2]:a[0]):a[0],V=vertical?a[1]:a[2];mesh.push(...a,...n,U/8,V/8,index===4?-7:index===5?-6:-4.70-index*.07);}
 }
 function build(){contactDeck.clear();contactKey=null;foundation();
- if(W.bowl){GPBattleDecks.mesh({quad,block,tile:stadiumTileMesh});GPStadium.mesh({quad,block,orb,tile:stadiumTileMesh});const chunks=arenaChunks(mesh);mesh=chunks.vertices;sections=chunks.ranges;baseCount=0;sectionBounds();return;}
+ if(W.bowl){GPBattleDecks.mesh({quad,block,tile:stadiumTileMesh,dance:points=>{
+   for(const i of [0,1,2,0,2,3]){
+     const p=points[i];
+     mesh.push(...p,0,1,0,p[0]/GPBattleDecks.scale,p[2]/GPBattleDecks.scale,-20);
+   }
+ }});GPStadium.mesh({quad,block,orb,tile:stadiumTileMesh});const chunks=arenaChunks(mesh);mesh=chunks.vertices;sections=chunks.ranges;baseCount=0;sectionBounds();return;}
  const track=venueScene.rail;
  for(let i=1;i<track.length;i++){
    const a=track[i-1],b=track[i],h=angle(a,b);
@@ -10066,7 +10147,7 @@ function drawScene(){
  function local(p){let x=p.x-k.x,z=p.z-k.z;return {x:x*cs-z*sn,z:x*sn+z*cs+back,y:W.bowl?((p.battleY??p.y??0)-(k.battleY||0)):0}}
  function project(p){return [w/2+F*p.x/p.z,H+(high-(p.y||0))*F/p.z,F/p.z]}
  if(W.bowl){
-   const faces=[...GPBattleDecks.faces(Math.min(detail,1)),...GPStadium.faces(),...GPBattleDecks.presentation(stadiumVisual.crowdTime,stadiumVisual.quiet),...arenaRampMarks(stadiumVisual.crowdTime,stadiumVisual.quiet),...championshipLights(k,stadiumVisual.quiet,true)].map(f=>({...f,points:f.points.map(p=>({...local(p),u:(f.uvAxis?p[f.uvAxis]:p.x)*32,v:(f.uvAxis?p.y:p.z)*32}))}));
+   const faces=[...GPBattleDecks.danceTiles(stadiumVisual.quiet?0:stadiumVisual.crowdTime),...GPBattleDecks.faces(Math.min(detail,1)),...GPStadium.faces(),...GPBattleDecks.presentation(stadiumVisual.crowdTime,stadiumVisual.quiet),...arenaRampMarks(stadiumVisual.crowdTime,stadiumVisual.quiet),...championshipLights(k,stadiumVisual.quiet,true)].map(f=>({...f,points:f.points.map(p=>({...local(p),u:(f.uvAxis?p[f.uvAxis]:p.x)*32,v:(f.uvAxis?p.y:p.z)*32}))}));
    const halfView=w/(2*F);for(let i=faces.length-1;i>=0;i--){const p=faces[i].points;if(p.every(p=>p.z<=1)||p.every(p=>p.x< -p.z*halfView)||p.every(p=>p.x>p.z*halfView))faces.splice(i,1);}
    faces.sort((a,b)=>b.points.reduce((s,p)=>s+p.z,0)-a.points.reduce((s,p)=>s+p.z,0));
    for(const f of faces){const below=GPBattleDecks.below(f.points,high);if(f.decor&&below)continue;const clipped=[];f.points.forEach((p,i)=>{const q=f.points[(i+f.points.length-1)%f.points.length];if((p.z>1)!==(q.z>1)){const t=(1-q.z)/(p.z-q.z);clipped.push({x:q.x+(p.x-q.x)*t,y:q.y+(p.y-q.y)*t,z:1,u:(q.u||0)+((p.u||0)-(q.u||0))*t,v:(q.v||0)+((p.v||0)-(q.v||0))*t})}if(p.z>1)clipped.push(p)});if(clipped.length<3)continue;ctx.beginPath();for(const p of clipped){const [x,y]=project(p);ctx.lineTo(x,y)}ctx.closePath();ctx.fillStyle=f.top&&below?'#22374f':f.color;ctx.fill();if(!below&&f.material!=null&&clipped.some(p=>p.z<100))stadiumCanvasMaterial(ctx,clipped,f.material,project);ctx.strokeStyle='#142b4560';ctx.lineWidth=.6;ctx.stroke();}
@@ -10574,7 +10655,7 @@ function input(){
 function show(v){if(!v){cancelAnimationFrame(castFrame);castFrame=requestAnimationFrame(drawCast)}if(photo)leavePhoto();$('speedPod').hidden=true;paused=false;$('gpBreak').hidden=true;$('gpPause').hidden=!!peer;$('gpTiming').hidden=true;if(active!==v){clear();active=v;pitMixer.state(v);if(!v)musicStop()}$('play').hidden=!v;$('menu').hidden=v;if(v&&panel!=='setup')openPanel('setup',false);}
 const say=s=>$('status').textContent=s,send=(c,m)=>{if(c?.open&&(c.dataChannel?.bufferedAmount||0)<64000)c.send(m)},all=m=>clients.forEach((i,c)=>send(c,m));
 function lobby(){say((quickRoom?'Quick match':'Room '+room)+' · '+grid.filter(Boolean).length+' drivers · remaining seats use bots')}
-function exit(reason){cancelOpening();stopGridLoad();if(active)pitMixer.raceSound(false);endFilm();seq++;let p=peer;peer=null;clients.clear();up=null;guest=pending=connected=reclaiming=false;grid=[];inputs=[];me=0;old=null;show(false);p?.destroy();say(reason);$('start').disabled=false;$('driver').disabled=$('car').disabled=false}
+function exit(reason){if(gridLoad&&!active)musicStop();cancelOpening();stopGridLoad();if(active)pitMixer.raceSound(false);endFilm();seq++;let p=peer;peer=null;clients.clear();up=null;guest=pending=connected=reclaiming=false;grid=[];inputs=[];me=0;old=null;show(false);p?.destroy();say(reason);$('start').disabled=false;$('driver').disabled=$('car').disabled=false}
 $('leave').onclick=$('quit').onclick=()=>exit('Event closed');
 // Asset requests are shared with the garage. Keep the clock stationary
 // through image decoding, course generation and the first rendered frame.
@@ -10596,6 +10677,33 @@ function decodeAsset(img){
    img.addEventListener('error',done,{once:true})
  })
 }
+// Download the complete arena track once, then reuse it for rematches.
+let arenaTrack=null,arenaURL='';
+function cacheArenaMusic(){
+ if(!arenaTrack)arenaTrack=fetch('assets/gp-music/12.mp3').then(r=>{
+   if(!r.ok)throw Error('Arena music '+r.status);
+   return r.blob()
+ }).then(blob=>{
+   if(!blob.size)throw Error('Empty arena music');
+   return arenaURL=URL.createObjectURL(blob)
+ }).catch(error=>{arenaTrack=null;throw error});
+ return arenaTrack
+}
+async function bufferArenaMusic(){
+ try{await cacheArenaMusic()}catch{ /* Let the normal player try the stream. */ }
+ if(!gridLoad&&!guest||active&&!W.done)return;
+ prepareSong(12);
+ if(music.readyState>=4||music.error)return;
+ await new Promise(resolve=>{
+   const done=()=>{
+     clearTimeout(timer);
+     for(const event of events)music.removeEventListener(event,done);
+     resolve()
+   };
+   const events=['canplaythrough','error'],timer=setTimeout(done,8000);
+   for(const event of events)music.addEventListener(event,done)
+ })
+}
 async function gridAssets(id,update=()=>{}){
  artwork(id);loadVista(id);if(id===12)loadStadiumArt();
  const images=[bg,sheet,landmark,shopAtlas,heroes,halls,loading,panorama];
@@ -10603,6 +10711,7 @@ async function gridAssets(id,update=()=>{}){
  for(const i of (id===12?armTypes:items.map((_,i)=>i)))images.push(itemIcon(i));
  const jobs=[...images.map(decodeAsset),loadDrivers(),window.gpWarmMotors?.()];
  if(id!==12)jobs.push(loadGiant(id));
+ else if(wantMusic)jobs.push(bufferArenaMusic());
  let complete=0;
  await Promise.allSettled(jobs.map(job=>Promise.resolve(job).finally(()=>update(++complete/jobs.length))))
 }
@@ -10624,8 +10733,13 @@ async function launch(){
  try{
    if(ticket.waiting.size)all({prepareGrid:id,loadNumber:ticket.number});
    await paintLoad();if(!current())return;
-   const assets=gridAssets(id,f=>{if(current()&&!ticket.built)loadProgress(f<.6?'Loading artwork…':'Preparing vehicles and scenery…',5+Math.round(f*74))});
-   await loadLimit(Promise.all([assets,peers]),8500);
+   const assets=gridAssets(id,f=>{if(current()&&!ticket.built)loadProgress(id===12&&f>.92&&wantMusic&&music.readyState<4?'Buffering battle music…':f<.6?'Loading artwork…':'Preparing vehicles and scenery…',5+Math.round(f*74))});
+   if(id===12){
+     const ready=await loadLimit(assets.then(()=>true),45000);
+     if(!current())return;
+     if(!ready){arenaTrack=null;exit('Arena download timed out. Please try again.');return}
+     if(ticket.waiting.size){loadProgress('Waiting for other drivers…',81);await loadLimit(peers,45000)}
+   }else await loadLimit(Promise.all([assets,peers]),8500);
    if(!current())return;
    ticket.built=true;loadProgress(id===12?'Building arena…':'Building course…',84);
    await paintLoad();if(!current())return;
@@ -10773,7 +10887,7 @@ async function network(join,pool=-1,attempt=0){
    link.on('open',()=>{trace('open');send(link,choice())});link.on('error',lost);link.on('close',lost);
    link.on('data',m=>{
      if(!live()||up!==link||!m)return;
-     if(!active&&!musicOn&&wantMusic&&Number.isInteger(m.soundtrack)&&m.soundtrack>=0&&m.soundtrack<=12)prepareSong(m.soundtrack);
+     if(!active&&!musicOn&&wantMusic&&Number.isInteger(m.soundtrack)&&m.soundtrack>=0&&m.soundtrack<=12)m.soundtrack===12?cacheArenaMusic().catch(()=>{}):prepareSong(m.soundtrack);
      if(m.busy){if(!connected){retry(true);return}lost();link.close();return}
      if(slotOK(m.slot)&&m.slot>0&&(!active||!connected||me===m.slot)){
        trace('slot:'+m.slot);me=m.slot;pending=reclaiming=false;connected=true;attempts=0;lastSnap=performance.now();$('driver').disabled=$('car').disabled=true;say('Seat #'+(me+1)+' · waiting for host');return
@@ -10782,7 +10896,7 @@ async function network(join,pool=-1,attempt=0){
      if(Number.isInteger(m.prepareGrid)&&m.prepareGrid>=0&&m.prepareGrid<=12&&Number.isSafeInteger(m.loadNumber)){
        if(!active||W.done){
          say('Loading event assets…');
-         loadLimit(gridAssets(m.prepareGrid),7800).then(()=>{if(live()&&up===link)send(link,{gridReady:m.loadNumber})})
+         (m.prepareGrid===12?loadLimit(gridAssets(12),44000):loadLimit(gridAssets(m.prepareGrid),7800)).then(()=>{if(live()&&up===link)send(link,{gridReady:m.loadNumber})})
        }
        return
      }
@@ -11384,8 +11498,8 @@ music.addEventListener('error',()=>{
  if(music.error&&playing>=0&&musicOn)scoreUnavailable(token)
 });
 function prepareSong(i){
- if(i===prepared&&!music.error)return;
- const url='assets/gp-music/'+i+'.mp3';
+ const url=i===12&&arenaURL?arenaURL:'assets/gp-music/'+i+'.mp3';
+ if(i===prepared&&!music.error&&music.getAttribute('src')===url)return;
  bufferingAt=null;prepared=i;playing=-1;token++;opening=null;
  if(music.getAttribute('src')!==url||music.error){
    music.pause();music.src=url;music.load()
@@ -11393,7 +11507,10 @@ function prepareSong(i){
 }
 function prepareSelection(){
  if(active||arming||guest&&connected)return;
- if(wantMusic||musicOn)prepareSong(selectedSong());
+ if(wantMusic||musicOn){
+   if(selectedSong()===12&&!musicOn)cacheArenaMusic().catch(()=>{});
+   else prepareSong(selectedSong());
+ }
  if(peer&&!guest)all({soundtrack:selectedSong()});
  score()
 }
@@ -11411,11 +11528,16 @@ $('musicVolume').oninput=()=>{try{localStorage.setItem('gp.musicVolume',$('music
 function primeRoomAudio(){
  if(peer||pending)return;unlockStadiumMusic();
  pitMixer.primeAudio();
+ primePlayer()
+}
+function primePlayer(){
+
+
  if(musicOn)return;
  if(!wantMusic)return;
  prepared=-1;music.loop=false;
  music.src='data:audio/wav;base64,UklGRiwAAABXQVZFZm10IBAAAAABAAEAQB8AAEAfAAABAAgAZGF0YQgAAACAgICAgICAgA==';
- const v=++token;music.play().catch(()=>{}).finally(()=>{if(v===token&&!active&&!musicOn)prepareSong(selectedSong())})
+ const v=++token;music.play().catch(()=>{}).finally(()=>{if(v===token&&!active&&!musicOn&&!gridLoad)selectedSong()===12?cacheArenaMusic().catch(()=>{}):prepareSong(selectedSong())})
 }
 function raceAudio(){
  unlockStadiumMusic();music.loop=true;musicOn=wantMusic;score();
@@ -11435,6 +11557,14 @@ async function startWithAudio(){
  const ticket=arming={};
  $('setupPanel').inert=true;$('start').disabled=true;$('start').textContent='Preparing event…';
  const effects=wantEffects||wantMusic?pitMixer.primeAudio(wantEffects):null;
+ if(settings.bowl){
+   // Unlock on the tap but reserve the first beat for the fully drawn grid.
+   if(musicOn)musicStop();
+   primePlayer();
+   if(wantEffects)pitMixer.finishEffects();
+   arming=null;$('setupPanel').inert=false;roomButtons();
+   return launch()
+ }
  musicOn=wantMusic;
  if(musicOn){
    prepareSong(selectedSong());
@@ -11471,7 +11601,7 @@ let musicMix=1,mixStamp=0;
 function score(){let i=active?(W.bowl?12:W.id):selectedSong();
  if($('song').textContent!==tracks[i])$('song').textContent=tracks[i];
  for(let id of ['musicRace','musicGarage']){let b=$(id),s=musicOn?(playing===-2?'Tap for music':playing===-3?'Backup music':'Music on'):'Music off';if(b.textContent!==s)b.textContent=s;b.setAttribute('aria-pressed',String(musicOn))}
- if(paused||!musicOn||document.hidden)return;
+ if(gridLoad||paused||!musicOn||document.hidden)return;
  const mixState=pitMixer.status(),mixNow=performance.now();
  const mixTarget=mixState.effects?.65:active&&(W.fx||[]).some(e=>e[4]===me&&W.time-e[1]<.45&&['hit','block'].includes(e[2]))?.82:1;
  musicMix+=(mixTarget-musicMix)*(1-Math.exp(-Math.max(0,mixNow-mixStamp)/(mixTarget<musicMix?38:335)));
