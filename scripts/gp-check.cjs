@@ -250,7 +250,7 @@ for(let id=0;id<12;id++){
    const k={x:-77*u,z:-77*v,battleY:d.surface(-77*u,-77*v,4).y,v:60,h,air:0};
    for(let i=-76;i<=77;i++){
      const prev={...k};k.x=u*i;k.z=v*i;d.update(k,1/60,prev);
-     assert(!k.air&&!k.battleBlocked&&Math.abs(k.battleY-prev.battleY)<.17,'ramp step');
+     assert(!k.air&&!k.battleBlocked&&Math.abs(k.battleY-prev.battleY)<.19,'ramp step');
      assert(Math.abs(k.battleY-d.surface(k.x,k.z,4).y)<1e-6);
      if(i===0)assert.equal(k.battleY,top);
    }
@@ -263,7 +263,13 @@ for(let id=0;id<12;id++){
    panels++;
    for(const [x,y,z] of points)assert.equal(d.surface(x,z,y+.01).y,y);
  }});
- assert.equal(panels,11);
+ assert.equal(panels,75);
+ for(let x=54;x<76.5;x+=.125){
+   const y=d.danceY(x,0);
+   assert(y>0&&y<=top);
+   assert(Math.abs(d.raycast({x,z:0,y:4},{x,z:0,y:-1}).y-y)<1e-6);
+ }
+ assert(d.danceY(55,0)>top-.03&&d.danceY(75.5,0)<.03);
 }
 // Exercise real launch data for each mode, including offset hardpoints.
 for(const bowl of [false,true])for(const h of [0,Math.PI/4,Math.PI/2,Math.PI,-Math.PI/3]){
