@@ -19,11 +19,24 @@ for(const t of towers)patches.push({t,level:2,x0:-6,x1:6,z0:16,z1:32,y:28});
 for(const t of towers){patches.push({t,level:1,x0:24,x1:40,z0:-24,z1:34,y:14});patches.push({t,level:2,x0:-40,x1:-24,z0:0,z1:32,y:28});}
 function patchHeight(p,x){return p.y+(p.ramp?(p.level===1?(x+24)/48:(24-x)/48)*step:0)}
 // Clip the corners so the toes meet, but never cross, the tower access lanes.
-const danceTop=2.4,danceSlope=danceTop/10,danceEdge=half+10,cut=14;
-const dancePlanes=[[0,0,0],[1,0,0],[-1,0,0],[0,1,0],[0,-1,0],[1,1,cut],[-1,1,cut],[-1,-1,cut],[1,-1,cut]];
+const danceTop=2.4,danceEdge=half+10,cut=14;
+// Ease the crest and toe. The mesh and ray planes share these quadratic samples.
+const rampProfile=[0,.5,1,1.5,2,8,8.5,9,9.5,10].map(d=>{
+ const s=Math.min(d,10-d),rise=.30*(s<2?s*s/4:s-1);
+ return {r:half+d,y:d<=5?danceTop-rise:rise}
+});
+const slopes=rampProfile.slice(1).map(({r,y},i)=>{
+ const a=rampProfile[i],slope=(a.y-y)/(r-a.r);
+ return {lo:a.r,r,slope,start:y+r*slope}
+});
+const dancePlanes=[[1,0,0],[-1,0,0],[0,1,0],[0,-1,0],[1,1,cut],[-1,1,cut],[-1,-1,cut],[1,-1,cut]];
 function danceHeight(x,z){
  x=Math.abs(x);z=Math.abs(z);
- return clamp(danceEdge-Math.max(x,z,x+z-cut),0,10)*danceSlope;
+ const r=Math.max(x,z,x+z-cut);
+ if(r>=danceEdge)return 0;
+ if(r<=half)return danceTop;
+ for(const band of slopes)if(r<=band.r)return band.start-r*band.slope;
+ return 0;
 }
 function surface(x,z,ceiling=Infinity){
  const base=danceHeight(x,z);
@@ -36,14 +49,25 @@ function raycast(a,b){
  const dx=b.x-a.x,dy=b.y-a.y,dz=b.z-a.z;
  let hit=null;
  if(dy<0&&a.y>=0&&b.y<=0){const t=-a.y/dy;if(t>.001&&t<=1)hit={x:a.x+dx*t,y:0,z:a.z+dz*t,t};}
- if(Math.min(a.y,b.y)<=danceTop&&Math.max(a.y,b.y)>0)for(const [nx,nz,offset] of dancePlanes){
-   const den=dy+danceSlope*(nx*dx+nz*dz);
-   if(Math.abs(den)<1e-8)continue;
-   const start=nx||nz?(danceEdge+offset-nx*a.x-nz*a.z)*danceSlope:danceTop;
-   const t=(start-a.y)/den;
-   if(t<=.001||t>1||hit&&t>=hit.t)continue;
-   const x=a.x+dx*t,z=a.z+dz*t,y=a.y+dy*t;
-   if(y>0&&Math.abs(y-danceHeight(x,z))<1e-6)hit={x,y,z,t};
+ if(Math.min(a.y,b.y)<=danceTop&&Math.max(a.y,b.y)>0&&Math.min(a.x,b.x)<danceEdge&&Math.max(a.x,b.x)>-danceEdge&&Math.min(a.z,b.z)<danceEdge&&Math.max(a.z,b.z)>-danceEdge){
+   const test=(start,den)=>{
+     if(Math.abs(den)<1e-8)return;
+     const t=(start-a.y)/den;
+     if(t<=.001||t>1||hit&&t>=hit.t)return;
+     const x=a.x+dx*t,z=a.z+dz*t,y=a.y+dy*t;
+     if(y>0&&Math.abs(y-danceHeight(x,z))<1e-6)hit={x,y,z,t};
+   };
+   test(danceTop,dy);
+   const reach=Math.abs(dx)+Math.abs(dz);
+   for(const [nx,nz,offset] of dancePlanes){
+     const r=nx*a.x+nz*a.z-offset,delta=nx*dx+nz*dz;
+     if(r+reach<half||r-reach>danceEdge)continue;
+     for(const band of slopes){
+       if(Math.max(r,r+delta)<band.lo||Math.min(r,r+delta)>band.r)continue;
+       test(band.start-r*band.slope,dy+band.slope*delta);
+     }
+   }
+
  }
  for(const p of patches){if(p.z1<=p.z0)continue;
    const slope=p.ramp?(p.level===1?1:-1)*step/48:0,at=patchHeight(p,a.x-p.t.x),den=dy-slope*dx;if(Math.abs(den)<1e-8)continue;
@@ -76,10 +100,14 @@ for(const t of towers){
 function danceFaces(canvas=false,time=0){
  const out=[],pt=(x,z)=>({x,z,y:danceHeight(x,z)});
  const rim=r=>[[r,-cut],[cut,-r],[-cut,-r],[-r,-cut],[-r,cut],[-cut,r],[cut,r],[r,cut]].map(([x,z])=>pt(x,z));
- const a=rim(half),b=rim(danceEdge);
+ const a=rim(half);let inner=a;
+ for(const {r} of rampProfile.slice(1)){
+   const outer=rim(r);
  for(let i=0;i<8;i++){
    const j=(i+1)%8;
-   out.push({points:[a[i],b[i],b[j],a[j]],color:i%2?'#394ca8':'#623ca6'});
+    out.push({points:[inner[i],outer[i],outer[j],inner[j]],color:i%2?'#394ca8':'#623ca6'});
+   }
+   inner=outer;
  }
  if(!canvas){
    for(let i=1;i<7;i+=2)out.push({points:[a[0],a[i],a[i+1],a[i+2]],color:'#502dbb'});
@@ -97,19 +125,6 @@ function danceFaces(canvas=false,time=0){
  }
  return out;
 }
-
-
-
-
-
-
-
-
-
-
-
-
-
 
 // Four corners plus two trisection points per side. Reserve five units for the chase camera.
 // Seat opposite pairs first so a smaller human group also starts spread out.
@@ -367,7 +382,7 @@ function architecture(){
 }
 const world=p=>({...p,x:p.x*scale,z:p.z*scale}),local=p=>({...p,x:p.x/scale,z:p.z/scale});
 let wideFaces;const simpleFaces=[];
-const api={version:14,starts:starts.map(world),scale,towers:towers.map(world),patches:patches.map(p=>({...p,t:world(p.t),x0:p.x0*scale,x1:p.x1*scale,z0:p.z0*scale,z1:p.z1*scale})),pads:pads.map(world),boxes:boxes.map(world),rails:rails.map(r=>({...world(r),w:r.w*scale,l:r.l*scale})),
+const api={version:15,starts:starts.map(world),scale,towers:towers.map(world),patches:patches.map(p=>({...p,t:world(p.t),x0:p.x0*scale,x1:p.x1*scale,z0:p.z0*scale,z1:p.z1*scale})),pads:pads.map(world),boxes:boxes.map(world),rails:rails.map(r=>({...world(r),w:r.w*scale,l:r.l*scale})),
  surface:(x,z,ceiling)=>surface(x/scale,z/scale,ceiling),
  raycast:(a,b)=>{const hit=raycast(local(a),local(b));return hit?world(hit):null;},
  update:(k,dt,previous)=>{const p={...local(k),v:k.v/scale};update(p,dt,local(previous));Object.assign(k,p,{x:p.x*scale,z:p.z*scale,v:p.v*scale});return k;},
@@ -378,6 +393,7 @@ const api={version:14,starts:starts.map(world),scale,towers:towers.map(world),pa
    const x=k.x/scale,z=k.z/scale,u=Math.cos(k.h)/scale,v=-Math.sin(k.h)/scale;
    return Math.atan2(danceHeight(x+u,z+v)-danceHeight(x-u,z-v),2);
  },
+ danceY:(x,z)=>danceHeight(x/scale,z/scale),
  danceTiles:time=>danceFaces(true,time).map(f=>({...f,points:f.points.map(world)})),
  goal:(k,foe,time)=>{const p=local(k),g=goal(p,foe?local(foe):null,time);k.deckTower=p.deckTower;k.deckRoute=p.deckRoute;k.navGoal=p.navGoal;return world(g);},
  shotBlocked:s=>shotBlocked(local(s)),
