@@ -137,48 +137,91 @@ const starts=[0,6,3,9,1,7,4,10,2,8,5,11].map(index=>{
 });
 for(const p of starts)depot(point(p,8*Math.sin(p.h),8*Math.cos(p.h)),2);
 const columns=towers.flatMap(t=>[-20,20].flatMap(u=>[-12,12].map(v=>point(t,u,v))));
-// Rails have the same openings in collision and geometry: launch lanes and
-// the ends of the two access ramps remain clear.
+// Share each run between mesh, camera, shots and swept vehicle contacts.
+// dy is the rise from the midpoint to the positive X end, in vertical units.
 const rails=[];
-for(const t of towers)for(const level of [1,2]){
- const y=level*step;
- for(const side of [-1,1])for(const [a,b] of [[-24,-24],[-16,-6],[6,16],[24,24]]){
-   if(b>a&&!(level===1&&side===1)&&!(level===2&&side===-1&&a>0))rails.push({x:t.x+side*24,z:t.z+(a+b)/2,y,w:.5,l:(b-a)/2});
+for(const t of towers){
+ const across=(z,a,b,start,end=start)=>rails.push({x:t.x+(a+b)/2,z:t.z+z,w:(b-a)/2,l:.35,y:(start+end)/2,dy:(end-start)/2});
+ const along=(x,a,b,y)=>rails.push({x:t.x+x,z:t.z+(a+b)/2,w:.35,l:(b-a)/2,y,dy:0});
+ // Lower entry, switchback and turning aprons. Keep both ramp mouths open.
+ // Leave the ground-level flare clear where the dance floor meets the ramp.
+ across(-24,-21,24,.875,14);
+ across(-12,-21,12,.875,10.5);
+ across(-12,-24,16,14);
+ across(-24,24,40,14);
+ along(40,-24,34,14);
+ across(34,24,40,14);
+ across(32,-24,-6,14);
+ across(32,6,24,14);
+ along(-24,-12,-6,14);
+ along(-24,6,32,14);
+ across(32,-24,24,28,14);
+ across(16,-12,24,24.5,14);
+ across(32,-40,-24,28);
+ along(-40,0,32,28);
+ // Centre gaps are the launch and landing lanes.
+ for(const x of [-24,24])along(x,-24,-6,28);
+ along(24,6,16,28);
+ for(const x of [-6,6])along(x,16,32,28);
+ for(const [a,b] of [[-24,-6],[6,24]]){
+   across(-24,a,b,28);
+   across(16,Math.max(-14,a),b,28);
  }
- for(const side of [-1,1])for(const [a,b] of [[-24,-6],[6,24]]){
-   if(level===2&&side===1)continue;
-   rails.push({x:t.x+(a+b)/2,z:t.z+(side===1?32:-24),y,w:(b-a)/2,l:.5});
- }
- if(level===2)for(let x=-24;x<24;x+=6)rails.push({x:t.x+x+3,z:t.z+32,y:14+(24-x-3)*14/48,w:3,l:.35});
- if(level===1)rails.push({x:t.x+40,z:t.z+5,y,w:.5,l:29});
- else rails.push({x:t.x-40,z:t.z+16,y,w:.5,l:16});
 }
-function railHit(x,z,y,margin=1/scale){return rails.find(r=>y>=r.y-.45&&y<r.y+1.9&&Math.abs(x-r.x)<r.w+margin&&Math.abs(z-r.z)<r.l+margin)}
+function atRail(r,x,y){
+ if(r.dy===undefined)return true;
+ const base=r.y+r.dy*clamp((x-r.x)/r.w,-1,1);
+ return y>=base-.45&&y<base+1.82;
+}
+function railHit(x,z,y,margin=1/scale){return rails.find(r=>Math.abs(x-r.x)<r.w+margin&&Math.abs(z-r.z)<r.l+margin&&atRail(r,x,y))}
+// Use the same sloping solid for both renderers. Cap the full length of each run.
+function railFaces(emit){
+ for(const r of rails){
+   const horizontal=r.w>r.l,span=Math.max(r.w,r.l);
+   const v=(u,d,h)=>({x:r.x+(horizontal?u:d),z:r.z+(horizontal?d:u),y:r.y+r.dy*u/span+h});
+   function beam(a,b,w,lo,hi,color){
+     const ring=h=>[v(a,-w,h),v(a,w,h),v(b,w,h),v(b,-w,h)];
+     const bottom=ring(lo),top=ring(hi);
+     if(!horizontal){bottom.reverse();top.reverse()}
+     emit(top,color);
+     for(let i=0;i<4;i++){const j=(i+1)%4;emit([bottom[i],bottom[j],top[j],top[i]],color)}
+     emit(bottom.reverse(),color)
+   }
+   beam(-span,span,.35,-.06,.44,'#15243d');
+   beam(-span,span,.25,1.35,1.61,'#a6b9cd');
+   beam(-span,span,.23,1.61,1.79,'#65f3df');
+   const bays=Math.ceil(2*span/8);
+   for(let j=0;j<=bays;j++){
+     const u=(2*j/bays-1)*(span-.21);
+     beam(u-.15,u+.15,.19,.44,1.35,'#d6dce3')
+   }
+ }
+}
 // Swept chassis footprint: thin rails cannot be skipped at boost speed.
 const kartRadius=1.8/scale;
 const columnSolids=columns.map(p=>({...p,w:.85,l:.85})),floorSolids=new Map();
-function obstacles(y){if(floorSolids.has(y))return floorSolids.get(y);const list=[...rails.filter(r=>y>=r.y-.45&&y<r.y+1.9),...(y<27?columnSolids:[])];if(y===0||y===14||y===28)floorSolids.set(y,list);return list;}
-function segmentHit(a,b,r,margin=kartRadius){
+function obstacles(y){if(floorSolids.has(y))return floorSolids.get(y);const list=[...rails.filter(r=>y>=r.y-Math.abs(r.dy)-.45&&y<r.y+Math.abs(r.dy)+1.82),...(y<27?columnSolids:[])];if(y===0||y===14||y===28)floorSolids.set(y,list);return list;}
+function segmentHit(a,b,r,margin=kartRadius,y){
  const lo=[r.x-r.w-margin,r.z-r.l-margin],hi=[r.x+r.w+margin,r.z+r.l+margin],p=[a.x,a.z],d=[b.x-a.x,b.z-a.z];let enter=-Infinity,leave=Infinity,axis=0,sign=0;
  for(let i=0;i<2;i++){if(Math.abs(d[i])<1e-10){if(p[i]<=lo[i]||p[i]>=hi[i])return null;continue;}
  let near=(lo[i]-p[i])/d[i],far=(hi[i]-p[i])/d[i],n=-Math.sign(d[i]);if(near>far)[near,far]=[far,near];if(near>enter){enter=near;axis=i;sign=n;}leave=Math.min(leave,far);if(enter>leave)return null;}
- return enter>=-1e-8&&enter<=1&&leave>1e-8?{t:Math.max(0,enter),axis,sign,r}:null;
+ if(r.dy&&!atRail(r,a.x+d[0]*Math.max(0,enter),y))return null;return enter>=-1e-8&&enter<=1&&leave>1e-8?{t:Math.max(0,enter),axis,sign,r}:null;
 }
 function resolve(k,previous){
- const obs=obstacles(k.battleY||0),epsilon=.0001;let p={x:previous.x,z:previous.z},end={x:k.x,z:k.z},blocked=false;
+ const endX=k.x,endZ=k.z,obs=obstacles(k.battleY||0),epsilon=.0001;let p={x:previous.x,z:previous.z},end={x:k.x,z:k.z},blocked=false;
  // Repair embedded snapshots/spawn pushes, including a zero-length move.
- for(let pass=0;pass<4;pass++)for(const r of obs){const w=r.w+kartRadius,l=r.l+kartRadius;if(Math.abs(p.x-r.x)>=w||Math.abs(p.z-r.z)>=l)continue;
+ for(let pass=0;pass<4;pass++)for(const r of obs){const w=r.w+kartRadius,l=r.l+kartRadius;if(Math.abs(p.x-r.x)>=w||Math.abs(p.z-r.z)>=l||!atRail(r,p.x,k.battleY||0))continue;
  const faces=[{d:p.x-(r.x-w),x:r.x-w-epsilon,z:p.z},{d:r.x+w-p.x,x:r.x+w+epsilon,z:p.z},{d:p.z-(r.z-l),x:p.x,z:r.z-l-epsilon},{d:r.z+l-p.z,x:p.x,z:r.z+l+epsilon}].sort((a,b)=>a.d-b.d),f=faces[0],dx=f.x-p.x,dz=f.z-p.z;p={x:f.x,z:f.z};end.x+=dx;end.z+=dz;k.battleNormalX=Math.sign(dx);k.battleNormalZ=Math.sign(dz);blocked=true;}
- for(let pass=0;pass<4;pass++){let hit=null;for(const r of obs){const h=segmentHit(p,end,r);if(h&&(!hit||h.t<hit.t))hit=h;}if(!hit){p=end;break;}
+ for(let pass=0;pass<4;pass++){let hit=null;for(const r of obs){const h=segmentHit(p,end,r,kartRadius,k.battleY||0);if(h&&(!hit||h.t<hit.t))hit=h;}if(!hit){p=end;break;}
  const dx=end.x-p.x,dz=end.z-p.z;p={x:p.x+dx*hit.t,z:p.z+dz*hit.t};if(hit.axis===0){p.x+=hit.sign*epsilon;end={x:p.x,z:p.z+dz*(1-hit.t)};}else{p.z+=hit.sign*epsilon;end={x:p.x+dx*(1-hit.t),z:p.z};}k.battleNormalX=hit.axis===0?hit.sign:0;k.battleNormalZ=hit.axis===1?hit.sign:0;blocked=true;}
  const edge=bound-kartRadius;k.x=clamp(p.x,-edge,edge);k.z=clamp(p.z,-edge,edge);if(k.x!==p.x){k.battleNormalX=-Math.sign(p.x);k.battleNormalZ=0;blocked=true;}if(k.z!==p.z){k.battleNormalX=0;k.battleNormalZ=-Math.sign(p.z);blocked=true;}
- if(blocked){k.v*=.72;k.battleBlocked=true;}return k;
+ if(blocked){const travel=Math.hypot(k.x-previous.x,k.z-previous.z),attempt=Math.hypot(endX-previous.x,endZ-previous.z);k.v*=attempt>.0001 ? .72+.28*Math.min(1,travel/attempt):1;k.battleBlocked=true;}return k;
 }
 function navigate(k,goal){
- if(k.air===3)return goal;const obs=obstacles(k.battleY||0),clear=(a,b)=>!obs.some(r=>segmentHit(a,b,r,kartRadius+.35));
+ if(k.air===3)return goal;const obs=obstacles(k.battleY||0),clear=(a,b)=>!obs.some(r=>segmentHit(a,b,r,kartRadius+.35,k.battleY||0));
  if(k.navGoal&&Math.hypot(k.x-k.navGoal.x,k.z-k.navGoal.z)>1.4&&!clear(k,goal)&&clear(k,k.navGoal))return k.navGoal;
  k.navGoal=null;if(clear(k,goal))return goal;
- let hit=null;for(const r of obs){const h=segmentHit(k,goal,r,kartRadius+.35);if(h&&(!hit||h.t<hit.t))hit=h;}
+ let hit=null;for(const r of obs){const h=segmentHit(k,goal,r,kartRadius+.35,k.battleY||0);if(h&&(!hit||h.t<hit.t))hit=h;}
  if(!hit)return goal;const r=hit.r,candidates=[];for(const sx of [-1,1])for(const sz of [-1,1]){const p={x:r.x+sx*(r.w+kartRadius+1.2),z:r.z+sz*(r.l+kartRadius+1.2)};if(Math.max(Math.abs(p.x),Math.abs(p.z))>bound-kartRadius||!clear(k,p))continue;const floor=surface(p.x,p.z,(k.battleY||0)+.6);if((k.battleY||0)-floor.y>1)continue;candidates.push({p,score:Math.hypot(p.x-k.x,p.z-k.z)+Math.hypot(p.x-goal.x,p.z-goal.z)+(clear(p,goal)?0:8)});}
  candidates.sort((a,b)=>a.score-b.score);if(candidates.length)k.navGoal=candidates[0].p;return k.navGoal||goal;
 }
@@ -260,7 +303,7 @@ function mesh({quad,block,tile}){
    block(t.x,28.045,t.z,3,.045,2.2,t.color,.75);
    for(const [u,v] of [[-3,-3],[-1,-4],[1,-4],[3,-3]])block(t.x+u,28.06,t.z+v,.7,.06,.9,'#fff1d2',.65);
  }
- for(const r of rails){block(r.x,r.y+.22,r.z,r.w,.22,r.l,'#15243d');block(r.x,r.y+1.5,r.z,r.w*.75,.13,r.l*.9,'#a6b9cd');block(r.x,r.y+1.7,r.z,r.w*.68,.07,r.l*.9,'#65f3df');for(const s of [-1,1])block(r.x+(r.w>r.l?s*r.w*.85:0),r.y+.8,r.z+(r.l>r.w?s*r.l*.85:0),.18,.8,.18,'#d6dce3');}
+ railFaces((points,color)=>Q(...points,color));
  for(const p of pads){const t=towers[p.tower],v=(along,side,y)=>({x:p.x+p.dx*along-p.dz*side,z:p.z+p.dz*along+p.dx*side,y});
    Q(v(-3,-5,28.05),v(-3,5,28.05),v(3,5,28.65),v(3,-5,28.65),'#192b48');
    for(let a=-2;a<3;a+=1.5)for(const s of [-1,1])Q(v(a-1,s*3.8,28.72),v(a-.25,s*3.8,28.72),v(a+1.5,0,28.72),v(a+.75,0,28.72),a>0?'#fff4b8':t.color);
@@ -288,7 +331,7 @@ function faces(){
    for(let i=0;i<4;i++){const a=ring[i],b=ring[(i+1)%4];flatFaces.push({points:[{...a,y:y0},{...b,y:y0},{...b,y:y1},{...a,y:y1}],color:i%2?color:'#263b55'});}
  };
  for(const p of columns)column(p.x,p.z,.85,.85,0,27.5,'#53748e');
- for(const r of rails){column(r.x,r.z,r.w*.65,r.l*.9,r.y+1.35,r.y+1.65,'#a8e6df');for(const s of [-1,1])column(r.x+(r.w>r.l?s*r.w*.85:0),r.z+(r.l>r.w?s*r.l*.85:0),.15,.15,r.y,r.y+1.65,'#9eacc1');}
+ railFaces((points,color)=>flatFaces.push({points,color}));
  for(const p of pads){const v=(a,b)=>({x:p.x+p.dx*a-p.dz*b,z:p.z+p.dz*a+p.dx*b,y:28.8});flatFaces.push({points:[v(-2,-4),v(-2,4),v(3,0)],color:'#fff3a2',decor:true});}
  return flatFaces;
 }
@@ -353,10 +396,10 @@ function architecture(){
      for(const x of [-12,0,12])box(t.x+x,y-.24,t.z,.85,.035,.20,'#dec590','service-light');
    }
    // Side fascia panel frames make the slab perimeter read as a built structure.
-   for(const y of [14,28])for(let u=-18;u<=18;u+=12){
+   for(const y of [28])for(let u=-18;u<=18;u+=12){
      const z=t.z-24-.025;
-     box(t.x+u,y-.38,z,4.8,.20,.04,'#1d3041','fascia');
-     box(t.x+u,y-.38,z-.05,4.5,.10,.015,t.color,'fascia');
+     box(t.x+u,28-.38,z,4.8,.20,.04,'#1d3041','fascia');
+     box(t.x+u,28-.38,z-.05,4.5,.10,.015,t.color,'fascia');
    }
  }
  for(const p of patches.filter(p=>p.ramp)){
@@ -382,7 +425,7 @@ function architecture(){
 }
 const world=p=>({...p,x:p.x*scale,z:p.z*scale}),local=p=>({...p,x:p.x/scale,z:p.z/scale});
 let wideFaces;const simpleFaces=[];
-const api={version:15,starts:starts.map(world),scale,towers:towers.map(world),patches:patches.map(p=>({...p,t:world(p.t),x0:p.x0*scale,x1:p.x1*scale,z0:p.z0*scale,z1:p.z1*scale})),pads:pads.map(world),boxes:boxes.map(world),rails:rails.map(r=>({...world(r),w:r.w*scale,l:r.l*scale})),
+const api={version:16,starts:starts.map(world),scale,towers:towers.map(world),patches:patches.map(p=>({...p,t:world(p.t),x0:p.x0*scale,x1:p.x1*scale,z0:p.z0*scale,z1:p.z1*scale})),pads:pads.map(world),boxes:boxes.map(world),rails:rails.map(r=>({...world(r),w:r.w*scale,l:r.l*scale})),
  surface:(x,z,ceiling)=>surface(x/scale,z/scale,ceiling),
  raycast:(a,b)=>{const hit=raycast(local(a),local(b));return hit?world(hit):null;},
  update:(k,dt,previous)=>{const p={...local(k),v:k.v/scale};update(p,dt,local(previous));Object.assign(k,p,{x:p.x*scale,z:p.z*scale,v:p.v*scale});return k;},
