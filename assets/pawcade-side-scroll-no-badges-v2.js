@@ -1152,7 +1152,15 @@
       case 'crawl':
         add(65,262,185,'floor');add(310,225,175,'floor');break;
       case 'spikes': case 'traps':
-        add(135,285,50,'hazard');add(450,285,70,'hazard');break;
+        if(index===8 && stage===5){
+          // Pair the bonus teeth with existing beats. The previous
+          // 64-unit landing pocket closed before a second takeoff.
+          platforms.push({x:start+958,y:286,w:44,kind:'hazard'},
+                         {x:start+1274,y:286,w:43,kind:'hazard'});
+        }else{
+          add(135,285,50,'hazard');add(450,285,70,'hazard');
+        }
+        break;
     }
     // Optional upper routes make each chapter less linear without blocking
     // the main path. Each game's movement identity determines its route type.
@@ -1639,21 +1647,48 @@
   // encounters have been placed, before indexing for drawing and collision.
   // Zero-based stage, kind, original local x/y, revised local x/y.
   const launchLanes={
-    0:[[5,'lift',1368,215,1368,147],[8,'spring',1307,239,1307,162]],
+    0:[[7,'lift',1306,218,1306,146],[5,'lift',1368,215,1368,147],[8,'spring',1307,239,1307,162]],
     1:[[2,'lift',1280,206,1280,135]],
     3:[[3,'spring',1054,280,966,263]],
+    4:[[2,'barrel',1307,215,1307,175]],
+    8:[[3,'spring',1294,239,1294,188]],
     9:[[3,'lift',1293,206,1293,124]],
     10:[[3,'lift',1381,203,1381,119]],
-    11:[[0,'lift',1407,215,1407,138],[3,'spring',1346,239,1346,152]],
-    12:[[0,'pogo',1067,280,1067,185],[2,'pogo',1054,304,1054,207],[2,'pogo',1294,239,1294,161]],
-    15:[[5,'lift',1368,213,1368,119]],
+    11:[[3,'spring',715,224,563,154],[0,'lift',1407,215,1407,138],[3,'spring',1346,239,1346,152]],
+    12:[[3,'lift',1394,191,1394,153],[0,'pogo',1067,280,1067,185],[2,'pogo',1054,304,1054,207],[2,'pogo',1294,239,1294,161]],
+    15:[[2,'lift',1420,213,1420,143],[5,'lift',1368,213,1368,119]],
     20:[[3,'spring',1067,304,975,164],[3,'spring',1307,239,1307,207]],
+    21:[[2,'lift',1394,215,1394,144]],
     22:[[0,'pogo',1067,292,992,203],[4,'pogo',1346,239,1346,144]]
   };
   for(const [stage,kind,x,y,newX,newY] of launchLanes[index]||[]){
     const start=stageStarts[stage];
     const pad=platforms.find(p=>p.kind===kind && p.x===start+x && p.y===y);
     if(pad){pad.x=start+newX;pad.y=newY;}
+  }
+  // Let the canopy beetles guard the approach instead of covering the
+  // barrel centers. Shift the narrow nest guard onto the preceding branch.
+  if(index===4){
+    for(const [stage,origin,y,left,right] of [[0,423,235,367,386],[1,619,162,609,621],[2,1302,238,1189,1244],[5,561,303,359,429]]){
+      const start=stageStarts[stage];
+      const beetle=enemies.find(e=>e.x===start+origin && e.y===y);
+      if(!beetle) continue;
+      beetle.x=start+(left+right)/2;
+      beetle.patrolLeft=start+left;
+      beetle.patrolRight=start+right;
+    }
+    const nest=stageStarts[5];
+    const guard=enemies.find(e=>e.spawnChapter===5 && e.y===169 && e.x>nest+347 && e.x<nest+445);
+    if(guard){
+      guard.x=nest+299;guard.y=167;
+      guard.patrolLeft=nest+272;guard.patrolRight=nest+326;
+    }
+  }
+  if(index===5){
+    // Preserve the diving arc but give the spring a clear takeoff column.
+    const start=stageStarts[5];
+    const diver=enemies.find(e=>e.x===start+392 && e.y===303);
+    if(diver) diver.x=start+644;
   }
   const platformBucketWidth=800;
   const platformBuckets=new Map();
@@ -5667,7 +5702,36 @@
     ctx.stroke();
     ctx.restore();
   }
+  // Small inlaid launch cues sit below the playable edge. Build only the
+  // current adventure's silhouette and reuse it across its launch pads.
+  const launchInlay=({
+    0:['lift','#54263a','#ffac3b','M-7 5 L-5 -4 L-2 0 L1 -8 L3 -1 L6 -4 L7 5 Z'],
+    4:['barrel','#47221c','#96ef65','M0 7 Q-1 -2 -9 -4 Q-3 -7 0 -1 Q2 -8 9 -6 Q9 0 2 1 L2 7 Z'],
+    5:['spring','#123654','#50ebff','M0 -8 Q11 3 3 6 Q-6 10 -6 1 Z'],
+    8:['spring','#34154d','#ff77cd','M-8 4 V-2 H-5 V4 Z M-2 6 V-7 H1 V6 Z M4 4 V-4 H7 V4 Z'],
+    11:['spring','#21355a','#a8f6ff','M-7 4 Q-11 -2 -5 -2 Q0 -10 5 -2 Q11 -1 7 4 Z'],
+    12:['lift','#192d47','#ffcf65','M1 -8 L-7 1 H-1 L-3 8 L7 -2 H2 L5 -8 Z'],
+    15:['lift','#13403e','#baff87','M-7 6 Q-7 -6 8 -7 Q7 6 -3 6 L3 -2 Z'],
+    21:['lift','#3a2148','#ffe29e','M0 -8 L3 -2 L8 0 L3 2 L0 8 L-3 2 L-8 0 L-3 -2 Z']
+  })[index];
+  const launchGlyph=launchInlay && typeof Path2D==='function' && new Path2D(launchInlay[3]);
+  function drawLaunchInlay(x,y,w,kind){
+    if(!launchGlyph || kind!==launchInlay[0] || w<67)return;
+    const [,base,accent]=launchInlay;
+    ctx.save();ctx.translate(x+w/2,y+13);
+    ctx.fillStyle=base;ctx.strokeStyle=accent;ctx.lineWidth=1.4;
+    ctx.beginPath();ctx.moveTo(-29,-7);ctx.lineTo(29,-7);ctx.lineTo(23,7);
+    ctx.lineTo(9,7);ctx.lineTo(0,11);ctx.lineTo(-9,7);ctx.lineTo(-23,7);
+    ctx.closePath();ctx.fill();ctx.stroke();
+    ctx.strokeStyle='#fffadd';ctx.lineWidth=2;
+    for(const side of [-1,1]){
+      const u=side*17;
+      ctx.beginPath();ctx.moveTo(u-4,2);ctx.lineTo(u,-2);ctx.lineTo(u+4,2);ctx.stroke();
+    }
+    ctx.fillStyle=accent;ctx.fill(launchGlyph);ctx.restore();
+  }
   function drawLandingEdge({x,y,w,kind}) {
+    drawLaunchInlay(x,y,w,kind);
     const rim=courseMaterials[index][2];
     // Two tones keep the landing line visible against both bright and dark scenery.
     ctx.fillStyle='#10101d';
