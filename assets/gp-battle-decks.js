@@ -1,7 +1,7 @@
 (function(root){
 'use strict';
-const scale=1.5,clamp=(v,a,b)=>Math.max(a,Math.min(b,v)),half=24,step=14,bound=92;
-const colors=['#35d9cb','#c089ff','#ffbc57','#f782b3'];
+const scale=2.25,clamp=(v,a,b)=>Math.max(a,Math.min(b,v)),half=24,step=14,bound=92;
+const colors=['#ff5261','#bd8aff','#48bcff','#57e997'];
 const towers=[[-48,-48],[48,-48],[48,48],[-48,48]].map(([x,z],id)=>({x,z,id,color:colors[id]}));
 const point=(t,u,v,y=0)=>({x:t.x+u,z:t.z+v,y});
 const patches=[];
@@ -18,8 +18,16 @@ for(const t of towers)patches.push({t,level:2,x0:-6,x1:6,z0:16,z1:32,y:28});
 // over its outer edge while changing direction onto the deck.
 for(const t of towers){patches.push({t,level:1,x0:24,x1:40,z0:-24,z1:34,y:14});patches.push({t,level:2,x0:-40,x1:-24,z0:0,z1:32,y:28});}
 function patchHeight(p,x){return p.y+(p.ramp?(p.level===1?(x+24)/48:(24-x)/48)*step:0)}
+// Clip the corners so the toes meet, but never cross, the tower access lanes.
+const danceTop=2.4,danceSlope=danceTop/10,danceEdge=half+10,cut=14;
+const dancePlanes=[[0,0,0],[1,0,0],[-1,0,0],[0,1,0],[0,-1,0],[1,1,cut],[-1,1,cut],[-1,-1,cut],[1,-1,cut]];
+function danceHeight(x,z){
+ x=Math.abs(x);z=Math.abs(z);
+ return clamp(danceEdge-Math.max(x,z,x+z-cut),0,10)*danceSlope;
+}
 function surface(x,z,ceiling=Infinity){
- let hit={y:0,tower:-1,level:0,ramp:false};
+ const base=danceHeight(x,z);
+ let hit={y:base,tower:-1,level:0,ramp:base>0&&base<danceTop,dance:base>0};
  for(const p of patches){const u=x-p.t.x,v=z-p.t.z;if(p.z1<=p.z0||u<p.x0||u>p.x1||v<p.z0||v>p.z1)continue;
  const y=patchHeight(p,u);if(y<=ceiling+1e-6&&y>=hit.y)hit={y,tower:p.t.id,level:p.level,ramp:!!p.ramp};}
  return hit;
@@ -28,6 +36,15 @@ function raycast(a,b){
  const dx=b.x-a.x,dy=b.y-a.y,dz=b.z-a.z;
  let hit=null;
  if(dy<0&&a.y>=0&&b.y<=0){const t=-a.y/dy;if(t>.001&&t<=1)hit={x:a.x+dx*t,y:0,z:a.z+dz*t,t};}
+ if(Math.min(a.y,b.y)<=danceTop&&Math.max(a.y,b.y)>0)for(const [nx,nz,offset] of dancePlanes){
+   const den=dy+danceSlope*(nx*dx+nz*dz);
+   if(Math.abs(den)<1e-8)continue;
+   const start=nx||nz?(danceEdge+offset-nx*a.x-nz*a.z)*danceSlope:danceTop;
+   const t=(start-a.y)/den;
+   if(t<=.001||t>1||hit&&t>=hit.t)continue;
+   const x=a.x+dx*t,z=a.z+dz*t,y=a.y+dy*t;
+   if(y>0&&Math.abs(y-danceHeight(x,z))<1e-6)hit={x,y,z,t};
+ }
  for(const p of patches){if(p.z1<=p.z0)continue;
    const slope=p.ramp?(p.level===1?1:-1)*step/48:0,at=patchHeight(p,a.x-p.t.x),den=dy-slope*dx;if(Math.abs(den)<1e-8)continue;
    const t=(at-a.y)/den;if(t<=.001||t>1||hit&&t>=hit.t)continue;
@@ -40,22 +57,60 @@ const pads=towers.flatMap(t=>[
  {...point(t,t.x<0?21:-21,0,28),dx:t.x<0?1:-1,dz:0,tower:t.id},
  {...point(t,0,t.z<0?21:-21,28),dx:0,dz:t.z<0?1:-1,tower:t.id}
 ]);
-const boxes=towers.flatMap(t=>[point(t,0,0,0),point(t,0,0,14),point(t,0,0,28),point(t,10,-7,28)]);
-// The host sends cooldowns by index. Keep the original sixteen slots first.
-// All positions are in deck-local units, scaled exactly once by the public API.
+// Repeat one supply plan per quadrant. Deck positions follow the identical
+// ramp orientation on each tower. Ground stations rotate around the center.
+const boxes=[];
+function depot(p,supply){boxes.push({...p,y:p.y||danceHeight(p.x,p.z),supply})}
 for(const t of towers){
- // Ramp entrance and underpass.
- boxes.push(point(t,-22,-20,2*step/48),point(t,-10,12));
- // Underpass exit, first turn after climbing, mid-deck flank and upper ramp approach.
- boxes.push(point(t,18,22),point(t,31,-18,step),point(t,-14,7,step),point(t,33,21,step));
- // Outer turning apron and the approach to the north/south jump.
- boxes.push(point(t,-31,14,2*step),point(t,0,t.z<0?12:-12,2*step));
+ const add=(u,v,y,id)=>depot(point(t,u,v,y),id);
+ for(const [u,v,id] of [[-15,-5,3],[0,1,14],[15,-5,5],[-11,17,9],[12,17,4],[32,-16,8],[32,4,13],[32,23,6]])add(u,v,step,id);
+ for(const [u,v,id] of [[-32,16,6],[-16,-15,9],[0,-14,8],[16,-15,3],[-14,6,4],[0,0,15],[15,6,5],[0,24,10]])add(u,v,2*step,id);
+ // Climbing lanes, including the switchback between decks.
+ add(0,-18,step/2,15);add(-12,24,step*1.75,12);
+ for(const [x,z,id] of [[0,-18,3],[0,-43,8],[0,-66,6],[0,-86,13],
+   [20,-19,10],[43,-20,5],[65,-19,11],[20,-42,4],[43,-43,9],
+   [65,-43,16],[20,-62,15],[43,-61,14],[65,-61,12],[53,-84,17],[84,-52,18]]){
+   const [X,Z]=[[x,z],[-z,x],[-x,-z],[z,-x]][t.id];depot({x:X,z:Z,y:0},id)
+ }
 }
-// Crossing lanes and the outside circuit stay stocked even during a roof battle.
-boxes.push({x:0,y:0,z:0});
-for(const sign of [-1,1]){
- for(const d of [26,56,85])boxes.push({x:sign*d,y:0,z:0},{x:0,y:0,z:sign*d});
+function danceFaces(canvas=false,time=0){
+ const out=[],pt=(x,z)=>({x,z,y:danceHeight(x,z)});
+ const rim=r=>[[r,-cut],[cut,-r],[-cut,-r],[-r,-cut],[-r,cut],[-cut,r],[cut,r],[r,cut]].map(([x,z])=>pt(x,z));
+ const a=rim(half),b=rim(danceEdge);
+ for(let i=0;i<8;i++){
+   const j=(i+1)%8;
+   out.push({points:[a[i],b[i],b[j],a[j]],color:i%2?'#394ca8':'#623ca6'});
+ }
+ if(!canvas){
+   for(let i=1;i<7;i+=2)out.push({points:[a[0],a[i],a[i+1],a[i+2]],color:'#502dbb'});
+ }else{
+   // Coarser tiles for the Canvas renderer. Clip boundary tiles to the bevels.
+   for(let x=-24;x<24;x+=4)for(let z=-24;z<24;z+=4){
+     const points=[],corners=[[x,z],[x,z+4],[x+4,z+4],[x+4,z]];
+     for(let i=0;i<4;i++){
+       const [u,v]=corners[i],[s,t]=corners[(i+1)%4],d=38-Math.abs(u)-Math.abs(v),e=38-Math.abs(s)-Math.abs(t);
+       if(d>=0)points.push(pt(u,v));
+       if(d*e<0)points.push(pt(u+(s-u)*d/(d-e),v+(t-v)*d/(d-e)));
+     }
+     if(points.length>=3)out.push({points,color:'hsl('+(time*24+Math.hypot(x+2,z+2)*12+x*7+z*4)+' 98% 56%)'});
+   }
+ }
+ return out;
 }
+
+
+
+
+
+
+
+
+
+
+
+
+
+
 // Four corners plus two trisection points per side. Reserve five units for the chase camera.
 // Seat opposite pairs first so a smaller human group also starts spread out.
 const edge=bound-5;
@@ -65,7 +120,7 @@ const starts=[0,6,3,9,1,7,4,10,2,8,5,11].map(index=>{
  const h=Math.atan2(-x,-z),deckTower=z<0?(x<0?0:1):(x<0?3:2);
  return {x,z,h,deckTower,battleY:0,deckRoute:0};
 });
-for(const p of starts)boxes.push(point(p,8*Math.sin(p.h),8*Math.cos(p.h)));
+for(const p of starts)depot(point(p,8*Math.sin(p.h),8*Math.cos(p.h)),2);
 const columns=towers.flatMap(t=>[-20,20].flatMap(u=>[-12,12].map(v=>point(t,u,v))));
 // Rails have the same openings in collision and geometry: launch lanes and
 // the ends of the two access ramps remain clear.
@@ -142,7 +197,7 @@ function routeGoal(k,foe,time=0){
  if(!Number.isInteger(k.deckTower))k.deckTower=k.slot%4;
  const t=towers[k.deckTower],route=k.deckRoute||0;
  // Reacquire the ramp entrance after a ground-level miss. Leave room to turn onto it.
- if(k.battleY<1&&!current.ramp&&(route>1||route===1&&k.x>t.x-21))k.deckRoute=0;
+ if((current.dance||k.battleY<1&&!current.ramp)&&(route>1||route===1&&k.x>t.x-21))k.deckRoute=0;
  if(k.battleY>27.4&&route<5)k.deckRoute=5;
  if(k.battleY>13&&k.battleY<15&&!current.ramp&&route>4)k.deckRoute=2;
  const r=k.deckRoute||0,waypoints=[[-30,-20],[22,-20],[33,5],[33,23],[-22,24],[0,0]];
@@ -155,6 +210,7 @@ function routeGoal(k,foe,time=0){
 function goal(k,foe,time=0){return navigate(k,routeGoal(k,foe,time));}
 function shotBlocked(s){
  const y=s.y||0;
+ if(y<danceHeight(s.x,s.z))return true;
  if(Math.max(Math.abs(s.x),Math.abs(s.z))>bound)return true;
  if(railHit(s.x,s.z,y,.15/scale))return true;
  if(y<27&&columns.some(p=>Math.abs(s.x-p.x)<(.85+.1/scale)&&Math.abs(s.z-p.z)<(.85+.1/scale)))return true;
@@ -311,15 +367,25 @@ function architecture(){
 }
 const world=p=>({...p,x:p.x*scale,z:p.z*scale}),local=p=>({...p,x:p.x/scale,z:p.z/scale});
 let wideFaces;const simpleFaces=[];
-const api={version:12,starts:starts.map(world),scale,towers:towers.map(world),patches:patches.map(p=>({...p,t:world(p.t),x0:p.x0*scale,x1:p.x1*scale,z0:p.z0*scale,z1:p.z1*scale})),pads:pads.map(world),boxes:boxes.map(world),rails:rails.map(r=>({...world(r),w:r.w*scale,l:r.l*scale})),
+const api={version:14,starts:starts.map(world),scale,towers:towers.map(world),patches:patches.map(p=>({...p,t:world(p.t),x0:p.x0*scale,x1:p.x1*scale,z0:p.z0*scale,z1:p.z1*scale})),pads:pads.map(world),boxes:boxes.map(world),rails:rails.map(r=>({...world(r),w:r.w*scale,l:r.l*scale})),
  surface:(x,z,ceiling)=>surface(x/scale,z/scale,ceiling),
  raycast:(a,b)=>{const hit=raycast(local(a),local(b));return hit?world(hit):null;},
  update:(k,dt,previous)=>{const p={...local(k),v:k.v/scale};update(p,dt,local(previous));Object.assign(k,p,{x:p.x*scale,z:p.z*scale,v:p.v*scale});return k;},
  resolve:(k,previous)=>{const p={...local(k),v:k.v/scale};resolve(p,local(previous));Object.assign(k,p,{x:p.x*scale,z:p.z*scale,v:p.v*scale});return k;},
  pitch:k=>{const p=local(k);return k.air===3?pitch(p):Math.atan(Math.tan(pitch(p))/scale);},
+ roll:k=>{
+   if(k.air||k.battleY>danceTop+.01)return 0;
+   const x=k.x/scale,z=k.z/scale,u=Math.cos(k.h)/scale,v=-Math.sin(k.h)/scale;
+   return Math.atan2(danceHeight(x+u,z+v)-danceHeight(x-u,z-v),2);
+ },
+ danceTiles:time=>danceFaces(true,time).map(f=>({...f,points:f.points.map(world)})),
  goal:(k,foe,time)=>{const p=local(k),g=goal(p,foe?local(foe):null,time);k.deckTower=p.deckTower;k.deckRoute=p.deckRoute;k.navGoal=p.navGoal;return world(g);},
  shotBlocked:s=>shotBlocked(local(s)),
- mesh:draw=>{const finish=[...finishFaces(),...courtyardFinish(),...architecture()];for(const f of finish){const p=f.points.map(p=>[p.x*scale,p.y,p.z*scale]),u=p[1].map((v,i)=>v-p[0][i]),v=p[2].map((v,i)=>v-p[0][i]),n=[u[1]*v[2]-u[2]*v[1],u[2]*v[0]-u[0]*v[2],u[0]*v[1]-u[1]*v[0]],len=Math.hypot(...n)||1;draw.quad(...p,f.color,n.map(x=>x/len));}return mesh({quad:(...args)=>draw.quad(...args.slice(0,4).map(p=>[p[0]*scale,p[1],p[2]*scale]),...args.slice(4)),block:(x,y,z,w,h,l,...args)=>draw.block(x*scale,y,z*scale,w*scale,h,l*scale,...args),tile:draw.tile?(points,i)=>draw.tile(points.map(world),i):undefined});},
+ mesh:draw=>{for(const f of danceFaces()){
+   const points=f.points.map(p=>[p.x*scale,p.y,p.z*scale]);
+   if(draw.dance)draw.dance(points);else draw.quad(...points,f.color,[0,1,0]);
+ }
+ const finish=[...finishFaces(),...courtyardFinish(),...architecture()];for(const f of finish){const p=f.points.map(p=>[p.x*scale,p.y,p.z*scale]),u=p[1].map((v,i)=>v-p[0][i]),v=p[2].map((v,i)=>v-p[0][i]),n=[u[1]*v[2]-u[2]*v[1],u[2]*v[0]-u[0]*v[2],u[0]*v[1]-u[1]*v[0]],len=Math.hypot(...n)||1;draw.quad(...p,f.color,n.map(x=>x/len));}return mesh({quad:(...args)=>draw.quad(...args.slice(0,4).map(p=>[p[0]*scale,p[1],p[2]*scale]),...args.slice(4)),block:(x,y,z,w,h,l,...args)=>draw.block(x*scale,y,z*scale,w*scale,h,l*scale,...args),tile:draw.tile?(points,i)=>draw.tile(points.map(world),i):undefined});},
  presentation:(time,quiet)=>presentation(time,quiet).map(f=>({...f,points:f.points.map(world)})),
  faces:(detail=2)=>{if(!wideFaces)wideFaces=[...faces(),...finishFaces(),...courtyardFinish(),...architecture()].map(f=>({...f,points:f.points.map(world)}));if(detail>1)return wideFaces;return simpleFaces[detail]||(simpleFaces[detail]=wideFaces.filter(f=>!f.part||['launch-housing','grip','ramp-arrow','beam'].includes(f.part)));},below,bound:bound*scale,half:half*scale,step,name:'Pawtopia Skydeck Arena'};
 if(typeof module==='object'&&module.exports)module.exports=api;else root.GPBattleDecks=api;
