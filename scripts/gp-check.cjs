@@ -182,9 +182,9 @@ assert(ordinary&&loops&&screws);return {ordinary,loops,screws}`)(assert);
  const controls=src.slice(src.indexOf("const wheel=$('wheel'),buttons="),src.indexOf('function show(v)'));
  new Function('assert',`
  const handlers={},window={addEventListener:(name,fn)=>handlers[name]=fn},document={addEventListener(){},querySelectorAll:()=>[left,right]},navigator={},performance={now:()=>1000};
- const W={bowl:false,time:1,k:[{}]},active=true,keys=new Set(),touch=new Map(),me=0,armPress=()=>{},val=()=>0,lim=(x,l,h)=>Math.max(l,Math.min(x,h));
+ const W={bowl:false,time:1,k:[{}]},active=true,keys=new Set(),touch=new Map(),me=0,armPress=()=>{},val=id=>id==='steering'?2:0,lim=(x,l,h)=>Math.max(l,Math.min(x,h));
  let armPending={},sightMask=0,sequence='',padMask=0;
- const nodes={},$=id=>nodes[id]??={style:{},clientWidth:120,classList:{remove(){},toggle(){}},setAttribute(){},getBoundingClientRect:()=>({left:0,width:120}),setPointerCapture(){},hasPointerCapture:()=>true};
+ const nodes={},$=id=>nodes[id]??={style:{},offsetWidth:44,clientWidth:120,classList:{remove(){},toggle(){}},setAttribute(){},getBoundingClientRect:()=>({left:0,width:120,top:0,height:120}),setPointerCapture(){},hasPointerCapture:()=>true};
  const left=$('left'),right=$('right');left.dataset={k:'ArrowLeft'};right.dataset={k:'ArrowRight'};
  `+controls+`
  const key=(code,repeat=false)=>window.onkeydown({code,key:code,repeat,preventDefault(){}});
@@ -193,11 +193,16 @@ assert(ordinary&&loops&&screws);return {ordinary,loops,screws}`)(assert);
  handlers.resize();assert(input().s===1&&input().g===1);
  window.onkeyup({code:'KeyD'});assert(input().s===-1);
  window.onblur();window.onfocus();assert(input().s===0&&input().g===0);
- const e={button:0,pointerId:2,clientX:5};
+ const e={button:0,pointerId:2,clientX:5,clientY:60};
  left.onpointerdown(e);assert(input().s===-1);
  left.onpointermove({...e,clientX:110});assert(input().s===1);
  left.onpointerup(e);assert(input().s===0);
  wheel.onpointerdown(e);handlers.resize();assert(input().s===-1);
+ wheel.onpointermove({...e,clientX:60,clientY:10});assert(input().s===0);
+ wheel.onpointermove({...e,clientX:120,clientY:110});assert(input().s===1);
+ assert(Math.hypot(stickX,stickY)<=1.000001);
+ wheel.onpointermove({...e,clientX:80,clientY:60});assert(input().s>0&&input().s<1);
+ key('KeyW');assert(input().g===1);window.onkeyup({code:'KeyW'});
  wheel.onpointercancel(e);assert(input().s===0);
  `)(assert)
 }
