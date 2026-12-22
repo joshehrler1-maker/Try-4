@@ -98,7 +98,15 @@ for(const bowl of [false,true]){
    const t=handling[c];assert.strictEqual(t.name,cars[c]);
    const k={...W.k[0],c,bot:false,h:0,v:0};
    for(let i=0;i<30;i++){driveSpeed(k,{g:1},1/60,bowl?37:cruise(c),false);steerKart(k,{},1/60,false)}
-   const launch=k.v;assert.equal(k.h,0);
+   const launch=k.v;assert.equal(k.h,0); 
+   const top=bowl?37+c*.65:cruise(c);
+   const flatTop=top+12*grade(k.x,k.z,k.h);
+   let ticks=0;k.v=0;
+   while(k.v<top-.0001&&ticks<600){driveSpeed(k,{g:1},1/60,flatTop,false);ticks++}
+   assert(Math.abs(k.v-top)<.001);
+   const factor=ticks/60/(top/launchRate(t,bowl));
+   assert(factor>1.36&&factor<1.44,'progressive acceleration '+cars[c]);
+   k.boost=1;k.v=0;driveSpeed(k,{g:1},1/60,top,false);assert(Math.abs(k.v*60-(bowl?66:68))<.01);k.boost=0;
    k.v=36;for(let i=0;i<12;i++)driveSpeed(k,{b:true},1/60,36,false);
    const braking=36-k.v;
    k.v=bowl?34:90;
@@ -572,7 +580,7 @@ for(let id=0;id<12;id++)for(let level=0;level<3;level++){begin(id,false,level);w
 begin(0,true,1);while(!W.done)step(1/60,[]);assert(order()[0].score>0);
 begin(0,false,1);W.time=0;let k=W.k[0];k.bot=false;k.v=30;for(let i=0;i<36;i++)step(1/60,[{s:i>=20&&i<28?-1:1,d:true}]);assert(k.charge>.55);step(1/60,[{}]);assert(k.boost>0);
 `)(assert)
-{let s=fs.readFileSync('assets/gp.js','utf8'),bank=new Function(s.slice(s.indexOf('const pitSounds='),s.indexOf('const pitMixer='))+'return pitSounds')(),hashes=new Set();assert.equal(bank.keys.length,45);for(let key of bank.keys){let a=bank.pcm(key),peak=0,sum=0;for(let v of a){assert(Number.isFinite(v));peak=Math.max(peak,Math.abs(v));sum+=v*v}assert(peak<.8&&peak>.7&&sum/a.length>.0001&&a[0]===0&&a.at(-1)===0,key);hashes.add(require('crypto').createHash('sha256').update(Buffer.from(a.buffer)).digest('hex'))}assert.equal(hashes.size,45);for(let i=0;i<12;i++){const impact=bank.pcm("guardian"+i);assert(impact.length>12000&&impact.reduce((e,v)=>e+v*v,0)/impact.length>.035)}}
+{let s=fs.readFileSync('assets/gp.js','utf8'),bank=new Function(s.slice(s.indexOf('const pitSounds='),s.indexOf('const pitMixer='))+'return pitSounds')(),hashes=new Set();assert.equal(bank.keys.length,77);for(let key of bank.keys){let a=bank.pcm(key),peak=0,sum=0;for(let v of a){assert(Number.isFinite(v));peak=Math.max(peak,Math.abs(v));sum+=v*v}assert(peak<.8&&peak>.7&&sum/a.length>.0001&&a[0]===0&&a.at(-1)===0,key);hashes.add(require('crypto').createHash('sha256').update(Buffer.from(a.buffer)).digest('hex'))}assert.equal(hashes.size,77);for(let i=0;i<12;i++){const impact=bank.pcm("guardian"+i);assert(impact.length>12000&&impact.reduce((e,v)=>e+v*v,0)/impact.length>.035)}}
 
 
 assert(!/\b(?:voiceCue|nextCheer|speechSynthesis)\b/.test(fs.readFileSync('assets/gp.js','utf8')),'driver speech re-enabled');
@@ -776,4 +784,30 @@ assert.equal(casts,144);assert.equal(tails,648);assert.equal(bursts,792);assert.
  }
  for(const name of ['foam','reef-fish0','falls','water','glowbug7'])assert(seen.has(name),name)
  `)(assert)
+}
+
+{
+ // Stress all eight vehicle signatures in both render budgets and both modes.
+ const s=fs.readFileSync('assets/gp.js','utf8');
+ const section=(a,b)=>s.slice(s.indexOf(a),s.indexOf(b,s.indexOf(a)));
+ const effects=section('const vehicleThemes=', 'function paintCrest(')+section('const runningGear =','// Grip height')+section('const wakeData=', 'function render(k,w,h){');
+ new Function('assert',simulation+effects+`
+const fxCamera={x:0,y:4,z:-7,cs:1,sn:0,tips:new Map()};
+let peak=0;
+for(const bowl of [false,true])for(const low of [true,false]){
+ begin(0,bowl,1);
+ for(let i=0;i<50;i++){
+   wakeSize=0;W.time=1+i/20;
+   for(const a of W.k){
+     const c=a.slot%8;
+     Object.assign(a,{c,h:0,x:a.slot*2,z:i*.6,v:bowl?36:145,boost:i>10?1:0,charge:1.35,shield:1,down:i===37?W.time+2.35:0,air:i===34?2:0,rough:i<6,touchAt:2.2,returnAt:2.94,liftAt:1.1,castAt:2.4,castId:3,castSlot:0,battleY:2.4});
+     chassisWake(a,a.slot===0,a.x,2.4,a.z,0,.1,.04,0,low)
+   }
+   assert(wakeSize>0&&wakeSize%54===0&&wakeSize<wakeData.length,'wake capacity '+wakeSize);
+   for(let j=0;j<wakeSize;j++)assert(Number.isFinite(wakeData[j]),'invalid wake '+j);
+   peak=Math.max(peak,wakeSize/54)
+ }
+}
+return peak;
+`)(assert);
 }
