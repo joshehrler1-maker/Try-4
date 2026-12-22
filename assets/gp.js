@@ -10420,6 +10420,19 @@ armCSS.textContent=`
 @media(max-height:420px){#armBar button{height:39px;font-size:10px}#armBar{bottom:calc(100% + 2px)}}
 @media(max-width:460px) and (min-height:421px){#armBar{bottom:calc(100% + 6px)}}`;
 document.head.append(armCSS);
+function toggleGear(open){
+ $('rackToggle').setAttribute('aria-expanded',String(open));
+ $('rackToggle').textContent=open?'Close':'Gear';
+ $('deck').classList.toggle('gearOpen',open)
+}
+$('rackToggle').onclick=()=>toggleGear($('rackToggle').getAttribute('aria-expanded')!=='true');
+function battleLayout(enabled){
+ const deck=$('deck');
+ if(deck.classList.contains('combat')===enabled)return;
+ deck.classList.toggle('combat',enabled);
+ $('rackToggle').hidden=$('quickSwap').hidden=!enabled;
+ toggleGear(false)
+}
 let armPending={},padMask=0,sequence='',lastDir=-10;
 function pushDir(dir){
  if(!active||!W.bowl||paused||W.time<0)return;
@@ -10442,6 +10455,7 @@ function armPress(code){
 }
 function rackHUD(k){
  armBar.hidden=!W.bowl;
+ battleLayout(W.bowl);
  if(!W.bowl&&$('use').dataset.arm){delete $('use').dataset.arm;delete $('use').dataset.itemId}
  if(W.bowl)$('use').dataset.arm='1';
  updateItemButton(k.item);
@@ -10461,8 +10475,11 @@ function rackHUD(k){
  $('armMode').title=id===2?'Single shot':id<0?'Collect a weapon':arsenal[id]+' · '+(variable(id,m)?'2–':'')+costs[id][m-1]+' ammo';
  put('armUlt',k.superReady?heroMoves[k.d]:'Special');
  $('armUlt').disabled=!k.superReady;
+ $('quickSwap').disabled=k.rack.filter(Boolean).length<2;
+ if($('rackToggle').classList.contains('specialReady')!==!!k.superReady)$('rackToggle').classList.toggle('specialReady',!!k.superReady);
  const text=k.item<0?'Empty':brief[k.item]+' ×'+k.rack[k.selected].ammo;
- if(label.textContent!==text){label.textContent=text;$('use').setAttribute('aria-label',k.item<0?'Empty weapon slot':'Fire '+text)}
+ const caption=k.item<0?'Empty':'Fire ×'+k.rack[k.selected].ammo;
+ if(label.textContent!==caption||$('use').title!==text){label.textContent=caption;$('use').title=text;$('use').setAttribute('aria-label',k.item<0?'Empty weapon slot':'Fire '+text)}
  const foe=W.k[k.lock],lock=foe?'Locked\n'+names[foe.d]:k.item===4?'Rear\nDrop':'Target\nAuto';
  if($('armLock').textContent!==lock)$('armLock').textContent=lock;
  $('armLock').style.color=foe?'#77ffbf':'';
@@ -10475,23 +10492,34 @@ function rackHUD(k){
 }
 const wheel=$('wheel'),buttons=[...document.querySelectorAll('[data-k]')];
 let pointer=null,analog=0,reach=40,mid=0,displayed=null,queued=0,padHeld=false,pausedInput=false;
+let stickY=0,stickX=0,midY=0,stick=false;
 function pulse(){if(active&&W.time>=0)queued=performance.now()+240}
-function clear(){sightMask=0;sequence='';armPending={};padMask=0;keys.clear();touch.clear();pointer=null;analog=queued=0;displayed=null;padHeld=true;buttons.forEach(b=>b.classList.remove('down'));$('hub').style.transform='';wheel.setAttribute('aria-valuenow','0')}
+function clear(){sightMask=0;sequence='';armPending={};padMask=0;keys.clear();touch.clear();pointer=null;stickX=stickY=0;analog=queued=0;displayed=null;padHeld=true;buttons.forEach(b=>b.classList.remove('down'));$('hub').style.transform='';wheel.setAttribute('aria-valuenow','0')}
 window.onblur=()=>{pausedInput=true;clear()};window.onfocus=()=>pausedInput=false;
 document.addEventListener('visibilitychange',()=>{if(document.hidden)clear()});window.addEventListener('resize',()=>{
    displayed=null;
    if(pointer!==null)measureWheel()
  });window.addEventListener('pagehide',clear);
-for(let id of ['steering','hand','response','throttle']){let el=$(id);try{el.selectedIndex=lim(parseInt(localStorage.getItem('gp.control.'+id))||0,0,el.options.length-1)}catch{}el.onchange=()=>{layout();try{localStorage.setItem('gp.control.'+id,el.selectedIndex)}catch{}}}
-function layout(){clear();wheel.hidden=val('steering')===1;$('arrows').hidden=!wheel.hidden;$('deck').classList.toggle('mirror',val('hand')===1)}layout();
+for(let id of ['steering','hand','response','throttle']){let el=$(id);try{const saved=localStorage.getItem('gp.control.'+id);el.selectedIndex=saved===null&&id==='steering'&&(navigator.maxTouchPoints>0||matchMedia('(pointer:coarse)').matches)?2:lim(parseInt(saved)||0,0,el.options.length-1)}catch{}el.onchange=()=>{layout();try{localStorage.setItem('gp.control.'+id,el.selectedIndex)}catch{}}}
+function layout(){clear();stick=val("steering")===2;wheel.classList.toggle("joystick",stick);wheel.setAttribute("aria-label",stick?"Steering joystick":"Steering slider");wheel.hidden=val('steering')===1;$('arrows').hidden=!wheel.hidden;$('deck').classList.toggle('mirror',val('hand')===1)}layout();
 function curve(v,dz){if(!Number.isFinite(v))return 0;return Math.sign(v)*lim((Math.abs(v)-dz)/(1-dz),0,1)**[1.18,1.68,.84][val('response')]}
 function measureWheel(){
  const rect=wheel.getBoundingClientRect();
- mid=rect.left+rect.width*.5;reach=Math.max(1,rect.width*.5-22)
+ mid=rect.left+rect.width*.5;midY=(rect.top||0)+(rect.height||rect.width)*.5;
+ reach=Math.max(1,rect.width*.5-(stick?$('hub').offsetWidth*.5+4:22))
 }
 wheel.onpointerdown=e=>{if(pointer!==null||e.button!==0)return;measureWheel();pointer=e.pointerId;wheel.setPointerCapture(pointer);wheel.onpointermove(e)};
-wheel.onpointermove=e=>{if(pointer===e.pointerId)analog=curve((e.clientX-mid)/reach,.055)};
-wheel.onpointerup=wheel.onpointercancel=wheel.onlostpointercapture=e=>{if(pointer===e.pointerId){analog=0;pointer=null}};
+wheel.onpointermove=e=>{
+ if(pointer!==e.pointerId)return;
+ const x=(e.clientX-mid)/reach,y=stick?((e.clientY??midY)-midY)/reach:0;
+ // Vertical hand movement never takes away horizontal steering authority.
+ analog=curve(x,stick?.085:.055);
+ if(stick){
+   const d=Math.max(1,Math.hypot(x,y));
+   stickX=x/d;stickY=y/d;displayed=null
+ }
+};
+wheel.onpointerup=wheel.onpointercancel=wheel.onlostpointercapture=e=>{if(pointer===e.pointerId){analog=stickX=stickY=0;displayed=null;pointer=null}};
 $('deck').oncontextmenu=e=>e.preventDefault();
 for(let btn of buttons){btn.onpointerdown=e=>{if(e.button!==0)return;btn.setPointerCapture(e.pointerId);touch.set(e.pointerId,btn.dataset.k);armPress(btn.dataset.k);if(btn.dataset.k===' ')pulse()};btn.onlostpointercapture=btn.onpointercancel=btn.onpointerup=e=>touch.delete(e.pointerId)}
 // A captured thumb can cross the gap between the two steering buttons.
@@ -10522,7 +10550,14 @@ function input(){
  for(const key of keys)direction(binds[key]||key);
  touch.forEach(direction);
  const s=digital||(pointer!==null?analog:curve(pad?.axes[0]||0,.13)),u=queued>performance.now();
- let n=Math.round(s*100);if(n!==displayed){displayed=n;$('hub').style.transform='translateX('+s*(wheel.clientWidth*.5-22)+'px)';wheel.setAttribute('aria-valuenow',n)}
+ const n=Math.round(s*100);
+ if(n!==displayed){
+   displayed=n;
+   const heldStick=stick&&pointer!==null&&!digital;
+   const x=heldStick?stickX*reach:s*(wheel.clientWidth*.5-(stick?$('hub').offsetWidth*.5+4:22));
+   $('hub').style.transform='translate3d('+x+'px,'+(heldStick?stickY*reach:0)+'px,0)';
+   wheel.setAttribute('aria-valuenow',n)
+ }
  buttons.forEach(b=>b.classList.toggle('down',held.has(b.dataset.k)));$('drift').classList.toggle('charged',W.k[me].charge>.55);
  if(W.bowl){
    const mask=+press(2)+2*press(4)+4*press(3)+8*press(1)+16*press(9)+32*press(12)+64*press(13)+128*press(14)+256*press(15);
@@ -10539,10 +10574,75 @@ function input(){
 function show(v){if(!v){cancelAnimationFrame(castFrame);castFrame=requestAnimationFrame(drawCast)}if(photo)leavePhoto();$('speedPod').hidden=true;paused=false;$('gpBreak').hidden=true;$('gpPause').hidden=!!peer;$('gpTiming').hidden=true;if(active!==v){clear();active=v;pitMixer.state(v);if(!v)musicStop()}$('play').hidden=!v;$('menu').hidden=v;if(v&&panel!=='setup')openPanel('setup',false);}
 const say=s=>$('status').textContent=s,send=(c,m)=>{if(c?.open&&(c.dataChannel?.bufferedAmount||0)<64000)c.send(m)},all=m=>clients.forEach((i,c)=>send(c,m));
 function lobby(){say((quickRoom?'Quick match':'Room '+room)+' · '+grid.filter(Boolean).length+' drivers · remaining seats use bots')}
-function exit(reason){cancelOpening();if(active)pitMixer.raceSound(false);endFilm();seq++;let p=peer;peer=null;clients.clear();up=null;guest=pending=connected=reclaiming=false;grid=[];inputs=[];me=0;old=null;show(false);p?.destroy();say(reason);$('start').disabled=false;$('driver').disabled=$('car').disabled=false}
+function exit(reason){cancelOpening();stopGridLoad();if(active)pitMixer.raceSound(false);endFilm();seq++;let p=peer;peer=null;clients.clear();up=null;guest=pending=connected=reclaiming=false;grid=[];inputs=[];me=0;old=null;show(false);p?.destroy();say(reason);$('start').disabled=false;$('driver').disabled=$('car').disabled=false}
 $('leave').onclick=$('quit').onclick=()=>exit('Event closed');
-function launch(){inputs=[];stamp=[];if(!settings.bowl)loadGiant(settings.id+round);endFilm();acc=0;prior=null;gridFrame=true;begin(settings.id+round,settings.bowl,settings.level);W.cup=!!settings.cup;if(W.cup&&round)W.cupBoard=settings.board;W.trial=!!settings.trial;if(W.trial){W.k.length=1;boxes=[];W.cool=[]}resetTiming();const entering=!active;show(true);if(clients.size&&!guest)all(wireState(W));if(entering)raceAudio();else{pitMixer.startGrid();score();if(playing>=0)pitMixer.gridIntro();warmCup()}lastNet=0}
-$('start').onclick=()=>{if(active||arming||mode>=2&&!peer)return;if(guest||pending||!ready||!bg.naturalWidth){say('Waiting for artwork or room');return}let format=val('eventMode'),id=val('track');grid[0]=choice();settings={trial:mode===0&&format===3,id:format===1?id-id%4:id,bowl:format===2,cup:format===1,scores:[],level:val('level')};points=Array(12).fill(0);round=0;startWithAudio()};
+// Asset requests are shared with the garage. Keep the clock stationary
+// through image decoding, course generation and the first rendered frame.
+let gridLoad=null,loadNumber=0;
+function stopGridLoad(){
+ const ticket=gridLoad;gridLoad=null;
+ ticket?.release?.();
+ $('gpLoad').hidden=true;$('menu').inert=false;$('play').inert=false
+}
+function loadProgress(label,n){
+ $('loadStep').textContent=label;$('loadMeter').value=n
+}
+function decodeAsset(img){
+ if(!img?.src)return;
+ if(img.decode)return img.decode();
+ if(img.complete)return;
+ return new Promise(done=>{
+   img.addEventListener('load',done,{once:true});
+   img.addEventListener('error',done,{once:true})
+ })
+}
+async function gridAssets(id,update=()=>{}){
+ artwork(id);loadVista(id);if(id===12)loadStadiumArt();
+ const images=[bg,sheet,landmark,shopAtlas,heroes,halls,loading,panorama];
+ if(id===12)images.push(teamArt,stadiumAudienceArt,stadiumMaterialsArt);
+ for(const i of (id===12?armTypes:items.map((_,i)=>i)))images.push(itemIcon(i));
+ const jobs=[...images.map(decodeAsset),loadDrivers(),window.gpWarmMotors?.()];
+ if(id!==12)jobs.push(loadGiant(id));
+ let complete=0;
+ await Promise.allSettled(jobs.map(job=>Promise.resolve(job).finally(()=>update(++complete/jobs.length))))
+}
+function loadLimit(job,ms){
+ let timer;
+ return Promise.race([job,new Promise(resolve=>{timer=setTimeout(resolve,ms)})]).finally(()=>clearTimeout(timer))
+}
+const paintLoad=()=>loadLimit(new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve))),180);
+$('loadCancel').onclick=()=>{if(gridLoad)exit('Event cancelled')};
+async function launch(){
+ if(gridLoad)return;
+ const id=settings.bowl?12:settings.id+round;
+ const ticket=gridLoad={number:++loadNumber,waiting:new Set([...clients.keys()].filter(c=>grid[clients.get(c)]))};
+ const current=()=>gridLoad===ticket;
+ const peers=new Promise(resolve=>{ticket.release=resolve;if(!ticket.waiting.size)resolve()});
+ $('loadName').textContent=id===12?'Skydeck Clash':courses[id];
+ $('gpLoad').hidden=false;$('menu').inert=true;$('play').inert=true;$('loadCancel').hidden=!!peer;
+ loadProgress('Loading drivers and vehicles…',3);
+ try{
+   if(ticket.waiting.size)all({prepareGrid:id,loadNumber:ticket.number});
+   await paintLoad();if(!current())return;
+   const assets=gridAssets(id,f=>{if(current()&&!ticket.built)loadProgress(f<.6?'Loading artwork…':'Preparing vehicles and scenery…',5+Math.round(f*74))});
+   await loadLimit(Promise.all([assets,peers]),8500);
+   if(!current())return;
+   ticket.built=true;loadProgress(id===12?'Building arena…':'Building course…',84);
+   await paintLoad();if(!current())return;
+   inputs=[];stamp=[];endFilm();acc=0;prior=null;gridFrame=true;begin(settings.id+round,settings.bowl,settings.level);W.cup=!!settings.cup;if(W.cup&&round)W.cupBoard=settings.board;W.trial=!!settings.trial;if(W.trial){W.k.length=1;boxes=[];W.cool=[]}resetTiming();const entering=!active;show(true);
+   toggleGear(false);clear();
+   loadProgress('Preparing the starting grid…',94);
+   await paintLoad();if(!current())return;
+   draw();await paintLoad();if(!current())return;
+   prev=performance.now();gridFrame=true;fpsTime=prev;frameSamples=0;
+   stopGridLoad();
+   if(clients.size&&!guest)all(wireState(W));if(entering)raceAudio();else{pitMixer.startGrid();score();if(playing>=0)pitMixer.gridIntro();warmCup()}lastNet=0
+ }catch(error){
+   console.error('Grid preparation failed',error);
+   if(current())exit('Could not prepare the event. Please try again.')
+ }
+}
+$('start').onclick=()=>{if(gridLoad||active||arming||mode>=2&&!peer)return;if(guest||pending||!ready||!bg.naturalWidth){say('Waiting for artwork or room');return}let format=val('eventMode'),id=val('track');grid[0]=choice();settings={trial:mode===0&&format===3,id:format===1?id-id%4:id,bowl:format===2,cup:format===1,scores:[],level:val('level')};points=Array(12).fill(0);round=0;startWithAudio()};
 function result(str){show(false);pitMixer.finish();$('heading').textContent='Standings';$('result').textContent=str;openPanel('setup',false);roomButtons()}
 function finish(){let sorted=order();sorted.forEach((k,i)=>points[k.slot]+=12-i);if(settings.cup){
    const earned=[];
@@ -10634,12 +10734,17 @@ async function network(join,pool=-1,attempt=0){
    let i=reserved??1;while([...clients.values()].includes(i))i++;clients.set(c,i);
    function remove(){
      if(!live()||!clients.has(c))return;
+     if(gridLoad?.waiting.delete(c)&&!gridLoad.waiting.size)gridLoad.release();
      trace('remove:'+i+':'+active);clients.delete(c);grid[i]=null;inputs[i]=null;
      if(active)W.k[i].bot=true;else seats.delete(key);lobby()
    }
    c.on('close',remove);c.on('error',remove);setTimeout(()=>{if(live()&&clients.has(c)&&!grid[i]){remove();c.close()}},12000);
    c.on('data',m=>{
      if(!live()||!clients.has(c)||!m)return;
+     if(gridLoad&&m.gridReady===gridLoad.number&&gridLoad.waiting.delete(c)){
+       if(!gridLoad.waiting.size)gridLoad.release();
+       return
+     }
      if(!grid[i]){
        if(active&&reserved==null||!validDriver(m)){trace('invalid-driver');remove();c.close();return}
        for(let [prev,n] of seats)if(n===i)seats.delete(prev);
@@ -10674,6 +10779,13 @@ async function network(join,pool=-1,attempt=0){
        trace('slot:'+m.slot);me=m.slot;pending=reclaiming=false;connected=true;attempts=0;lastSnap=performance.now();$('driver').disabled=$('car').disabled=true;say('Seat #'+(me+1)+' · waiting for host');return
      }
      if(!connected)return;
+     if(Number.isInteger(m.prepareGrid)&&m.prepareGrid>=0&&m.prepareGrid<=12&&Number.isSafeInteger(m.loadNumber)){
+       if(!active||W.done){
+         say('Loading event assets…');
+         loadLimit(gridAssets(m.prepareGrid),7800).then(()=>{if(live()&&up===link)send(link,{gridReady:m.loadNumber})})
+       }
+       return
+     }
      if(typeof m.result==='string'){
        if(!active)return;
        result(m.result.slice(0,800));
@@ -10689,7 +10801,7 @@ async function network(join,pool=-1,attempt=0){
        netBlendMs=lim(.62*netBlendMs+.38*lim((m.time-W.time)*1000,32,120),32,120);
        old=displayed
      }
-     W=m;if(changed){resetTiming();if(entering)raceAudio();else{score();if(playing>=0)pitMixer.gridIntro()}}watchLap();lastSnap=received
+     W=m;if(changed){toggleGear(false);resetTiming();if(entering)raceAudio();else{score();if(playing>=0)pitMixer.gridIntro()}}watchLap();lastSnap=received
    })
  }
  local.on('open',()=>{
@@ -10954,7 +11066,7 @@ $('saveFrame').onclick=()=>captureFrame().toBlob(blob=>{
 });
 function pauseRace(v){
  if(photo){if(!v){leavePhoto();draw()}return}
- if(!active||peer||replay)return;
+ if(gridLoad||!active||peer||replay)return;
  clear();paused=v;$('gpBreak').hidden=!v;prev=performance.now();pitMixer.state(!v);
  if(v){token++;pitMixer.fadeIntro();music.pause();playing=-1;$('gpResume').focus()}else score()
 }
@@ -10962,7 +11074,7 @@ $('gpPause').onclick=()=>pauseRace(true);$('gpResume').onclick=()=>pauseRace(fal
 $('gpRestart').onclick=()=>{pauseRace(false);launch()};$('gpExit').onclick=()=>exit('Event closed');
 document.addEventListener('visibilitychange',()=>{if(document.hidden&&active&&!peer)pauseRace(true)});
 window.addEventListener('keydown',e=>{if(active&&!peer&&!e.repeat&&(e.key==='Escape'||e.code==='KeyP')){e.preventDefault();pauseRace(!paused)}});
-function frame(now){requestAnimationFrame(frame);let elapsed=Math.max(0,(now-prev)/1000),dt=Math.min(.12,elapsed);prev=now;if(!active||paused||guest&&reclaiming)return;if(++frameSamples&&now-fpsTime>=1000){measuredFPS=Math.round(frameSamples*1000/(now-fpsTime));frameSamples=0;fpsTime=now}
+function frame(now){requestAnimationFrame(frame);let elapsed=Math.max(0,(now-prev)/1000),dt=Math.min(.12,elapsed);prev=now;if(gridLoad||!active||paused||guest&&reclaiming)return;if(++frameSamples&&now-fpsTime>=1000){measuredFPS=Math.round(frameSamples*1000/(now-fpsTime));frameSamples=0;fpsTime=now}
  if(replay){playFilm(now);return}
  const drive=input();if(!guest){inputs[0]=drive;clients.forEach(i=>{if(now-stamp[i]>600)inputs[i]=null});if(gridFrame){elapsed=dt=0;gridFrame=false}
  // Use host wall time for the stationary intro and lights, even on slow renderers.
@@ -11314,13 +11426,14 @@ function raceAudio(){
 // Start playback from the player's gesture, before synchronous course construction.
 // Waiting is bounded so missing audio or an autoplay restriction cannot lock the grid.
 function cancelOpening(){
+ if(gridLoad&&!active)stopGridLoad();
  if(!arming)return;
  arming=null;musicStop();$('setupPanel').inert=false;roomButtons();say('')
 }
 async function startWithAudio(){
  if(arming||active)return;unlockStadiumMusic();
  const ticket=arming={};
- $('setupPanel').inert=true;$('start').disabled=true;$('start').textContent='Preparing audio…';
+ $('setupPanel').inert=true;$('start').disabled=true;$('start').textContent='Preparing event…';
  const effects=wantEffects||wantMusic?pitMixer.primeAudio(wantEffects):null;
  musicOn=wantMusic;
  if(musicOn){
@@ -11383,7 +11496,7 @@ const modes=['Solo race','Solo battle','Multiplayer race','Multiplayer battle'];
 function roomButtons(){
  let multi=mode>=2,hosting=multi&&peer&&!guest&&!pending;
  $('private').hidden=!multi;$('start').disabled=!!(arming||pending||guest||multi&&!hosting);
- $('start').textContent=arming?'Preparing audio…':guest?'Waiting for host':pending?'Connecting…':multi&&!hosting?'Host or join to play':mode%2?'Start battle':val('eventMode')===1?'Start '+cups[val('track')>>2]:val('eventMode')===3?'Start time trial':'Start race';
+ $('start').textContent=arming?'Preparing event…':guest?'Waiting for host':pending?'Connecting…':multi&&!hosting?'Host or join to play':mode%2?'Start battle':val('eventMode')===1?'Start '+cups[val('track')>>2]:val('eventMode')===3?'Start time trial':'Start race';
  $('switchRoom').hidden=quickRoom||!hosting;$('switchRoom').textContent=mode%2?'Switch room to racing':'Switch room to battle';
  $('gpQuick').disabled=$('host').disabled=$('join').disabled=!!(peer||pending);$('leave').hidden=!peer&&!pending;
 }
@@ -11545,7 +11658,7 @@ $('setupPanel').querySelector('[data-back]').textContent='← Events';
 $('fleetMode').outerHTML='<button id="fleetMode" aria-label="Switch race and battle stats"></button>';
 const gpQuotes=['“Catch my cape!”','“Moonlight magic!”','“Time to rumble!”','“Feeling lucky!”','“Clear skies ahead!”','“Let’s bounce!”','“Turn up the heat!”','“Game on!”'];
 // Pair atlases are 3 equal columns (front, profile, rear) by 2 rows.
-const driverArt=[],driverPending=new Set();
+const driverArt=[],driverPending=new Map();
 function paintedDriver(g,d,x,y,r){
  const img=driverArt[d>>1];if(!img)return false;
  const size=img.naturalWidth*.276, cx=img.naturalWidth*.18,cy=img.naturalHeight*((d%2)*.5+.12);
@@ -11559,13 +11672,15 @@ function paintedDriver(g,d,x,y,r){
 function loadDrivers(){
  for(let pair=0;pair<4;pair++){
   if(driverArt[pair]||driverPending.has(pair))continue;
-  driverPending.add(pair);
+  const task=
   fetch('assets/gp-drivers/pair-'+pair+'.txt').then(r=>{if(!r.ok)throw Error(r.status);return r.text()}).then(async src=>{
    const img=new Image();img.src=src.trim();await img.decode();driverArt[pair]=img;fanArtVersion++;if(panel==='fleet')redrawStudio();
    for(const id of ['gpOrbit','gpRoster'])for(let i=pair*2;i<pair*2+2;i++)gpPortrait($(id).children[i].firstChild,i,0,false);
    if(driverGallery.open)showDriverArt()
   }).catch(()=>{}).finally(()=>{driverPending.delete(pair);if(driverGallery.open)showDriverArt()})
+   driverPending.set(pair,task)
  }
+ return Promise.all([...driverPending.values()]);
 }
 
 function gpPortrait(c,d,time,live){
