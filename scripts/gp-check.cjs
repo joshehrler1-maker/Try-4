@@ -249,6 +249,49 @@ for(let id=0;id<12;id++){
  begin(id,false,0);W.trial=true;pose(W.k[0],loopStage.first+6,0);guardLoop();assert(!W.volley)
 }
 
+// Slopes, guardrails, impacts and launch clearance for all four towers.
+{
+ const d=GPBattleDecks,S=d.scale;
+ let ramps=0;
+ for(const r of d.rails){
+   const horizontal=r.w>r.l;
+   if(r.dy)ramps++;
+   for(const u of [-.88,-.45,0,.45,.88]){
+     const x=r.x+(horizontal?u*r.w:0),z=r.z+(horizontal?0:u*r.l),y=r.y+u*r.dy;
+     assert(Math.abs(d.surface(x,z,y+.01).y-y)<.001,'unsupported '+JSON.stringify({x,z,y,r}));
+     assert(d.shotBlocked({x,z,y:y+1}),'shot through panel');
+     const k={x:x+(horizontal?0:5),z:z+(horizontal?5:0),battleY:y,v:70};
+     d.resolve(k,{x:x-(horizontal?0:5),z:z-(horizontal?5:0)});
+     assert(k.battleBlocked&&(horizontal?k.z<z:k.x<x),'missed barrier '+JSON.stringify({r,k,u}));
+   }
+ }
+ assert.equal(ramps,16);
+ // The camera and projectiles should pass underneath a high ramp edge.
+ for(const r of d.rails.filter(r=>r.dy)){
+   assert(!d.shotBlocked({x:r.x,z:r.z,y:r.y-3}),'phantom rail below slope');
+   assert(arenaCameraHit({x:r.x,y:r.y+1,z:r.z-3},{x:r.x,y:r.y+1,z:r.z+3}),'camera missed rail');
+ }
+ const r=d.rails.find(r=>r.l>25*S);
+ const k={x:r.x-1,z:r.z+4,battleY:r.y,v:50};
+ d.resolve(k,{x:r.x-r.w-1.81,z:r.z});
+ assert(k.battleBlocked&&k.v>47&&Math.abs(k.z-r.z-4)<1e-6,'rail drag');
+ for(const t of d.towers)for(const level of [1,2]){
+   const dir=level===1?1:-1;
+   for(const lane of [-3,0,3]){
+     const k={x:t.x-dir*28*S,z:t.z+((level===1?-18:24)+lane)*S,battleY:14*(level-1),h:dir*Math.PI/2,v:60};
+     for(let n=0;n<112;n++){
+       const prev={...k};k.x+=dir*S*.5;d.update(k,1/60,prev);
+       assert(!k.battleBlocked&&!k.air,'ramp snag '+JSON.stringify({t,k,n}));
+     }
+     assert.equal(k.battleY,level*14);
+   }
+ }
+ for(const p of d.pads){
+   const k={x:p.x,z:p.z,battleY:28,v:60,h:Math.atan2(p.dx,p.dz)};
+   d.update(k,1/60,{x:k.x-p.dx,z:k.z-p.dz});
+   assert(k.battleLaunch&&!k.battleBlocked,'blocked pad');
+ }
+}
 // Cross the entire raised floor in both directions, including the bevels.
 {
  const d=GPBattleDecks,top=d.surface(0,0).y;
