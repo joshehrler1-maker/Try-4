@@ -4720,14 +4720,14 @@ function supporterCard(d){
 function tileClocks(n){
  const step=2*GPBattleDecks.half/n,phase=new Float64Array(n*n),release=new Float64Array(n*n);
  const on=new Uint8Array(n*n),pixels=new Uint8Array(n*n*4);
- let last=-1,revision=0;
+ let last=-1,revision=0,clean=true;
  function update(world,gear,quiet){
    const time=world.time;
-   if(time===last&&time>=0&&quiet)return;
-   if(last<0||time<last-.25||time<0||quiet){
-     phase.fill(0);release.fill(0);pixels.fill(0);revision++;last=time;
-     if(time<0||quiet)return
-   }
+    if(time<0||quiet||last<0||time<last-.25){
+      if(!clean){phase.fill(0);release.fill(0);pixels.fill(0);revision++;clean=true}
+      last=time;
+      if(time<0||quiet)return
+    }
    const dt=Math.max(0,time-last);last=Math.max(time,last);
    on.fill(0);
    for(const a of world.k){
@@ -4751,7 +4751,10 @@ function tileClocks(n){
      if(release[i]<.001)release[i]=0;
      phase[i]=(phase[i]+extra)%15;
      const code=Math.floor(phase[i]*65536/15);
-     pixels[i*4]=code>>8;pixels[i*4+1]=code&255;revision++
+     clean=false;
+     if(pixels[i*4]!==(code>>8)||pixels[i*4+1]!==(code&255)){
+       pixels[i*4]=code>>8;pixels[i*4+1]=code&255;revision++
+     }
    }
  }
  return {update,phase,pixels,get revision(){return revision}}
@@ -5391,7 +5394,7 @@ uniform mediump float arenaMode;uniform sampler2D groundFloor;uniform sampler2D 
  gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_T,gl.CLAMP_TO_EDGE);
  gl.bindTexture(gl.TEXTURE_2D,shopTex);
  gl.uniform3f(u.haze,.78,.81,.91);
- hallReady=false;hallTex=gl.createTexture();gl.activeTexture(gl.TEXTURE2);gl.bindTexture(gl.TEXTURE_2D,hallTex);gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,1,1,0,gl.RGBA,gl.UNSIGNED_BYTE,new Uint8Array(4));gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,gl.LINEAR);gl.uniform1i(gl.getUniformLocation(program,'hall'),2);
+ boardTex=null;hallReady=false;hallTex=gl.createTexture();gl.activeTexture(gl.TEXTURE2);gl.bindTexture(gl.TEXTURE_2D,hallTex);gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,1,1,0,gl.RGBA,gl.UNSIGNED_BYTE,new Uint8Array(4));gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,gl.LINEAR);gl.uniform1i(gl.getUniformLocation(program,'hall'),2);
  gl.activeTexture(gl.TEXTURE1);liveryMap=gl.createTexture();gl.bindTexture(gl.TEXTURE_2D,liveryMap);
  liveryReady=ready;
  if(ready)gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,gl.RGBA,gl.UNSIGNED_BYTE,sprites);
@@ -6598,7 +6601,7 @@ function sculpture(o){
  case 11:box(0,2.5,0,.26,2.5,.26,deep);ball(0,6,0,1.95,1.95,1.95,seed%2?deep:'#ed978f');for(let j=0;j<18;j++){let pt=(a,r)=>[x+s*r*cos(a),y+s*(6+.32*r*cos(a)),z+s*r*sin(a)],a=j*TAU/18,b=(j+1)*TAU/18;quad(pt(a,2.4),pt(b,2.4),pt(b,3.55),pt(a,3.55),accent)}break;
  }
 }
-let floorTextures=[];let patches=[],hallTex,hallReady=false,shopTex,shopUploaded=false;
+let boardTex=null,floorTextures=[];let patches=[],hallTex,hallReady=false,shopTex,shopUploaded=false;
 let sceneValidated=false,adaptiveLow=false;
 let hallVenue=-1;
  function drawBendCards(g){
@@ -9172,7 +9175,7 @@ function championshipAction(k,model){
 function stadiumCrowd(model){
  championshipProps(model);championshipAction(W.k[me],model);
  if(!stadiumArtUploaded)return;
- if(updateStadiumBoard()){const board=stadiumBoard();gl.activeTexture(gl.TEXTURE2);gl.bindTexture(gl.TEXTURE_2D,hallTex);gl.texSubImage2D(gl.TEXTURE_2D,0,1024,512,gl.RGBA,gl.UNSIGNED_BYTE,board);gl.generateMipmap(gl.TEXTURE_2D);gl.activeTexture(gl.TEXTURE0);}
+
  place(model('stadium-section-signs',()=>{for(let side=0;side<4;side++){const U=.5+side%2*.25,V=.75+Math.floor(side/2)*.125,P=(x,y)=>side===0?[x,y,-224.55]:side===1?[224.55,y,x]:side===2?[-x,y,224.55]:[-224.55,y,-x];for(const [x,y,u,v] of [[-11,3,0,1],[-11,9,0,0],[11,9,1,0],[-11,3,0,1],[11,9,1,0],[11,3,1,1]])mesh.push(...P(-x,y),0,0,1,U+u*.25,V+v*.125,-3.375);}}));
  place(model('stadium-hub-signs',()=>{for(const t of GPBattleDecks.towers){const U=.5+t.id%2*.25,V=.5+Math.floor(t.id/2)*.125,z=t.z-GPBattleDecks.half-.38;for(const y of [24])for(const [x,v,u,w] of [[-6,-2,0,1],[-6,2,0,0],[6,2,1,0],[-6,-2,0,1],[6,2,1,0],[6,-2,1,1]])mesh.push(t.x+1.42*x,y+1.42*v,z,0,0,-1,U+u*.25,V+w*.125,-3.375);}}));
  // A bounded dynamic overlay shares the exact launch/landing geometry with Canvas.
@@ -9180,10 +9183,29 @@ function stadiumCrowd(model){
  const levels=stadiumVisual.levels;
  const recent=W.fx?.findLast(e=>e[2]==='hit'||e[2]==='land'),home=recent&&W.k[recent[4]];
  gl.uniform4f(u.stadiumPulse,Math.max(levels.bass,W.time-leaderTime<2?1:arenaPulse(W.time,W.fx)*.8),home?.x??0,home?.z??0,stadiumVisual.quiet?0:1);
+ // The scoreboard changes independently of the static crowd and signage.
+ // Reuse the hall sampler only for this draw, then restore the atlas.
+ const changed=updateStadiumBoard();
+ gl.activeTexture(gl.TEXTURE2);
+ if(!boardTex){
+   boardTex=gl.createTexture();gl.bindTexture(gl.TEXTURE_2D,boardTex);
+   gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,gl.RGBA,gl.UNSIGNED_BYTE,stadiumBoard());
+   gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,gl.LINEAR_MIPMAP_LINEAR);
+   gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_S,gl.CLAMP_TO_EDGE);
+   gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_T,gl.CLAMP_TO_EDGE);
+   gl.generateMipmap(gl.TEXTURE_2D)
+ }else{
+   gl.bindTexture(gl.TEXTURE_2D,boardTex);
+   if(changed){
+     gl.texSubImage2D(gl.TEXTURE_2D,0,0,0,gl.RGBA,gl.UNSIGNED_BYTE,stadiumBoard());
+     gl.generateMipmap(gl.TEXTURE_2D)
+   }
+ }
  place(model('stadium-boards',()=>{for(let side=0;side<4;side++){
    const P=(u,y)=>side===0?[-u,y,-(124.2*GPStadium.scale)]:side===1?[(124.2*GPStadium.scale),y,-u]:side===2?[u,y,(124.2*GPStadium.scale)]:[-(124.2*GPStadium.scale),y,u];
-   for(const [x,y,U,V] of [[-16,33,.5,.5],[-16,45,.5,.25],[16,45,1,.25],[-16,33,.5,.5],[16,45,1,.25],[16,33,1,.5]])mesh.push(...P(x,y),0,0,1,U,V,-3.375);
+   for(const [x,y,U,V] of [[-16,33,.5,.5],[-16,45,.5,.25],[16,45,1,.25],[-16,33,.5,.5],[16,45,1,.25],[16,33,1,.5]])mesh.push(...P(x,y),0,0,1,(U-.5)*2,(V-.25)*4,-3.375);
  }}));
+ gl.bindTexture(gl.TEXTURE_2D,hallTex);gl.activeTexture(gl.TEXTURE0);
  const stride=adaptiveLow||detail===0?3:detail===1?2:1;
  place(model('stadium-crowd-'+stride,()=>{
    GPStadium.fans.forEach((f,i)=>{if(i%stride)return;
@@ -9435,12 +9457,16 @@ function discoBeams(add,visual,low,model){
  paradeLast=clock;
  function touch(a,b,color,width){
    if(visual.quiet)return;
-   const d=shift(b,a,-1),length=dot(d,d);
+   const dx=b.x-a.x,dy=b.y-a.y,dz=b.z-a.z,length=dx*dx+dy*dy+dz*dz;
    if(length<.001)return;
+   const margin=2.69+width,x0=Math.min(a.x,b.x)-margin,x1=Math.max(a.x,b.x)+margin,
+     z0=Math.min(a.z,b.z)-margin,z1=Math.max(a.z,b.z)+margin;
    for(let i=0;i<items.length;i++){
-     const p=items[i],v=shift(p,a,-1),along=lim(dot(v,d)/length,0,1);
-     const delta=shift(v,d,-along),r=(p.small?1.52:2.69)+width;
-     if(dot(delta,delta)<=r*r)paradeHits[i]={at:clock,color};
+     const p=items[i];
+     if(p.x<x0||p.x>x1||p.z<z0||p.z>z1)continue;
+     const x=p.x-a.x,y=p.y-a.y,z=p.z-a.z,along=lim((x*dx+y*dy+z*dz)/length,0,1);
+     const u=x-dx*along,v=y-dy*along,w=z-dz*along,r=(p.small?1.52:2.69)+width;
+     if(u*u+v*v+w*w<=r*r)paradeHits[i]={at:clock,color};
    }
  }
  for(let lane=0;lane<8;lane++){
@@ -9975,6 +10001,10 @@ function stadiumLasers(model){
  skydeckFestival(add,stadiumVisual,adaptiveLow||!detail);
  danceLights(add,simple,model);
  for(const f of [...GPBattleDecks.presentation(stadiumVisual.crowdTime,stadiumVisual.quiet),...arenaRampMarks(stadiumVisual.crowdTime,stadiumVisual.quiet),...championshipLights(W.k[me],stadiumVisual.quiet,adaptiveLow||!detail)]){
+   // Reject off-camera quads using a sphere containing all four corners.
+   const [a,b,c1,d]=f.points,x=(a.x+c1.x)/2,y=(a.y+c1.y)/2,z=(a.z+c1.z)/2;
+   const radius2=p=>(p.x-x)**2+(p.y-y)**2+(p.z-z)**2;
+   if(outside(x,y,z,Math.sqrt(Math.max(radius2(a),radius2(b),radius2(c1),radius2(d)))+.01))continue;
    const c=[1,3,5].map(i=>parseInt(f.color.slice(i,i+2),16)/255*.78);for(const j of [0,1,2,0,2,3])add(f.points[j],c,f.spot?(j===0||j===3?-1:1):f.pool&&j===1?1:0,f.spot?(j>1?1:0):f.pool&&j===2?1:0,f.spot?-14:-13);
  }
  for(const [beamIndex,beam] of stadiumVisual.beams.entries()){
@@ -10303,7 +10333,7 @@ function render(k,w,h){if(dead)return false;try{
    gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,gl.RGBA,gl.UNSIGNED_BYTE,sprites);
    gl.activeTexture(gl.TEXTURE0);liveryReady=true
  }
- if(!shopUploaded&&shopAtlas.naturalWidth){gl.activeTexture(gl.TEXTURE4);gl.bindTexture(gl.TEXTURE_2D,shopTex);gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,gl.RGBA,gl.UNSIGNED_BYTE,shopAtlas);filterSurface();gl.generateMipmap(gl.TEXTURE_2D);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,gl.LINEAR_MIPMAP_LINEAR);gl.activeTexture(gl.TEXTURE0);shopUploaded=true}if((hallVenue!==(W.bowl?12:W.id)||!W.bowl&&uploadedFans!==fanArtVersion||uploadedTeams!==teamRevision||!hallReady||hallReady===1&&heroes.naturalWidth||W.bowl&&!stadiumArtUploaded&&stadiumAudienceArt.naturalWidth)&&halls.naturalWidth){let c=document.createElement('canvas');c.width=2048;c.height=2048;c.getContext('2d').drawImage(halls,0,0,1024,1024);if(heroes.naturalWidth)c.getContext('2d').drawImage(heroes,0,1024,1024,1024);if(W.bowl){if(stadiumAudienceArt.naturalWidth)c.getContext('2d').drawImage(stadiumAudienceArt,1024,0,1024,512);c.getContext('2d').drawImage(stadiumBoard(),1024,512);for(let i=0;i<4;i++)c.getContext('2d').drawImage(stadiumHub(i),1024+i%2*512,1024+Math.floor(i/2)*256);for(let i=0;i<4;i++)c.getContext('2d').drawImage(stadiumSection(i),1024+i%2*512,1536+Math.floor(i/2)*256);}else drawCircuitSigns(c.getContext("2d"),W.id);hallVenue=W.bowl?12:W.id;uploadedFans=fanArtVersion;uploadedTeams=teamRevision;stadiumArtUploaded=!!stadiumAudienceArt.naturalWidth;gl.activeTexture(gl.TEXTURE2);gl.bindTexture(gl.TEXTURE_2D,hallTex);gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,gl.RGBA,gl.UNSIGNED_BYTE,c);gl.generateMipmap(gl.TEXTURE_2D);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,gl.LINEAR_MIPMAP_LINEAR);gl.activeTexture(gl.TEXTURE0);hallReady=heroes.naturalWidth?2:1}if(uploaded!==artCanvas){if(artCanvas)gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,gl.RGBA,gl.UNSIGNED_BYTE,artCanvas);else gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,1,1,0,gl.RGBA,gl.UNSIGNED_BYTE,new Uint8Array(4));gl.generateMipmap(gl.TEXTURE_2D);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,gl.LINEAR_MIPMAP_LINEAR);uploaded=artCanvas}if(gl.isContextLost())return false;canvas.hidden=false;
+ if(!shopUploaded&&shopAtlas.naturalWidth){gl.activeTexture(gl.TEXTURE4);gl.bindTexture(gl.TEXTURE_2D,shopTex);gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,gl.RGBA,gl.UNSIGNED_BYTE,shopAtlas);filterSurface();gl.generateMipmap(gl.TEXTURE_2D);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,gl.LINEAR_MIPMAP_LINEAR);gl.activeTexture(gl.TEXTURE0);shopUploaded=true}if((hallVenue!==(W.bowl?12:W.id)||!W.bowl&&uploadedFans!==fanArtVersion||uploadedTeams!==teamRevision||!hallReady||hallReady===1&&heroes.naturalWidth||W.bowl&&!stadiumArtUploaded&&stadiumAudienceArt.naturalWidth)&&halls.naturalWidth){let c=document.createElement('canvas');c.width=2048;c.height=2048;c.getContext('2d').drawImage(halls,0,0,1024,1024);if(heroes.naturalWidth)c.getContext('2d').drawImage(heroes,0,1024,1024,1024);if(W.bowl){if(stadiumAudienceArt.naturalWidth)c.getContext('2d').drawImage(stadiumAudienceArt,1024,0,1024,512);for(let i=0;i<4;i++)c.getContext('2d').drawImage(stadiumHub(i),1024+i%2*512,1024+Math.floor(i/2)*256);for(let i=0;i<4;i++)c.getContext('2d').drawImage(stadiumSection(i),1024+i%2*512,1536+Math.floor(i/2)*256);}else drawCircuitSigns(c.getContext("2d"),W.id);hallVenue=W.bowl?12:W.id;uploadedFans=fanArtVersion;uploadedTeams=teamRevision;stadiumArtUploaded=!!stadiumAudienceArt.naturalWidth;gl.activeTexture(gl.TEXTURE2);gl.bindTexture(gl.TEXTURE_2D,hallTex);gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,gl.RGBA,gl.UNSIGNED_BYTE,c);gl.generateMipmap(gl.TEXTURE_2D);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,gl.LINEAR_MIPMAP_LINEAR);gl.activeTexture(gl.TEXTURE0);hallReady=heroes.naturalWidth?2:1}if(uploaded!==artCanvas){if(artCanvas)gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,gl.RGBA,gl.UNSIGNED_BYTE,artCanvas);else gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,1,1,0,gl.RGBA,gl.UNSIGNED_BYTE,new Uint8Array(4));gl.generateMipmap(gl.TEXTURE_2D);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,gl.LINEAR_MIPMAP_LINEAR);uploaded=artCanvas}if(gl.isContextLost())return false;if(canvas.hidden)canvas.hidden=false;
  let now=performance.now(),dt=lim((now-time)/1000,.001,.08);time=now;
  if(lastPath!==path){sceneValidated=false;adaptiveLow=false;avg=16;frameCount=0;scale=1;underLoad=spareTime=resizeWait=0;if(!W.bowl)floorTextures.forEach((texture,i)=>{
    gl.activeTexture(gl.TEXTURE5+i);gl.bindTexture(gl.TEXTURE_2D,texture);
@@ -10372,7 +10402,8 @@ const speed=lim(k.v/MAX,0,1),subdued=calm()||!!photo,intro=subdued?0:lim((-W.tim
    sn=sin(aim);cs=cos(aim);si=sin(tilt);co=cos(tilt);
    F*=Math.min(1,Math.hypot(newBack,fxCamera.y-target.y)/Math.hypot(oldBack,original.y-target.y));
    Object.assign(fxCamera,{sn,cs,si,co,F});
-   $('play').dataset.cameraClearance=clear.fraction.toFixed(3);
+   const clearance=clear.fraction.toFixed(3);
+   if($('play').dataset.cameraClearance!==clearance)$('play').dataset.cameraClearance=clearance;
  }else arenaEye=null;
  // Frame the full grid and overhead title before the lights change, then
  // settle behind the player's row. Keep the quiet and photo views fixed.
@@ -12283,8 +12314,7 @@ function watchLap(){
  }
 }
 function raceInfo(k){
- const bar=$('gpTiming');if(!k||W.time<0||replay){bar.hidden=true;return}
- bar.hidden=false;
+ const bar=$('gpTiming');if(!k||W.time<0||replay){hudFlag(bar,'hidden',true);return}
  let parts=[];
  if(!W.bowl){
    const heading=k.cutT!=null?shortcuts[k.cutIndex].pts[Math.floor(k.cutT)].h:segment(k).a.h;
@@ -12292,7 +12322,7 @@ function raceInfo(k){
    if(!backward)wrongSince=null;else if(wrongSince==null)wrongSince=W.time;
    const wrong=wrongSince!=null&&W.time-wrongSince>.72;
    bar.classList.toggle('warn',wrong);
-   if(wrong){bar.textContent='WRONG WAY  ·  Turn around';return}
+   if(wrong){hudFlag(bar,'hidden',false);hudText(bar,'WRONG WAY  ·  Turn around');return}
    parts.push(clockTime(k.end!=null&&k.split!=null?k.split:W.time-(k.lapStart||0)));
    const best=tour.times[(W.trial?'trial':'race')+W.id];if(best)parts.push('Best '+clockTime(best));
    if(W.time<noticeUntil)parts=[notice];
@@ -12509,7 +12539,7 @@ function frame(now){requestAnimationFrame(frame);let elapsed=Math.max(0,(now-pre
  if(now-lastNet>=(guest?30:48)){lastNet=now;if(guest){if(up?.open&&!reclaiming&&(up.dataChannel?.bufferedAmount||0)<64000){send(up,drive);armPending={};queued=0}}else if(clients.size){const state=wireState(W);clients.forEach((slot,channel)=>{if(grid[slot])send(channel,state)})}}
  if(guest&&!reclaiming&&now-lastSnap>12000&&elapsed<1){exit('Host stopped responding');return}
  // Background peers keep networking and simulation alive without competing for the GPU.
- if(document.hidden&&(guest||clients.size))return;
+ if(document.hidden)return;
  const from=guest?old:prior?.path===path?prior:null;
  if(!from){draw();return}
  const next=W,u=lim(acc*60,0,1);
