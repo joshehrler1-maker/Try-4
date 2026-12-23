@@ -924,3 +924,40 @@ return peak;
  }
  `)(assert)
 }
+
+// A tile has a 15-second rainbow cycle, shared by all wheels touching it.
+{
+ const src=fs.readFileSync('assets/gp.js','utf8');
+ const clocks=src.slice(src.indexOf('function tileClocks('),src.indexOf('const floorClocks='));
+ const gear=src.slice(src.indexOf('const runningGear ='),src.indexOf('// Grip height'));
+ new Function('assert',simulation+gear+clocks+`
+ for(const n of [12,24])for(let c=0;c<8;c++){
+   const floor=tileClocks(n),center=n/2*n+n/2;
+   const a={x:2,z:2,h:0,c,battleY:2.4};
+   const step=(time,...k)=>floor.update({time,k},runningGear,false);
+   step(0,a);step(1,a,{...a});
+   assert.equal(floor.phase[center]+1,3);
+   assert.equal(floor.phase.filter(Boolean).length,1);
+   step(2,a);assert.equal(floor.phase[center],4);
+   step(2.18,{...a,air:3});
+   assert(Math.abs(floor.phase[center]-4-.36*(1-Math.exp(-1)))<1e-8);
+   step(4);step(5);assert(Math.abs(floor.phase[center]-4.36)<.001);
+   const old=floor.phase[center];step(6);assert.equal(old,floor.phase[center]);
+   step(-2);step(0,{...a,hop:1},{...a,down:1},{...a,battleY:14},{...a,x:61});
+   step(1,{...a,air:1},{...a,x:52,z:52});
+   assert(!floor.phase.some(Boolean));
+   step(2,{...a,x:0,z:0});
+   assert.equal(floor.phase.filter(Boolean).length,runningGear[c][0]?4:2);
+   floor.update({time:3,k:[a]},runningGear,true);
+   assert(!floor.pixels.some(Boolean));
+   step(4,a);
+   if(n===12){
+     const base=GPBattleDecks.danceTiles(4),lit=GPBattleDecks.danceTiles(4,floor.phase);
+     assert.equal(lit.filter((f,i)=>f.color!==base[i].color).length,1);
+   }else{
+     const j=center*4;
+     assert(Math.abs((floor.pixels[j]*256+floor.pixels[j+1])/65536-2/15)<.00002)
+   }
+ }
+ `)(assert)
+}
