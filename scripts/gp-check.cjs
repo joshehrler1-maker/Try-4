@@ -342,8 +342,63 @@ for(const upper of [true,false]){
  moveRaceShots(1/30);
  assert.equal(s.life>0,upper);assert.equal(b.immune>0,!upper);
 }
+{
+ const duel=(id,shield=0,c=0)=>{
+   begin(0,true,1);W.time=1;W.k.length=2;
+   const [a,b]=W.k;
+   Object.assign(a,{x:0,z:0,h:0,c,battleY:2.4,bot:false});
+   Object.assign(b,{x:0,z:15,h:Math.PI,battleY:2.4,bot:false,shield});
+   assert(collectArm(a,id));armStep(a,{sight:2,u:true});
+   assert.equal(a.rack[a.selected].ammo,2);return [a,b]
+ };
+ for(let c=0;c<8;c++)for(const id of techArms)for(const shield of [0,5]){
+   const [a,b]=duel(id,shield,c);
+   for(let n=0;n<90;n++){W.time+=1/60;moveArms(1/60)}
+   if(id===25)assert(a.decoy&&!sightClear(b,a,3));
+   else if(id===20)assert(a.reflect);
+   else {
+     assert.equal(b.hp<100,!shield,arsenal[id]+' '+c);
+     if(!shield){
+       if(id===19)assert(b.emp);
+       if(id===21)assert(W.shots[0].field);
+       if(id===23)assert(b.ice);
+       if(id===24)assert(a.link&&a.linkTo===1);
+       if(id===26||id===28)assert(b.air===3);
+       if(id===27)assert.equal(W.shots.length,6)
+     }
+   }
+ }
+ const [shooter,enemy]=duel(3);enemy.reflect=4;
+ for(let n=0;n<90;n++){W.time+=1/60;moveArms(1/60)}
+ assert(shooter.hp<100&&enemy.hp===100,'reflect');
+ const [gun,victim]=duel(2);
+ for(let n=0;n<20;n++){W.time+=1/60;moveArms(1/60)}
+ assert.equal(victim.hp,96);
+ begin(0,true,1);W.time=2;
+ const k=W.k[0];assert(!k.rack.some(Boolean)&&!k.superReady);
+ const stations=boxes.map((_,i)=>supply(i));assert.equal(stations.filter(id=>id===15).length,36);
+ for(let i=0;i<4;i++)assert.equal(stations.slice(i*33,i*33+33).filter(id=>id===15).length,9);
+ awardBox(k,stations.indexOf(15));assert(k.cache);W.time+=.99;combatTick(k,.01);assert(k.item<0&&!k.superReady);
+ W.time+=.01;combatTick(k,.01);assert(!k.cache&&(k.item>=0||k.superReady));
+}
+{
+ begin(0,true,1);W.time=1;const [a,b]=W.k;
+ Object.assign(a,{x:0,z:-20,battleY:2.4,h:0,bot:false});
+ Object.assign(b,{x:0,z:24,battleY:16.4,h:Math.PI,bot:false});
+ assert(sightClear(a,b,3),'open elevation');
+ Object.assign(a,{x:-108,z:-190,battleY:0,h:0});
+ Object.assign(b,{x:-108,z:-108,battleY:28});
+ assert(!sightClear(a,b,3),'blocked deck');
+ for(const id of techArms){
+   assert(takeSupply(a,id));assert(!collectArm(a,id));
+   assert(a.rack.filter(Boolean).length<=3);
+   if(defensive(id))continue;
+   deployTech(a,id);
+ }
+ assert(a.rack.every(w=>w.ammo===3));assert(W.drops.length===7);
+}
 // Test actual mounted weapons, including mine arming and the three-hit gun.
-for(let c=0;c<8;c++)for(const id of armTypes)for(const shield of [0,5]){
+for(let c=0;c<8;c++)for(const id of classicArms)for(const shield of [0,5]){
  begin(0,true,1);W.time=1;W.k.length=2;
  const [a,b]=W.k;
  Object.assign(a,{x:0,z:0,h:0,c,battleY:GPBattleDecks.surface(0,0).y,bot:false});
@@ -623,7 +678,7 @@ for(let id=0;id<12;id++)for(let level=0;level<3;level++){begin(id,false,level);w
 begin(0,true,1);while(!W.done)step(1/60,[]);assert(order()[0].score>0);
 begin(0,false,1);W.time=0;let k=W.k[0];k.bot=false;k.v=30;for(let i=0;i<36;i++)step(1/60,[{s:i>=20&&i<28?-1:1,d:true}]);assert(k.charge>.55);step(1/60,[{}]);assert(k.boost>0);
 `)(assert)
-{let s=fs.readFileSync('assets/gp.js','utf8'),bank=new Function(s.slice(s.indexOf('const pitSounds='),s.indexOf('const pitMixer='))+'return pitSounds')(),hashes=new Set();assert.equal(bank.keys.length,77);for(let key of bank.keys){let a=bank.pcm(key),peak=0,sum=0;for(let v of a){assert(Number.isFinite(v));peak=Math.max(peak,Math.abs(v));sum+=v*v}assert(peak<.8&&peak>.7&&sum/a.length>.0001&&a[0]===0&&a.at(-1)===0,key);hashes.add(require('crypto').createHash('sha256').update(Buffer.from(a.buffer)).digest('hex'))}assert.equal(hashes.size,77);for(let i=0;i<12;i++){const impact=bank.pcm("guardian"+i);assert(impact.length>12000&&impact.reduce((e,v)=>e+v*v,0)/impact.length>.035)}}
+{let s=fs.readFileSync('assets/gp.js','utf8'),bank=new Function(s.slice(s.indexOf('const pitSounds='),s.indexOf('const pitMixer='))+'return pitSounds')(),hashes=new Set();assert.equal(bank.keys.length,98);for(let key of bank.keys){let a=bank.pcm(key),peak=0,sum=0;for(let v of a){assert(Number.isFinite(v));peak=Math.max(peak,Math.abs(v));sum+=v*v}assert(peak<.8&&peak>.7&&sum/a.length>.0001&&a[0]===0&&a.at(-1)===0,key);hashes.add(require('crypto').createHash('sha256').update(Buffer.from(a.buffer)).digest('hex'))}assert.equal(hashes.size,98);for(let i=0;i<12;i++){const impact=bank.pcm("guardian"+i);assert(impact.length>12000&&impact.reduce((e,v)=>e+v*v,0)/impact.length>.035)}}
 
 
 assert(!/\b(?:voiceCue|nextCheer|speechSynthesis)\b/.test(fs.readFileSync('assets/gp.js','utf8')),'driver speech re-enabled');
