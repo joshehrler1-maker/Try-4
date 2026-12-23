@@ -97,7 +97,7 @@ for(const t of towers){
    const [X,Z]=[[x,z],[-z,x],[-x,-z],[z,-x]][t.id];depot({x:X,z:Z,y:0},id)
  }
 }
-function danceFaces(canvas=false,time=0){
+function danceFaces(canvas=false,time=0,offsets){
  const out=[],pt=(x,z)=>({x,z,y:danceHeight(x,z)});
  const rim=r=>[[r,-cut],[cut,-r],[-cut,-r],[-r,-cut],[-r,cut],[-cut,r],[cut,r],[r,cut]].map(([x,z])=>pt(x,z));
  const a=rim(half);let inner=a;
@@ -120,7 +120,7 @@ function danceFaces(canvas=false,time=0){
        if(d>=0)points.push(pt(u,v));
        if(d*e<0)points.push(pt(u+(s-u)*d/(d-e),v+(t-v)*d/(d-e)));
      }
-     if(points.length>=3)out.push({points,color:'hsl('+(time*24+Math.hypot(x+2,z+2)*12+x*7+z*4)+' 98% 56%)'});
+     if(points.length>=3)out.push({points,color:'hsl('+((time+(offsets?.[(z/4+6)*12+x/4+6]||0))*24+Math.hypot(x+2,z+2)*12+x*7+z*4)+' 98% 56%)'});
    }
  }
  return out;
@@ -425,7 +425,7 @@ function architecture(){
 }
 const world=p=>({...p,x:p.x*scale,z:p.z*scale}),local=p=>({...p,x:p.x/scale,z:p.z/scale});
 let wideFaces;const simpleFaces=[];
-const api={version:16,starts:starts.map(world),scale,towers:towers.map(world),patches:patches.map(p=>({...p,t:world(p.t),x0:p.x0*scale,x1:p.x1*scale,z0:p.z0*scale,z1:p.z1*scale})),pads:pads.map(world),boxes:boxes.map(world),rails:rails.map(r=>({...world(r),w:r.w*scale,l:r.l*scale})),
+const api={version:17,starts:starts.map(world),scale,towers:towers.map(world),patches:patches.map(p=>({...p,t:world(p.t),x0:p.x0*scale,x1:p.x1*scale,z0:p.z0*scale,z1:p.z1*scale})),pads:pads.map(world),boxes:boxes.map(world),rails:rails.map(r=>({...world(r),w:r.w*scale,l:r.l*scale})),
  surface:(x,z,ceiling)=>surface(x/scale,z/scale,ceiling),
  raycast:(a,b)=>{const hit=raycast(local(a),local(b));return hit?world(hit):null;},
  update:(k,dt,previous)=>{const p={...local(k),v:k.v/scale};update(p,dt,local(previous));Object.assign(k,p,{x:p.x*scale,z:p.z*scale,v:p.v*scale});return k;},
@@ -437,7 +437,7 @@ const api={version:16,starts:starts.map(world),scale,towers:towers.map(world),pa
    return Math.atan2(danceHeight(x+u,z+v)-danceHeight(x-u,z-v),2);
  },
  danceY:(x,z)=>danceHeight(x/scale,z/scale),
- danceTiles:time=>danceFaces(true,time).map(f=>({...f,points:f.points.map(world)})),
+ danceTiles:(time,offsets)=>danceFaces(true,time,offsets).map(f=>({...f,points:f.points.map(world)})),
  goal:(k,foe,time)=>{const p=local(k),g=goal(p,foe?local(foe):null,time);k.deckTower=p.deckTower;k.deckRoute=p.deckRoute;k.navGoal=p.navGoal;return world(g);},
  shotBlocked:s=>shotBlocked(local(s)),
  mesh:draw=>{for(const f of danceFaces()){
