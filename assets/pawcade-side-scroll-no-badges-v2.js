@@ -43,7 +43,35 @@
   const [runSpeed, handling, jumpSpeed, cadence, , goalType] = window.pawtopiaVariants[index];
   const wallMoves = movement==='buster' || movement==='airdash';
   const [techniqueName, technique, strength] = window.pawtopiaTechniques[index];
-  const chapters = window.pawtopiaChapters[index];
+  // The return journey follows a different wind corridor. Keep the six
+  // original checkpoint and collectible indices intact for returning players.
+  const sailRoutes=index===10 ? [
+    {name:'Saffron Viaduct',span:2390,ink:'#ffb643',
+      low:[[0,326,435],[510,281,340],[918,311,485],[1485,260,265],[1820,298,250],[2120,326,270]],
+      high:[[290,222,158],[556,155,186],[844,190,141],[1084,120,246],[1425,157,155],[1660,110,225],[1970,174,133]],
+      patrols:[[467,284],[1040,217],[1625,223],[2080,285]]},
+    {name:'Bell Orchard',span:2670,ink:'#ccff79',
+      low:[[0,326,370],[425,271,216],[701,225,233],[1010,282,332],[1420,326,420],[1900,275,264],[2242,230,165],[2470,326,200]],
+      high:[[460,158,124],[688,108,142],[976,162,214],[1255,215,145],[1520,150,199],[1835,105,182],[2083,151,115]],
+      patrols:[[573,239],[960,208],[1366,254],[1846,212],[2375,200]]},
+    {name:'Tideglass Locks',span:2480,ink:'#68f5eb',
+      low:[[0,326,610],[695,276,282],[1050,326,235],[1360,275,346],[1790,242,217],[2085,326,395]],
+      high:[[210,232,161],[503,173,177],[862,153,170],[1160,194,220],[1458,114,141],[1704,152,147],[1980,131,211],[2260,216,120]],
+      patrols:[[436,279],[758,202],[1270,269],[1720,222],[2175,256]]},
+    {name:'Crosswind Aqueduct',span:2890,ink:'#ff94be',
+      low:[[0,326,313],[382,269,244],[702,311,212],[984,252,265],[1320,204,325],[1710,268,294],[2077,316,229],[2385,273,217],[2670,326,220]],
+      high:[[325,158,215],[676,197,129],[925,135,174],[1190,103,161],[1540,110,137],[1790,150,178],[2145,211,159],[2400,152,202],[2690,199,110]],
+      patrols:[[456,246],[931,202],[1356,173],[1780,238],[2232,288],[2590,204]]},
+    {name:'The Kiteworks',span:2540,ink:'#ffe181',
+      low:[[0,326,477],[554,273,247],[878,226,210],[1160,298,374],[1612,249,183],[1870,200,215],[2160,326,380]],
+      high:[[192,221,150],[490,168,111],[764,108,156],[1047,138,190],[1361,184,133],[1590,125,164],[2005,106,172],[2278,200,156]],
+      patrols:[[369,265],[736,202],[1110,229],[1542,243],[1930,187],[2275,272]]},
+    {name:'The Last Sunwheel',span:3050,ink:'#e2b1ff',
+      low:[[0,326,310],[380,278,242],[694,226,236],[1007,284,268],[1350,326,288],[1718,276,234],[2028,223,235],[2340,277,178],[2595,224,163],[2826,326,224]],
+      high:[[259,183,144],[565,131,157],[885,116,183],[1215,175,129],[1498,217,127],[1768,143,122],[2065,111,184],[2380,170,137],[2636,111,177],[2872,184,113]],
+      patrols:[[491,225],[874,191],[1140,242],[1586,278],[1938,211],[2476,217],[2821,249]]}
+  ] : [];
+  const chapters = window.pawtopiaChapters[index].concat(sailRoutes.map(r=>r.name));
   const controllerDeck = document.querySelector('#side-player .side-controls');
   let controllerStage = -1;
   function syncControllerArt(stage) {
@@ -495,7 +523,7 @@
   const useCrabEraArt = index>=0 && index<25;
   const sectionSize = index===0 || index===16 ? 3020 : 2200;
   // Steamworks alternates compact shooting galleries with longer factory runs.
-  const stageWidths=index===0 && sections===18 ? [3170,2390,3300,3110,3075,2520,3420,3160,3310,3100,3030,3500,3205,3140,2980,3310,3680,3250] : index===16 ? [3020,3270,3020,3460,3220,3020] : index===1 && sections===6 ? [2200,2278,1903,2195,3750,2191] : index===3 && sections===6 ? [2200,2249,2299,2225,2571,1879] : index===4 && sections===6 ? [2200,1450,2200,1710,1375,1050] : index===2 && sections===6 ? [2200,3300,2613,2819,2613,2819] : index===13 && sections===6 ? [2200,2200,2202,2200,1238,1928] : Array(sections).fill(sectionSize);
+  const stageWidths=index===10 ? [...Array(6).fill(sectionSize),...sailRoutes.map(r=>r.span)] : index===0 && sections===18 ? [3170,2390,3300,3110,3075,2520,3420,3160,3310,3100,3030,3500,3205,3140,2980,3310,3680,3250] : index===16 ? [3020,3270,3020,3460,3220,3020] : index===1 && sections===6 ? [2200,2278,1903,2195,3750,2191] : index===3 && sections===6 ? [2200,2249,2299,2225,2571,1879] : index===4 && sections===6 ? [2200,1450,2200,1710,1375,1050] : index===2 && sections===6 ? [2200,3300,2613,2819,2613,2819] : index===13 && sections===6 ? [2200,2200,2202,2200,1238,1928] : Array(sections).fill(sectionSize);
   const stageStarts=[0];
   for(const width of stageWidths) stageStarts.push(stageStarts.at(-1)+width);
   const finish=stageStarts[sections];
@@ -610,6 +638,8 @@
   if (movement==='airdash') powerButton.textContent='Dash';
   const techniqueButton = document.querySelector('[data-control=technique]');
   if (techniqueButton) techniqueButton.textContent = techniqueName;
+  if(index===10)powerButton.textContent='Updraft';
+  if(index===15)powerButton.textContent='Vine Lift';
   if(index===8 && movement==='beat') powerButton.textContent='Pulse';
   if(index===2) powerButton.textContent='Charge';
   if(index===7 && power==='flip') powerButton.textContent='Flip';
@@ -634,6 +664,8 @@
       index===11 ? 'Hold Climb (C) against a wall and steer up or down. Landing restores stamina.' :
       index===16 ? 'Press Jump again near a pink shot while airborne to parry. The Parry button also works.' :
       techniqueButton && !techniqueButton.hidden ? techniqueName+' uses C.' : '',
+    index===10?'Updraft recharges on landing. Catch a foe with Wind Ring and jump in the air for another boost.':
+      index===15?'Vine Lift recharges on landing. Aim Bash with the joystick near a foe.':'',
     'On touch, use the joystick and the labeled buttons.'
   ].filter(Boolean).join(' ');
   const rules=byId('side-rules');
@@ -1625,6 +1657,18 @@
       }
     }
   }
+  sailRoutes.forEach((route,n)=>{
+    const start=stageStarts[6+n];
+    for(const [x,y,w] of route.low)platforms.push({x:start+x,y,w,kind:'floor',sail:n});
+    route.high.forEach(([x,y,w],slot)=>{
+      platforms.push({x:start+x,y,w,kind:'floor',sail:n,canopy:true});
+      crystals.push({x:start+x+w/2,y:y-35});
+    });
+    route.patrols.forEach(([x,y],i)=>enemies.push({
+      x:start+x,y,offset:n*5+i,kite:n,spawnChapter:6+n,
+      patrolLeft:start+x-54,patrolRight:start+x+54
+    }));
+  });
   platforms.push({x:finish,y:ground,w:850,kind:'floor'});
   if(power==='flip') platforms.push({x:finish,y:32,w:850,kind:'ceiling'});
   const returnFloor={x:0,y:ground,w:finish,kind:'floor'};
@@ -1838,6 +1882,7 @@
     if (movement==='airdash' && player.dashUsed) return;
     if (phase !== 'playing' || (player.power > 0 && movement!=='airdash') || (movement==='airdash' && player.on)) return;
     if (power==='flip' && !player.on) return;
+    if (movement==='airlift' && player.liftUsed) return;
     const anchor=power==='grapple' && !player.cable ? findGrappleAnchor(player) : null;
     if(power==='grapple' && !anchor) return;
     player.power = movement==='buster' || movement==='shooter' ? .24 : .48;
@@ -1865,6 +1910,7 @@
       player.jumpCut=false;
     }
     if (power === 'vine') {
+      if(movement==='airlift')player.liftUsed=true;
       player.vy = -590;
       player.on=false;
       player.coyote=0;
@@ -2824,6 +2870,7 @@
       }
     }
     if(landingSurface){
+      if(movement==='airlift')p.liftUsed=false;
       p.spinJump=false;
       const ledge=landingSurface;
       if(!wasGrounded && p.vy>190) {
@@ -2864,6 +2911,7 @@
       if (p.on && ledge.kind === 'belt') p.surfaceDrift=index===3 ? 120 : index===20 ? 95 : 75;
       if (p.on && ledge.kind === 'current' && index!==2) p.surfaceDrift=-65;
     }
+    if(movement==='airlift' && p.y<42){p.y=42;p.vy=Math.max(0,p.vy);}
     if (power==='bubble' && p.y<48) {p.y=48;p.vy=0;}
     if (p.y > height+65 || (p.gravity<0 && p.y < -65)) {respawn();return;}
     if(index===2){
@@ -5730,6 +5778,85 @@
     }
     ctx.fillStyle=accent;ctx.fill(launchGlyph);ctx.restore();
   }
+  // The return flight uses suspended fabric decks and brass wind vanes.
+  // Paint only the visible decks. All trim stays below the collision line.
+  function sailDeck({x,y,w,sail,canopy}){
+    const {ink}=sailRoutes[sail],depth=canopy?19:y>=ground?54:30;
+    ctx.save();ctx.translate(x,y);
+    ctx.lineJoin='round';ctx.strokeStyle='#321f41';ctx.lineWidth=2;
+    const shell=ctx.createLinearGradient(0,0,0,depth);
+    shell.addColorStop(0,'#ac4a50');shell.addColorStop(.4,'#612c4b');shell.addColorStop(1,'#291f3f');
+    ctx.fillStyle=shell;ctx.beginPath();ctx.moveTo(0,0);ctx.lineTo(w,0);
+    ctx.lineTo(w-9,depth*.68);ctx.lineTo(w-27,depth);ctx.lineTo(27,depth);
+    ctx.lineTo(9,depth*.68);ctx.closePath();ctx.fill();ctx.stroke();
+    const n=Math.ceil(w/(canopy?34:49)),pitch=(w-18)/n;
+    for(let i=0;i<n;i++){
+      const a=9+i*pitch,b=a+pitch;
+      ctx.fillStyle=i%2?(canopy?ink:'#e69959'):(canopy?'#ffe6ae':'#ae5542');
+      ctx.beginPath();ctx.moveTo(a,5);ctx.lineTo(b,5);
+      ctx.quadraticCurveTo((a+b)/2,depth+4,a,5);ctx.fill();
+      ctx.fillStyle='#402137';ctx.fillRect(a-2,4,4,depth*.53);
+    }
+    ctx.fillStyle='#ffce7a';ctx.fillRect(0,0,w,4);
+    ctx.fillStyle=canopy?'#fffde2':ink;ctx.fillRect(1,0,w-2,2);
+    for(const side of [-1,1]){
+      ctx.save();ctx.translate(side===1?w-12:12,9);
+      ctx.fillStyle='#52243c';ctx.beginPath();ctx.arc(0,0,6,0,Math.PI*2);ctx.fill();
+      ctx.fillStyle='#ffda86';ctx.beginPath();ctx.arc(0,-1,3,0,Math.PI*2);ctx.fill();
+      if(canopy){
+        ctx.fillStyle=ink;
+        const flutter=reducedMotion?0:Math.sin(clock*3.3+x*.1)*3;
+        ctx.beginPath();ctx.moveTo(-3,6);ctx.lineTo(3,6);ctx.lineTo(9+flutter,24);
+        ctx.lineTo(3+flutter,20);ctx.lineTo(flutter,25);ctx.closePath();ctx.fill();
+      }
+      ctx.restore();
+    }
+    ctx.restore();
+  }
+  function sunwheel(x,y,n){
+    const {ink}=sailRoutes[n];
+    ctx.save();ctx.translate(x,y);ctx.globalAlpha=.72;
+    ctx.fillStyle='#483254';ctx.strokeStyle='#392441';ctx.lineWidth=3;
+    ctx.beginPath();ctx.moveTo(-11,0);ctx.lineTo(-33,390-y);ctx.lineTo(33,390-y);ctx.lineTo(11,0);ctx.fill();
+    for(let v=30;v<370-y;v+=33){
+      ctx.fillStyle=ink;ctx.fillRect(-4,v,8,13);
+      ctx.fillStyle='#241d45';ctx.fillRect(-5,v+6,10,2);
+    }
+    ctx.rotate(n+(reducedMotion?0:clock*(.23+n*.022)));
+    const blades=4+n%3;
+    for(let k=0;k<blades;k++){
+      ctx.rotate(Math.PI*2/blades);
+      ctx.beginPath();ctx.moveTo(0,0);ctx.lineTo(0,-86);ctx.stroke();
+      ctx.fillStyle=ink;ctx.beginPath();ctx.moveTo(3,-20);ctx.lineTo(3,-83);
+      ctx.quadraticCurveTo(26,-83,30,-70);ctx.lineTo(10,-20);ctx.closePath();ctx.fill();ctx.stroke();
+      ctx.fillStyle='#fff4cb';ctx.fillRect(4,-77,3,53);
+    }
+    ctx.beginPath();ctx.arc(0,0,14,0,Math.PI*2);ctx.fill();ctx.stroke();
+    ctx.restore();
+  }
+  function drawKiteHound(at,foe){
+    const ink=sailRoutes[foe.kite].ink;
+    ctx.save();ctx.translate(at.x,at.y);
+    ctx.scale(at.x>player.x?1:-1,1);ctx.lineJoin='round';ctx.lineWidth=2;
+    ctx.strokeStyle='#291931';
+    const flap=reducedMotion?0:Math.sin(clock*5+foe.offset);
+    const oval=(x,y,w,h,c,edge=true)=>{
+      ctx.fillStyle=c;ctx.beginPath();ctx.ellipse(x,y,w,h,0,0,Math.PI*2);ctx.fill();if(edge)ctx.stroke();
+    };
+    ctx.rotate(.08*flap);
+    for(const d of [-1,1]){
+      ctx.save();ctx.scale(d,1);ctx.rotate(.19*flap);
+      ctx.beginPath();ctx.moveTo(4,-6);ctx.lineTo(35,-14);ctx.lineTo(28,3);
+      ctx.lineTo(16,8);ctx.closePath();ctx.fillStyle=ink;ctx.fill();ctx.stroke();
+      ctx.beginPath();ctx.moveTo(11,-6);ctx.lineTo(28,3);ctx.stroke();ctx.restore();
+    }
+    oval(1,5,16,11,'#633250');oval(2,9,11,6,'#ffc76a');
+    oval(-3,-4,14,13,'#c35a38');oval(8,-5,6,12,'#6a2f37');
+    oval(-8,-6,12,6,'#352640');oval(-11,-6,3,2,ink,false);oval(-3,-6,3,2,ink,false);
+    oval(-11,3,9,5,'#ffe0a0');oval(-18,0,4,3,'#322339',false);
+    oval(2,-16,6,3,'#ffc76a');oval(3,-16,2,2,'#fff6c8',false);
+    ctx.restore();
+  }
   function drawLandingEdge({x,y,w,kind}) {
     drawLaunchInlay(x,y,w,kind);
     const rim=courseMaterials[index][2];
@@ -7474,10 +7601,19 @@
       ctx.fillRect(t.x,t.y-12,4,10);
       ctx.fillRect(t.x+t.w-4,t.y-12,4,10);
     }
+    if(index===10)for(let n=0;n<sailRoutes.length;n++){
+      const start=stageStarts[6+n];
+      if(camera+width<start || camera>stageStarts[7+n])continue;
+      for(let i=0;i<3;i++){
+        const x=start+365+i*(sailRoutes[n].span-650)/2;
+        if(x>=camera-100 && x<camera+width+100)sunwheel(x,130+(i+n)%3*34,n);
+      }
+    }
     for (const ledge of localPlatforms(camera)) {
       if (ledge.dropAt!==undefined && clock>=ledge.dropAt) continue;
       if(ledge.switchBridge && !amberSwitch) continue;
       if (ledge.x+ledge.w<camera || ledge.x>camera+width) continue;
+      if(ledge.sail!==undefined){sailDeck(ledge);continue;}
       const foundryStage=index===0 ? stageAt(ledge.x) : -1;
       if(foundryStage>=6 && foundryStage<=17 && ['floor','lift','spring','belt','current'].includes(ledge.kind)){
         const {x,y,w,kind}=ledge;
@@ -7825,6 +7961,7 @@
       const airborne=['swoop','school'].includes(enemyPattern);
       // Airborne opponents cast a shadow on the floor, not in mid-air.
       castShadow(at.x,airborne?ground:at.y+20,airborne?16:20);
+      if(foe.kite!==undefined){drawKiteHound(at,foe);continue;}
       const cell=index;
       const nearby=Math.abs(player.x-at.x)<250;
       const recoil=Math.max(0,1-(clock-(foe.lastShotAt??-Infinity))/.16);
