@@ -202,6 +202,9 @@ const kartRadius=1.8/scale;
 const columnSolids=columns.map(p=>({...p,w:.85,l:.85})),floorSolids=new Map();
 function obstacles(y){if(floorSolids.has(y))return floorSolids.get(y);const list=[...rails.filter(r=>y>=r.y-Math.abs(r.dy)-.45&&y<r.y+Math.abs(r.dy)+1.82),...(y<27?columnSolids:[])];if(y===0||y===14||y===28)floorSolids.set(y,list);return list;}
 function segmentHit(a,b,r,margin=kartRadius,y){
+ // Reject rails outside the swept bounds before allocating intersection data.
+ if(Math.max(a.x,b.x)<r.x-r.w-margin||Math.min(a.x,b.x)>r.x+r.w+margin||
+    Math.max(a.z,b.z)<r.z-r.l-margin||Math.min(a.z,b.z)>r.z+r.l+margin)return null;
  const lo=[r.x-r.w-margin,r.z-r.l-margin],hi=[r.x+r.w+margin,r.z+r.l+margin],p=[a.x,a.z],d=[b.x-a.x,b.z-a.z];let enter=-Infinity,leave=Infinity,axis=0,sign=0;
  for(let i=0;i<2;i++){if(Math.abs(d[i])<1e-10){if(p[i]<=lo[i]||p[i]>=hi[i])return null;continue;}
  let near=(lo[i]-p[i])/d[i],far=(hi[i]-p[i])/d[i],n=-Math.sign(d[i]);if(near>far)[near,far]=[far,near];if(near>enter){enter=near;axis=i;sign=n;}leave=Math.min(leave,far);if(enter>leave)return null;}
@@ -210,8 +213,8 @@ function segmentHit(a,b,r,margin=kartRadius,y){
 function resolve(k,previous){
  const endX=k.x,endZ=k.z,obs=obstacles(k.battleY||0),epsilon=.0001;let p={x:previous.x,z:previous.z},end={x:k.x,z:k.z},blocked=false;
  // Repair embedded snapshots/spawn pushes, including a zero-length move.
- for(let pass=0;pass<4;pass++)for(const r of obs){const w=r.w+kartRadius,l=r.l+kartRadius;if(Math.abs(p.x-r.x)>=w||Math.abs(p.z-r.z)>=l||!atRail(r,p.x,k.battleY||0))continue;
- const faces=[{d:p.x-(r.x-w),x:r.x-w-epsilon,z:p.z},{d:r.x+w-p.x,x:r.x+w+epsilon,z:p.z},{d:p.z-(r.z-l),x:p.x,z:r.z-l-epsilon},{d:r.z+l-p.z,x:p.x,z:r.z+l+epsilon}].sort((a,b)=>a.d-b.d),f=faces[0],dx=f.x-p.x,dz=f.z-p.z;p={x:f.x,z:f.z};end.x+=dx;end.z+=dz;k.battleNormalX=Math.sign(dx);k.battleNormalZ=Math.sign(dz);blocked=true;}
+ for(let pass=0;pass<4;pass++){let moved=false;for(const r of obs){const w=r.w+kartRadius,l=r.l+kartRadius;if(Math.abs(p.x-r.x)>=w||Math.abs(p.z-r.z)>=l||!atRail(r,p.x,k.battleY||0))continue;
+ const faces=[{d:p.x-(r.x-w),x:r.x-w-epsilon,z:p.z},{d:r.x+w-p.x,x:r.x+w+epsilon,z:p.z},{d:p.z-(r.z-l),x:p.x,z:r.z-l-epsilon},{d:r.z+l-p.z,x:p.x,z:r.z+l+epsilon}].sort((a,b)=>a.d-b.d),f=faces[0],dx=f.x-p.x,dz=f.z-p.z;p={x:f.x,z:f.z};end.x+=dx;end.z+=dz;k.battleNormalX=Math.sign(dx);k.battleNormalZ=Math.sign(dz);blocked=moved=true;}if(!moved)break;}
  for(let pass=0;pass<4;pass++){let hit=null;for(const r of obs){const h=segmentHit(p,end,r,kartRadius,k.battleY||0);if(h&&(!hit||h.t<hit.t))hit=h;}if(!hit){p=end;break;}
  const dx=end.x-p.x,dz=end.z-p.z;p={x:p.x+dx*hit.t,z:p.z+dz*hit.t};if(hit.axis===0){p.x+=hit.sign*epsilon;end={x:p.x,z:p.z+dz*(1-hit.t)};}else{p.z+=hit.sign*epsilon;end={x:p.x+dx*(1-hit.t),z:p.z};}k.battleNormalX=hit.axis===0?hit.sign:0;k.battleNormalZ=hit.axis===1?hit.sign:0;blocked=true;}
  const edge=bound-kartRadius;k.x=clamp(p.x,-edge,edge);k.z=clamp(p.z,-edge,edge);if(k.x!==p.x){k.battleNormalX=-Math.sign(p.x);k.battleNormalZ=0;blocked=true;}if(k.z!==p.z){k.battleNormalX=0;k.battleNormalZ=-Math.sign(p.z);blocked=true;}
@@ -424,13 +427,30 @@ function architecture(){
  return out;
 }
 const world=p=>({...p,x:p.x*scale,z:p.z*scale}),local=p=>({...p,x:p.x/scale,z:p.z/scale});
+// Keep full vehicle inventories, effects and input history out of the collision solver.
+function moveLocal(k,previous,dt){
+ const p={x:k.x/scale,z:k.z/scale,v:k.v/scale,h:k.h,battleY:k.battleY,battlePad:k.battlePad,
+   air:k.air,vy:k.vy,boost:k.boost,deckRoute:k.deckRoute};
+ const prev={x:previous.x/scale,z:previous.z/scale};
+ if(dt==null)resolve(p,prev);else update(p,dt,prev);
+ k.x=p.x*scale;k.z=p.z*scale;k.v=p.v*scale;
+ if(p.battleNormalX!=null){k.battleNormalX=p.battleNormalX;k.battleNormalZ=p.battleNormalZ}
+ if(p.battleBlocked!=null)k.battleBlocked=p.battleBlocked;
+ if(dt!=null){
+   k.battlePad=p.battlePad;k.battleY=p.battleY;k.airY=p.airY;k.air=p.air;k.vy=p.vy;
+   k.boost=p.boost;k.deckRoute=p.deckRoute;
+   if(p.battleLaunch)k.battleLaunch=true;
+   if(p.battleLanded)k.battleLanded=true
+ }
+ return k
+}
 let wideFaces;const simpleFaces=[];
-const api={version:17,starts:starts.map(world),scale,towers:towers.map(world),patches:patches.map(p=>({...p,t:world(p.t),x0:p.x0*scale,x1:p.x1*scale,z0:p.z0*scale,z1:p.z1*scale})),pads:pads.map(world),boxes:boxes.map(world),rails:rails.map(r=>({...world(r),w:r.w*scale,l:r.l*scale})),
+const api={version:18,starts:starts.map(world),scale,towers:towers.map(world),patches:patches.map(p=>({...p,t:world(p.t),x0:p.x0*scale,x1:p.x1*scale,z0:p.z0*scale,z1:p.z1*scale})),pads:pads.map(world),boxes:boxes.map(world),rails:rails.map(r=>({...world(r),w:r.w*scale,l:r.l*scale})),
  surface:(x,z,ceiling)=>surface(x/scale,z/scale,ceiling),
  raycast:(a,b)=>{const hit=raycast(local(a),local(b));return hit?world(hit):null;},
- update:(k,dt,previous)=>{const p={...local(k),v:k.v/scale};update(p,dt,local(previous));Object.assign(k,p,{x:p.x*scale,z:p.z*scale,v:p.v*scale});return k;},
- resolve:(k,previous)=>{const p={...local(k),v:k.v/scale};resolve(p,local(previous));Object.assign(k,p,{x:p.x*scale,z:p.z*scale,v:p.v*scale});return k;},
- pitch:k=>{const p=local(k);return k.air===3?pitch(p):Math.atan(Math.tan(pitch(p))/scale);},
+ update:(k,dt,previous)=>moveLocal(k,previous,dt),
+ resolve:(k,previous)=>moveLocal(k,previous,null),
+ pitch:k=>{const p={x:k.x/scale,z:k.z/scale,h:k.h,battleY:k.battleY,air:k.air,v:k.v,vy:k.vy};return k.air===3?pitch(p):Math.atan(Math.tan(pitch(p))/scale);},
  roll:k=>{
    if(k.air||k.battleY>danceTop+.01)return 0;
    const x=k.x/scale,z=k.z/scale,u=Math.cos(k.h)/scale,v=-Math.sin(k.h)/scale;
@@ -438,7 +458,7 @@ const api={version:17,starts:starts.map(world),scale,towers:towers.map(world),pa
  },
  danceY:(x,z)=>danceHeight(x/scale,z/scale),
  danceTiles:(time,offsets)=>danceFaces(true,time,offsets).map(f=>({...f,points:f.points.map(world)})),
- goal:(k,foe,time)=>{const p=local(k),g=goal(p,foe?local(foe):null,time);k.deckTower=p.deckTower;k.deckRoute=p.deckRoute;k.navGoal=p.navGoal;return world(g);},
+ goal:(k,foe,time)=>{const p={x:k.x/scale,z:k.z/scale,h:k.h,slot:k.slot,battleY:k.battleY,air:k.air,deckTower:k.deckTower,deckRoute:k.deckRoute,navGoal:k.navGoal},g=goal(p,foe?{x:foe.x/scale,z:foe.z/scale,battleY:foe.battleY}:null,time);k.deckTower=p.deckTower;k.deckRoute=p.deckRoute;k.navGoal=p.navGoal;return world(g);},
  shotBlocked:s=>shotBlocked(local(s)),
  mesh:draw=>{for(const f of danceFaces()){
    const points=f.points.map(p=>[p.x*scale,p.y,p.z*scale]);
