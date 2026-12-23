@@ -136,7 +136,7 @@ const api={version:3,colors,model,battleModel,trail,icon};root.GPItemArt=api;
 })(typeof window==='object'?window:globalThis);
 
 }
-if(typeof GPBattleDecks==='undefined'||GPBattleDecks.version!==16){
+if(typeof GPBattleDecks==='undefined'||GPBattleDecks.version!==17){
 (function(root){
 'use strict';
 const scale=2.25,clamp=(v,a,b)=>Math.max(a,Math.min(b,v)),half=24,step=14,bound=92;
@@ -236,7 +236,7 @@ for(const t of towers){
    const [X,Z]=[[x,z],[-z,x],[-x,-z],[z,-x]][t.id];depot({x:X,z:Z,y:0},id)
  }
 }
-function danceFaces(canvas=false,time=0){
+function danceFaces(canvas=false,time=0,offsets){
  const out=[],pt=(x,z)=>({x,z,y:danceHeight(x,z)});
  const rim=r=>[[r,-cut],[cut,-r],[-cut,-r],[-r,-cut],[-r,cut],[-cut,r],[cut,r],[r,cut]].map(([x,z])=>pt(x,z));
  const a=rim(half);let inner=a;
@@ -259,7 +259,7 @@ function danceFaces(canvas=false,time=0){
        if(d>=0)points.push(pt(u,v));
        if(d*e<0)points.push(pt(u+(s-u)*d/(d-e),v+(t-v)*d/(d-e)));
      }
-     if(points.length>=3)out.push({points,color:'hsl('+(time*24+Math.hypot(x+2,z+2)*12+x*7+z*4)+' 98% 56%)'});
+     if(points.length>=3)out.push({points,color:'hsl('+((time+(offsets?.[(z/4+6)*12+x/4+6]||0))*24+Math.hypot(x+2,z+2)*12+x*7+z*4)+' 98% 56%)'});
    }
  }
  return out;
@@ -564,7 +564,7 @@ function architecture(){
 }
 const world=p=>({...p,x:p.x*scale,z:p.z*scale}),local=p=>({...p,x:p.x/scale,z:p.z/scale});
 let wideFaces;const simpleFaces=[];
-const api={version:16,starts:starts.map(world),scale,towers:towers.map(world),patches:patches.map(p=>({...p,t:world(p.t),x0:p.x0*scale,x1:p.x1*scale,z0:p.z0*scale,z1:p.z1*scale})),pads:pads.map(world),boxes:boxes.map(world),rails:rails.map(r=>({...world(r),w:r.w*scale,l:r.l*scale})),
+const api={version:17,starts:starts.map(world),scale,towers:towers.map(world),patches:patches.map(p=>({...p,t:world(p.t),x0:p.x0*scale,x1:p.x1*scale,z0:p.z0*scale,z1:p.z1*scale})),pads:pads.map(world),boxes:boxes.map(world),rails:rails.map(r=>({...world(r),w:r.w*scale,l:r.l*scale})),
  surface:(x,z,ceiling)=>surface(x/scale,z/scale,ceiling),
  raycast:(a,b)=>{const hit=raycast(local(a),local(b));return hit?world(hit):null;},
  update:(k,dt,previous)=>{const p={...local(k),v:k.v/scale};update(p,dt,local(previous));Object.assign(k,p,{x:p.x*scale,z:p.z*scale,v:p.v*scale});return k;},
@@ -576,7 +576,7 @@ const api={version:16,starts:starts.map(world),scale,towers:towers.map(world),pa
    return Math.atan2(danceHeight(x+u,z+v)-danceHeight(x-u,z-v),2);
  },
  danceY:(x,z)=>danceHeight(x/scale,z/scale),
- danceTiles:time=>danceFaces(true,time).map(f=>({...f,points:f.points.map(world)})),
+ danceTiles:(time,offsets)=>danceFaces(true,time,offsets).map(f=>({...f,points:f.points.map(world)})),
  goal:(k,foe,time)=>{const p=local(k),g=goal(p,foe?local(foe):null,time);k.deckTower=p.deckTower;k.deckRoute=p.deckRoute;k.navGoal=p.navGoal;return world(g);},
  shotBlocked:s=>shotBlocked(local(s)),
  mesh:draw=>{for(const f of danceFaces()){
@@ -4695,6 +4695,48 @@ function supporterCard(d){
  g.fillStyle='#fff9e0';g.fillText(names[d].toUpperCase(),0,0,218);g.restore();
  return supporterCards[d]=c
 }
+// Each tile accumulates extra hue time. Never multiply absolute music time:
+ // that would jump to a different color on entry or exit.
+function tileClocks(n){
+ const step=2*GPBattleDecks.half/n,phase=new Float64Array(n*n),release=new Float64Array(n*n);
+ const on=new Uint8Array(n*n),pixels=new Uint8Array(n*n*4);
+ let last=-1,revision=0;
+ function update(world,gear,quiet){
+   const time=world.time;
+   if(time===last&&time>=0&&quiet)return;
+   if(last<0||time<last-.25||time<0||quiet){
+     phase.fill(0);release.fill(0);pixels.fill(0);revision++;last=time;
+     if(time<0||quiet)return
+   }
+   const dt=Math.max(0,time-last);last=Math.max(time,last);
+   on.fill(0);
+   for(const a of world.k){
+     if(a.down||a.fall||a.air||a.hop||a.end!=null||!Number.isFinite(a.battleY)||Math.abs(a.battleY-2.4)>.45||
+        Math.max(Math.abs(a.x),Math.abs(a.z))>GPBattleDecks.half+2)continue;
+     const [track,back,front]=gear[a.c],angle=a.h+wallYaw(a),c=Math.cos(angle),s=Math.sin(angle);
+     for(let i=0;i<4;i++){
+       const x=i%2?track:-track,z=i<2?back:front;
+       const u=a.x+x*c+z*s,v=a.z+z*c-x*s;
+       if(GPBattleDecks.danceY(u,v)<2.4)continue;
+       const col=Math.floor(u/step)+n/2,row=Math.floor(v/step)+n/2;
+       if(col>=0&&col<n&&row>=0&&row<n)on[row*n+col]=1
+     }
+   }
+   // Integrate the exponential release exactly, including on slower phones.
+   const decay=Math.exp(-dt/.18);
+   for(let i=0;i<on.length;i++){
+     if(!on[i]&&!release[i])continue;
+     const extra=on[i]?2*dt:release[i]*.18*(1-decay);
+     release[i]=on[i]?2:release[i]*decay;
+     if(release[i]<.001)release[i]=0;
+     phase[i]=(phase[i]+extra)%15;
+     const code=Math.floor(phase[i]*65536/15);
+     pixels[i*4]=code>>8;pixels[i*4+1]=code&255;revision++
+   }
+ }
+ return {update,phase,pixels,get revision(){return revision}}
+}
+const floorClocks=tileClocks(24),canvasClocks=tileClocks(12);
 const race3D=(()=>{let skyPass=null;
 let texture,uploaded=false,liveryMap,liveryReady=false;let canvas=document.createElement('canvas'),gl,program,u={},buffers=[],road,models=new Map(),lastPath,heading,camPitch=0,time=0,scale=1,avg=16,dead=false,mesh=[],frameCount=0;
 canvas.style.cssText='position:absolute;inset:0;width:100%;height:100%;pointer-events:none';canvas.id='gp-depth';cv.before(canvas);cv.style.position='relative';
@@ -5145,6 +5187,9 @@ uniform mediump float arenaMode;uniform sampler2D groundFloor;uniform sampler2D 
    float r=max(max(m.x,m.y),m.x+m.y-14.);
    vec2 cell=floor(p*.5)+.5;
    float t=danceBeat.x,bass=danceBeat.y,mid=danceBeat.z,high=danceBeat.w;
+   // The arena borrows the shop texture unit only during the floor draw.
+   vec2 stamp=texture2D(shops,(cell+12.)/24.).rg;
+   float extraHue=r<=24.?dot(stamp,vec2(.99609375,.0038909912)):0.;
    float finale=danceMix.x;
    float rad=length(cell);
    float wave=rad*.78-t*2.0944;
@@ -5163,7 +5208,7 @@ uniform mediump float arenaMode;uniform sampler2D groundFloor;uniform sampler2D 
      tile=1.-smoothstep(-.35,.35,min(toes,pad));
    }
    tile=mix(.5,tile,danceMix.z);
-   float hue=t/15.+dot(cell,vec2(.043,.032))+.12*tile+.025*mid+.07*finale;
+   float hue=t/15.+extraHue+dot(cell,vec2(.043,.032))+.12*tile+.025*mid+.07*finale;
    vec3 neonTile=clamp(abs(fract(hue+vec3(0.,.66667,.33333))*6.-3.)-1.,0.,1.);
    vec2 uv=abs(fract(p*.5)-.5);
    float edge=length(max(uv-.38,0.))-.087;
@@ -5289,6 +5334,13 @@ uniform mediump float arenaMode;uniform sampler2D groundFloor;uniform sampler2D 
  });
  shopUploaded=false;shopTex=gl.createTexture();gl.activeTexture(gl.TEXTURE4);gl.bindTexture(gl.TEXTURE_2D,shopTex);
  gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,1,1,0,gl.RGBA,gl.UNSIGNED_BYTE,new Uint8Array(4));gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,gl.LINEAR);gl.uniform1i(gl.getUniformLocation(program,'shops'),4);
+ tileMap=gl.createTexture();tileRevision=-1;gl.bindTexture(gl.TEXTURE_2D,tileMap);
+ gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,24,24,0,gl.RGBA,gl.UNSIGNED_BYTE,null);
+ gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,gl.NEAREST);
+ gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MAG_FILTER,gl.NEAREST);
+ gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_S,gl.CLAMP_TO_EDGE);
+ gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_T,gl.CLAMP_TO_EDGE);
+ gl.bindTexture(gl.TEXTURE_2D,shopTex);
  gl.uniform3f(u.haze,.78,.81,.91);
  hallReady=false;hallTex=gl.createTexture();gl.activeTexture(gl.TEXTURE2);gl.bindTexture(gl.TEXTURE_2D,hallTex);gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,1,1,0,gl.RGBA,gl.UNSIGNED_BYTE,new Uint8Array(4));gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,gl.LINEAR);gl.uniform1i(gl.getUniformLocation(program,'hall'),2);
  gl.activeTexture(gl.TEXTURE1);liveryMap=gl.createTexture();gl.bindTexture(gl.TEXTURE_2D,liveryMap);
@@ -9653,6 +9705,7 @@ function laserImage(add,a,b,c,width){
  }
 }
 const dance={last:-100,tracks:[],hits:[],pads:new Map(),stamp:new Map()};
+let tileMap,tileRevision=-1;
 function floorShow(low){
  const {levels:l,quiet,time}=stadiumVisual,live=l.active&&!quiet;
  const t=quiet?0:live?time:Math.max(0,W.time+8),f=quiet?0:ease01((W.time-BATTLE_SECONDS+60)/5);
@@ -9668,6 +9721,13 @@ function floorShow(low){
  const phase=phrase%1;
  gl.uniform4f(u.danceBeat,t%60,bass,mid,high);
  gl.uniform4f(u.danceMix,f,Math.floor(phrase)%6,quiet?.68:ease01(Math.min(phase,1-phase)*9),low?0:1);
+ floorClocks.update(W,runningGear,quiet);
+ gl.activeTexture(gl.TEXTURE4);gl.bindTexture(gl.TEXTURE_2D,tileMap);
+ if(tileRevision!==floorClocks.revision){
+   gl.texSubImage2D(gl.TEXTURE_2D,0,0,0,24,24,gl.RGBA,gl.UNSIGNED_BYTE,floorClocks.pixels);
+   tileRevision=floorClocks.revision
+ }
+ gl.activeTexture(gl.TEXTURE0);
 }
 function floorReflections(k,model,low){
  const eye=fxCamera;
@@ -10246,6 +10306,7 @@ const speed=lim(k.v/MAX,0,1),subdued=calm()||!!photo,intro=subdued?0:lim((-W.tim
  const leanRace=!W.bowl&&!photo&&(adaptiveLow||!detail);
  if(!leanArena&&!leanRace)skyTraffic(model);if(W.bowl)floorShow(leanArena);
  drawCourse(k);
+ if(W.bowl){gl.activeTexture(gl.TEXTURE4);gl.bindTexture(gl.TEXTURE_2D,shopTex);gl.activeTexture(gl.TEXTURE0)}
  if(W.bowl)floorReflections(k,model,leanArena);
  if(W.bowl)stadiumCrowd(model);drawSentinel(k,model,subdued?0:W.time);if(!leanArena)parade(k,model,subdued?0:Math.max(0,W.time));circuitShow(k,model);
  if(!leanArena)GPScenery.animated(venueScene,still.matches||$('subtle').checked?0:Math.max(0,W.time),height,(kind,x,y,z,h,roll)=>{
@@ -10601,7 +10662,7 @@ render.sceneryTile=(kind,heading,roll)=>{
 render.studio=(out,ch,yaw,driver=-1)=>{frustum=null;try{if(dead)return false;if(!gl)init();if(!gl||gl.isContextLost())return false;let w=out.width,h=out.height;if(canvas.width!==w||canvas.height!==h){canvas.width=w;canvas.height=h}gl.useProgram(program);gl.viewport(0,0,w,h);gl.clearColor(0,0,0,0);gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT);gl.uniform3f(u.keyLight,-.45,.85,-.3);gl.uniform3f(u.gradeColor,1,1,1);gl.uniform1f(u.reflectionPower,0);gl.uniform1f(u.airlight,0);gl.uniform2f(u.bodyTilt,0,0);gl.uniform3f(u.eye,0,driver<0?3.2:ch===4?3.76:3.59,-7);gl.uniform4f(u.cam,1,0,-.29,.957);gl.uniform2f(u.horizon,1,0);let f=Math.min(h*(driver<0?2.08:ch===4?1.63:1.81),w*1.42);gl.uniform2f(u.lens,2*f/w,2*f/h);bindPaint();let key='studio'+painted+driver+'/'+ch+tour.paint+!!tour.special+kitKey(ch);if(render.lastKey&&render.lastKey!==key&&models.has(render.lastKey)){const prev=models.get(render.lastKey),index=buffers.indexOf(prev.b);gl.deleteBuffer(prev.b);if(index>=0)buffers.splice(index,1);models.delete(render.lastKey)}render.lastKey=key;if(!models.has(key))models.set(key,make(()=>kart(driver,ch,false,false,true)));// A display stand has a level contact plane. Never inherit a race pose.
 gl.uniform4f(u.contactFrame,1,0,1,0);gl.uniform4f(u.ride,0,0,0,0);
 coachState({c:ch},true,false,true);gl.uniform1f(u.tireLoss,0);gl.uniform4f(u.axles,...runningGear[ch].slice(1,4),ch===4?.48:0);gl.uniform3f(u.rigging,0,0,0);
-gl.uniform3f(u.climate,0,0,calm()?0:performance.now()*.001%90);gl.uniform4f(u.acting,0,0,0,0);gl.uniform4f(u.mood,0,0,0,0);gl.uniform4f(u.cabin,0,0,0,0);gl.uniform4f(u.motion,.001,0,0,0);place(models.get(key),0,0,0,yaw);gl.uniform4f(u.motion,0,0,0,0);out.getContext('2d').drawImage(canvas,0,0);return true}catch{return false}};return render})();
+gl.uniform3f(u.climate,0,0,calm()?0:performance.now()*.001%90);gl.uniform4f(u.acting,0,0,0,0);gl.uniform4f(u.mood,0,0,0,0);gl.uniform4f(u.cabin,0,0,0,0);gl.uniform4f(u.motion,.001,0,0,0);place(models.get(key),0,0,0,yaw);gl.uniform4f(u.motion,0,0,0,0);out.getContext('2d').drawImage(canvas,0,0);return true}catch{return false}};render.axles=runningGear;return render})();
 
 // Project short-lived illustrated effects through the active chase camera.
 let fxCamera=null,fxLast=0,fxPath=null;
@@ -11249,7 +11310,8 @@ function drawScene(){
  function local(p){let x=p.x-k.x,z=p.z-k.z;return {x:x*cs-z*sn,z:x*sn+z*cs+back,y:W.bowl?((p.battleY??p.y??0)-(k.battleY||0)):0}}
  function project(p){return [w/2+F*p.x/p.z,H+(high-(p.y||0))*F/p.z,F/p.z]}
  if(W.bowl){
-   const faces=[...GPBattleDecks.danceTiles(stadiumVisual.quiet?0:stadiumVisual.crowdTime),...GPBattleDecks.faces(Math.min(detail,1)),...GPStadium.faces(),...GPBattleDecks.presentation(stadiumVisual.crowdTime,stadiumVisual.quiet),...arenaRampMarks(stadiumVisual.crowdTime,stadiumVisual.quiet),...championshipLights(k,stadiumVisual.quiet,true)].map(f=>({...f,points:f.points.map(p=>({...local(p),u:(f.uvAxis?p[f.uvAxis]:p.x)*32,v:(f.uvAxis?p.y:p.z)*32}))}));
+   canvasClocks.update(W,race3D.axles,stadiumVisual.quiet);
+   const faces=[...GPBattleDecks.danceTiles(stadiumVisual.quiet?0:stadiumVisual.crowdTime,canvasClocks.phase),...GPBattleDecks.faces(Math.min(detail,1)),...GPStadium.faces(),...GPBattleDecks.presentation(stadiumVisual.crowdTime,stadiumVisual.quiet),...arenaRampMarks(stadiumVisual.crowdTime,stadiumVisual.quiet),...championshipLights(k,stadiumVisual.quiet,true)].map(f=>({...f,points:f.points.map(p=>({...local(p),u:(f.uvAxis?p[f.uvAxis]:p.x)*32,v:(f.uvAxis?p.y:p.z)*32}))}));
    const halfView=w/(2*F);for(let i=faces.length-1;i>=0;i--){const p=faces[i].points;if(p.every(p=>p.z<=1)||p.every(p=>p.x< -p.z*halfView)||p.every(p=>p.x>p.z*halfView))faces.splice(i,1);}
    faces.sort((a,b)=>b.points.reduce((s,p)=>s+p.z,0)-a.points.reduce((s,p)=>s+p.z,0));
    for(const f of faces){const below=GPBattleDecks.below(f.points,high);if(f.decor&&below)continue;const clipped=[];f.points.forEach((p,i)=>{const q=f.points[(i+f.points.length-1)%f.points.length];if((p.z>1)!==(q.z>1)){const t=(1-q.z)/(p.z-q.z);clipped.push({x:q.x+(p.x-q.x)*t,y:q.y+(p.y-q.y)*t,z:1,u:(q.u||0)+((p.u||0)-(q.u||0))*t,v:(q.v||0)+((p.v||0)-(q.v||0))*t})}if(p.z>1)clipped.push(p)});if(clipped.length<3)continue;ctx.beginPath();for(const p of clipped){const [x,y]=project(p);ctx.lineTo(x,y)}ctx.closePath();ctx.fillStyle=f.top&&below?'#22374f':f.color;ctx.fill();if(!below&&f.material!=null&&clipped.some(p=>p.z<100))stadiumCanvasMaterial(ctx,clipped,f.material,project);ctx.strokeStyle='#142b4560';ctx.lineWidth=.6;ctx.stroke();}
