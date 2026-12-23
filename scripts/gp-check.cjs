@@ -961,3 +961,28 @@ return peak;
  }
  `)(assert)
 }
+
+{
+ const src=fs.readFileSync('assets/gp.js','utf8');
+ const section=(a,b)=>src.slice(src.indexOf(a),src.indexOf(b,src.indexOf(a)));
+ const body=section('const vehicleThemes=','function paintCrest(')+section('const paints=[',';')+';'+section('const cache=new Map();function vert','function sculpture(')+section('function indexedMesh(','function place(m,');
+ const counts=new Function('assert',simulation+body+`
+ let mesh=[],painted=true,legacyPreview=false;
+ const counts=[];
+ for(let c=0;c<8;c++){
+   let row=[];
+   for(let tier=0;tier<3;tier++){
+     mesh=[];playKart({c,d:c},tier===2,false,tier);
+     assert(geometryTier===0&&mesh.every(Number.isFinite),'vehicle detail');
+     const data=new Float32Array(mesh),packed=indexedMesh(data);
+     assert(packed&&packed.indices.length*9===data.length);
+     for(let i=0;i<packed.indices.length;i++)
+       for(let j=0;j<9;j++)if(packed.vertices[9*packed.indices[i]+j]!==data[9*i+j])throw Error('changed geometry');
+     row.push(packed.vertices.length/9)
+   }
+   assert(row[2]<row[1]&&row[1]<row[0]);
+   counts.push(row)
+ }
+ return counts
+ `)(assert);
+}
