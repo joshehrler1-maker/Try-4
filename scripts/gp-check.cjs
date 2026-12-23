@@ -678,7 +678,7 @@ for(let id=0;id<12;id++)for(let level=0;level<3;level++){begin(id,false,level);w
 begin(0,true,1);while(!W.done)step(1/60,[]);assert(order()[0].score>0);
 begin(0,false,1);W.time=0;let k=W.k[0];k.bot=false;k.v=30;for(let i=0;i<36;i++)step(1/60,[{s:i>=20&&i<28?-1:1,d:true}]);assert(k.charge>.55);step(1/60,[{}]);assert(k.boost>0);
 `)(assert)
-{let s=fs.readFileSync('assets/gp.js','utf8'),bank=new Function(s.slice(s.indexOf('const pitSounds='),s.indexOf('const pitMixer='))+'return pitSounds')(),hashes=new Set();assert.equal(bank.keys.length,98);for(let key of bank.keys){let a=bank.pcm(key),peak=0,sum=0;for(let v of a){assert(Number.isFinite(v));peak=Math.max(peak,Math.abs(v));sum+=v*v}assert(peak<.8&&peak>.7&&sum/a.length>.0001&&a[0]===0&&a.at(-1)===0,key);hashes.add(require('crypto').createHash('sha256').update(Buffer.from(a.buffer)).digest('hex'))}assert.equal(hashes.size,98);for(let i=0;i<12;i++){const impact=bank.pcm("guardian"+i);assert(impact.length>12000&&impact.reduce((e,v)=>e+v*v,0)/impact.length>.035)}}
+{let s=fs.readFileSync('assets/gp.js','utf8'),bank=new Function(s.slice(s.indexOf('const pitSounds='),s.indexOf('const pitMixer='))+'return pitSounds')(),hashes=new Set();assert.equal(bank.keys.length,103);for(let key of bank.keys){let a=bank.pcm(key),peak=0,sum=0;for(let v of a){assert(Number.isFinite(v));peak=Math.max(peak,Math.abs(v));sum+=v*v}assert(peak<.8&&peak>.7&&sum/a.length>.0001&&a[0]===0&&a.at(-1)===0,key);hashes.add(require('crypto').createHash('sha256').update(Buffer.from(a.buffer)).digest('hex'))}assert.equal(hashes.size,103);for(let i=0;i<12;i++){const impact=bank.pcm("guardian"+i);assert(impact.length>12000&&impact.reduce((e,v)=>e+v*v,0)/impact.length>.035)}}
 
 
 assert(!/\b(?:voiceCue|nextCheer|speechSynthesis)\b/.test(fs.readFileSync('assets/gp.js','utf8')),'driver speech re-enabled');
@@ -908,4 +908,19 @@ for(const bowl of [false,true])for(const low of [true,false]){
 }
 return peak;
 `)(assert);
+}
+
+{
+ const s=fs.readFileSync('assets/gp.js','utf8');
+ const section=(a,b)=>s.slice(s.indexOf(a),s.indexOf(b,s.indexOf(a)));
+ const parts=section('const paints=[',';',)+ ';'+section('const vehicleThemes=', 'function paintCrest(')+section('const runningGear =','// Grip height')+section('const cache=new Map();function vert','function decal(')+section('function curvedQuad(', 'function rollingRubber(')+section('function coachRod(', 'function bikeLegs(')+section('function coachAccessories(', 'function kart(');
+ new Function('assert',simulation+parts+`
+ let mesh=[];
+ for(let id=0;id<8;id++)for(const far of [true,false])for(let kit=0;kit<3;kit++){
+   mesh=[];
+   coachAccessories(id,id,{kit,plate:89,badge:kit,trim:3},paints[id],true,far);
+   assert(mesh.length%27===0&&mesh.every(Number.isFinite),'invalid accessories '+id);
+   if(!far)assert(mesh.length>400);
+ }
+ `)(assert)
 }
