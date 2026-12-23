@@ -3418,8 +3418,8 @@ function arenaBotUse(k,foe){
  return !arenaCameraHit({x:k.x,y:(k.battleY||0)+.8,z:k.z},{x:foe.x,y:(foe.battleY||0)+.8,z:foe.z});
 }
 function arenaChunks(vertices){
- const groups=new Map();for(let i=0;i<vertices.length;i+=27){const x=(vertices[i]+vertices[i+9]+vertices[i+18])/3,z=(vertices[i+2]+vertices[i+11]+vertices[i+20])/3,key=Math.floor(x/48)+','+Math.floor(z/48);if(!groups.has(key))groups.set(key,[]);groups.get(key).push(...vertices.slice(i,i+27));}
- const result=[],ranges=[];for(const group of groups.values()){const start=result.length/9;for(const value of group)result.push(value);ranges.push({start,end:result.length/9});}return {vertices:result,ranges};
+ const groups=new Map();for(let i=0;i<vertices.length;i+=27){const x=(vertices[i]+vertices[i+9]+vertices[i+18])/3,z=(vertices[i+2]+vertices[i+11]+vertices[i+20])/3,key=vertices[i+8]===-7?'court':Math.floor(x/48)+','+Math.floor(z/48);if(!groups.has(key))groups.set(key,[]);groups.get(key).push(...vertices.slice(i,i+27));}
+ const result=[],ranges=[];for(const group of [...groups].sort(([a],[b])=>Number(a==='court')-Number(b==='court')).map(e=>e[1])){const start=result.length/9;for(const value of group)result.push(value);ranges.push({start,end:result.length/9});}return {vertices:result,ranges};
 }
 
 const BATTLE_SECONDS=300;
@@ -4756,13 +4756,14 @@ function tuneResolution(dt){
  if(photo||frameCount<3)return;
  avg+=(dt*1000-avg)*(1-Math.exp(-dt*4));
  resizeWait=Math.max(0,resizeWait-dt);
- underLoad=avg>23?underLoad+dt:Math.max(0,underLoad-dt*2);
- spareTime=avg<17.8?spareTime+dt:0;
- if(avg>32&&underLoad>.32)adaptiveLow=true;
+ underLoad=avg>18.4?underLoad+dt:Math.max(0,underLoad-dt*2);
+ spareTime=avg<17.1?spareTime+dt:0;
+ if(avg>21&&underLoad>.32)adaptiveLow=true;
  else if(spareTime>1.6)adaptiveLow=false;
  if(resizeWait)return;
- if(underLoad>(avg>44?.24:.52)&&scale>.641){
-    scale=Math.max(.64,Math.round(100*scale-(avg>44?18:9))/100);
+ const minimum=W.bowl?[.48,.50,.57,.64][detail]:.64;
+ if(underLoad>(avg>32?.22:.45)&&scale>minimum+.001){
+    scale=Math.max(minimum,Math.round(100*scale-(avg>32?18:avg>23?10:5))/100);
     resizeWait=.72;underLoad=0
  }else if(spareTime>2.35&&scale<1){
     scale=Math.min(1,(Math.round(100*scale)+9)/100);
@@ -4795,7 +4796,7 @@ function bindPaint(){
 function init(){
  stadiumArtUploaded=stadiumMaterialsUploaded=false;stadiumBeamBuffer=null;comicBuffer=null;
  painted=false;
- gl=canvas.getContext('webgl',{antialias:true,alpha:true,powerPreference:'high-performance'});if(!gl)return;
+ gl=canvas.getContext('webgl',{antialias:detail>=2,alpha:true,powerPreference:'high-performance'});if(!gl)return;
  filterExt=gl.getExtension('EXT_texture_filter_anisotropic');
  filterLimit=filterExt?gl.getParameter(filterExt.MAX_TEXTURE_MAX_ANISOTROPY_EXT):1;
  program=gl.createProgram();
@@ -4818,6 +4819,7 @@ uniform vec4 neon;uniform vec4 stadiumPulse;uniform mediump float arenaMode;
 uniform float floorMirror;
 uniform vec4 kartAura;
 uniform float tireLoss;
+uniform float staticArena;
 uniform mediump vec4 coachTint;
 uniform vec4 workshop;
  uniform vec4 popLight[4],popTint[4];
@@ -4827,6 +4829,30 @@ uniform mediump vec3 climate;
 varying mediump vec3 roadLocal;
 void main(){
  vec3 point=pos,normal=norm;
+ // Fast path for fixed arena surfaces. Use the same projection and material tags.
+ if(staticArena>.5){
+   vec3 p=pos-eye;
+   float f=p.z*cam.x+p.x*cam.y;
+   float z=f*cam.w+p.y*cam.z;
+   depth=z;
+   vec2 v=vec2(p.x*cam.x-p.z*cam.y,p.y*cam.w-cam.z*f);
+   gl_Position=vec4(dot(v,horizon)*lens.x,(v.y*horizon.x-v.x*horizon.y)*lens.y+.19*z,1.00010*z-.55,z);
+   tex=col;facade=vec3(0.);mirrorRay=vec3(0.);popGlow=vec3(0.);
+   vec3 d=pos-driver.xyz;
+   roadLocal=vec3(d.x*cos(driver.w)-d.z*sin(driver.w),d.y,d.x*sin(driver.w)+d.z*cos(driver.w));
+   float diff=max(dot(norm,normalize(keyLight)),0.);
+   shade=col.b<0.?vec3(.76,.79,.86)+vec3(.28,.25,.20)*diff:col*(vec3(.64,.66,.81)+vec3(.52,.46,.33)*diff);
+   float pool=.5+.5*sin(pos.x*.051+pos.z*.036+sin(pos.z*.084));
+   shade*=mix(vec3(.82,.87,.98),vec3(1.12,1.055,.98),pool)*gradeColor;
+   vec2 rim=max(abs(abs(pos.xz)-108.)-vec2(51.,55.5),vec2(0.));
+   if(pos.y<27.9)shade*=1.-(1.-smoothstep(0.,5.,length(rim)))*(pos.y<13.8?.22:.14);
+   if(z<145.)for(int i=0;i<4;i++){
+     vec3 delta=popLight[i].xyz-pos;
+     float a=max(0.,1.-dot(delta,delta)*popLight[i].w);
+     popGlow+=popTint[i].rgb*a*a*.76;
+   }
+   return;
+ }
  // Road-only vertices carry a vertical travel envelope in their normal.
  if(arenaMode<.5&&norm.y>=30.&&norm.y<34.&&col.b>=-6.&&length(origin)<.001){
    point.y+=(norm.y-30.)*stadiumPulse.x;
@@ -5157,6 +5183,9 @@ vec3 reflected(vec3 ray){
  return texture2D(panoramaMap,vec2(.5+lng*.159154943,.5-atan(ray.y,max(.001,length(ray.xz)))*.318309886)).rgb;
 }
 uniform mediump float arenaMode;uniform sampler2D groundFloor;uniform sampler2D raceFloor;uniform sampler2D cutFloor;uniform sampler2D shops;uniform sampler2D hall;uniform sampler2D art;uniform sampler2D livery;varying mediump vec3 facade;varying vec3 shade;varying float depth;varying vec3 tex;void main(){float fog=smoothstep(48.-climate.y*18.,225.-climate.y*65.,depth);vec3 color=shade;
+ if(tex.b>=0.&&facade.z<.5&&reflectionPower==0.){
+   gl_FragColor=vec4(mix(color+popGlow,haze,fog*(.74-.61*airlight)),1.);return;
+ }
  if(tex.b< -21.5){
    float a=facade.x*(1.-smoothstep(42.,95.,depth));
    vec3 tint=shade;
@@ -5325,7 +5354,7 @@ uniform mediump float arenaMode;uniform sampler2D groundFloor;uniform sampler2D 
    color=mix(color,reflected(mirrorRay),gloss*reflectionPower);
  }color+=popGlow;gl_FragColor=vec4(mix(color,haze,fog*(.74-.61*airlight)),1.);}`]]){
  let s=gl.createShader(type);gl.shaderSource(s,src);gl.compileShader(s);if(!gl.getShaderParameter(s,gl.COMPILE_STATUS))throw Error(gl.getShaderInfoLog(s));gl.attachShader(program,s);gl.deleteShader(s)}
- ['pos','norm','col'].forEach((k,i)=>gl.bindAttribLocation(program,i,k));gl.linkProgram(program);if(!gl.getProgramParameter(program,gl.LINK_STATUS))throw Error('shader link: '+gl.getProgramInfoLog(program));gl.useProgram(program);for(let k of ['supporter','wingFlex','sweep','upperJoint','lowerJoint','elementTint','titan','eye','origin','rot','cam','lens','roll','localYaw','horizon','airlight','haze','motion','axles','driver','ride','contactFrame','climate','rigging','controls','bodyTilt','acting','mood','keyLight','gradeColor','reflectionPower','casters[0]','spill','cabin','tirePair','tireLoss','coachTint','workshop','neon','stadiumPulse','arenaMode','popLight[0]','popTint[0]','floorMirror','danceBeat','danceMix','kartAura','exhaustHeat'])u[k]=gl.getUniformLocation(program,k);
+ ['pos','norm','col'].forEach((k,i)=>gl.bindAttribLocation(program,i,k));gl.linkProgram(program);if(!gl.getProgramParameter(program,gl.LINK_STATUS))throw Error('shader link: '+gl.getProgramInfoLog(program));gl.useProgram(program);for(let k of ['supporter','wingFlex','sweep','upperJoint','lowerJoint','elementTint','titan','eye','origin','rot','cam','lens','roll','localYaw','horizon','airlight','haze','motion','axles','driver','ride','contactFrame','climate','rigging','controls','bodyTilt','acting','mood','keyLight','gradeColor','reflectionPower','casters[0]','spill','cabin','tirePair','tireLoss','staticArena','coachTint','workshop','neon','stadiumPulse','arenaMode','popLight[0]','popTint[0]','floorMirror','danceBeat','danceMix','kartAura','exhaustHeat'])u[k]=gl.getUniformLocation(program,k);
  gl.uniform1i(gl.getUniformLocation(program,'panoramaMap'),3);
  gl.uniform3f(u.keyLight,-.45,.85,-.3);gl.uniform3f(u.gradeColor,1,1,1);
  floorTextures=['raceFloor','cutFloor','groundFloor'].map((name,i)=>{
@@ -5362,6 +5391,7 @@ const cache=new Map();function vert(p,n,c){if(!cache.has(c))cache.set(c,[1,3,5].
 function quad(a,b,c,d,color,n=[0,1,0]){for(let p of [a,b,c,a,c,d])vert(p,n,color)}
 function block(x,y,z,w,h,l,c,taper=1){let ring=(y,t)=>[[-1,-1],[1,-1],[1,1],[-1,1]].map(([a,b])=>[x+w*a*t,y,z+l*b*t]),a=ring(y-h,1),b=ring(y+h,taper);quad(...b,c);quad(...a,c,[0,-1,0]);for(let i=0;i<4;i++)quad(a[i],b[i],b[(i+1)%4],a[(i+1)%4],c,[[0,.15,-1],[1,.15,0],[0,.15,1],[-1,.15,0]][i])}
 function orb(x,y,z,w,h,l,c,n=10,m=6,pattern=-1){
+ if(typeof geometryTier!=="undefined"&&geometryTier){const q=geometryTier===2?.45:.76;n=Math.max(5,Math.round(n*q));m=Math.max(3,Math.round(m*q))}
  // Reuse each ring across both adjacent rows, including the seam.
  const azimuth=[];
  for(let i=0;i<n;i++)azimuth.push([cos(TAU*i/n),sin(TAU*i/n)]);
@@ -5482,6 +5512,7 @@ function holdGrip(ch,side,suit,furColor,rig,piping){
 }
 // Parametric surfaces carry the same source coordinates as the design sheets.
 function artGrid(nx,ny,point,driver,id,tag=-2.25){
+ if(geometryTier){const q=geometryTier===2?.62:.81;nx=Math.max(2,Math.round(nx*q));ny=Math.max(2,Math.round(ny*q))}
  let prior;
  for(let j=0;j<=ny;j++){
    const row=[];
@@ -5666,6 +5697,7 @@ function rollingRubber(x,z,r,w,ch,steps,tire=0){
 }
 // Body-coloured struts, fork tubes and exhausts use the same rounded joins.
 function coachRod(a,b,r,col,n=10){
+ if(typeof geometryTier!=="undefined"&&geometryTier)n=Math.max(4,Math.round(n*(geometryTier===2?.55:.79)));
  const axis=b.map((x,i)=>x-a[i]),len=Math.hypot(...axis)||1;
  const [x,y,z]=axis.map(v=>v/len),h=Math.hypot(x,z);
  const u=h>1e-6?[z/h,0,-x/h]:[1,0,0],v=[y*u[2],z*u[0]-x*u[2],-y*u[0]];
@@ -5976,7 +6008,7 @@ function chassis(ch, far,rig=false,custom=false,driver=-1) {
   const ball=(x,y,z,w,h,l,color)=>orb(x,y,z,w,h,l,color,far?8:16,far?4:8);
   const wheel=(x,z)=>{
     const round=painted&&!legacyPreview&&!far;
-    const first=mesh.length,segments=far?16:round?36:32;
+    const first=mesh.length,segments=far?(geometryTier?10:16):round?(geometryTier?24:36):32;
     if(round)rollingRubber(x,z,radius,width,ch,segments,kit.tire);
     const rim=(side,r,a)=>[x+side*width,radius+r*cos(a),z+r*sin(a)];
     for(let i=0;i<segments;i++){
@@ -6434,6 +6466,11 @@ function coachAccessories(ch,d,k,paint,animate,far){
    else for(let i=0;i<5;i++)rod([x,h+.032,tail+.3],[x+.125*sin(i*TAU/5),h+.032,tail+.3+.125*cos(i*TAU/5)],.023,c)
  }
 }
+let geometryTier=0;
+function playKart(a,far,custom,tier){
+ geometryTier=tier;
+ try{kart(a.d,a.c,far,true,custom)}finally{geometryTier=0}
+}
 function kart(d,ch,far=false,rig=false,custom=false){
  const trim=ch%3===0?gold:silver,f=fur[d];
  chassis(ch,far,rig,custom,d);
@@ -6873,13 +6910,23 @@ function stadiumTileMesh(points,index){
  const vertical=Math.abs(n[1])<.5;
  for(const j of [0,1,2,0,2,3]){const a=p[j],U=vertical?(Math.abs(n[0])>.5?a[2]:a[0]):a[0],V=vertical?a[1]:a[2];mesh.push(...a,...n,U/8,V/8,index===4?-7:index===5?-6:-4.70-index*.07);}
 }
-function build(){contactDeck.clear();contactKey=null;foundation();
+function build(){contactDeck.clear();contactKey=null;if(!W.bowl)foundation();
  if(W.bowl){GPBattleDecks.mesh({quad,block,tile:stadiumTileMesh,dance:points=>{
    for(const i of [0,1,2,0,2,3]){
      const p=points[i];
      mesh.push(...p,0,1,0,p[0]/GPBattleDecks.scale,p[2]/GPBattleDecks.scale,-20);
    }
- }});GPStadium.mesh({quad,block,orb,tile:stadiumTileMesh});const chunks=arenaChunks(mesh);mesh=chunks.vertices;sections=chunks.ranges;baseCount=0;sectionBounds();return;}
+ }});// At the stands' viewing distance, retain the seat backs, tops and cushion faces.
+ const stadiumBlock=(x,y,z,w,h,l,c,t)=>{
+   if(((w===1.8&&l===1.3||l===1.8&&w===1.3)&&h===.34)||
+      ((w===1.8&&l===.3||l===1.8&&w===.3)&&h===.8)){
+     const dx=Math.abs(x)>Math.abs(z),s=-Math.sign(dx?x:z);
+     const p=(a,b,d)=>dx?[x+d*w,y+b*h,z+a*l]:[x+a*w,y+b*h,z+d*l];
+     quad(p(-1,-1,s),p(1,-1,s),p(t,1,s*t),p(-t,1,s*t),c,dx?[s,.15,0]:[0,.15,s]);
+     quad(p(-t,1,-t),p(-t,1,t),p(t,1,t),p(t,1,-t),c);
+   }else block(x,y,z,w,h,l,c,t)
+ };
+ GPStadium.mesh({quad,block:stadiumBlock,orb,tile:stadiumTileMesh});const chunks=arenaChunks(mesh);mesh=chunks.vertices;sections=chunks.ranges;baseCount=0;sectionBounds();return;}
  const track=venueScene.rail;
  for(let i=1;i<track.length;i++){
    const a=track[i-1],b=track[i],h=angle(a,b);
@@ -7315,10 +7362,44 @@ function make(fn){mesh=[];fn();
    if(mesh[i+8]===-1||mesh[i+8]===-3)r=2*(r+mesh[i+3]**2+mesh[i+4]**2);
    extent=Math.max(extent,r)
  }
- let b=gl.createBuffer();buffers.push(b);gl.bindBuffer(gl.ARRAY_BUFFER,b);gl.bufferData(gl.ARRAY_BUFFER,new Float32Array(mesh),gl.STATIC_DRAW);let n=mesh.length/9;mesh=[];return {b,n,radius:Math.sqrt(extent)+3}}
+ const data=new Float32Array(mesh),n=data.length/9;mesh=[];
+ const indexed=fn!==build&&frustum?indexedMesh(data):null;
+ const b=gl.createBuffer();buffers.push(b);gl.bindBuffer(gl.ARRAY_BUFFER,b);
+ gl.bufferData(gl.ARRAY_BUFFER,indexed?indexed.vertices:data,gl.STATIC_DRAW);
+ let ib=null;
+ if(indexed){
+   ib=gl.createBuffer();buffers.push(ib);gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER,ib);
+   gl.bufferData(gl.ELEMENT_ARRAY_BUFFER,indexed.indices,gl.STATIC_DRAW)
+ }
+ return {b,ib,n,radius:Math.sqrt(extent)+3}
+}
+function indexedMesh(data){
+ const n=data.length/9;if(n<180||n>180000)return null;
+ const src=new Uint32Array(data.buffer,data.byteOffset,data.length),mask=(1<<Math.ceil(Math.log2(2*n)))-1,slots=new Uint32Array(mask+1);
+ const vertices=new Float32Array(Math.min(n,65535)*9),indices=new Uint16Array(n),dst=new Uint32Array(vertices.buffer);
+ let count=0;
+ for(let i=0,p=0;i<n;i++,p+=9){
+   let key=0x811c9dc5;
+   for(let j=0;j<9;j++)key=Math.imul(key^src[p+j],16777619);
+   let at=(key^(key>>>16))&mask;
+   while(slots[at]){
+     const offset=(slots[at]-1)*9;
+     let j=0;while(j<9&&dst[offset+j]===src[p+j])j++;
+     if(j===9)break;
+     at=(at+1)&mask
+   }
+   if(!slots[at]){
+     if(count>=65535)return null;
+     for(let j=0;j<9;j++)dst[count*9+j]=src[p+j];
+     slots[at]=++count
+   }
+   indices[i]=slots[at]-1
+ }
+ return count<n*.87?{vertices:vertices.subarray(0,count*9),indices}:null
+}
 function place(m,x=0,y=0,z=0,h=0,pitch=0,roll=0,yaw=0){
  if(frustum&&m.radius&&m.b!==road?.b&&outside(x,y,z,m.radius))return;
- gl.uniform2f(u.localYaw,cos(yaw),sin(yaw));gl.bindBuffer(gl.ARRAY_BUFFER,m.b);for(let i=0;i<3;i++)gl.vertexAttribPointer(i,3,gl.FLOAT,false,36,i*12);gl.uniform3f(u.origin,x,y,z);gl.uniform4f(u.rot,cos(h),sin(h),cos(pitch),sin(pitch));gl.uniform1f(u.roll,roll);gl.drawArrays(gl.TRIANGLES,0,m.n)}
+ gl.uniform2f(u.localYaw,cos(yaw),sin(yaw));gl.bindBuffer(gl.ARRAY_BUFFER,m.b);for(let i=0;i<3;i++)gl.vertexAttribPointer(i,3,gl.FLOAT,false,36,i*12);gl.uniform3f(u.origin,x,y,z);gl.uniform4f(u.rot,cos(h),sin(h),cos(pitch),sin(pitch));gl.uniform1f(u.roll,roll);if(m.ib){gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER,m.ib);gl.drawElements(gl.TRIANGLES,m.n,gl.UNSIGNED_SHORT,0)}else gl.drawArrays(gl.TRIANGLES,0,m.n)}
 function fluxMesh(frame,glow){
  // Branching wheel-to-rail filaments in the chassis coordinate frame.
  for(let side of [-1,1])for(let end of [-1,1])for(let j=0;j<4;j++){
@@ -9840,13 +9921,20 @@ function danceLights(add,low,model){
  }
  gl.uniform4f(u.neon,0,0,0,0)
 }
+let laserStream=new Float32Array(54*2048),laserCapacity=0;
 function stadiumLasers(model){
  const simple=adaptiveLow||!detail;
  gl.uniform4f(u.motion,0,0,0,0);gl.uniform3f(u.wingFlex,0,0,0);gl.uniform2f(u.titan,0,0);
  place(model('skydeckSuspension',discoRig),0,discoHeight,0);
  place(model('skydeckMirror'+Number(simple),()=>mirrorGlobe(simple)),0,discoHeight,0,stadiumVisual.quiet?0:W.time*.32+.04*dance.bass);
 
- const data=[],add=(p,c,u,v,kind)=>data.push(p.x,p.y,p.z,...c,u,v,kind);
+ let used=0;
+ const add=(p,c,u,v,kind)=>{
+   if(used+9>laserStream.length){const next=new Float32Array(laserStream.length*2);next.set(laserStream);laserStream=next}
+   laserStream[used++]=p.x;laserStream[used++]=p.y;laserStream[used++]=p.z;
+   laserStream[used++]=c[0];laserStream[used++]=c[1];laserStream[used++]=c[2];
+   laserStream[used++]=u;laserStream[used++]=v;laserStream[used++]=kind
+ };
  place(model('paradeSuspension',paradeRig));
  const satellite=model('paradeMirror'+Number(simple),()=>mirrorGlobe(simple,paradeRadius));
  for(const p of GPBattleDecks.towers)place(satellite,p.x,paradeY,p.z,stadiumVisual.quiet?0:p.id*1.57+W.time*(p.id%2?-.47:.47));
@@ -9873,7 +9961,7 @@ function stadiumLasers(model){
      add(center,c,0,0,-13);add(A,c,cos(a),sin(a),-13);add(B,c,cos(b),sin(b),-13);
    }
  }
- if(!data.length)return;
+ if(!used)return;
  if(!adaptiveLow&&detail){
    const t=stadiumVisual.quiet?0:stadiumVisual.crowdTime;
    const local=W.k[me];
@@ -9922,11 +10010,13 @@ function stadiumLasers(model){
      }
    }
  }
- if(!stadiumBeamBuffer){stadiumBeamBuffer=gl.createBuffer();buffers.push(stadiumBeamBuffer);}
- gl.bindBuffer(gl.ARRAY_BUFFER,stadiumBeamBuffer);gl.bufferData(gl.ARRAY_BUFFER,new Float32Array(data),gl.DYNAMIC_DRAW);
+ if(!stadiumBeamBuffer){laserCapacity=0;stadiumBeamBuffer=gl.createBuffer();buffers.push(stadiumBeamBuffer);}
+ gl.bindBuffer(gl.ARRAY_BUFFER,stadiumBeamBuffer);
+ if(laserStream.byteLength>laserCapacity){laserCapacity=laserStream.byteLength;gl.bufferData(gl.ARRAY_BUFFER,laserCapacity,gl.DYNAMIC_DRAW)}
+ gl.bufferSubData(gl.ARRAY_BUFFER,0,laserStream.subarray(0,used));
  for(let i=0;i<3;i++)gl.vertexAttribPointer(i,3,gl.FLOAT,false,36,i*12);
  gl.uniform3f(u.origin,0,0,0);gl.uniform4f(u.rot,1,0,1,0);gl.uniform2f(u.localYaw,1,0);gl.uniform1f(u.roll,0);gl.uniform4f(u.motion,0,0,0,0);
- gl.enable(gl.BLEND);gl.depthMask(false);gl.blendFunc(gl.SRC_ALPHA,gl.ONE);gl.drawArrays(gl.TRIANGLES,0,data.length/9);gl.depthMask(true);gl.disable(gl.BLEND);
+ gl.enable(gl.BLEND);gl.depthMask(false);gl.blendFunc(gl.SRC_ALPHA,gl.ONE);gl.drawArrays(gl.TRIANGLES,0,used/9);gl.depthMask(true);gl.disable(gl.BLEND);
 }
 
 // Shared ribbon and particle buffer. Vertices are in world space, including on banked roads.
@@ -10305,7 +10395,9 @@ const speed=lim(k.v/MAX,0,1),subdued=calm()||!!photo,intro=subdued?0:lim((-W.tim
  const leanArena=W.bowl&&(adaptiveLow||!detail)&&!photo;
  const leanRace=!W.bowl&&!photo&&(adaptiveLow||!detail);
  if(!leanArena&&!leanRace)skyTraffic(model);if(W.bowl)floorShow(leanArena);
+ if(leanArena)gl.uniform1f(u.staticArena,1);
  drawCourse(k);
+ if(leanArena)gl.uniform1f(u.staticArena,0);
  if(W.bowl){gl.activeTexture(gl.TEXTURE4);gl.bindTexture(gl.TEXTURE_2D,shopTex);gl.activeTexture(gl.TEXTURE0)}
  if(W.bowl)floorReflections(k,model,leanArena);
  if(W.bowl)stadiumCrowd(model);drawSentinel(k,model,subdued?0:W.time);if(!leanArena)parade(k,model,subdued?0:Math.max(0,W.time));circuitShow(k,model);
@@ -10331,7 +10423,7 @@ const speed=lim(k.v/MAX,0,1),subdued=calm()||!!photo,intro=subdued?0:lim((-W.tim
  function visible(a){let dx=a.x-k.x,dz=a.z-k.z;return (photo||intro||gridView||Math.abs(pitch)>.6||dx*sn+dz*cs> -5)&&dx*dx+dz*dz<170*170}
  function prop(a,type,h=0,dy=0){if(visible(a)||(type==='gate'&&dist(a,k)<300))place(model(type,()=>object(type)),a.x,height(a.x,a.z)+dy,a.z,h,grade(a.x,a.z,h),grade(a.x,a.z,h+Math.PI/2))}
  wakeSize=0;
- for(let a of W.k)if((a.end==null||a===k)&&visible(a)){let surfaceH=chassisBearing(a),yaw=wrap(a.h-surfaceH),far=distantKart(a,k),pose=displayPose(a),py=height(a.x,a.z)+pose.y,tilt=pose.pitch+grade(a.x,a.z,surfaceH)*cos(pose.pitch),
+ for(let a of W.k)if((a.end==null||a===k)&&visible(a)&&(!W.bowl||a===k||!outside(a.x,(a.battleY||0)+1,a.z,6))){let surfaceH=chassisBearing(a),yaw=wrap(a.h-surfaceH),far=distantKart(a,k),pose=displayPose(a),py=height(a.x,a.z)+pose.y,tilt=pose.pitch+grade(a.x,a.z,surfaceH)*cos(pose.pitch),
    roadRoll=bankOf(a)+grade(a.x,a.z,surfaceH+Math.PI/2),
    bodyRoll=roadRoll+(calm()||handling[a.c].roll>0?0:(a.lean||0)*handling[a.c].roll),
    spin=yaw+wallYaw(a),hop=hopHeight(a),lateral=-hop*sin(roadRoll),along=-hop*cos(roadRoll)*sin(tilt),
@@ -10376,7 +10468,8 @@ const speed=lim(k.v/MAX,0,1),subdued=calm()||!!photo,intro=subdued?0:lim((-W.tim
  coachState(a,a===k,W.bowl,subdued);
  gl.uniform4f(u.kartAura,...vehicleThemes[a.c].ink,subdued?0:a.boost?1:a.shield?.58:a.charge?.36:0);
  if((a===k||wakeSize<54*2300)&&!subdued&&!a.fall&&W.time>=0&&(a===k||dist(a,k)<(adaptiveLow||!detail?21:64)))chassisWake(a,a===k,px,lifted,pz,surfaceH,tilt,bodyRoll,spin,adaptiveLow||!detail||far);
- animateKart(a,dt,py,surfaceH,tilt,bodyRoll,spin);place(model((painted?'skin':'')+a.d+'-'+a.c+far+(a===k?'p'+tour.paint+!!tour.special+kitKey(a.c):''),()=>kart(a.d,a.c,far,true,a===k)),px,lifted,pz,surfaceH,tilt,bodyRoll,spin);gl.uniform4f(u.kartAura,0,0,0,0);gl.uniform4f(u.motion,0,0,0,0);if(W.bowl&&(!far||dist(a,k)<32)){
+ const tier=photo?0:far?2:leanArena||leanRace?1:0;
+ animateKart(a,dt,py,surfaceH,tilt,bodyRoll,spin);place(model((painted?'skin':'')+a.d+'-'+a.c+far+'v'+tier+(a===k?'p'+tour.paint+!!tour.special+kitKey(a.c):''),()=>playKart(a,far,a===k,tier)),px,lifted,pz,surfaceH,tilt,bodyRoll,spin);gl.uniform4f(u.kartAura,0,0,0,0);gl.uniform4f(u.motion,0,0,0,0);if(W.bowl&&(!far||dist(a,k)<32)){
    mounted(a,model,px,lifted,pz,surfaceH,tilt,bodyRoll,spin,far);
 
 
@@ -10447,7 +10540,7 @@ const speed=lim(k.v/MAX,0,1),subdued=calm()||!!photo,intro=subdued?0:lim((-W.tim
      if(close)prop(a,'prizeBase',a.h||0,lift+(a.y||0)+.05);
      return
    }
-   if(dist(a,k)>(leanArena?75:115)||!visible(a))return;
+   if(dist(a,k)>(leanArena?75:115)||!visible(a)||outside(a.x,(a.y||0)+1.5,a.z,4))return;
    const restore=calm()||!W.cool[i]?1:lim((W.time-W.cool[i])/.5,0,1);
    station(supply(i),model,a.x,(a.y||0)-1.6*(1-restore)**2,a.z,calm()?0:W.time*1.7+i+4*(1-restore))
  });
@@ -12373,7 +12466,7 @@ function frame(now){requestAnimationFrame(frame);let elapsed=Math.max(0,(now-pre
  const drive=input();if(!guest){inputs[0]=drive;clients.forEach(i=>{if(now-stamp[i]>600)inputs[i]=null});if(gridFrame){elapsed=dt=0;gridFrame=false}
  // Use host wall time for the stationary intro and lights, even on slow renderers.
  if(W.time<0){const waiting=Math.min(elapsed,-W.time);step(waiting,inputs);dt=Math.min(.12,elapsed-waiting)}
- acc+=dt;while(acc>=1/60){prior={path,time:W.time,
+ acc+=dt;while(acc>=1/60){if(acc<2/60)prior={path,time:W.time,
    shots:W.bowl?null:W.shots.map(s=>({ref:s,x:s.x,z:s.z,h:s.h,y:s.y})),
    k:W.k.map(a=>({x:a.x,z:a.z,h:a.h,q:a.q,railT:a.railT,lane:a.lane,fall:a.fall,cutT:a.cutT,cutIndex:a.cutIndex,
      air:a.air,airY:a.airY,vy:a.vy,turn:a.turn,slide:a.slide,v:a.v,hop:a.hop,lean:a.lean,dive:a.dive,battleY:a.battleY}))};step(1/60,inputs);watchLap();armPending={};queued=0;acc-=1/60}if(W.time>=0&&recordFinish(now))return;if(W.done){finish();return}}
