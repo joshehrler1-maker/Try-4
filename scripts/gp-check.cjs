@@ -249,32 +249,25 @@ for(let id=0;id<12;id++){
  begin(id,false,0);W.trial=true;pose(W.k[0],loopStage.first+6,0);guardLoop();assert(!W.volley)
 }
 
-// Slopes, guardrails, impacts and launch clearance for all four towers.
+// Open edges on both levels, solid support columns, ramps and launch pads.
 {
  const d=GPBattleDecks,S=d.scale;
- let ramps=0;
- for(const r of d.rails){
-   const horizontal=r.w>r.l;
-   if(r.dy)ramps++;
-   for(const u of [-.88,-.45,0,.45,.88]){
-     const x=r.x+(horizontal?u*r.w:0),z=r.z+(horizontal?0:u*r.l),y=r.y+u*r.dy;
-     assert(Math.abs(d.surface(x,z,y+.01).y-y)<.001,'unsupported '+JSON.stringify({x,z,y,r}));
-     assert(d.shotBlocked({x,z,y:y+1}),'shot through panel');
-     const k={x:x+(horizontal?0:5),z:z+(horizontal?5:0),battleY:y,v:70};
-     d.resolve(k,{x:x-(horizontal?0:5),z:z-(horizontal?5:0)});
-     assert(k.battleBlocked&&(horizontal?k.z<z:k.x<x),'missed barrier '+JSON.stringify({r,k,u}));
+ assert.equal(d.rails.length,0);
+ for(const t of d.towers){
+   for(const [y,u,sign] of [[14,40,1],[28,-24,-1]]){
+     const x=t.x+u*S,z=t.z-8*S,prev={x:x-sign*3,z};
+     const k={x:x+sign*3,z,battleY:y,h:sign*Math.PI/2,v:45};
+     d.update(k,1/60,prev);
+     assert(!k.battleBlocked&&k.air===3,'open deck drop');
+     assert(!d.shotBlocked({x,z,y:y+1}),'invisible shot barrier');
+     assert(!arenaCameraHit({...prev,y:y+1},{x:k.x,y:y+1,z}),'invisible camera barrier');
+     for(let i=0;i<100&&k.air;i++)d.update(k,1/60,{...k});
+     assert(!k.air&&k.battleY<y,'land below edge');
    }
+   const x=t.x+20*S,z=t.z+12*S,k={x:x+6,z,battleY:14,v:55};
+   d.resolve(k,{x:x-6,z});
+   assert(k.battleBlocked&&k.x<x&&d.shotBlocked({x,z,y:16}),'solid pillar');
  }
- assert.equal(ramps,16);
- // The camera and projectiles should pass underneath a high ramp edge.
- for(const r of d.rails.filter(r=>r.dy)){
-   assert(!d.shotBlocked({x:r.x,z:r.z,y:r.y-3}),'phantom rail below slope');
-   assert(arenaCameraHit({x:r.x,y:r.y+1,z:r.z-3},{x:r.x,y:r.y+1,z:r.z+3}),'camera missed rail');
- }
- const r=d.rails.find(r=>r.l>25*S);
- const k={x:r.x-1,z:r.z+4,battleY:r.y,v:50};
- d.resolve(k,{x:r.x-r.w-1.81,z:r.z});
- assert(k.battleBlocked&&k.v>47&&Math.abs(k.z-r.z-4)<1e-6,'rail drag');
  for(const t of d.towers)for(const level of [1,2]){
    const dir=level===1?1:-1;
    for(const lane of [-3,0,3]){
@@ -990,4 +983,29 @@ return peak;
  }
  return counts
  `)(assert);
+}
+
+// Use the real reticle and the authoritative lock checks together.
+{
+ const src=fs.readFileSync('assets/gp.js','utf8');
+ const reticle=src.slice(src.indexOf('function sightFrame('),src.indexOf('function screenPoint('));
+ new Function('assert',simulation+reticle+`
+ begin(0,true,1);W.time=1;
+ const [k,b,c]=W.k;
+ for(const a of W.k)a.down=1;
+ Object.assign(k,{down:0,x:0,z:-20,battleY:2.4,h:0,bot:false,item:3});
+ Object.assign(b,{down:0,x:4,z:30,battleY:2.4,c:0});
+ const cam={x:0,y:5,z:-27,F:600};
+ const scan=()=>sightFrame(k,1280,720,cam,a=>({x:640+a.x*12,y:300,s:12})).marks.has(b.slot);
+ assert(scan(),'acquire near edge');
+ lockArm(k,false,2);assert.equal(k.lock,1);
+ b.x=7;assert(scan(),'retain just outside ring');
+ k.lock=-1;assert(!scan(),'no new lock outside ring');
+ b.x=4;k.lock=1;Object.assign(c,{down:0,x:3,z:30,battleY:2.4});
+ lockArm(k,false,6);assert.equal(k.lock,1);
+ lockArm(k,true,6);assert.equal(k.lock,2);
+ c.jam=1;lockArm(k,false,6);assert.equal(k.lock,1);
+ b.x=16;lockArm(k,false,2);assert.equal(k.lock,-1);
+ b.x=5;k.bot=true;lockArm(k,false,null);assert.equal(k.lock,-1);
+ `)(assert)
 }
