@@ -4800,6 +4800,7 @@ uniform vec4 workshop;
 varying mediump vec3 mirrorRay;
 uniform mediump vec3 climate;
 varying mediump vec3 roadLocal;
+uniform mediump vec2 residue;
 void main(){
  vec3 point=pos,normal=norm;
  // Fast path for fixed arena surfaces. Use the same projection and material tags.
@@ -5142,8 +5143,39 @@ void main(){
    facade.x=power;
    tex=col;
  }
+ if(residue.x>.5)roadLocal=pos;
  }`],[gl.FRAGMENT_SHADER,`precision mediump float;varying mediump vec3 popGlow;varying mediump vec3 roadLocal;uniform mediump vec3 climate;uniform float airlight;uniform vec3 haze;varying mediump vec3 mirrorRay;
 uniform sampler2D panoramaMap;
+uniform mediump vec2 residue;
+// Deposits stay fixed to the body as it rolls and pitches.
+vec3 weathered(vec3 paint,vec3 p,vec3 ray){
+ float k=residue.x;
+ vec3 q=p*vec3(9.,12.,6.);
+ float grain=sin(q.x+sin(q.z*2.))+cos(q.z+sin(q.y))+sin(q.y+q.x*.6);
+ float seam=abs(grain);
+ float patchiness=.55+.16*grain+.12*abs(p.x)-.22*p.y;
+ float glint=pow(max(0.,dot(ray,vec3(.36,.8,-.46))),12.);
+ float edge=1.-smoothstep(.02,.18,seam);
+ float mask=smoothstep(.76-residue.y*.69,1.12-residue.y*.69,patchiness);
+ vec3 film=paint*.46;
+ if(k<1.5)film+=vec3(.53,.29,.08)*(.65+glint+edge*.32);
+ else if(k<2.5)film+=vec3(.65,.23,.38)*(.72+.28*cos(q.z*3.));
+ else if(k<3.5)film=paint*.52+vec3(.02,.22,.29)+vec3(.74,.94,1.)*(glint+.33*edge);
+ else if(k<4.5)film+=vec3(.38,.11,.68)*(.59+.38*floor(seam)+glint);
+ else if(k<5.5){film=paint*.22+vec3(1.,.28,.02)*edge;mask=max(mask,edge);}
+ else if(k<6.5)film+=vec3(.91,.48,.07)*(.66+glint+.24*edge);
+ else if(k<7.5){
+   float fern=abs(sin(3.*q.x+abs(sin(q.y*4.))*1.6+q.z));
+   film=mix(vec3(.23,.52,.73),vec3(.89,.98,1.),.51+.15*grain+.21*fern)+glint*.42;
+   mask=max(mask,.68*edge);
+ }
+ else if(k<8.5)film+=vec3(.17,.53,.12)*(.55+.23*grain)+vec3(.42,.75,.12)*edge;
+ else if(k<9.5)film+=vec3(.49,.46,.39)*(.78+.21*cos(q.y*3.+q.z));
+ else if(k<10.5)film+=vec3(.03,.73,.8)*step(.62,fract(p.y*12.));
+ else if(k<11.5){film=paint*.32+vec3(.39,.68,1.)*edge;mask=max(mask,edge);}
+ else film+=mix(vec3(.16,.07,.45),vec3(.72,.46,.92),.5+.5*sin(q.x+q.z))+glint;
+ return mix(paint,film,.84*residue.y*mask);
+}
 uniform mediump vec3 keyLight;
 uniform float reflectionPower;
 uniform float exhaustHeat;
@@ -5156,13 +5188,23 @@ vec3 reflected(vec3 ray){
  return texture2D(panoramaMap,vec2(.5+lng*.159154943,.5-atan(ray.y,max(.001,length(ray.xz)))*.318309886)).rgb;
 }
 uniform mediump float arenaMode;uniform sampler2D groundFloor;uniform sampler2D raceFloor;uniform sampler2D cutFloor;uniform sampler2D shops;uniform sampler2D hall;uniform sampler2D art;uniform sampler2D livery;varying mediump vec3 facade;varying vec3 shade;varying float depth;varying vec3 tex;void main(){float fog=smoothstep(48.-climate.y*18.,225.-climate.y*65.,depth);vec3 color=shade;
- if(tex.b>=0.&&facade.z<.5&&reflectionPower==0.){
+ if(residue.x<.5&&tex.b>=0.&&facade.z<.5&&reflectionPower==0.){
    gl_FragColor=vec4(mix(color+popGlow,haze,fog*(.74-.61*airlight)),1.);return;
  }
  if(tex.b< -21.5){
    float a=facade.x*(1.-smoothstep(42.,95.,depth));
    vec3 tint=shade;
-   if(tex.b< -25.5){
+   if(tex.b< -27.5){
+     float d=dot(tex.xy,tex.xy);
+     float nz=sqrt(max(0.,1.-d));
+     float shine=max(0.,dot(vec3(tex.xy,nz),vec3(-.4,.55,.73)));
+     float rim=pow(1.-nz,2.);
+     tint=tint*(.32+.64*shine)+vec3(pow(shine,24.)+.52*rim);
+     a*=1.-smoothstep(.86,1.,d);
+     if(tex.b< -28.5)a*=.13+.82*rim+.8*pow(shine,12.);
+   }else if(tex.b< -26.5){
+     tint*=.91+.09*tex.y;
+   }else if(tex.b< -25.5){
      // Flat-shaded faces of the guardian attachments.
      tint*=.69+.31*tex.y;
    }else if(tex.b< -24.5){
@@ -5328,9 +5370,11 @@ uniform mediump float arenaMode;uniform sampler2D groundFloor;uniform sampler2D 
  color=pat.rgb*shade;}else if(tex.b<-.5){vec4 tile=texture2D(art,tex.xy);if(tile.a<.52)discard;color=tile.rgb;}if((tex.b>=0.||(tex.b< -2.24&&tex.b> -2.5))&&reflectionPower>.0&&dot(mirrorRay,mirrorRay)>.3){
    float gloss=.065+.16*(1.-abs(mirrorRay.y));
    color=mix(color,reflected(mirrorRay),gloss*reflectionPower);
- }color+=popGlow;gl_FragColor=vec4(mix(color,haze,fog*(.74-.61*airlight)),1.);}`]]){
+ }
+ if(residue.x>.5&&roadLocal.y<1.66&&(tex.b>=0.||(tex.b< -2.24&&tex.b> -2.5)))color=weathered(color,roadLocal,mirrorRay);
+ color+=popGlow;gl_FragColor=vec4(mix(color,haze,fog*(.74-.61*airlight)),1.);}`]]){
  let s=gl.createShader(type);gl.shaderSource(s,src);gl.compileShader(s);if(!gl.getShaderParameter(s,gl.COMPILE_STATUS))throw Error(gl.getShaderInfoLog(s));gl.attachShader(program,s);gl.deleteShader(s)}
- ['pos','norm','col'].forEach((k,i)=>gl.bindAttribLocation(program,i,k));gl.linkProgram(program);if(!gl.getProgramParameter(program,gl.LINK_STATUS))throw Error('shader link: '+gl.getProgramInfoLog(program));gl.useProgram(program);for(let k of ['supporter','wingFlex','sweep','upperJoint','lowerJoint','elementTint','titan','eye','origin','rot','cam','lens','roll','localYaw','horizon','airlight','haze','motion','axles','driver','ride','contactFrame','climate','rigging','controls','bodyTilt','acting','mood','keyLight','gradeColor','reflectionPower','casters[0]','spill','cabin','tirePair','tireLoss','staticArena','coachTint','workshop','neon','stadiumPulse','arenaMode','popLight[0]','popTint[0]','floorMirror','danceBeat','danceMix','kartAura','exhaustHeat'])u[k]=gl.getUniformLocation(program,k);
+ ['pos','norm','col'].forEach((k,i)=>gl.bindAttribLocation(program,i,k));gl.linkProgram(program);if(!gl.getProgramParameter(program,gl.LINK_STATUS))throw Error('shader link: '+gl.getProgramInfoLog(program));gl.useProgram(program);for(let k of ['residue','supporter','wingFlex','sweep','upperJoint','lowerJoint','elementTint','titan','eye','origin','rot','cam','lens','roll','localYaw','horizon','airlight','haze','motion','axles','driver','ride','contactFrame','climate','rigging','controls','bodyTilt','acting','mood','keyLight','gradeColor','reflectionPower','casters[0]','spill','cabin','tirePair','tireLoss','staticArena','coachTint','workshop','neon','stadiumPulse','arenaMode','popLight[0]','popTint[0]','floorMirror','danceBeat','danceMix','kartAura','exhaustHeat'])u[k]=gl.getUniformLocation(program,k);
  gl.uniform1i(gl.getUniformLocation(program,'panoramaMap'),3);
  gl.uniform3f(u.keyLight,-.45,.85,-.3);gl.uniform3f(u.gradeColor,1,1,1);
  floorTextures=['raceFloor','cutFloor','groundFloor'].map((name,i)=>{
@@ -10127,31 +10171,56 @@ function giantWake(a,left,at,line,glow,tail,base,span,low,quiet){
    if(prev)stroke(prev,p,weight,color);prev=p
   }
  }
+ const speed=lim(Math.abs(a.v||0)/cruise(a.c),0,1),wind=-(a.turn||0)*speed;
+ const shade=(col,k)=>col.map(v=>v*k);
+ const bead=(p,r,col,b=1,bubble=false)=>dot(p,r,col,b,bubble?-29:-28);
  function spike(x,y,z,dx,dy,dz,r,col,light){
-  const tip=at(x+dx,y+dy,z+dz),p=at(x-r,y,z),q=at(x,y,z-r),v=at(x+r,y,z);
-  wakeQuad(p,q,tip,tip,col,fade,-26);wakeQuad(q,v,tip,tip,light,fade,-26);
-  stroke([x,y,z-r],[x+dx,y+dy,z+dz],.017,white,.86)
+  const tip=at(x+dx,y+dy,z+dz),n=low?4:6;
+  const point=i=>at(x+r*cos(i*TAU/n),y,z+r*sin(i*TAU/n));
+  let prev=point(0);
+  for(let i=1;i<=n;i++){
+   const next=point(i),lit=.5+.5*cos(i*TAU/n+1.45);
+   wakeQuad(prev,next,tip,tip,col.map((v,j)=>v*(.42+.28*lit)+light[j]*lit*lit*.54),fade,-27);
+   prev=next
+  }
+  stroke([x-r*.5,y,z-r*.86],[x+dx,y+dy,z+dz],.012,light,.69)
  }
  function petal(x,y,z,r,p,col){
-  const u=r*cos(p),v=r*sin(p);
-  wakeQuad(at(x-u,y-v,z),at(x-v*.56,y+u*.56,z-.05),at(x+u,y+v,z),at(x+v*.56,y-u*.56,z+.05),col,fade,-26)
+  const u=r*cos(p),v=r*sin(p),root=at(x-u,y-v,z),tip=at(x+u,y+v,z-.04),fold=at(x,y,z-.38*r);
+  for(const side of [-1,1])wakeQuad(root,at(x-v*.54*side,y+u*.54*side,z+.21*r),tip,fold,shade(col,.85+side*.15),fade,-27)
  }
+
+
+
+
+
+
+
+
  function bolt(x,y,z,length,seed=0){
   let p=[x,y,z];
   for(let i=1;i<=6;i++){
    const q=[x+.13*sin(i*9+seed+Math.floor(t*15)),y+length*i/6,z+.12*cos(i+seed)];
-   stroke(p,q,.076,ink,.88);stroke(p,q,.025,white);p=q
+   stroke(p,q,.064,ink,.65);stroke(p,q,.018,white);
+   if(!low&&i%3===2)stroke(q,[q[0]+.19*cos(i+seed),q[1]+.15,q[2]-.21],.014,ink,.8);
+   p=q
   }
  }
  for(const s of [-1,1]){
   const x=edge*s,y=top;
-  dot([span*s,base,tail],.47,ink,.76);
+  dot([span*s,base,tail],.47,ink,.34);
   switch(id){
    case 0:{ // Counter-rotating brass cogs
     const u=s*t*2.6,r=.43*grow;
-    loop(x,y,z,r,r,low?16:32,u,ink,.054,true);
+    const n=low?16:32;
+    const tooth=i=>[x+r*cos(u+i*TAU/n)*(i%4<2?.72:1),y+r*sin(u+i*TAU/n)*(i%4<2?.72:1),z];
+    for(let i=0;i<n;i++){
+      const p=tooth(i),q=tooth(i+1),inner=([X,Y])=>at(x+(X-x)*.64,y+(Y-y)*.64,z);
+      wakeQuad(at(...p),at(...q),inner(q),inner(p),shade([1,.65,.21],.76+.24*sin(u+i*TAU/n)),fade,-27);
+      stroke(p,q,.018,golden,.86)
+    }
     for(let j=0;j<3;j++)stroke([x,y,z],[x+r*.76*cos(u+j*TAU/3),y+r*.76*sin(u+j*TAU/3),z],.05,golden);
-    dot([x,y,z],.2,white);break
+    bead([x,y,z-.03],.13,golden);break
    }
    case 1: // Blossom wreath
     for(let j=0;j<5;j++){
@@ -10162,21 +10231,21 @@ function giantWake(a,left,at,line,glow,tail,base,span,low,quiet){
    case 2: // Kraken tentacles and iridescent pearls
     for(let i=0;i<7;i++){
      const u=i/6,p=[s*(edge+.18*sin(t*4+u*6)),base+u*1.15*grow,tail+u*.95];
-     dot(p,.27-.1*u,ink);dot([p[0]-.04,p[1]+.05,p[2]-.06],.105,white)
+     bead(p,.22-.09*u,ink);bead([p[0]-.04,p[1]+.05,p[2]-.15],.055,[.59,.96,1])
     }
-    loop(x,y,z,.32,.32,12,t,ink,.047);dot([x,y,z],.39,[.63,.96,1]);break;
+    bead([x,y,z-.16],.31,[.59,.89,1]);break;
    case 3: // Amethyst crystal fans
     for(let j=0;j<3;j++)spike(x,y-.32,tail+j*.39,s*(.28+j*.16)*grow,(1.3-j*.29)*grow,-.27,.23,violet,ink);
     break;
    case 4: // Lava fissures along the fenders
     for(let j=0;j<6;j++){
      const v=tail+.36*j,r=.17*sin(j*7+t*4);
-     stroke([x,y+r,v],[x,y-.12-r,v+.4],.115,hot);dot([x,y+r,v],.35,golden,.9);
+     stroke([x,y+r,v],[x,y-.12-r,v+.4],.065,hot);dot([x,y+r,v],.24,golden,.65);
      if(j%2===0)spike(x,y+r,v,s*.14,.62*grow,-.19,.16,[.7,.06,.01],hot)
     }
     break;
    case 5: // Solar discs with rotating rays
-    loop(x,y,z,.30,.30,16,t,ink,.085);
+    bead([x,y,z],.32,golden);dot([x,y,z],.58,hot,.45);
     for(let i=0;i<8;i++){
      const u=i*TAU/8+t*s*1.55;
      stroke([x+.33*cos(u),y+.33*sin(u),z],[x+.54*cos(u),y+.54*sin(u),z],.043,golden)
@@ -10186,18 +10255,25 @@ function giantWake(a,left,at,line,glow,tail,base,span,low,quiet){
      const f=quiet?1:.15+.85*ease01((age-i*.054)/.48);
      spike(x,y-.23,z+i*.62,s*(.16+.07*(i%3))*f,(.69+.33*cos(i*2)+.23)*f,-.36*f,.156,ice,white)
     }
-    for(let j=0;j<3;j++)spike(s*(.15+j*.23)*edge,y,z,0,-(.42+.18*(j%2))*grow,-.24*grow,.103,ice,white);
-    stroke([0,y,z],[x,y,z],.099,ink);break;
+    for(let j=0;j<4;j++){
+     const X=s*(.1+j*.22)*edge,h=(.48+.17*sin(j*8+s))*grow;
+     spike(X,y,z,0,-h,-.21*grow,.115*grow,ice,white);
+     if(!low)bead([X,y-h,z-.21*grow],.041,white)
+    }
+    stroke([0,y,z],[x,y,z],.066,ice,.72);break;
    case 7: // Bioluminescent mushroom caps
     for(let i=0;i<3;i++){
      const v=tail+.7*i,u=x+s*.12*sin(t*3+i),h=y+grow*(.25+i*.18);
      stroke([x,base,v],[u,h,v],.073,[.48,1,.56]);
-     loop(u,h,v,.26,.1,10,0,ink,.085);dot([u,h+.06,v],.29,ink);dot([u+.08,h+.09,v-.08],.09,white)
+      bead([u,h,v],.23,ink);bead([u+.08,h+.09,v-.19],.046,white)
     }break;
    case 8: // Twin miniature cyclones
     for(let i=0;i<4;i++){
      const r=(.16+i*.085)*grow;
-     loop(x+.13*sin(t*6+i),base+.25*i,z,r,r*.37,9,t*4,i%2?white:ink,.039)
+     for(let j=0;j<8;j++){
+      const u=t*6+i*2+j*.79;
+      dot([x+r*cos(u),base+.25*i+.14*sin(u),z+r*sin(u)],.26+.06*i,ink,.48,true)
+     }
     }break;
    case 9: // Staggered digital scan bars
     for(let j=0;j<7;j++){
@@ -10214,19 +10290,22 @@ function giantWake(a,left,at,line,glow,tail,base,span,low,quiet){
   if(quiet)continue;
   const count=low?5:id===6?18:10;
   for(let i=0;i<count;i++){
-   const f=(age*(1.55+(i%3)*.19)+i*.618)%1,u=i*2.4+t*3+s;
-   const X=s*span+sin(u)*f*.84,Y=base+f*(.65+.55*cos(u)),Z=tail-.12-f*3.34;
+   const seed=i*17.37+s*5.8+a.slot*.71,jitter=.5+.5*sin(seed);
+   const f=(age*(1.25+jitter*.64)+i*.618+jitter)%1,u=seed+f*2.4;
+   const X=s*span+sin(u)*f*(.44+.54*jitter)+wind*f*f*1.45;
+   const Y=base+f*(.46+.96*jitter)+.18*f*cos(u)-f*f*(id===6?.91:id===0?.78:.24);
+   const Z=tail-.12-f*(.85+speed*3.15+.55*jitter);
    const p=[X,Y,Z],b=1-f,r=.07+.08*b;
    switch(id){
     case 0:stroke(p,[X+.13*s,Y+.11,Z-.34],.048,golden,b);break;
     case 1:petal(X,Y+.27*sin(u),Z,r*b,u*2,i%2?pink:ink);break;
-    case 2:loop(X,Y+f*.72,Z,r,r,7,u,ink,.021*b);dot(p,.14,white,b);break;
+    case 2:bead([X,Y+.72*f,Z],r*1.37,[.54,.92,1],b,true);break;
     case 3:petal(X,Y,Z,r*b,u,white);stroke(p,[X,Y,Z-.26],.04,ink,b);break;
-    case 4:dot(p,.36*b,hot,b);dot([X,Y+f,Z],.14,golden,b);break;
+    case 4:dot([X,Y+f,Z],.21+.5*f,[.31,.26,.23],b*.57,true);dot(p,.16*b,jitter>.5?hot:golden,b);break;
     case 5:dot(p,.42,golden,b*.54,true);stroke(p,[X+.1,Y,Z-.09],.033,white,b);break;
     case 6:{
      const snow=[X,Y+.35*sin(5*f+u),Z];
-     dot(snow,.14,white,b);if(i%4===0){
+     bead(snow,.036+.049*jitter,white,b);if(i%4===0){
       dot(snow,.59,ink,b*.52,true);
       for(let j=0;j<3;j++){const dx=.12*b*cos(j*Math.PI/3+u),dy=.12*b*sin(j*Math.PI/3+u);
        stroke([X-dx,snow[1]-dy,Z],[X+dx,snow[1]+dy,Z],.022,white,b)}
@@ -10280,7 +10359,7 @@ function chassisWake(a,local,px,py,pz,h,pitch,roll,yaw,low,quiet=false){
  function glow(p,r,c,b,mist=false){
    const x=fxCamera.cs*r,z=-fxCamera.sn*r;
    const point=(u,v)=>[p[0]+u*x,p[1]+v*r,p[2]+u*z];
-   wakeQuad(point(-1,-1),point(1,-1),point(1,1),point(-1,1),c,b,mist?-24:-23)
+   wakeQuad(point(-1,-1),point(1,-1),point(1,1),point(-1,1),c,b,typeof mist==='number'?mist:mist?-24:-23)
  }
  function ring(y,r,sides,c,b,phase=0,tilt=0){
    let prev;
@@ -10675,10 +10754,11 @@ const speed=lim(k.v/MAX,0,1),subdued=calm()||!!photo,intro=subdued?0:lim((-W.tim
  }
  coachState(a,a===k,W.bowl,subdued);
  const afflicted=giantTime(a)>0;
- gl.uniform4f(u.kartAura,...(afflicted?giantColors[W.id]:vehicleThemes[a.c].ink),afflicted?.92:subdued?0:a.boost?1:a.shield?.58:a.charge?.36:0);
+ if(afflicted){const left=giantTime(a);gl.uniform2f(u.residue,W.id+1,subdued?1:ease01((giantSeconds-left)/.38)*ease01(left/.48))}
+ gl.uniform4f(u.kartAura,...(afflicted?giantColors[W.id]:vehicleThemes[a.c].ink),afflicted?.32:subdued?0:a.boost?1:a.shield?.58:a.charge?.36:0);
  if((a===k||wakeSize<54*2300)&&(!subdued||afflicted)&&!a.fall&&W.time>=0&&(a===k||dist(a,k)<(adaptiveLow||!detail?21:64)))chassisWake(a,a===k,px,lifted,pz,surfaceH,tilt,bodyRoll,spin,adaptiveLow||!detail||far,subdued);
  const tier=photo?0:far?2:leanArena||leanRace?1:0;
- animateKart(a,dt,py,surfaceH,tilt,bodyRoll,spin);place(model((painted?'skin':'')+a.d+'-'+a.c+far+'v'+tier+(a===k?'p'+tour.paint+!!tour.special+kitKey(a.c):''),()=>playKart(a,far,a===k,tier)),px,lifted,pz,surfaceH,tilt,bodyRoll,spin);gl.uniform4f(u.kartAura,0,0,0,0);gl.uniform4f(u.motion,0,0,0,0);if(W.bowl&&(!far||dist(a,k)<32)){
+ animateKart(a,dt,py,surfaceH,tilt,bodyRoll,spin);place(model((painted?'skin':'')+a.d+'-'+a.c+far+'v'+tier+(a===k?'p'+tour.paint+!!tour.special+kitKey(a.c):''),()=>playKart(a,far,a===k,tier)),px,lifted,pz,surfaceH,tilt,bodyRoll,spin);if(afflicted)gl.uniform2f(u.residue,0,0);gl.uniform4f(u.kartAura,0,0,0,0);gl.uniform4f(u.motion,0,0,0,0);if(W.bowl&&(!far||dist(a,k)<32)){
    mounted(a,model,px,lifted,pz,surfaceH,tilt,bodyRoll,spin,far);
 
 
