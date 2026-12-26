@@ -123,7 +123,7 @@
   #play:has(#deck.combat) #feedback:not(:empty){top:103px!important}
  #play:has(#deck.combat) aside button{min-height:32px;padding:4px 8px;font-size:11px}
 }
-</style><div id="gpLoad" hidden role="status" aria-live="polite"><div><b>PAWTOPIA GRAND PRIX</b><strong id="loadName"></strong><span id="loadStep"></span><progress id="loadMeter" max="100" value="0"></progress><button id="loadCancel">Cancel</button></div></div><div id="play" hidden><canvas id="view"></canvas><aside><output id="hud"></output><button id="musicRace">Music off</button><button id="sound">Sound off</button><button id="quit">Exit</button></aside><span id="district" style="position:absolute;top:60px;left:2%;font:bold 12px system-ui;background:#171930c9;padding:5px 10px;border-left:3px solid #ffe193;border-radius:5px"></span><span id="feedback" style="position:absolute;left:2%;top:92px;color:#fff0a4;font:bold 14px system-ui;text-shadow:0 1px 3px black;background:#141a33d9;border-radius:6px"></span><div id="msg"></div><footer id="deck"><div id="wheel" role="slider" tabindex="0" aria-label="Steering" aria-valuemin="-100" aria-valuemax="100" aria-valuenow="0"><span id="hub">✦</span></div><div id="arrows" hidden><button data-k="ArrowLeft" aria-label="Left">◀</button> <button data-k="ArrowRight" aria-label="Right">▶</button></div><div id="actions"><button id="rackToggle" hidden aria-expanded="false" aria-controls="armBar">Gear</button><button id="quickSwap" hidden data-k="KeyQ" aria-label="Cycle weapons">Swap</button><button data-k="ArrowDown">Brake</button> <button data-k=" " id="use">Item</button><button id="drift" data-k="Shift">Hop / Drift</button><button id="gas" data-k="ArrowUp" aria-label="Gas pedal, hold to accelerate" aria-keyshortcuts="ArrowUp W"><b aria-hidden="true">↑</b>GAS</button></div></footer></div><script src="assets/gp.js?v=mirror-24"></script><style>
+</style><div id="gpLoad" hidden role="status" aria-live="polite"><div><b>PAWTOPIA GRAND PRIX</b><strong id="loadName"></strong><span id="loadStep"></span><progress id="loadMeter" max="100" value="0"></progress><button id="loadCancel">Cancel</button></div></div><div id="play" hidden><canvas id="view"></canvas><aside><output id="hud"></output><button id="musicRace">Music off</button><button id="sound">Sound off</button><button id="quit">Exit</button></aside><span id="district" style="position:absolute;top:60px;left:2%;font:bold 12px system-ui;background:#171930c9;padding:5px 10px;border-left:3px solid #ffe193;border-radius:5px"></span><span id="feedback" style="position:absolute;left:2%;top:92px;color:#fff0a4;font:bold 14px system-ui;text-shadow:0 1px 3px black;background:#141a33d9;border-radius:6px"></span><div id="msg"></div><footer id="deck"><div id="wheel" role="slider" tabindex="0" aria-label="Steering" aria-valuemin="-100" aria-valuemax="100" aria-valuenow="0"><span id="hub">✦</span></div><div id="arrows" hidden><button data-k="ArrowLeft" aria-label="Left">◀</button> <button data-k="ArrowRight" aria-label="Right">▶</button></div><div id="actions"><button id="rackToggle" hidden aria-expanded="false" aria-controls="armBar">Gear</button><button id="quickSwap" hidden data-k="KeyQ" aria-label="Cycle weapons">Swap</button><button data-k="ArrowDown">Brake</button> <button data-k=" " id="use">Item</button><button id="drift" data-k="Shift">Hop / Drift</button><button id="gas" data-k="ArrowUp" aria-label="Gas pedal, hold to accelerate" aria-keyshortcuts="ArrowUp W"><b aria-hidden="true">↑</b>GAS</button></div></footer></div><script src="assets/gp.js?v=motor-club-25"></script><style>
 /* Pawtopia race weekend */
 #menu{max-width:1140px;isolation:isolate;--checks:repeating-conic-gradient(#fff3 0 25%,transparent 0 50%) 0 0/24px 24px}
 #menu:before,#menu:after{content:"";position:fixed;inset:0;pointer-events:none;z-index:-2}
@@ -342,18 +342,90 @@
  .cupPlan span{min-height:82px}
  .cupTable :is(th,td){padding:6px 2px}
 }
+
+#menu #gpRooms,#menu #circuitRail,#menu #setupPanel #fields,#menu #setupPanel #switchRoom{display:none!important}
+#menu #pacePanel .gpTiles{grid-template-columns:repeat(4,minmax(0,1fr))}
+#menu :is(.gpTop,.fleetTop) span{padding:6px 8px}
+#menu #titlePanel{position:relative;cursor:pointer;isolation:isolate}
+#pitDemo{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;z-index:2}
+#menu #titlePanel:has(#pitDemo:not([hidden])) .ticket{position:relative;z-index:3;background:#051239a6}
+.pitCards,.pitLinks{display:grid;grid-template-columns:1fr 1fr;gap:16px}
+#menu .pitCards button,#menu #pitChoices button{--ink:#60fdec;--scene:0% 0%;display:flex;position:relative;isolation:isolate;flex-direction:column;align-items:start;justify-content:end;min-width:0;text-align:left;padding:clamp(14px,2vw,25px);overflow:hidden;min-height:clamp(178px,32vh,320px);border:3px solid var(--ink);border-radius:20px;background:linear-gradient(12deg,#081339 8%,#071744dd 35%,transparent 63%),url(assets/gp-world.jpg) var(--scene)/300% 400%;box-shadow:0 5px #040d2c;transition:transform .18s}
+#menu .pitCards button+button{--ink:#ffbe55;--scene:100% 66.667%}
+.pitCards canvas{position:absolute;right:-4%;top:-7%;width:87%;height:93%;object-fit:contain;object-position:right top;filter:drop-shadow(0 6px 4px #0b133998);z-index:-1}
+#menu :is(.pitCards,#pitChoices) small{background:var(--ink);color:#071738;padding:4px 8px;border-radius:5px;font-size:clamp(9px,1vw,13px);letter-spacing:.06em;transform:skew(-9deg);margin-bottom:auto}
+#menu .pitCards strong{font:italic 1000 clamp(22px,3.7vw,46px)/1 system-ui;letter-spacing:-.05em;text-shadow:0 3px #1746a9,0 5px #071235,0 0 14px #071235}
+#menu :is(.pitCards,#pitChoices) span{font-size:clamp(12px,1.4vw,16px);color:#dbeeff;margin-top:7px;text-shadow:0 2px 4px #000}
+.pitLinks{grid-template-columns:1fr 1.7fr 1fr;margin:19px 0 13px}
+#menu .pitLinks button{display:flex;align-items:center;justify-content:center;gap:9px;font:italic 850 clamp(14px,1.8vw,20px)/1.05 system-ui;background:linear-gradient(#285599,#102459);border:1px solid #679adc}
+.pitLinks svg{width:29px;color:#81fcff;flex-shrink:0}
+#menu :is(#pitQuick,#pitReady){width:100%;font-size:clamp(15px,2vw,22px);margin-bottom:6px}
+#menu #pitChoices{display:flex;gap:10px;overflow:auto;position:relative;padding:5px 3px 12px;scrollbar-color:#7fe8ff #12244b;scrollbar-width:thin}
+#menu #pitChoices button{--ink:#b6ebff;flex:1 0 18%;padding:10px;border-width:2px;border-radius:13px;min-height:128px;background-image:linear-gradient(0deg,#051338 3%,#081740cc 44%,transparent),url(assets/gp-world.jpg)}
+#menu #pitChoices.courses button{flex-basis:max(158px,19%)}
+#menu #pitChoices strong{font:italic 950 clamp(16px,1.7vw,21px)/1 system-ui;text-shadow:0 2px 5px #000}
+#menu #pitChoices [aria-pressed=true]{--ink:#ffe165;color:#fff3a2;box-shadow:0 3px #e98024,0 0 0 2px #fff5af}
+#menu #pitChoices.arena{display:none}
+#pitFeature{display:grid;grid-template-columns:1fr 1fr;align-items:stretch;gap:10px;margin:10px 0}
+#pitMap{min-width:0}
+#pitMap #gpPreview{height:100%;display:grid;grid-template-columns:1fr auto}
+#pitMap #gpPreview>div{grid-row:1;grid-column:1/-1}
+#pitMap #gpPreview canvas{max-width:100%}
+#pitScene{width:100%;height:100%;min-height:120px;object-fit:cover;border-radius:16px;border:1px solid #8aa9fb}
+#pitLine:not(:empty){display:grid;grid-template-columns:repeat(6,1fr);gap:5px;margin:12px 0}
+#pitLine strong{grid-column:1/-1;padding:7px;color:#ffde77}
+#pitLine span{font:italic 850 clamp(11px,1.4vw,15px) system-ui;background:#091740;border-left:4px solid var(--chip);border-radius:5px;padding:6px}
+#menu #pitMenu{display:block;margin:12px auto}
+#menu #gpEvents button:last-child:nth-child(5){grid-column:span 2}
+#menu #gpOrbit [aria-pressed=true]{top:47%}
+#menu button:focus-visible{outline:3px solid white;outline-offset:-5px}
+@media(prefers-reduced-motion:no-preference){
+@keyframes pitFloat{to{translate:0 4%;rotate:2deg}}
+@keyframes pitGlow{to{filter:drop-shadow(0 0 9px #ffce4166)}}
+#menu .pitCards canvas,#menu .gpTiles button:is(:hover,:focus-visible) canvas{animation:pitFloat 1.8s ease-in-out infinite alternate}
+#menu .pitCards button+button canvas{animation-delay:-1.2s}
+#menu .ticket h1,#menu #enter{animation:pitGlow 1.3s ease-in-out alternate infinite}
+#menu :is(.pitCards,#pitChoices) button:hover{transform:translateY(-3px)}
+}
+@media(max-width:900px){
+#menu :is(.gpTop,.fleetTop) span:not(.now){display:none}
+#menu #pacePanel .gpTiles{grid-template-columns:repeat(2,minmax(0,1fr))}
+#pitLine:not(:empty){grid-template-columns:repeat(4,1fr)}
+}
+@media(max-width:650px){
+.pitCards,.pitLinks{gap:8px}
+#menu .pitCards button{padding:10px;min-height:clamp(180px,30dvh,256px)}
+.pitCards canvas{top:12%;width:110%;height:58%}
+#menu .pitCards strong{font-size:clamp(17px,5.3vw,30px)}
+#menu .pitCards span{font-size:11px;min-height:26px}
+#menu .pitLinks button{flex-direction:column;padding:7px 3px;font-size:13px}
+#pitFeature{grid-template-columns:1fr}
+#pitScene{height:23dvh;object-fit:contain;background:#071534}
+#menu #pitChoices button{min-height:110px;padding:7px}
+#pitLine:not(:empty){grid-template-columns:repeat(3,1fr)}
+#menu #pitChoices.series button{flex-basis:40%}
+}
+@media(max-height:520px) and (orientation:landscape){
+#menu .pitCards button{min-height:37dvh;padding:8px}
+#menu .pitCards strong{font-size:23px}
+#menu #homePanel h2{display:none}
+.pitCards{margin-top:8px}
+.pitLinks{margin:10px 0;gap:7px}
+#menu .pitLinks button{padding:4px;font-size:14px;min-height:37px}
+.pitLinks svg{width:20px}
+}
 </style>
 <script>
 (() => {
   const menu = $('menu');
   const scene = i => (i%3*50)+'% '+(Math.floor(i/3)*100/3)+'%';
-  const stages = ['Difficulty','Driver','Vehicle','Event'];
-  ['pace','drivers','fleet','events'].forEach((id,index)=>{
-    const bar = $(id+'Panel').querySelector('.gpTop,.fleetTop');
-    bar.querySelector('small').innerHTML = stages.map((label,i)=>
-      '<span class="'+(i===index?'now':i<index?'done':'')+'"><i>0'+(i+1)+'</i> '+label+'</span>').join('');
-    bar.querySelector('b')?.remove();
-  });
+
+
+
+
+
+
+
   function gridArt(){
     if(!ready)return;
     menu.querySelectorAll('.gpTiles button').forEach(b=>{
@@ -365,7 +437,7 @@
       }
       const pace = b.hasAttribute('data-pace');
       const index = Number(pace?b.dataset.pace:b.dataset.format);
-      const i = b.hasAttribute('data-cup')?[0,4,3][Number(b.dataset.cup)]:(pace?[3,0,2]:[1,4,6,7])[index];
+      const i = b.hasAttribute('data-cup')?[0,4,3][Number(b.dataset.cup)]:(pace?[3,0,2,6]:[1,4,6,7,2])[index];
       const c=document.createElement('canvas');
       c.width=c.height=192;
       c.setAttribute('aria-hidden','true');
