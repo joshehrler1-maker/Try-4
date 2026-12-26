@@ -11930,7 +11930,7 @@ function input(){
    return {sight:sightMask,s,g,d:held.has('Shift'),b:held.has('ArrowDown'),u:u||held.has(' ')||press(0),gun:held.has('KeyF')||press(2),...armPending}
  }
  return {s,g,d:held.has('Shift'),b:held.has('ArrowDown'),u}}
-function show(v){if(!v){cancelAnimationFrame(castFrame);castFrame=requestAnimationFrame(drawCast)}if(photo)leavePhoto();$('speedPod').hidden=true;paused=false;$('gpBreak').hidden=true;$('gpPause').hidden=!!peer;$('gpTiming').hidden=true;if(active!==v){clear();active=v;pitMixer.state(v);if(!v)musicStop()}$('play').hidden=!v;$('menu').hidden=v;if(v&&panel!=='setup')openPanel('setup',false);}
+function show(v){if(v&&!active)stopClubMusic();if(!v){cancelAnimationFrame(castFrame);castFrame=requestAnimationFrame(drawCast)}if(photo)leavePhoto();$('speedPod').hidden=true;paused=false;$('gpBreak').hidden=true;$('gpPause').hidden=!!peer;$('gpTiming').hidden=true;if(active!==v){clear();active=v;pitMixer.state(v);if(!v)musicStop()}$('play').hidden=!v;$('menu').hidden=v;if(v&&panel!=='setup')openPanel('setup',false);}
 const say=s=>$('status').textContent=s,send=(c,m)=>{if(c?.open&&(c.dataChannel?.bufferedAmount||0)<64000)c.send(m)},all=m=>clients.forEach((i,c)=>send(c,m));
 function lobby(){if(panel==='setup')lineup();say((quickRoom?'Quick match':'Room '+room)+' · '+grid.filter(Boolean).length+' drivers · remaining seats use bots')}
 function exit(reason){if(gridLoad&&!active)musicStop();cancelOpening();stopGridLoad();if(active)pitMixer.raceSound(false);endFilm();seq++;let p=peer;peer=null;clients.clear();up=null;guest=pending=connected=reclaiming=false;grid=[];inputs=[];me=0;old=null;show(false);p?.destroy();say(reason);if(panel==='setup'){lineup();lobbySong();roomKey=''};$('start').disabled=false;$('driver').disabled=$('car').disabled=false}
@@ -12896,7 +12896,7 @@ function cancelOpening(){
  arming=null;musicStop();$('setupPanel').inert=false;roomButtons();say('')
 }
 async function startWithAudio(){
- if(arming||active)return;pitMixer.fadeIntro();unlockStadiumMusic();
+ if(arming||active)return;stopClubMusic();unlockStadiumMusic();
  const ticket=arming={};
  $('setupPanel').inert=true;$('start').disabled=true;$('start').textContent='Preparing event…';
  const effects=wantEffects||wantMusic?pitMixer.primeAudio(wantEffects):null;
@@ -12942,7 +12942,7 @@ for(const event of ['pointerup','keydown'])window.addEventListener(event,resumeB
 function musicStop(){bufferingAt=null;pitMixer.fadeIntro();musicOn=false;playing=-1;token++;music.pause();opening=null;nextMusic=null}
 let musicMix=1,mixStamp=0;
 function score(){let i=active?(W.bowl?12:W.id):selectedSong();
- if($('song').textContent!==tracks[i])$('song').textContent=tracks[i];
+ const label=active||musicOn?tracks[i]:'Menu · '+tracks[9]+' / Event · '+tracks[i];if($('song').textContent!==label)$('song').textContent=label;
  for(let id of ['musicRace','musicGarage']){let b=$(id),s=!active?(wantMusic?'Music on':'Music off'):musicOn?(playing===-2?'Tap for music':playing===-3?'Backup music':'Music on'):'Music off';if(b.textContent!==s)b.textContent=s;b.setAttribute('aria-pressed',String(active?musicOn:wantMusic))}
  if(gridLoad||paused||!musicOn||document.hidden)return;
  const mixState=pitMixer.status(),mixNow=performance.now();
@@ -13321,12 +13321,38 @@ let pitIdle=performance.now(),pitDraw=-100,pitPad='',pitHold=0;
 function saveGrid(){
  tour.pick={...choice(),track:val('track')};persistTour()
 }
+// Preload the existing credited Neon Crossing loop independently of course previews.
+const clubMusic=new Audio();
+clubMusic.loop=true;clubMusic.preload='auto';clubMusic.src='assets/gp-music/9.mp3';
+let clubRequest=0,clubWaiting=false,clubTimer=0;
+const clubAllowed=()=>musicLobby&&wantMusic&&!active&&!arming&&!gridLoad&&!musicOn&&!document.hidden;
+function stopClubMusic(){
+ ++clubRequest;clubWaiting=false;clearTimeout(clubTimer);clubMusic.pause();pitMixer.fadeIntro()
+}
+function clubBackup(){
+ if(clubAllowed()&&(clubMusic.paused||clubMusic.readyState<3))pitMixer.gridIntro()
+}
+clubMusic.addEventListener('playing',()=>{
+ if(!clubAllowed()){clubMusic.pause();return}
+ clearTimeout(clubTimer);pitMixer.fadeIntro()
+});
+clubMusic.addEventListener('waiting',()=>{
+ clearTimeout(clubTimer);clubTimer=setTimeout(clubBackup,500)
+});
+clubMusic.addEventListener('error',clubBackup);
 function lobbySong(){
- if(active||arming||gridLoad)return;
- if(!wantMusic||document.hidden||!musicLobby){pitMixer.fadeIntro();return}
- music.volume=Number($('musicVolume').value)/100;pitMixer.primeAudio(wantEffects);pitMixer.gridIntro();pitMixer.introLevel(music.volume)
+ if(active||arming||gridLoad||musicOn)return;
+ if(!clubAllowed()){stopClubMusic();return}
+ const volume=Number($('musicVolume').value)/100;
+ clubMusic.volume=volume;music.volume=volume;pitMixer.introLevel(volume);
+ if(clubWaiting||!clubMusic.paused)return;
+ const request=++clubRequest;clubWaiting=true;
+ clearTimeout(clubTimer);clubTimer=setTimeout(clubBackup,600);
+ clubMusic.play().catch(()=>{if(request===clubRequest)clubBackup()}).finally(()=>{if(request===clubRequest)clubWaiting=false})
 }
 document.addEventListener('visibilitychange',lobbySong);
+window.addEventListener('pagehide',stopClubMusic);
+window.addEventListener('pageshow',lobbySong);
 $('musicVolume').addEventListener('input',lobbySong);
 document.querySelectorAll('[data-play]').forEach(b=>b.onclick=()=>{mode=Number(b.dataset.play)*2;openPanel('events')});
 $('pitRecords').onclick=()=>openPanel('records');
@@ -13373,6 +13399,7 @@ function clubPanel(to){
  if(to!=='options'&&to!=='setup'){nextHeat=false;clearStandings()}
  if(to==='home'||to==='drivers')garageOnly=false;
  
+ if(to==='title'){musicLobby=false;stopClubMusic();if(clubMusic.readyState)clubMusic.currentTime=0}
  if(to==='home')$('pitQuick').textContent='Quick play   ›   '+names[val('driver')]+'  ·  '+courses[val('track')];
  if(to==='records')clubSummary();
  if(to==='setup'||to==='venue'){
@@ -13494,7 +13521,7 @@ if(tour.pick)for(const [key,id] of [['driver','d'],['car','c'],['track','track']
 }
 requestAnimationFrame(pitLoop);
 
-$('enter').onclick=()=>{if(wantEffects||wantMusic)pitMixer.primeAudio(wantEffects);musicLobby=true;openPanel('home');loadDrivers();window.gpWarmMotors?.().catch(()=>{})};$('opt').onclick=()=>openPanel('options');
+$('enter').onclick=()=>{if(wantEffects||wantMusic)pitMixer.primeAudio(wantEffects);musicLobby=true;lobbySong();openPanel('home');loadDrivers();window.gpWarmMotors?.().catch(()=>{})};$('opt').onclick=()=>openPanel('options');
 document.querySelectorAll('[data-options]').forEach(b=>b.onclick=()=>openPanel('options'));document.querySelectorAll('[data-back]').forEach(b=>b.onclick=back);
 
 $('switchRoom').onclick=()=>{mode=mode===2?3:2;configure()};
