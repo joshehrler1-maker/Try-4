@@ -10753,13 +10753,35 @@ render.sceneryTile=(kind,heading,roll)=>{
  mesh=[];const result={tile,x:left-1/scale,y:top-1/scale,w:tile.width/scale,h:tile.height/scale};
  if(sceneryTiles.size>=120)sceneryTiles.delete(sceneryTiles.keys().next().value);sceneryTiles.set(key,result);return result;
 };
-// Eight-count routines. Coordinates are in the driver's frame, +Z toward the crowd.
+// Three eight-count routines per driver. Coordinates are in the driver's frame, +Z toward the crowd.
+// Crossfade the joint angles before solving knees and projecting the two arm links.
 function clubPose(d,beat,still=false){
- const b=still?0:beat%8,t=b*Math.PI,s=sin(t),c=cos(t),wave=sin(t/2),long=cos(t/2);
+ const phase=still?0:(beat>=0?beat%24:(beat%24+24)%24),b=phase%8,t=b*Math.PI,s=sin(t),c=cos(t),wave=sin(t/2),long=cos(t/2);
+ const index=Math.floor(phase/8),fade=lim((b-6.5)/1.5,0,1);
+ const mix=fade**3*(10+fade*(-15+6*fade)),blend=(a,b)=>a+(b-a)*mix;
+ const first=phrase(index);
+ if(!mix)return finishPose(first);
+ const second=phrase((index+1)%3);
+ for(const key of ['roll','yaw','nod','look','bank'])first[key]=blend(first[key],second[key]);
+ first.root=first.root.map((v,i)=>blend(v,second.root[i]));
+ first.limbs.forEach((a,i)=>{
+  const z=second.limbs[i];
+  a.boot=a.boot.map((v,j)=>blend(v,z.boot[j]));
+  for(const key of ['toe','arm','reach','bend','paw'])a[key]=blend(a[key],z[key])
+ });
+ return finishPose(first);
+ function finishPose(p){
+  for(const a of p.limbs){
+   const dir=(angle,forward)=>[a.k*sin(angle)*cos(forward),-cos(angle)*cos(forward),sin(forward)];
+   a.upper=dir(a.arm,a.reach);a.lower=dir(a.bend,a.paw)
+  }
+  return p
+ }
+ function phrase(move){
  const hit=(1+cos(2*t))*.5,accent=(1-cos(t/4))*.5;
- const snap=x=>Math.tanh(x*2.45),up=x=>Math.max(0,x);
+ const snap=x=>Math.tanh(x*2.45),up=x=>x<=0?0:x<.22?x*x*(2-x/.22)/.22:x;
  let x=0,y=-.06-.09*hit,roll=0,yaw=0,nod=.09*cos(2*t-.4),look=0,bank=0,jump=0;
- switch(d){
+ if(!move)switch(d){
   case 0: x=.14*c;roll=-.14*c;yaw=.35*s;look=-.18*s;bank=.1*c;break;
   case 1: x=.19*wave;roll=.16*long;yaw=.5*wave;look=-.31*wave;bank=.14*wave;nod=.06*s;break;
   case 2: x=.125*snap(s);roll=.105*snap(c);yaw=.32*snap(s);look=.34*snap(long);nod=.14*snap(cos(2*t));y=-.12+.07*snap(-cos(2*t));break;
@@ -10769,6 +10791,26 @@ function clubPose(d,beat,still=false){
   case 6: x=.19*c;roll=.17*c;yaw=-.42*s;look=.28*s;bank=-.14*c;break;
   case 7: x=.16*snap(wave);roll=.08*snap(long);yaw=.48*snap(c);look=-yaw*.6;nod=.12*cos(2*t);y=-.14-.075*hit;break
  }
+ if(move===1)switch(d){
+  case 0:x=.19*wave;yaw=.42*c;roll=.15*wave;bank=-.12*wave;break;
+  case 1:x=.16*s;roll=.18*c;yaw=.28*wave;look=-.18*wave;bank=.08*s;break;
+  case 2:x=.085*snap(long);roll=.17*snap(s);yaw=.27*snap(c);nod=.12*snap(s);look=-.2*snap(c);break;
+  case 3:x=.19*c;roll=.12*c;yaw=.48*s;bank=-.14*c;y=-.13-.055*hit;break;
+  case 4:x=.22*wave;roll=.15*wave;yaw=.26*long;look=-.33*long;nod=.07*s;break;
+  case 5:x=.155*s;roll=-.17*s;bank=.11*c;jump=.085*(1-hit);yaw=.13*c;break;
+  case 6:x=.16*s;roll=-.11*s;yaw=.51*c;look=-.29*c;bank=.085*long;break;
+  case 7:x=.17*c;y=-.13-.08*hit;yaw=.34*wave;roll=.19*c;nod=.14*s;break
+ }
+ if(move===2)switch(d){
+  case 0:x=.11*s;roll=-.11*s;yaw=-.31*c;jump=.08*(1-hit);nod=.12*c;break;
+  case 1:x=.14*wave;yaw=.64*long;roll=.14*s;look=-.4*long;bank=.13*wave;break;
+  case 2:x=.10*snap(s);yaw=.45*snap(wave);roll=.09*snap(c);look=.23*snap(c);y=-.13-.09*hit;break;
+  case 3:x=.12*wave;roll=.12*long;bank=.12*c;yaw=.29*s;jump=.09*(1-hit);break;
+  case 4:x=.13*c;yaw=-.47+.31*s;roll=.11*c;look=.29-.18*s;y=-.12+.07*wave;nod=.13*long;break;
+  case 5:x=.13*wave;roll=.18*long;bank=-.11*long;jump=.13*up(-c)**2;y=-.12-.075*hit;break;
+  case 6:x=.20*wave;roll=.17*wave;yaw=-.38*long;look=.26*long;nod=.09*c;break;
+  case 7:x=.17*snap(s);yaw=.42*snap(long);look=-.34*snap(long);roll=-.13*snap(s);y=-.14-.08*hit;break
+ }
  if(still){x=roll=yaw=nod=look=bank=jump=0;y=-.045}
  const root=[x,.91+y+jump,0],limbs=[];
  for(const side of [-1,1]){
@@ -10776,7 +10818,7 @@ function clubPose(d,beat,still=false){
   let foot=.245*k,lift=0,z=0,toe=0;
   // Shoulder and forearm directions measured outward from vertical down.
   let arm=.23,bend=.25,reach=.1,paw=.62;
-  switch(d){
+  if(!move)switch(d){
    case 0: // Running man, alternating knee drives and punching arms
     lift=.31*raise;z=.31*k*c;toe=-.32*raise;
     arm=.22+.18*accent;reach=.92*k*s;bend=.16;paw=1.04+.88*k*s;break;
@@ -10802,11 +10844,63 @@ function clubPose(d,beat,still=false){
     foot+=k*.125*up(sweep);lift=.12*raise;z=.12*k*s;
     arm=1.02+.45*snap(k*c);bend=1.44*snap(k*c)+.27;reach=.43;paw=.79-.46*snap(k*c);break
   }
+  if(move===1)switch(d){
+   case 0: // T-step
+    foot+=.12*wave+k*.15*up(-sweep);lift=.17*up(-sweep)*hit;z=.12*k*c;toe=.23*k*s;
+    arm=.92+.58*k*wave;bend=.68+.62*k*c;reach=.41;paw=.84-.39*k*wave;break;
+   case 1: // Rolling disco arms
+    foot+=.10*s;lift=.12*step;z=.13*k*c;
+    arm=.62+.28*k*c;reach=.72+.32*k*s;bend=.26+1.42*k*s;paw=.83+.42*k*c;break;
+   case 2: // Tutting
+    foot+=k*.065*snap(s);lift=.08*step;
+    arm=.92+.56*snap(long);bend=-.65+1.13*snap(k*c);reach=.5;paw=.71+.42*snap(s);break;
+   case 3: // Twist
+    foot+=.105*c;toe=.32*k*s;lift=.095*raise;z=.14*k*s;
+    arm=.87+.58*k*c;bend=.52+.75*k*s;reach=.18;paw=.93+.36*k*c;break;
+   case 4: // Side glide
+    foot+=.14*wave+k*.10*up(k*long);lift=.09*up(-k*long);toe=.28*up(-k*long);
+    arm=1.36+.23*sin(t/2-k);bend=1.32+.42*sin(t/2-k-1);reach=.12;paw=.21;break;
+   case 5: // Bunny kicks
+    foot+=.095*s;lift=.24*raise;z=.23*raise;toe=-.24*raise;
+    arm=.42+.23*k*s;bend=2.38+.28*k*c;reach=.6;paw=.52+.29*c;break;
+   case 6: // Mambo
+    foot+=.10*s;lift=.125*step;z=.31*k*c;toe=-.18*step;
+    arm=.64+.41*k*s;reach=.34-.51*k*c;bend=1.29+.67*k*s;paw=.84-.37*k*c;break;
+   case 7: // Cabbage patch
+    foot+=.11*c;lift=.09*raise;
+    arm=.47+.59*k*c;reach=.75+.36*s;bend=-.55+.89*k*c;paw=1.03+.45*s;break
+  }
+  if(move===2)switch(d){
+   case 0: // Shuffle kicks
+    foot+=.08*s;lift=.235*step;z=.31*step;toe=-.38*step;
+    arm=.53+.36*k*s;bend=.45+.39*k*s;reach=-.73*k*c;paw=.65-.74*k*c;break;
+   case 1: // Hustle
+    foot+=.095*wave;lift=.105*raise;z=.19*k*s;
+    arm=1.29+.83*k*long;bend=1.43+.94*k*long;reach=.28;paw=.45+.28*k*s;break;
+   case 2: // Mechanical punches
+    foot+=k*.085*hit;lift=.09*raise;z=.11*k*c;
+    arm=.43+.28*snap(k*c);reach=.74+.72*snap(k*s);bend=1.61-.31*snap(k*c);paw=.92+.53*snap(k*s);break;
+   case 3: // Swing kicks
+    foot+=k*.18*raise;lift=.21*raise;z=.21*raise;toe=-.31*raise;
+    arm=1.07+.58*k*s;bend=1.04+.81*k*c;reach=.23;paw=.41;break;
+   case 4: // Body wave
+    foot+=.09*c;lift=.13*raise;z=.23*k*s;toe=.31*raise;
+    arm=.86+.44*cos(t/2-k*.56);bend=.78+.71*cos(t/2-k*.56-1.4);reach=.58+.34*wave;paw=.81+.46*long;break;
+   case 5: // Cheer punches
+    foot+=k*.125*up(-c);lift=.12*raise;
+    arm=1.29+.98*k*long;bend=1.88+.79*k*long;reach=.19;paw=.43+.17*s;break;
+   case 6: // Merengue
+    foot+=.15*wave;lift=.15*raise;z=.12*k*s;toe=.18*raise;
+    arm=.96+.65*sweep;reach=.22+.39*k*c;bend=1.62+.72*sweep;paw=.77+.37*k*s;break;
+   case 7: // Side hits
+    foot+=.11*snap(s)+k*.095*raise;lift=.14*step;z=.13*k*c;
+    arm=.96+.63*snap(k*s);bend=.45+1.11*snap(k*s);reach=.44-.28*snap(k*s);paw=.69-.46*snap(k*s);break
+  }
   if(still){foot=.25*k;lift=z=toe=0;arm=.24;bend=-.28;reach=.05;paw=.49}
-  const dir=(angle,forward)=>[k*sin(angle)*cos(forward),-cos(angle)*cos(forward),sin(forward)];
-  limbs.push({k,boot:[foot,.16+jump+lift,z],toe,upper:dir(arm,reach),lower:dir(bend,paw)})
+  limbs.push({k,boot:[foot,.16+jump+lift,z],toe,arm,bend,reach,paw})
  }
  return {root,roll,yaw,nod,look,bank,limbs}
+}
 }
 // One immutable studio buffer. Draw ranges rotate about their own pivots.
 function showcaseDriver(d,parts){
@@ -13291,7 +13385,10 @@ function gpPortrait(c,d,time,live){
  if(live&&panel==='drivers'){
    g.clearRect(0,0,c.width,c.height);
    const beat=danceBeat(time||performance.now()/1000);
-   paintStage(d,beat,still);
+   const move=Math.floor(beat/8)%3,tag=$('danceTag').lastElementChild;
+   const label=danceSets[move][d]+'  ·  '+(move+1)+'/3';
+   if(tag.textContent!==label)tag.textContent=label;
+   paintStage(d,beat%8,still);
    if(race3D.studio(c,-1,Math.PI,d,beat))return
  }
  const face=expression({d,slot:-1},{time:-6,fx:[]},still);
@@ -13353,13 +13450,22 @@ function sizeStage(){
 }
 if(window.ResizeObserver)new ResizeObserver(sizeStage).observe($('gpOrbit'));
 window.addEventListener('resize',sizeStage);
-let lastBeat=0,lastBeatTime=0;
+const danceSets=[danceNames,
+ ['T-Step','Disco Roll','Tutting','Twist','Side Glide','Bunny Kicks','Mambo','Cabbage Patch'],
+ ['Shuffle Kicks','Hustle','Robot Punch','Swing Kicks','Body Wave','Cheer Punch','Merengue','Side Hits']];
+let lastBeat=0,lastBeatTime=0,trackOffset=0,lastTrackTime=0;
+
 function danceBeat(time){
  if(calm())return 0;
  let b;
- if(!clubMusic.paused&&clubMusic.readyState>=3)b=clubMusic.currentTime*128/60;
- else b=pitMixer.introBeat()??(lastBeat+Math.max(0,time-lastBeatTime)*128/60);
- lastBeatTime=time;lastBeat=b%8;return lastBeat
+ if(!clubMusic.paused&&clubMusic.readyState>=3){
+  const now=clubMusic.currentTime;
+  if(now+.25<lastTrackTime&&Number.isFinite(clubMusic.duration))
+   trackOffset=(trackOffset+Math.round(clubMusic.duration*128/60))%24;
+  lastTrackTime=now;b=trackOffset+now*128/60
+ }
+ else b=pitMixer.introBeat()??(lastBeat+(lastBeatTime?Math.max(0,time-lastBeatTime)*128/60:0));
+ lastBeatTime=time;lastBeat=b%24;return lastBeat
 }
 function paintStage(d,b,still){
  if(!stageW)sizeStage();
@@ -13588,7 +13694,7 @@ function clubPanel(to){
  if(to==='home'||to==='drivers')garageOnly=false;
  if(to==='drivers'){sizeStage();gpLast=0}
  
- if(to==='title'){musicLobby=false;stopClubMusic();if(clubMusic.readyState)clubMusic.currentTime=0}
+ if(to==='title'){musicLobby=false;stopClubMusic();lastTrackTime=trackOffset=lastBeat=lastBeatTime=0;if(clubMusic.readyState)clubMusic.currentTime=0}
  if(to==='home')$('pitQuick').textContent='Quick play   ›   '+names[val('driver')]+'  ·  '+courses[val('track')];
  if(to==='records')clubSummary();
  if(to==='setup'||to==='venue'){
