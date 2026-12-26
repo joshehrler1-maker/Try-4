@@ -638,6 +638,7 @@
   if (movement==='airdash') powerButton.textContent='Dash';
   const techniqueButton = document.querySelector('[data-control=technique]');
   if (techniqueButton) techniqueButton.textContent = techniqueName;
+  if(movement==='shooter')powerButton.textContent='Fire';
   if(index===10)powerButton.textContent='Updraft';
   if(index===15)powerButton.textContent='Vine Lift';
   if(index===8 && movement==='beat') powerButton.textContent='Pulse';
@@ -650,7 +651,7 @@
   byId('side-title').textContent = hero + ' · ' + name;
   const fourWayStick = power==='swim' || movement==='airdash' || [3,9,12,13,15,18,19].includes(index);
   if(index===12) byId('touch-stick').setAttribute('aria-label','Move left or right. Hold down while descending to use Shovel Drop.');
-  if(index===19) byId('touch-stick').setAttribute('aria-label','Move left or right. Hold up while firing to aim diagonally.');
+  if(index===19) byId('touch-stick').setAttribute('aria-label','Move left or right. Hold up or down while firing to aim diagonally.');
   if(index===9) byId('touch-stick').setAttribute('aria-label','Move left or right. While attached, drag up to reel in or down to extend the cable.');
   const controlsGuide = [
     movement==='beat' ? 'Auto-run. Press Space to jump.' :
@@ -659,6 +660,7 @@
       index===3 ? 'Keyboard: A/D or Left/Right to run. Hold S or Down and tap Space to charge your spin dash.' :
       movement==='airdash' ? 'Keyboard: A/D or Left/Right to move, Space to jump, W/S or Up/Down to aim your dash.' :
       'Keyboard: A/D or Left/Right to move, Space for '+(power==='flip'?'Flip':'Jump')+'.',
+    movement==='shooter'?'Hold Fire or X for continuous shots. Release to stop.':
     powerButton.hidden || index===3 ? '' : powerButton.textContent+' uses X.',
     index===18 ? 'Grab a ledge while airborne. Press Up or Jump to climb, or Down to drop.' :
       index===11 ? 'Hold Climb (C) against a wall and steer up or down. Landing restores stamina.' :
@@ -669,7 +671,7 @@
     'On touch, use the joystick and the labeled buttons.'
   ].filter(Boolean).join(' ');
   const rules=byId('side-rules');
-  rules.textContent=(movementGuide[movement] || descriptions[power]+'.')+' '+prologue;
+  rules.textContent=(movement==='shooter' ? (index===19?'Hold Fire, aim high or low with the stick and swap to spread fire.':'Hold Fire to shoot while moving and jumping.') : movementGuide[movement] || descriptions[power]+'.')+' '+prologue;
   const controlHelp=document.createElement('p');
   controlHelp.textContent=controlsGuide;
   rules.after(controlHelp);
@@ -1137,7 +1139,24 @@
       w:Math.max(48,w+((stage+index)%3-1)*14),
       kind
     });
-    switch(feature) {
+    // These bonus routes sit above the crossing rather than inside the
+    // collision faces of the main decks. Coordinates are local to the room.
+    const firingLane=index===19 ? [
+      null,null,
+      [[738,162,132],[927,121,179],[1149,103,153,'lift'],[1360,122,152]],
+      [[780,142,144],[983,184,149],[1200,143,174]]
+    ][stage] : index===24 ? [
+      null,
+      [[687,193,124,'lift'],[886,148,160,'lift'],[1110,112,153]],
+      [[903,175,168],[1130,134,170],[1374,153,199]],
+      null,null,
+      [[562,171,134],[765,128,132],[972,103,134,'lift'],[1172,102,159]]
+    ][stage] : null;
+    if(firingLane){
+      for(const [x,y,w,kind='floor'] of firingLane){
+        platforms.push({x:start+x,y,w,kind,firingDeck:true});
+      }
+    }else switch(feature) {
       case 'blocks': case 'steps': case 'eggs':
         add(30,261,85,'floor');add(170,226,105,'floor');add(325,193,95,'floor');
         break;
@@ -1933,9 +1952,9 @@
       const facing=aim||player.facing;
       const projectile={x:player.x,y:player.y,v:facing*speed,life};
       if(index===8) projectile.accent=onBeat;
-      if(index===19 && held('up')){
+      if(index===19 && (held('up') || held('down'))){
         projectile.v=facing*speed*.7;
-        projectile.vy=-speed*.7;
+        projectile.vy=(held('up')?-1:1)*speed*.7;
       }
       if(index===21 && movement==='whip'){
         projectile.whip=true;
@@ -2149,7 +2168,7 @@
         }
         break;
       }
-      case 'swap': p.altWeapon=!p.altWeapon;status(p.altWeapon?'Spread fire equipped. Hold Up to aim high.':'Straight fire equipped. Hold Up to aim high.');break;
+      case 'swap': p.altWeapon=!p.altWeapon;status(p.altWeapon?'Spread fire equipped. Aim high or low with Up or Down.':'Straight fire equipped. Aim high or low with Up or Down.');break;
       case 'taunt': if(p.crystalCombo>=3){shot({v:0,radius:strength,life:.2,damage:2});p.crystalCombo=0;}break;
       case 'return': shot({v:facing*strength,returning:true,life:1.1,damage:2,motionTrail:'cross'});break;
     }
@@ -2535,6 +2554,7 @@
     p.sonar=Math.max(0,(p.sonar||0)-dt);
     p.grace = Math.max(0,p.grace-dt);
     p.power = Math.max(0,p.power-dt);
+    if(movement==='shooter' && held('action') && p.power===0)action();
     const steer = movement==='beat' ? 1 : Number(held('right')) - Number(held('left'));
     const vertical = Number(held('down'))-Number(held('up') || held('jump'));
     if (steer) p.facing = steer;
@@ -2911,7 +2931,7 @@
       if (p.on && ledge.kind === 'belt') p.surfaceDrift=index===3 ? 120 : index===20 ? 95 : 75;
       if (p.on && ledge.kind === 'current' && index!==2) p.surfaceDrift=-65;
     }
-    if(movement==='airlift' && p.y<42){p.y=42;p.vy=Math.max(0,p.vy);}
+    if((movement==='airlift'||movement==='shooter') && p.y<42){p.y=42;p.vy=Math.max(0,p.vy);}
     if (power==='bubble' && p.y<48) {p.y=48;p.vy=0;}
     if (p.y > height+65 || (p.gravity<0 && p.y < -65)) {respawn();return;}
     if(index===2){
@@ -5857,6 +5877,57 @@
     oval(2,-16,6,3,'#ffc76a');oval(3,-16,2,2,'#fff6c8',false);
     ctx.restore();
   }
+  function drawFiringDeck(ledge){
+    const {x,y,w}=ledge,dock=index===19;
+    ctx.save();ctx.translate(x,y);
+    const metal=ctx.createLinearGradient(0,0,0,24);
+    metal.addColorStop(0,dock?'#a6ffea':'#f0dbff');
+    metal.addColorStop(.35,dock?'#258fa9':'#7871a8');
+    metal.addColorStop(.75,dock?'#144663':'#383358');
+    metal.addColorStop(1,'#17162e');
+    ctx.fillStyle=metal;ctx.strokeStyle='#17162e';ctx.lineWidth=2;
+    ctx.beginPath();ctx.moveTo(0,0);ctx.lineTo(w,0);ctx.lineTo(w-6,17);
+    ctx.lineTo(w-18,24);ctx.lineTo(18,24);ctx.lineTo(6,17);ctx.closePath();ctx.fill();ctx.stroke();
+    if(dock){
+      // Glass pressure gauges on the sonar floats.
+      for(let i=18;i<w-10;i+=26){
+        ctx.beginPath();ctx.arc(i,13,6,0,Math.PI*2);
+        ctx.fillStyle='#45d4d9';ctx.fill();ctx.stroke();
+        ctx.fillStyle='#e3fffb';ctx.fillRect(i-3,10,4,2);
+      }
+      ctx.fillStyle='#f7b435';ctx.fillRect(8,5,4,12);ctx.fillRect(w-12,5,4,12);
+    }else{
+      // Cargo lock plates and paired thrust ports.
+      ctx.fillStyle='#262239';ctx.fillRect(12,8,w-24,10);
+      for(const i of [19,w-39]){
+        ctx.fillStyle='#f79844';ctx.fillRect(i,10,20,6);
+        ctx.fillStyle='#fff6cc';ctx.fillRect(i+2,11,16,2);
+      }
+      ctx.strokeStyle='#c0bfe6';
+      for(let i=-9;i<=9;i+=6){
+        ctx.beginPath();ctx.moveTo(w/2+i-2,16);ctx.lineTo(w/2+i+2,10);ctx.stroke();
+      }
+    }
+    ctx.restore();
+    drawLandingEdge(ledge);
+  }
+  function drawBlasterShot(a){
+    ctx.save();ctx.translate(a.x,a.y);ctx.rotate(Math.atan2(a.vy||0,a.v));
+    ctx.lineWidth=2;ctx.strokeStyle='#172444';
+    if(index===16){
+      ctx.fillStyle='#ffb342';ctx.beginPath();ctx.arc(0,0,7,0,Math.PI*2);ctx.fill();ctx.stroke();
+      ctx.fillStyle='#fffad4';ctx.beginPath();ctx.arc(1,-1,4,0,Math.PI*2);ctx.fill();
+      ctx.fillRect(-14,-1,5,2);
+    }else if(index===19){
+      ctx.fillStyle='#6affe3';ctx.beginPath();ctx.moveTo(-15,0);
+      ctx.lineTo(0,-6);ctx.lineTo(9,0);ctx.lineTo(0,6);ctx.closePath();ctx.fill();ctx.stroke();
+      ctx.fillStyle='#fff';ctx.fillRect(-3,-1,8,2);
+    }else{
+      ctx.fillStyle='#ec83ff';ctx.fillRect(-16,-2,14,4);
+      ctx.fillStyle='#fff3fe';ctx.beginPath();ctx.ellipse(1,0,9,4,0,0,Math.PI*2);ctx.fill();ctx.stroke();
+    }
+    ctx.restore();
+  }
   function drawLandingEdge({x,y,w,kind}) {
     drawLaunchInlay(x,y,w,kind);
     const rim=courseMaterials[index][2];
@@ -7613,6 +7684,7 @@
       if (ledge.dropAt!==undefined && clock>=ledge.dropAt) continue;
       if(ledge.switchBridge && !amberSwitch) continue;
       if (ledge.x+ledge.w<camera || ledge.x>camera+width) continue;
+      if(ledge.firingDeck){drawFiringDeck(ledge);continue;}
       if(ledge.sail!==undefined){sailDeck(ledge);continue;}
       const foundryStage=index===0 ? stageAt(ledge.x) : -1;
       if(foundryStage>=6 && foundryStage<=17 && ['floor','lift','spring','belt','current'].includes(ledge.kind)){
@@ -7650,8 +7722,14 @@
           ['#9ac8bb','#42646a','#253c4a'],
           ['#e3c487','#80613e','#453340']
         ][steamDeck<0?1:steamDeck];
-        ctx.fillStyle=body;
+        const brass=ctx.createLinearGradient(0,y,0,y+19);
+        brass.addColorStop(0,top);brass.addColorStop(.47,body);brass.addColorStop(1,trim);
+        ctx.fillStyle=brass;
         ctx.fillRect(x,y,w,steamDeck<0?36:19);
+        if(steamDeck>=0){
+          ctx.fillStyle='#291e33';ctx.fillRect(x+6,y+16,w-12,4);
+          ctx.fillStyle='#ffc066';ctx.fillRect(x+9,y+16,w-18,2);
+        }
         ctx.fillStyle=top;
         ctx.fillRect(x,y,w,5);
         ctx.fillStyle=trim;
@@ -8434,6 +8512,7 @@
         ctx.restore();
         continue;
       }
+      if(movement==='shooter' && a.v && !a.gravity && !a.radius){drawBlasterShot(a);continue;}
       const radius=a.radius||9;
       if(index===13 && a.motionTrail==='lob'){
         ctx.save();
