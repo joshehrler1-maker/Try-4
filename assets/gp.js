@@ -7364,7 +7364,7 @@ function indexedMesh(data){
 }
 function place(m,x=0,y=0,z=0,h=0,pitch=0,roll=0,yaw=0){
  if(frustum&&m.radius&&m.b!==road?.b&&outside(x,y,z,m.radius))return;
- gl.uniform2f(u.localYaw,cos(yaw),sin(yaw));gl.bindBuffer(gl.ARRAY_BUFFER,m.b);for(let i=0;i<3;i++)gl.vertexAttribPointer(i,3,gl.FLOAT,false,36,i*12);gl.uniform3f(u.origin,x,y,z);gl.uniform4f(u.rot,cos(h),sin(h),cos(pitch),sin(pitch));gl.uniform1f(u.roll,roll);if(m.ib){gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER,m.ib);gl.drawElements(gl.TRIANGLES,m.n,gl.UNSIGNED_SHORT,0)}else gl.drawArrays(gl.TRIANGLES,0,m.n)}
+ gl.uniform2f(u.localYaw,cos(yaw),sin(yaw));gl.bindBuffer(gl.ARRAY_BUFFER,m.b);for(let i=0;i<3;i++)gl.vertexAttribPointer(i,3,gl.FLOAT,false,36,i*12);gl.uniform3f(u.origin,x,y,z);gl.uniform4f(u.rot,cos(h),sin(h),cos(pitch),sin(pitch));gl.uniform1f(u.roll,roll);if(m.ib){gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER,m.ib);gl.drawElements(gl.TRIANGLES,m.n,gl.UNSIGNED_SHORT,0)}else gl.drawArrays(gl.TRIANGLES,m.first||0,m.n)}
 function fluxMesh(frame,glow){
  // Branching wheel-to-rail filaments in the chassis coordinate frame.
  for(let side of [-1,1])for(let end of [-1,1])for(let j=0;j<4;j++){
@@ -10753,24 +10753,139 @@ render.sceneryTile=(kind,heading,roll)=>{
  mesh=[];const result={tile,x:left-1/scale,y:top-1/scale,w:tile.width/scale,h:tile.height/scale};
  if(sceneryTiles.size>=120)sceneryTiles.delete(sceneryTiles.keys().next().value);sceneryTiles.set(key,result);return result;
 };
-function showcaseDriver(d){
- const w=driverShape[d][5],suit=paints[d],metal=d%2?'#dfedff':'#ffcc51';
- if(painted){jacket(d,false);portraitMesh(d,false,false)}
- else{orb(0,1.218,0,w,.442,.295,suit,16,9);driverHead(d,false,false)}
- orb(0,.89,0,w*.83,.17,.26,'#161f40');orb(0,.94,.245,.112,.084,.04,metal);
- for(let side of [-1,1]){
-  let x=side*w*.49;
-  orb(x,.57,0,.154,.37,.172,suit,14,8);orb(x,.32,0,.166,.088,.182,metal);
-  orb(x,.17,.062,.185,.17,.265,'#172039',14,8);orb(x,.075,.062,.188,.063,.272,metal);
-  x=side*w;
-  orb(x,1.34,0,.164,.163,.175,metal);orb(x*1.13,1.155,.045,.134,.25,.135,suit);
-  orb(x*1.16,1.02,.16,.13,.135,.126,metal);orb(x*1.08,.97,.245,.151,.158,.157,suit)
+// Eight-count routines. Coordinates are in the driver's frame, +Z toward the crowd.
+function clubPose(d,beat,still=false){
+ const b=still?0:beat%8,t=b*Math.PI,s=sin(t),c=cos(t),wave=sin(t/2),long=cos(t/2);
+ const hit=(1+cos(2*t))*.5,accent=(1-cos(t/4))*.5;
+ const snap=x=>Math.tanh(x*2.45),up=x=>Math.max(0,x);
+ let x=0,y=-.06-.09*hit,roll=0,yaw=0,nod=.09*cos(2*t-.4),look=0,bank=0,jump=0;
+ switch(d){
+  case 0: x=.14*c;roll=-.14*c;yaw=.35*s;look=-.18*s;bank=.1*c;break;
+  case 1: x=.19*wave;roll=.16*long;yaw=.5*wave;look=-.31*wave;bank=.14*wave;nod=.06*s;break;
+  case 2: x=.125*snap(s);roll=.105*snap(c);yaw=.32*snap(s);look=.34*snap(long);nod=.14*snap(cos(2*t));y=-.12+.07*snap(-cos(2*t));break;
+  case 3: x=.14*s;roll=-.16*s;yaw=.22*c;bank=.13*s;jump=.105*(1-hit);y=-.085-.08*hit;break;
+  case 4: x=.16*wave;roll=-.1*long;yaw=-.68+.2*s;look=.39;nod=.075*s;y=-.1+.04*cos(2*t);break;
+  case 5: x=.12*c;roll=.19*c;bank=-.15*c;yaw=.25*s;jump=.14*(1-hit);y=-.09-.11*hit;break;
+  case 6: x=.19*c;roll=.17*c;yaw=-.42*s;look=.28*s;bank=-.14*c;break;
+  case 7: x=.16*snap(wave);roll=.08*snap(long);yaw=.48*snap(c);look=-yaw*.6;nod=.12*cos(2*t);y=-.14-.075*hit;break
+ }
+ if(still){x=roll=yaw=nod=look=bank=jump=0;y=-.045}
+ const root=[x,.91+y+jump,0],limbs=[];
+ for(const side of [-1,1]){
+  const k=side,raise=up(k*s),step=up(k*c),sweep=k*wave;
+  let foot=.245*k,lift=0,z=0,toe=0;
+  // Shoulder and forearm directions measured outward from vertical down.
+  let arm=.23,bend=.25,reach=.1,paw=.62;
+  switch(d){
+   case 0: // Running man, alternating knee drives and punching arms
+    lift=.31*raise;z=.31*k*c;toe=-.32*raise;
+    arm=.22+.18*accent;reach=.92*k*s;bend=.16;paw=1.04+.88*k*s;break;
+   case 1: // Disco points, alternating high diagonals and low sweeps
+    foot+=k*.18*up(sweep);lift=.075*raise;
+    arm=.7+1.54*up(k*long);bend=.08+2.54*up(k*long);reach=.18;paw=.48+.36*accent;break;
+   case 2: // Robot locks with right-angle forearms
+    arm=1.18+.36*snap(k*c);bend=1.53+1.38*snap(k*s);reach=.14;paw=.42;
+    foot+=k*.07*snap(c);lift=.11*raise;toe=.23*snap(s);break;
+   case 3: // Charleston kicks and swinging elbows
+    foot+=.09*s;lift=.22*step;z=.35*k*c;toe=-.46*step;
+    arm=.67+.38*k*s;reach=-.83*k*c;bend=.55+.5*accent;paw=.35-.91*k*c;break;
+   case 4: // Backslide with a rolling arm wave
+    z=.32*k*c;lift=.12*raise;toe=.43*raise;foot+=k*.025*long;
+    arm=.88+.67*sin(t-k*.9);bend=1.15+.95*sin(t-k*.9-1.2);reach=.32;paw=.62+.3*long;break;
+   case 5: // Star hops and double fist pumps
+    foot+=k*.17*(1-hit);lift=.045*raise;
+    arm=1.36+.66*(1-hit)+.24*k*c;bend=2.39-.64*cos(2*t)+.25*k*s;reach=.15;paw=.29;break;
+   case 6: // Salsa rock step and shoulder rolls
+    foot+=.13*c;lift=.095*raise;z=.19*k*s;toe=-.22*raise;
+    arm=.83+.64*k*c;bend=1.41+1.08*k*s;reach=.46-.31*k*c;paw=.96+.35*sin(t+.55*k);break;
+   case 7: // Hip-hop pop and lock, wide hits then cross-body pulls
+    foot+=k*.125*up(sweep);lift=.12*raise;z=.12*k*s;
+    arm=1.02+.45*snap(k*c);bend=1.44*snap(k*c)+.27;reach=.43;paw=.79-.46*snap(k*c);break
+  }
+  if(still){foot=.25*k;lift=z=toe=0;arm=.24;bend=-.28;reach=.05;paw=.49}
+  const dir=(angle,forward)=>[k*sin(angle)*cos(forward),-cos(angle)*cos(forward),sin(forward)];
+  limbs.push({k,boot:[foot,.16+jump+lift,z],toe,upper:dir(arm,reach),lower:dir(bend,paw)})
+ }
+ return {root,roll,yaw,nod,look,bank,limbs}
+}
+// One immutable studio buffer. Draw ranges rotate about their own pivots.
+function showcaseDriver(d,parts){
+ const w=driverShape[d][5],suit=paints[d],metal=[gold,silver,aqua,gold,silver,'#ffcb94',gold,silver][d];
+ function part(id,pivot,build){
+  const start=mesh.length;build();
+  if(pivot)for(let i=start;i<mesh.length;i+=9)for(let j=0;j<3;j++)mesh[i+j]-=pivot[j];
+  parts[id]={first:start/9,n:(mesh.length-start)/9}
+ }
+ part('body',[0,.91,0],()=>{
+  if(painted)jacket(d,false);else{
+   orb(0,1.218,0,w,.442,.295,suit,16,9);
+   orb(0,1.29,.277,.125,.132,.036,metal);orb(0,1.29,.31,.085,.094,.018,suit)
+  }
+  orb(0,.89,0,w*.86,.17,.266,'#161f40');orb(0,.94,.245,.112,.084,.04,metal);
+  for(let k of [-1,1])orb(k*w,1.34,0,.156,.153,.159,metal)
+ });
+ part('head',[0,1.56,0],()=>{if(painted)portraitMesh(d,false,false);else driverHead(d,false,false)});
+ function segment(id,len,r,color,trim){
+  part(id,null,()=>{
+   coachRod([0,0,0],[0,-len,0],r,color,14);
+   orb(0,-len,0,r,r,r,color,12,8);
+   if(trim)coachRod([0,-len*.62,0],[0,-len*.85,0],r+.011,trim,14)
+  })
+ }
+ segment('thigh',.407,.137,suit);segment('shin',.407,.124,suit,metal);
+ segment('sleeve',.335,.109,suit);segment('cuff',.32,.103,suit,metal);
+ part('boot',null,()=>{
+  orb(0,.005,.066,.17,.161,.256,'#152041',14,8);
+  orb(0,-.081,.075,.178,.073,.265,metal,14,7);
+  orb(0,.025,.184,.15,.111,.148,suit,14,7)
+ });
+ part('glove',null,()=>{
+  orb(0,0,0,.141,.15,.148,suit,14,8);orb(0,.016,.114,.091,.093,.052,metal,10,6)
+ })
+}
+function drawDancer(m,d,pose){
+ const {root,roll,yaw,nod,look,bank,limbs}=pose,w=driverShape[d][5];
+ const add=(a,v,r=1)=>a.map((x,i)=>x+v[i]*r);
+ function tilt([x,y,z],a){return [x*cos(a)-y*sin(a),x*sin(a)+y*cos(a),z]}
+ const show=(id,[x,y,z],pitch=0,r=0,twist=0)=>place(m.parts[id],-x*cos(yaw)-z*sin(yaw),y,x*sin(yaw)-z*cos(yaw),Math.PI+yaw+twist,pitch,r);
+ const bone=(id,p,v)=>show(id,p,Math.atan2(v[2],-v[1]),Math.asin(lim(v[0]/Math.hypot(...v),-1,1)));
+ show('body',root,0,roll);
+ show('head',add(root,tilt([0,.65,0],roll)),nod,roll*.68+bank,look);
+ for(const {k,boot,toe,upper,lower} of limbs){
+  const shoulder=add(root,tilt([k*w,.43,0],roll)),elbow=add(shoulder,upper,.335);
+  bone('sleeve',shoulder,upper);bone('cuff',elbow,lower);show('glove',add(elbow,lower,.32));
+  // Two-link knee solve keeps the supporting boot planted throughout a dip.
+  const hip=add(root,[k*w*.49,-.028,0]),delta=add(boot,hip,-1),length=Math.hypot(...delta);
+  const axis=delta.map(x=>x/length),normal=add([k*.21,0,1],axis,-axis[2]-k*.21*axis[0]);
+  const half=Math.min(.407,length/2),rise=Math.sqrt(Math.max(0,.407**2-half**2));
+  const top=add(axis.map(x=>x*half),normal,rise/Math.hypot(...normal)),bottom=add(delta,top,-1);
+  const knee=add(hip,top);
+  bone('thigh',hip,top.map(v=>v/.407));bone('shin',knee,bottom.map(v=>v/.407));
+  show('boot',boot,toe,0,k*.11)
  }
 }
-render.studio=(out,ch,yaw,driver=-1)=>{const actor=ch===-1;if(actor)ch=0;frustum=null;try{if(dead)return false;if(!gl)init();if(!gl||gl.isContextLost())return false;let w=out.width,h=out.height;if(canvas.width!==w||canvas.height!==h){canvas.width=w;canvas.height=h}gl.useProgram(program);gl.viewport(0,0,w,h);gl.clearColor(0,0,0,0);gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT);gl.uniform3f(u.keyLight,-.45,.85,-.3);gl.uniform3f(u.gradeColor,1,1,1);gl.uniform1f(u.reflectionPower,0);gl.uniform1f(u.airlight,0);gl.uniform2f(u.bodyTilt,0,0);gl.uniform3f(u.eye,0,actor?3.52:driver<0?3.2:ch===4?3.76:3.59,-7);gl.uniform4f(u.cam,1,0,-.29,.957);gl.uniform2f(u.horizon,1,0);let f=actor?h*2.12:Math.min(h*(driver<0?2.08:ch===4?1.63:1.81),w*1.42);gl.uniform2f(u.lens,2*f/w,2*f/h);bindPaint();let key=(actor?'driver':'studio')+painted+driver+'/'+ch+tour.paint+!!tour.special+kitKey(ch);if(render.lastKey&&render.lastKey!==key&&models.has(render.lastKey)){const prev=models.get(render.lastKey),index=buffers.indexOf(prev.b);gl.deleteBuffer(prev.b);if(index>=0)buffers.splice(index,1);models.delete(render.lastKey)}render.lastKey=key;if(!models.has(key))models.set(key,make(()=>actor?showcaseDriver(driver):kart(driver,ch,false,false,true)));// A display stand has a level contact plane. Never inherit a race pose.
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+render.studio=(out,ch,yaw,driver=-1,beat=0)=>{const actor=ch===-1;if(actor)ch=0;frustum=null;try{if(dead)return false;if(!gl)init();if(!gl||gl.isContextLost())return false;let w=out.width,h=out.height;if(canvas.width!==w||canvas.height!==h){canvas.width=w;canvas.height=h}gl.useProgram(program);gl.viewport(0,0,w,h);gl.clearColor(0,0,0,0);gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT);gl.uniform3f(u.keyLight,-.45,.85,-.3);gl.uniform3f(u.gradeColor,1,1,1);gl.uniform1f(u.reflectionPower,0);gl.uniform1f(u.airlight,0);gl.uniform2f(u.bodyTilt,0,0);gl.uniform3f(u.eye,0,actor?3.66:driver<0?3.2:ch===4?3.76:3.59,-7);gl.uniform4f(u.cam,1,0,-.29,.957);gl.uniform2f(u.horizon,1,0);let f=actor?h*1.99:Math.min(h*(driver<0?2.08:ch===4?1.63:1.81),w*1.42);gl.uniform2f(u.lens,2*f/w,2*f/h);bindPaint();let key=(actor?'driver':'studio')+painted+driver+'/'+ch+tour.paint+!!tour.special+kitKey(ch);if(render.lastKey&&render.lastKey!==key&&models.has(render.lastKey)){const prev=models.get(render.lastKey),index=buffers.indexOf(prev.b);gl.deleteBuffer(prev.b);if(index>=0)buffers.splice(index,1);models.delete(render.lastKey)}render.lastKey=key;if(!models.has(key)){
+ const parts={},m=make(()=>actor?showcaseDriver(driver,parts):kart(driver,ch,false,false,true));
+ if(actor){for(const part of Object.values(parts))part.b=m.b;m.parts=parts}
+ models.set(key,m)
+}// A display stand has a level contact plane. Never inherit a race pose.
 gl.uniform4f(u.contactFrame,1,0,1,0);gl.uniform4f(u.ride,0,0,0,0);
 coachState({c:ch},true,false,true);gl.uniform1f(u.tireLoss,0);gl.uniform4f(u.axles,...runningGear[ch].slice(1,4),ch===4?.48:0);gl.uniform3f(u.rigging,0,0,0);
-gl.uniform3f(u.climate,0,0,calm()?0:performance.now()*.001%90);gl.uniform4f(u.acting,0,0,0,0);gl.uniform4f(u.mood,0,0,0,0);gl.uniform4f(u.cabin,0,0,0,0);gl.uniform4f(u.motion,.001,0,0,0);place(models.get(key),0,0,0,yaw);gl.uniform4f(u.motion,0,0,0,0);out.getContext('2d').drawImage(canvas,0,0);return true}catch{return false}};render.axles=runningGear;return render})();
+gl.uniform3f(u.climate,0,0,calm()?0:performance.now()*.001%90);gl.uniform4f(u.acting,0,0,0,0);gl.uniform4f(u.mood,0,0,0,0);gl.uniform4f(u.cabin,0,0,0,0);gl.uniform4f(u.motion,.001,0,0,0);if(actor)drawDancer(models.get(key),driver,clubPose(driver,beat,calm()));else place(models.get(key),0,0,0,yaw);gl.uniform4f(u.motion,0,0,0,0);out.getContext('2d').drawImage(canvas,0,0);return true}catch{return false}};render.axles=runningGear;return render})();
 
 // Project short-lived illustrated effects through the active chase camera.
 let fxCamera=null,fxLast=0,fxPath=null;
@@ -12747,6 +12862,7 @@ const pitMixer=(()=>{
  // A short local fanfare covers a slow stream. Its gain is independent
  // of the effects bus, so muting engines never mutes the music or vice versa.
  let introSource=null,introGain=null,introBuffer=null;
+ let introStart=0;
  function fadeIntro(){
    if(!introSource)return;
    const s=introSource;introSource=null;
@@ -12774,7 +12890,7 @@ const pitMixer=(()=>{
    buildIntro();
    const s=introSource=ac.createBufferSource(),gain=introGain=ac.createGain();
    gain.gain.value=music.volume;s.buffer=introBuffer;s.loop=true;s.connect(gain);gain.connect(ac.destination);
-   s.onended=()=>{if(introSource===s)introSource=null;s.disconnect();gain.disconnect();sleep()};s.start()
+   s.onended=()=>{if(introSource===s)introSource=null;s.disconnect();gain.disconnect();sleep()};introStart=ac.currentTime;s.start()
  }
  function startGrid(){
    if(!enabled||!ac)return;
@@ -12782,7 +12898,7 @@ const pitMixer=(()=>{
    const start=()=>{if(v===version&&active&&!paused&&!document.hidden){levels();tick()}};
    if(ac.state==='running')start();else ac.resume().then(start).catch(()=>{})
  }
- return {state,primeAudio,raceSound,startGrid,finishEffects,gridIntro,fadeIntro,introLevel,finish:()=>{if(enabled)unlock('finish')},status:()=>({enabled,magneticGain:field?.gain.value||0,effects:effectSources.size,context:ac?.state,loaded:buffers.size,intro:!!introSource})}
+ return {introBeat:()=>introSource?(ac.currentTime-introStart)*2:null,state,primeAudio,raceSound,startGrid,finishEffects,gridIntro,fadeIntro,introLevel,finish:()=>{if(enabled)unlock('finish')},status:()=>({enabled,magneticGain:field?.gain.value||0,effects:effectSources.size,context:ac?.state,loaded:buffers.size,intro:!!introSource})}
 })();
 const cupColors=['#ffdb75','#6cfac5','#daacff'];
 const cups=['Pawprint Cup','Wildlight Cup','Starlight Cup'],meters=courses.map((_,i)=>{let ps=routePoints(i,false);return ps.reduce((v,p,j)=>v+Math.hypot(dist(p,ps[(j+1)%ps.length]),(ps[(j+1)%ps.length].y||0)-(p.lip?0:p.y||0)),0)});
@@ -13162,7 +13278,7 @@ function loadDrivers(){
   const task=
   fetch('assets/gp-drivers/pair-'+pair+'.txt').then(r=>{if(!r.ok)throw Error(r.status);return r.text()}).then(async src=>{
    const img=new Image();img.src=src.trim();await img.decode();driverArt[pair]=img;fanArtVersion++;if(panel==='fleet')redrawStudio();
-   for(const id of ['gpOrbit','gpRoster'])for(let i=pair*2;i<pair*2+2;i++)gpPortrait($(id).children[i].firstChild,i,0,false);
+   for(const id of ['gpOrbit','gpRoster'])for(let i=pair*2;i<pair*2+2;i++)gpPortrait($(id).children[i].firstChild,i,performance.now()/1000,id==='gpOrbit'&&panel==='drivers'&&val('driver')===i);
    if(driverGallery.open)showDriverArt()
   }).catch(()=>{}).finally(()=>{driverPending.delete(pair);if(driverGallery.open)showDriverArt()})
    driverPending.set(pair,task)
@@ -13174,7 +13290,9 @@ function gpPortrait(c,d,time,live){
  const g=c.getContext('2d'),r=c.width/2,still=calm()||!live;
  if(live&&panel==='drivers'){
    g.clearRect(0,0,c.width,c.height);
-   if(race3D.studio(c,-1,Math.PI+(still?0:.52*sin(time*cast[d].pace+d*.7)),d))return
+   const beat=danceBeat(time||performance.now()/1000);
+   paintStage(d,beat,still);
+   if(race3D.studio(c,-1,Math.PI,d,beat))return
  }
  const face=expression({d,slot:-1},{time:-6,fx:[]},still);
  face.glance=still?0:.32*sin(time*cast[d].pace*2);
@@ -13187,7 +13305,7 @@ function gpPortrait(c,d,time,live){
 let gpFrame=0,gpLast=0,gpSwipe=null,gpBlock=0;
 function gpAnimate(t){
  if(panel!=='drivers'||active)return;
- if(t-gpLast>=(calm()?500:40)&&!document.hidden){
+ if(t-gpLast>=(calm()?500:32)&&!document.hidden&&!driverGallery.open){
    const d=val('driver');gpPortrait($('gpOrbit').children[d].firstChild,d,t/1000,true);gpLast=t
  }
  gpFrame=requestAnimationFrame(gpAnimate)
@@ -13197,6 +13315,7 @@ function gpSelect(index){
  if(val('driver')!==d){$('driver').selectedIndex=d;$('driver').dispatchEvent(new Event('change'))}
  $('gpName').textContent=names[d];$('gpNumber').textContent='DRIVER 0'+(d+1)+' / 08';
  $('gpQuote').textContent=gpQuotes[d];$('gpConfirm').textContent='Select '+names[d]+' →';
+ $('danceTag').style.setProperty('--trim',cast[d].trim);$('danceTag').lastElementChild.textContent=danceNames[d];
  if(driverGallery.open)showDriverArt();
  orbit.style.setProperty('--accent',cast[d].trim);orbit.style.setProperty('--glow',cast[d].trim+'80');
  orbit.style.setProperty('--scene',(d%3*50)+'% '+Math.floor(d/3)*100/3+'%');
@@ -13219,6 +13338,75 @@ const artButton=document.createElement('button'),driverGallery=document.createEl
 artButton.textContent='Full body';artButton.id='viewSuit';artButton.setAttribute('aria-haspopup','dialog');
 artButton.style.cssText='left:auto;top:auto;right:7px;bottom:6px;transform:none;aspect-ratio:auto;width:auto;z-index:10;border-radius:20px;background:#101939;color:white;border:2px solid #85fff1;padding:6px 11px;font-size:12px';
 $('gpOrbit').append(artButton);
+const danceNames=['Running Man','Disco Point','Robot Lock','Charleston','Backslide','Star Hop','Salsa Step','Pop & Lock'];
+const danceStage=document.createElement('canvas');
+danceStage.id='danceStage';danceStage.setAttribute('aria-hidden','true');
+$('gpOrbit').append(danceStage);
+$('gpQuote').insertAdjacentHTML('afterend','<div id="danceTag"><i aria-hidden="true"></i><span></span></div>');
+let stageW=0,stageH=0,stageR=0,stageUnit=0;
+function sizeStage(){
+ const orbit=$('gpOrbit'),w=orbit.clientWidth,h=orbit.clientHeight;
+ if(!(w&&h))return;
+ stageW=w;stageH=h;stageR=Math.min(1.5,devicePixelRatio||1,960/w);
+ stageUnit=orbit.children[val('driver')].offsetWidth;
+ danceStage.width=Math.round(w*stageR);danceStage.height=Math.round(h*stageR)
+}
+if(window.ResizeObserver)new ResizeObserver(sizeStage).observe($('gpOrbit'));
+window.addEventListener('resize',sizeStage);
+let lastBeat=0,lastBeatTime=0;
+function danceBeat(time){
+ if(calm())return 0;
+ let b;
+ if(!clubMusic.paused&&clubMusic.readyState>=3)b=clubMusic.currentTime*128/60;
+ else b=pitMixer.introBeat()??(lastBeat+Math.max(0,time-lastBeatTime)*128/60);
+ lastBeatTime=time;lastBeat=b%8;return lastBeat
+}
+function paintStage(d,b,still){
+ if(!stageW)sizeStage();
+ const g=danceStage.getContext('2d'),w=stageW,h=stageH;
+ if(!w||!h)return;
+ if(still)b=.5;
+ const wave=TAU*b,pulse=still?.35:Math.pow(.5+.5*cos(wave),3),ink=cast[d].trim;
+ const cx=w/2,cy=.53*h+.275*stageUnit,rx=Math.min(.265*w,.74*stageUnit),ry=Math.min(h*.068,rx*.17);
+ const hue=[350,265,182,42,212,330,22,246][d],tone=(n,l=62)=>'hsl('+((hue+n+45*b)%360)+' 96% '+l+'%)';
+ g.setTransform(stageR,0,0,stageR,0,0);g.clearRect(0,0,w,h);
+ g.fillStyle='#07092e70';g.fillRect(0,0,w,h);
+ const glow=g.createRadialGradient(cx,cy,0,cx,cy,rx*1.62);glow.addColorStop(0,ink);glow.addColorStop(1,'transparent');
+ g.globalAlpha=.53+.15*pulse;g.fillStyle=glow;g.fillRect(0,0,w,h);g.globalAlpha=1;
+ g.globalCompositeOperation='lighter';
+ for(let side of [-1,1])for(let j=0;j<3;j++){
+  const x=cx+side*rx*(.7+.19*j),end=cx+w*(.29*side+.23*sin(wave/4+j+side)),color=j===0?ink:tone(110*j);
+  const fog=g.createLinearGradient(x,cy,end,0);fog.addColorStop(0,color);fog.addColorStop(1,'transparent');
+  g.fillStyle=fog;g.globalAlpha=.23+.13*pulse;g.beginPath();g.moveTo(x-3,cy);g.lineTo(end-.11*w,0);g.lineTo(end+.11*w,0);g.lineTo(x+3,cy);g.fill();
+  g.strokeStyle=color;g.globalAlpha=.3;g.lineWidth=1.2;g.beginPath();g.moveTo(x,cy);g.lineTo(end,0);g.stroke()
+ }
+ for(let i=0;i<32;i++){
+  const y=cy*(1-((i*.618+b/8)%1)),x=cx+rx*(i%2?1:-1)*(.42+.83*(.5+.5*sin(i*41+wave/8)));
+  const r=(1+2.7*(.5+.5*cos(wave+i)))*Math.min(1,h/270);
+  g.globalAlpha=.77*sin(Math.PI*y/cy);g.fillStyle=i%3?ink:'#ffffff';g.fillRect(x-r,y-.65,2*r,1.3);g.fillRect(x-.65,y-r,1.3,2*r)
+ }
+ g.globalAlpha=1;g.globalCompositeOperation='source-over';
+ function oval(y,r,fill,stroke,lw=1){
+  g.beginPath();g.ellipse(cx,y,rx*r,ry*r,0,0,TAU);
+  if(fill){g.fillStyle=fill;g.fill()}if(stroke){g.lineWidth=lw;g.strokeStyle=stroke;g.stroke()}
+ }
+ const depth=ry*.82;
+ g.shadowColor=ink;g.shadowBlur=10+pulse*10;oval(cy+depth,1.04,'#060b24',ink,2);g.shadowBlur=0;
+ oval(cy+depth*.6,1.045,'#121737','#584f98',2);
+ for(let i=0;i<36;i++){
+  g.beginPath();g.ellipse(cx,cy+depth*.53,rx*1.015,ry,0,i*Math.PI/36,(i+.75)*Math.PI/36);
+  g.lineWidth=depth*.54;g.strokeStyle=tone(9*i,56+21*cos(wave*.5+i*.7));g.stroke()
+ }
+ const top=g.createRadialGradient(cx,cy,0,cx,cy,rx);top.addColorStop(0,'#fff');top.addColorStop(.3,ink);top.addColorStop(1,'#10153b');
+ oval(cy,1.04,top,'#efffff',2);oval(cy,.94,'#151b43a1',tone(135),2);oval(cy,.62+.19*(b%1),null,ink,1.5);
+ g.globalAlpha=.32;oval(cy,.45,'#030629');g.globalAlpha=1;
+ for(let side of [-1,1])for(let j=0;j<9;j++){
+  const width=w*.014,x=cx+side*(rx*1.11+j*width*1.23)-width/2;
+  const count=2+Math.round(4*(.5+.5*sin(wave/2+j*.71+side))*(.62+.38*pulse));
+  for(let i=0;i<count;i++){g.fillStyle=i===count-1?'#fff':tone(j*13+12*i);g.fillRect(x,cy+ry-i*h*.018,width,h*.013)}
+ }
+}
+
 driverGallery.setAttribute('aria-labelledby','suitTitle');
 driverGallery.style.cssText='margin:auto;padding:14px;background:radial-gradient(ellipse at center,#3967a1,#101430 78%);color:white;border:2px solid #81e7ff;border-radius:22px;width:min(94vw,145dvh,980px);box-sizing:border-box;text-align:center;box-shadow:0 0 0 100vmax #060a21de';
 driverGallery.innerHTML='<div style="display:flex;justify-content:space-between;align-items:center"><button id="suitPrev" aria-label="Previous driver">‹</button><b id="suitTitle"></b><button id="suitNext" aria-label="Next driver">›</button></div><canvas width="1254" height="627" style="display:block;width:100%;margin:6px auto"></canvas><div style="display:grid;grid-template-columns:repeat(3,1fr);color:#aeffff;font-size:13px;font-weight:900"><span>FRONT</span><span>SIDE</span><span>BACK</span></div><button id="suitClose" style="margin-top:10px">Back to drivers</button>';
@@ -13398,6 +13586,7 @@ function clubPanel(to){
  pitIdle=performance.now();pitDraw=-100;$('pitDemo').hidden=true;
  if(to!=='options'&&to!=='setup'){nextHeat=false;clearStandings()}
  if(to==='home'||to==='drivers')garageOnly=false;
+ if(to==='drivers'){sizeStage();gpLast=0}
  
  if(to==='title'){musicLobby=false;stopClubMusic();if(clubMusic.readyState)clubMusic.currentTime=0}
  if(to==='home')$('pitQuick').textContent='Quick play   ›   '+names[val('driver')]+'  ·  '+courses[val('track')];
