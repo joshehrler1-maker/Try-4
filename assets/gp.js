@@ -8539,7 +8539,7 @@ function animateKart(a,dt,y,h,pitch,roll,yaw){
 let wheelSpin=[],farModels=[],arenaPitch=[],chaseBoost=0,landed=0,wasFlying=false,arenaEye=null;
 let titanMap=null,titanSource=null;
 // UV landmarks on the original sheets, from shoulder to elbow to grip.
-// The manta and drone emit from the vortex and reactor in their artwork.
+// The manta and drone aim with their central vortex and reactor.
 const giantRig=[
  [.749,.382,.812,.564,.818,.746],
  [.727,.417,.784,.580,.865,.738],
@@ -8675,44 +8675,78 @@ function challenge(stage,id,t){
  const {front,leader}=loopLeader(),gap=stage.first-trackIndex(front);
  const span=challengeSpan[id];
  if(front<0||gap<=0||gap>=span||leader.fall||leader.end!=null)return null;
- const smooth=x=>{x=lim(x,0,1);return x*x*(3-2*x)};
- const weight=smooth((span-gap)/3)*smooth(gap/2.2);
- const lap=Math.floor(front/N),site=stage.site;
- const aim=lim(wrap(angle(leader,site)-site.face),-.65,.65);
- // Race time keeps the motion alive at low speed. Distance shapes the final flourish.
- const beat=t*4.6+lap*2.09, wave=sin(beat),curl=.5+.5*cos(beat*1.65);
- const reach=smooth((span-gap)/6),accent=sin(Math.PI*gap/span);
- let up=0,bend=0,swing=0,flick=0,lean=0,bank=0,turn=0;
- switch(id){
-   case 0: // Owl dips its head and curls a talon twice.
-     lean=-.17*curl;bank=.095*wave;up=-.48;bend=-.65*curl;flick=-.26*curl;break;
-   case 1: // Fox waves the raised paw from side to side.
-     up=-.74;bend=-.49;swing=.34+.17*wave;flick=.44*wave;bank=-.08*wave;break;
-   case 2: // Kraken sweeps a claw across its chest.
-     up=-.73*reach;bend=-.62;swing=.32*wave;flick=.29;turn=.17*wave;break;
-   case 3: // Bat banks, then jabs downward.
-     bank=.21*wave;lean=-.15*accent;up=-.92*curl;bend=-.31;swing=.28;break;
-   case 4: // Furnace Titan pounds its chest.
-     up=-.38-.48*curl;bend=-.55;swing=.17+.34*curl;flick=.44*curl;lean=-.13*curl;break;
-   case 5: // Scarab presents its claw with a regal bow.
-     lean=-.24*accent;up=-.87*reach;bend=-.4;swing=.38*accent;flick=-.28*wave;break;
-   case 6: // Stag shakes its antlers and challenges the leader.
-     turn=.24*sin(beat*1.5);lean=-.16*curl;up=-.87*reach;bend=-.41;swing=.24;break;
-   case 7: // Monarch beckons with a rolling wrist.
-     up=-.71;bend=-.26-.66*curl;swing=-.21;flick=.42*wave;bank=.075*wave;break;
-   case 8: // Manta rocks wingtip to wingtip and dives.
-     bank=.28*wave;lean=-.24*accent;turn=.11*cos(beat);break;
-   case 9: // Drone snaps its scanner left and right before locking on.
-     turn=.29*Math.tanh(3*wave)*(1-reach*.72);bank=-.17*wave;lean=-.19*curl;break;
-   case 10: // Zeus levels the bolt at the driver, then raises it again.
-     up=.48*reach;bend=.19+.12*curl;swing=.23*wave;flick=-.23*accent;lean=-.1*accent;break;
-   case 11: // Comet winds a wide circle with its fist.
-     up=-.65-.34*cos(beat);bend=-.5;swing=.34*wave;flick=.23*cos(beat);bank=-.1*wave;break;
+ // Only ease into the gesture. Keep aiming up to the actual rail entrance.
+ const weight=ease01((span-gap)/2.5),site=stage.site,H=site.size;
+ const yaw=site.face+weight*wrap(angle(leader,site)-site.face);
+ const dy=height(leader.x,leader.z)+poseRoad(leader).y+hopHeight(leader)+1.3-height(site.x,site.z)-site.y;
+ const range=dist(site,leader),[sx,sy,ex,ey,hx,hy]=giantRig[id];
+ const core=id===8||id===9,high=id===10;
+ const shoulder=giantJoint(id,H,sx,sy),joint=giantJoint(id,H,ex,ey),grip=giantJoint(id,H,hx,hy);
+ const down=Math.atan2(shoulder[1]-dy,range);
+ const lift=high?1.24+down:down-1.45;
+ const up=core?0:weight*lift*.53,bend=core?0:weight*lift*.47;
+ const lean=core?weight*down:0;
+ // Follow the same elbow and shoulder transforms as the textured mesh.
+ function pitch(p,o,r){
+  const y=p[1]-o[1],z=p[2]-o[2];
+  return [p[0],o[1]+y*cos(r)+z*sin(r),o[2]+z*cos(r)-y*sin(r)]
  }
- // Keep the painted fingers facing the road even at the peak of a wave.
- const pitchScale=id===10?1:.39;
- return {slot:leader.slot,yaw:site.face+weight*(aim+turn),up:up*weight*pitchScale,bend:bend*weight*pitchScale,
-   swing:swing*weight,flick:flick*weight,lean:lean*weight,bank:bank*weight}
+ const arm=pitch(pitch(grip,joint,bend),shoulder,up);
+ const [x,y,z]=pitch(arm,[0,0,0],lean);
+ const px=site.x+x*cos(yaw)+z*sin(yaw),pz=site.z-x*sin(yaw)+z*cos(yaw);
+ const py=height(site.x,site.z)+site.y+y;
+ const dx=px-leader.x,dz=pz-leader.z;
+ return {slot:leader.slot,u:hx,v:hy,yaw,up,bend,lean,px,py,pz,heading:Math.atan2(dx,dz),
+  pitch:Math.atan2(y-dy,Math.hypot(dx,dz)),weight}
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+}
+// A short, tapered fingertip on the extended paw, or the aiming tip of the manta and drone.
+function pointingTip(id,H,ink){
+ const length=H*(id===8||id===9?.17:.12),r=.025*H;
+ const ring=(i,s,z)=>[cos(i*TAU/12)*r*s,sin(i*TAU/12)*r*s,-length*z];
+ for(let i=0;i<12;i++){
+  const a=ring(i,1,-.08),b=ring(i+1,1,-.08),c=ring(i+1,.53,.76),d=ring(i,.53,.76);
+  const n=[cos((i+.5)*TAU/12),sin((i+.5)*TAU/12),-.12];
+  quad(a,b,c,d,i%6===2?'#fff9dc':ink,n);
+  quad(d,c,[0,0,-length],[0,0,-length],'#fff6cd',n)
+ }
 }
 function drawSentinel(k,model,t){
  const stage=loopStage;
@@ -8743,6 +8777,10 @@ function drawSentinel(k,model,t){
    gl.uniform4f(u.lowerJoint,...rig.joint,rig.bend);
    const n=!photo&&(adaptiveLow||!detail)?56:112;
    place(model('titan'+id+'-'+n,()=>titanBody(id,art,H,n)),x,y,z,rig.yaw,rig.lean||0,rig.bank||0);
+   if(gesture&&gesture.weight>.04){
+    gl.uniform2f(u.titan,t,2);
+    place(model('point-tip-'+id,()=>pointingTip(id,H,ink)),gesture.px,gesture.py,gesture.pz,gesture.heading,gesture.pitch)
+   }
    gl.bindTexture(gl.TEXTURE_2D,texture);
    gl.uniform2f(u.titan,t,1);
    gl.enable(gl.BLEND);gl.blendFuncSeparate(gl.SRC_ALPHA,gl.ONE,gl.ONE,gl.ONE_MINUS_SRC_ALPHA);gl.depthMask(false);
@@ -8752,7 +8790,7 @@ function drawSentinel(k,model,t){
  }else{
    if(!giantLoads.has(id>>2))loadGiant(id);
    const kind='guardian-'+id;
-   place(model(kind,()=>GPScenery.geometry(kind,{block,orb,quad})),x,y,z,face)
+   place(model(kind,()=>GPScenery.geometry(kind,{block,orb,quad})),x,y,z,rig.yaw,rig.lean||0)
  }
  if(!shot||age<0||shot.result==='Miss')return;
  const mark=loopMark(shot.q,shot.lane);
@@ -10979,7 +11017,7 @@ render.studio=(out,ch,yaw,driver=-1,beat=0)=>{const actor=ch===-1;if(actor)ch=0;
 }// A display stand has a level contact plane. Never inherit a race pose.
 gl.uniform4f(u.contactFrame,1,0,1,0);gl.uniform4f(u.ride,0,0,0,0);
 coachState({c:ch},true,false,true);gl.uniform1f(u.tireLoss,0);gl.uniform4f(u.axles,...runningGear[ch].slice(1,4),ch===4?.48:0);gl.uniform3f(u.rigging,0,0,0);
-gl.uniform3f(u.climate,0,0,calm()?0:performance.now()*.001%90);gl.uniform4f(u.acting,0,0,0,0);gl.uniform4f(u.mood,0,0,0,0);gl.uniform4f(u.cabin,0,0,0,0);gl.uniform4f(u.motion,.001,0,0,0);if(actor)drawDancer(models.get(key),driver,clubPose(driver,beat,calm()));else place(models.get(key),0,0,0,yaw);gl.uniform4f(u.motion,0,0,0,0);out.getContext('2d').drawImage(canvas,0,0);return true}catch{return false}};render.axles=runningGear;return render})();
+gl.uniform3f(u.climate,0,0,calm()?0:performance.now()*.001%90);gl.uniform4f(u.acting,0,0,0,0);gl.uniform4f(u.mood,0,0,0,0);gl.uniform4f(u.cabin,0,0,0,0);gl.uniform4f(u.motion,.001,0,0,0);if(actor)drawDancer(models.get(key),driver,clubPose(driver,beat,calm()));else place(models.get(key),0,0,0,yaw);gl.uniform4f(u.motion,0,0,0,0);out.getContext('2d').drawImage(canvas,0,0);return true}catch{return false}};render.leaderPoint=challenge;render.axles=runningGear;return render})();
 
 // Project short-lived illustrated effects through the active chase camera.
 let fxCamera=null,fxLast=0,fxPath=null;
@@ -11684,6 +11722,13 @@ function drawScene(){
        if(!giantLoads.has(id>>2))loadGiant(id);
        const art=giantTile(id),width=size*art.width/art.height;
        ctx.drawImage(art,x-width*.5,base-size,width,size)
+       const aim=race3D.leaderPoint(loopStage,id,calm()?0:W.time);
+       if(aim){
+        const target=local(W.k[aim.slot]),[tx,ty]=target.z>1?project(target):[w/2,h];
+        const px=x+width*(aim.u-.5),py=base-size*(1-aim.v);
+        ctx.save();ctx.translate(px,py);ctx.rotate(Math.atan2(ty-py,tx-px));
+        ctx.fillStyle=sentinels[id][1];ctx.beginPath();ctx.moveTo(0,-size*.026);ctx.lineTo(size*.18*aim.weight,0);ctx.lineTo(0,size*.026);ctx.fill();ctx.restore()
+       }
      }
    }
  }
