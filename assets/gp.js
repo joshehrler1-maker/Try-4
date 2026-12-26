@@ -5246,7 +5246,7 @@ uniform mediump float arenaMode;uniform sampler2D groundFloor;uniform sampler2D 
  if(tex.b< -16.5){gl_FragColor=vec4(shade,1.);return;}
  if(tex.b< -15.5){
    vec3 ray=normalize(mirrorRay);
-   vec2 uv=abs(tex.xy-.5)*2.;
+   vec2 uv=abs(vec2(tex.x,fract(tex.y))-.5)*2.;
    float rim=max(uv.x,uv.y);
    float band=pow(max(0.,cos(ray.y*13.+ray.z*3.)),8.);
    float shine=pow(max(0.,cos(ray.x*21.+ray.z*17.)*cos(ray.y*16.)),12.);
@@ -9228,13 +9228,16 @@ function skydeckFestival(add,visual,low){
 const discoHeight=52,discoRadius=13.5;
 function mirrorGlobe(low,radius=discoRadius){
  const n=low?(radius===discoRadius?28:16):56,m=n/2;
+ // Pair vertical mirror tiles on the main globe. Keep its circumference and
+ // both tile borders while submitting a single quad for each pair.
+ const rows=radius===discoRadius?2:1;
  const sphere=(a,b)=>[cos(a)*cos(b),sin(b),sin(a)*cos(b)];
- for(let j=0;j<m;j++)for(let i=0;i<n;i++){
+ for(let j=0;j<m;j+=rows)for(let i=0;i<n;i++){
   const a=i*TAU/n,b=j*TAU/n-TAU/4;
-  const normal=sphere(a+Math.PI/n,b+Math.PI/n);
+  const normal=sphere(a+Math.PI/n,b+rows*Math.PI/n);
   for(const q of [0,1,2,0,2,3]){
    const u=q===1||q===2?1:0,v=q>1?1:0;
-   mesh.push(...sphere(a+u*TAU/n,b+v*TAU/n).map(x=>x*radius),...normal,u,v,-16);
+   mesh.push(...sphere(a+u*TAU/n,b+v*rows*TAU/n).map(x=>x*radius),...normal,u,v*rows,-16);
   }
  }
 }
