@@ -1054,3 +1054,24 @@ return peak;
  b.x=5;k.bot=true;lockArm(k,false,null);assert.equal(k.lock,-1);
  `)(assert)
 }
+
+// Motor Club regression coverage
+new Function('assert',simulation+`
+for(let id=0;id<12;id++){
+ begin(id,false,1);W.practice=true;W.k.length=1;W.time=1;const a=W.k[0];Object.assign(a,{q:loopStage.first+8,lane:0,railT:0,v:100});guardLoop();assert(W.volley);
+ for(let n=1;n<=3;n++){W.volley={slot:0,time:W.time-1,flight:1,count:n,lap:0,q:a.q,lane:5};guardLoop();assert.equal(W.volley.result,'Dodged')}assert(a.cleanLoop&&a.boost);
+}
+begin(0,false,1);W.time=-.3;let a=W.k[0];a.bot=false;step(.3,[{g:1}]);step(.016,[{g:1}]);assert(a.perfect);
+begin(0,false,1);W.time=5;let [p,b]=W.k;Object.assign(p,{h:0,v:70,x:1,z:1,q:12});Object.assign(b,{h:0,x:1,z:15,v:70,q:13});for(let i=0;i<50;i++)raceSkill(p,{}, {},1/60,false);assert(p.boost);
+p.boost=0;p.air=1;p.airY=8;for(let i=0;i<3;i++){W.time+=.5;raceSkill(p,{d:true},{},.01,false)}p.air=0;p.touchAt=W.time;raceSkill(p,{},{},.01,false);assert.equal(p.trickBest,3);
+for(let site=0;site<6;site++){
+ begin(0,true,1,site,1);W.time=1;impact(W.k[2],{owner:0,i:5,power:1,h:0});assert.equal(W.k[2].hp,100);
+ W.rule=2;W.k[2].down=4;W.time=6;assert(!combatTick(W.k[2],.1));W.rule=3;
+ Object.assign(W.k[0],flagHomes[1]);battleTick(.1);assert.equal(W.flags[1],0);
+ Object.assign(W.k[0],flagHomes[0]);battleTick(.1);assert.equal(W.teams[0],1);
+ W.rule=4;Object.assign(W.k[0],{x:0,z:0});battleTick(.1);assert(W.k[0].hold);
+ W.rule=5;W.time=101;battleTick(.01);assert.equal(supply(1),5);
+ W.rule=6;W.k[11].down=120;battleTick(.1);assert(W.decided)
+}
+return 'skills and objectives passed'
+`)(assert);
