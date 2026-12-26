@@ -818,9 +818,15 @@ for(let id=0;id<12;id++){
  const pose=challenge(loopStage,id,4);
  assert(pose.slot===0&&Object.values(pose).every(Number.isFinite));
  assert(!challenge(loopStage,id,0));
- assert(JSON.stringify(pose)!==JSON.stringify(challenge(loopStage,id,4.3)));
+  // The pose holds steady until the leader moves. The tip follows lane changes and overtakes.
+  assert.equal(JSON.stringify(pose),JSON.stringify(challenge(loopStage,id,4.3)));
+  assert(Math.abs(wrap(pose.yaw-angle(k,site)))<1e-6);
+  assert(Math.abs(wrap(pose.heading-angle(k,{x:pose.px,z:pose.pz})))<1e-6);
+  put(k,i-6,4);assert(Math.abs(challenge(loopStage,id,4).heading-pose.heading)>1e-6);
+  put(k,i-6,-3);
  put(W.k[1],i-5,3);assert(challenge(loopStage,id,4).slot===1);
- put(k,i,0);assert(!challenge(loopStage,id,4));
+  put(k,i-1,0);assert.equal(challenge(loopStage,id,4).weight,1);
+  put(k,i,0);assert(!challenge(loopStage,id,4));
  put(k,N+i-6,-3);assert(challenge(loopStage,id,4).slot===0);
  W.trial=true;assert(!challenge(loopStage,id,4));W.trial=false;
  W.k[0]=Object.assign(k,saved[0]);W.k[1]=saved[1];
@@ -830,6 +836,7 @@ for(let id=0;id<12;id++){
    assert(mesh[i+6]>=0&&mesh[i+6]<=1&&mesh[i+7]>=0&&mesh[i+7]<=1);
    assert(Math.abs(mesh[i+1]/H+mesh[i+7]-.5)<1e-6)
  }
+  model('pointing tip',()=>pointingTip(id,H,sentinels[id][1]));
  model('elemental aura',()=>titanAura(id,H));
  for(let j=0;j<=105;j++){
    const arm=giantPose(id,loopStage,j*.01,site.face+.7);
