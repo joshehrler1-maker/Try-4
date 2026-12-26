@@ -243,10 +243,30 @@ for(let id=0;id<12;id++){
      pose(leader,s.q+.05,n===0?-5:1);leader.shield=n===1?2:0;
      guardLoop();assert.equal(W.volley.result,['Dodged','Blocked','Hit'][n]);
      assert.equal(leader.shield,0);assert.equal(leader.v,n===2?MAX*.78:MAX);
+     assert.equal(giantTime(leader),n===2?3:0);
+     if(n===2){
+       const start=W.time;
+       W.time=start+2.99;assert(giantTime(leader)>0);
+       W.time=start+3;assert.equal(giantTime(leader),0)
+     }
      guardLoop();assert.equal(W.volley.count,n+1);
    }
  }
  begin(id,false,0);W.trial=true;pose(W.k[0],loopStage.first+6,0);guardLoop();assert(!W.volley)
+}
+// A repeat hit extends the clock, never stacks the slowdown.
+begin(6,false,1);W.time=4;
+{
+ const a=W.k[0],p=path[loopStage.first+8];
+ Object.assign(a,{q:loopStage.first+8,railT:0,lane:0,bot:false,v:MAX,h:p.h,...offset(p,0)});
+ for(let i=0;i<2;i++){
+  W.time=4+i;W.volley={slot:0,lap:0,count:i+1,time:W.time-1,flight:1,lane:0,q:a.q};a.immune=0;
+  guardLoop();assert.equal(W.volley.result,'Hit');assert.equal(a.v,MAX*.78);assert.equal(giantTime(a),3)
+ }
+ const top=cruise(a.c)+12*grade(a.x,a.z,a.h);a.v=cruise(a.c)*.78;
+ for(let j=1;j<180;j++){W.time=5+j/60;driveSpeed(a,{g:1},1/60,top,false);assert(a.v<=cruise(a.c)*.78+.001)}
+ W.time=8;driveSpeed(a,{g:1},1/60,top,false);assert(a.v>cruise(a.c)*.78);
+ assert.equal(giantTime(a),0)
 }
 
 // Open edges on both levels, solid support columns, ramps and launch pads.
@@ -906,6 +926,24 @@ for(const bowl of [false,true])for(const low of [true,false]){
    peak=Math.max(peak,wakeSize/54)
  }
 }
+// Check all twelve effects, including upside-down travel and reduced motion.
+const looks=new Set();
+for(let id=0;id<12;id++){
+ begin(id,false,1);
+ for(const low of [true,false])for(const quiet of [true,false])for(let c=0;c<8;c++){
+  const a=W.k[0];Object.assign(a,{c,giantAt:1,v:105});
+  for(const age of [0,.25,1.4,2.98,3]){
+   wakeSize=0;W.time=1+age;
+   chassisWake(a,true,0,4,0,.4,Math.PI,.07,.09,low,quiet);
+   assert(wakeSize%54===0&&wakeSize<wakeData.length);
+   if(quiet&&age===3)assert.equal(wakeSize,0);
+   if(age<3)assert(wakeSize>0);
+   for(let j=0;j<wakeSize;j++)assert(Number.isFinite(wakeData[j]),'guardian geometry '+id);
+   if(!low&&!quiet&&!c&&age===1.4)looks.add(wakeData.slice(0,wakeSize).join(','))
+  }
+ }
+}
+assert.equal(looks.size,12);
 return peak;
 `)(assert);
 }
