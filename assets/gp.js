@@ -2324,24 +2324,32 @@ function tweenKart(b,a,u,span=0){
  return tweenPosture(sample,b,a,u)
 }
 // Motion for race items shares the same clock as the driver, trails and wheels.
-// Local projectiles retain their object identity. Recorded volleys are matched
-// by owner, kind, remaining lifetime and closest bearing.
+// Local projectiles keep their identity. Network volleys share a cast
+// number, with a separate lane for each missile in the same salvo.
 function tweenShots(from,to,u){
- if(!from?.length||!to?.length||W.bowl||u>=1)return to;
- const local=!!from[0].ref,used=local?null:new Set();
+ if(!from?.length||!to?.length||u>=1)return to;
+ const local=!!from[0].ref;
+ const key=s=>local?s.ref??s:s.cast*16+(s.lane||0);
+ const index=local||W.bowl?new Map():null,used=index?null:new Set();
+ if(index)for(const s of from)index.set(key(s),s);
  return to.map(s=>{
-   if(s.i===4)return s;
-   let best=Infinity,last=null;
-   for(const old of from){
-     if(local){if(old.ref===s){last=old;break}continue}
-     if(used.has(old)||old.i!==s.i||old.owner!==s.owner||old.life<s.life-.002||old.life-s.life>.16)continue;
-     const error=dist(old,s)+8*Math.abs(wrap(old.h-s.h));
-     if(error<best&&error<36){best=error;last=old}
+   if(s.i===4&&!W.bowl)return s;
+   let last=index?.get(key(s));
+   if(!index){
+     let best=Infinity;
+     for(const old of from){
+       if(used.has(old)||old.i!==s.i||old.owner!==s.owner||old.life<s.life-.002||old.life-s.life>.16)continue;
+       const error=dist(old,s)+8*Math.abs(wrap(old.h-s.h));
+       if(error<best&&error<36){best=error;last=old}
+     }
    }
-   if(!last)return s;
+   if(!last||W.bowl&&(s.cast==null||last.cast!==s.cast||last.owner!==s.owner||last.i!==s.i||
+     last.field!==s.field||last.child!==s.child||s.age<last.age||dist(last,s)>28))return s;
    if(used)used.add(last);
-   return {...s,x:last.x+(s.x-last.x)*u,z:last.z+(s.z-last.z)*u,
-     y:(last.y||0)+((s.y||0)-(last.y||0))*u,h:last.h+wrap(s.h-last.h)*u}
+   const out={...s,x:last.x+(s.x-last.x)*u,z:last.z+(s.z-last.z)*u,
+     y:(last.y||0)+((s.y||0)-(last.y||0))*u,h:last.h+wrap(s.h-last.h)*u};
+   if(W.bowl&&Number.isFinite(last.age)&&Number.isFinite(s.age))out.age=last.age+(s.age-last.age)*u;
+   return out
  })
 }
 function stuntDrive(k,dt,carry=0){
@@ -3976,7 +3984,7 @@ function armStep(k,a){
    if(best>=0&&best!==k.selected)equip(k,best);
    k.scanAt=now+.32
  }
- if(k.emp){k.lock=-1;a.u=a.tap=a.ultimate=false;return}
+ if(k.emp){k.lock=-1;a.u=a.tap=a.ultimate=a.mode=a.swap=a.focus=false;a.pick=0;a.seq='';return}
  lockArm(k,a.focus,k.bot?null:a.sight);
 
 
@@ -4452,7 +4460,8 @@ function step(dt,inputs){
  if(W.bowl)battleTick(dt);
  W.done=W.bowl?W.decided||W.time>=BATTLE_SECONDS:W.k.every(k=>k.bot||k.end!=null)&&W.finish!=null||W.time>720||W.playerFinish!=null&&W.time-W.playerFinish>60;
 }
-function wireState(world){return JSON.parse(JSON.stringify(world,(key,value)=>typeof value==='number'?Math.round(value*1000)/1000:value));}
+function gpRound(key,value){return typeof value==='number'?Math.round(value*1000)/1000:value}
+function wireState(world){return JSON.parse(JSON.stringify(world,gpRound))}
 const $=id=>document.getElementById(id),cv=$('view'),ctx=cv.getContext('2d'),bg=new Image(),sheet=new Image(),sprites=document.createElement('canvas');let ready=false;
 const gpAppleTouch=typeof navigator!=='undefined'&&(/iPhone|iPad|iPod/.test(navigator.userAgent)||(/Mac/.test(navigator.platform)&&navigator.maxTouchPoints>1));
 function gpOpenDialog(d){if(d.showModal)d.showModal();else{d.open=true;d.setAttribute('open','')}}
@@ -4990,14 +4999,14 @@ function tuneResolution(dt){
  frameCount++;
  if(photo||frameCount<3)return;
  avg+=(dt*1000-avg)*(1-Math.exp(-dt*4));
- if(frameCount===24&&avg>24){scale=Math.min(scale,avg>36?.64:.81);adaptiveLow=true;resizeWait=.45}
+ if(frameCount===24&&avg>24&&!resizeWait){scale=Math.min(scale,avg>36?.64:.81);adaptiveLow=true;resizeWait=.8;underLoad=0}
  resizeWait=Math.max(0,resizeWait-dt);
  underLoad=avg>18.4?underLoad+dt:Math.max(0,underLoad-dt*2);
  spareTime=avg<17.1?spareTime+dt:0;
  if(avg>21&&underLoad>.32)adaptiveLow=true;
  else if(spareTime>1.6)adaptiveLow=false;
  if(resizeWait)return;
- const minimum=W.bowl&&detail===0?.50:.64;
+ const minimum=detail===0?.50:detail===1?.57:.64;
  if(underLoad>(avg>32?.22:.45)&&scale>minimum+.001){
     scale=Math.max(minimum,Math.round(100*scale-(avg>32?18:avg>23?10:5))/100);
     resizeWait=.72;underLoad=0
@@ -10920,7 +10929,7 @@ function render(k,w,h){if(dead||gpLite)return false;try{
  }
  if(!shopUploaded&&shopAtlas.naturalWidth){gl.activeTexture(gl.TEXTURE4);gl.bindTexture(gl.TEXTURE_2D,shopTex);gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,gl.RGBA,gl.UNSIGNED_BYTE,shopAtlas);filterSurface();gl.generateMipmap(gl.TEXTURE_2D);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,gl.LINEAR_MIPMAP_LINEAR);gl.activeTexture(gl.TEXTURE0);shopUploaded=true}if((hallVenue!==(W.bowl?12:W.id)||!W.bowl&&uploadedFans!==fanArtVersion||uploadedTeams!==teamRevision||!hallReady||hallReady===1&&heroes.naturalWidth||W.bowl&&!stadiumArtUploaded&&stadiumAudienceArt.naturalWidth)&&halls.naturalWidth){let c=document.createElement('canvas');c.width=2048;c.height=2048;c.getContext('2d').drawImage(halls,0,0,1024,1024);if(heroes.naturalWidth)c.getContext('2d').drawImage(heroes,0,1024,1024,1024);if(W.bowl){if(stadiumAudienceArt.naturalWidth)c.getContext('2d').drawImage(stadiumAudienceArt,1024,0,1024,512);for(let i=0;i<4;i++)c.getContext('2d').drawImage(stadiumHub(i),1024+i%2*512,1024+Math.floor(i/2)*256);for(let i=0;i<4;i++)c.getContext('2d').drawImage(stadiumSection(i),1024+i%2*512,1536+Math.floor(i/2)*256);}else drawCircuitSigns(c.getContext("2d"),W.id);hallVenue=W.bowl?12:W.id;uploadedFans=fanArtVersion;uploadedTeams=teamRevision;stadiumArtUploaded=!!stadiumAudienceArt.naturalWidth;gl.activeTexture(gl.TEXTURE2);gl.bindTexture(gl.TEXTURE_2D,hallTex);gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,gl.RGBA,gl.UNSIGNED_BYTE,c);gl.generateMipmap(gl.TEXTURE_2D);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,gl.LINEAR_MIPMAP_LINEAR);gl.activeTexture(gl.TEXTURE0);hallReady=heroes.naturalWidth?2:1}if(uploaded!==artCanvas){if(artCanvas)gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,gl.RGBA,gl.UNSIGNED_BYTE,artCanvas);else gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,1,1,0,gl.RGBA,gl.UNSIGNED_BYTE,new Uint8Array(4));gl.generateMipmap(gl.TEXTURE_2D);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,gl.LINEAR_MIPMAP_LINEAR);uploaded=artCanvas}if(gl.isContextLost())return false;if(canvas.hidden)canvas.hidden=false;
  let now=performance.now(),dt=lim((now-time)/1000,.001,.08);time=now;
- if(lastPath!==path){sceneValidated=false;adaptiveLow=gpAppleTouch&&!W.bowl;avg=16;frameCount=0;scale=adaptiveLow?.82:1;underLoad=spareTime=resizeWait=0;if(!W.bowl)floorTextures.forEach((texture,i)=>{
+ if(lastPath!==path){sceneValidated=false;adaptiveLow=gpAppleTouch||detail===0||navigator.deviceMemory<=2;avg=16;frameCount=0;scale=adaptiveLow?.82:1;underLoad=spareTime=resizeWait=0;if(!W.bowl)floorTextures.forEach((texture,i)=>{
    gl.activeTexture(gl.TEXTURE5+i);gl.bindTexture(gl.TEXTURE_2D,texture);
    gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,gl.RGBA,gl.UNSIGNED_BYTE,i===2?terrainTile(W.id):floorTile(W.id,!!i));gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_S,gl.REPEAT);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_T,gl.REPEAT);
    filterSurface();gl.generateMipmap(gl.TEXTURE_2D);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,gl.LINEAR_MIPMAP_LINEAR)
@@ -12669,6 +12678,44 @@ function draw(){
 }
 function hudText(node,value){const text=String(value);if(node.textContent!==text)node.textContent=text}
 function hudFlag(node,key,value){if(node[key]!==value)node[key]=value}
+function visibleArenaFaces(groups,local,halfView){
+ const faces=[];
+ for(const group of groups)for(const face of group){
+   let depth=0,front=false,right=false,left=false;
+   const points=[];
+   for(const p of face.points){
+     const v=local(p);depth+=v.z;
+     if(v.z>1)front=true;
+     if(v.x>=-v.z*halfView)right=true;
+     if(v.x<=v.z*halfView)left=true;
+     points.push(v)
+   }
+   if(!front||!left||!right)continue;
+   if(face.material!=null)for(let i=0;i<points.length;i++){
+     const p=face.points[i];
+     points[i].u=(face.uvAxis?p[face.uvAxis]:p.x)*32;
+     points[i].v=(face.uvAxis?p.y:p.z)*32
+   }
+   faces.push({points,depth,decor:face.decor,top:face.top,color:face.color,material:face.material})
+ }
+ return faces.sort((a,b)=>b.depth-a.depth)
+}
+// Reuse static course outlines while the markers move every frame.
+const mapLines=new WeakMap();
+function drawMapLine(points,x,y,scale,closed){
+ if(typeof Path2D==='undefined'){
+   ctx.beginPath();for(const p of points)ctx.lineTo(x+p.x*scale,y+p.z*scale);
+   if(closed)ctx.closePath();ctx.stroke();return
+ }
+ let cached=mapLines.get(points);
+ if(!cached||cached.scale!==scale){
+   const line=new Path2D();
+   for(const p of points)line.lineTo(p.x*scale,p.z*scale);
+   if(closed)line.closePath();
+   cached={scale,line};mapLines.set(points,cached)
+ }
+ ctx.save();ctx.translate(x,y);ctx.stroke(cached.line);ctx.restore()
+}
 function drawScene(){
  if(W.bowl){
  const first=order()[0]?.slot;
@@ -12701,9 +12748,13 @@ function drawScene(){
  function project(p){return [w/2+F*p.x/p.z,H+(high-(p.y||0))*F/p.z,F/p.z]}
  if(W.bowl){
    canvasClocks.update(W,race3D.axles,stadiumVisual.quiet);
-   const faces=[...arenaDeck.danceTiles(stadiumVisual.quiet?0:stadiumVisual.crowdTime,canvasClocks.phase),...arenaDeck.faces(Math.min(detail,1)),...GPStadium.faces(),...arenaDeck.presentation(stadiumVisual.crowdTime,stadiumVisual.quiet),...arenaRampMarks(stadiumVisual.crowdTime,stadiumVisual.quiet),...(W.site?[]:championshipLights(k,stadiumVisual.quiet,true))].map(f=>({...f,points:f.points.map(p=>({...local(p),u:(f.uvAxis?p[f.uvAxis]:p.x)*32,v:(f.uvAxis?p.y:p.z)*32}))}));
-   const halfView=w/(2*F);for(let i=faces.length-1;i>=0;i--){const p=faces[i].points;if(p.every(p=>p.z<=1)||p.every(p=>p.x< -p.z*halfView)||p.every(p=>p.x>p.z*halfView))faces.splice(i,1);}
-   faces.sort((a,b)=>b.points.reduce((s,p)=>s+p.z,0)-a.points.reduce((s,p)=>s+p.z,0));
+   const faces=visibleArenaFaces([
+     arenaDeck.danceTiles(stadiumVisual.quiet?0:stadiumVisual.crowdTime,canvasClocks.phase),
+     arenaDeck.faces(Math.min(detail,1)),GPStadium.faces(),
+     arenaDeck.presentation(stadiumVisual.crowdTime,stadiumVisual.quiet),
+     arenaRampMarks(stadiumVisual.crowdTime,stadiumVisual.quiet),
+     W.site?[]:championshipLights(k,stadiumVisual.quiet,true)
+   ],local,w/(2*F));
    for(const f of faces){const below=arenaDeck.below(f.points,high);if(f.decor&&below)continue;const clipped=[];f.points.forEach((p,i)=>{const q=f.points[(i+f.points.length-1)%f.points.length];if((p.z>1)!==(q.z>1)){const t=(1-q.z)/(p.z-q.z);clipped.push({x:q.x+(p.x-q.x)*t,y:q.y+(p.y-q.y)*t,z:1,u:(q.u||0)+((p.u||0)-(q.u||0))*t,v:(q.v||0)+((p.v||0)-(q.v||0))*t})}if(p.z>1)clipped.push(p)});if(clipped.length<3)continue;ctx.beginPath();for(const p of clipped){const [x,y]=project(p);ctx.lineTo(x,y)}ctx.closePath();ctx.fillStyle=f.top&&below?'#22374f':f.color;ctx.fill();if(!below&&f.material!=null&&clipped.some(p=>p.z<100))stadiumCanvasMaterial(ctx,clipped,f.material,project);ctx.strokeStyle='#142b4560';ctx.lineWidth=.6;ctx.stroke();}
  }
  function strip(a,b,l,r,col){let ps=[offset(a,l*(a.width||1)),offset(a,r*(a.width||1)),offset(b,r*(b.width||1)),offset(b,l*(b.width||1))].map(local),ls=[];ps.forEach((v,i)=>{let u=ps[(i+3)%4];if((v.z>1)!==(u.z>1))ls.push({x:u.x+(v.x-u.x)*(1-u.z)/(v.z-u.z),z:1});if(v.z>1)ls.push(v)});if(ls.length<3)return;ctx.beginPath();ls.forEach(v=>{let [x,y]=project(v);ctx.lineTo(x,y)});ctx.closePath();ctx.fillStyle=col;ctx.fill()}
@@ -12850,13 +12901,13 @@ if(type==='island'){ctx.fillStyle='#183558';ctx.fillRect(-5,-2,10,2);ctx.fillSty
     hudText($('chargeLabel'),k.boost?'BOOST':k.charge?'DRIFT':'TURBO')
  }
  if(W.bowl)championshipHUD(k,w,h);
- let sc=mapScale,mx=w-52,my=103;ctx.save();ctx.fillStyle='#09162dd9';ctx.beginPath();ctx.arc(mx,my,43,0,TAU);ctx.fill();ctx.strokeStyle='#88ffe59c';ctx.lineWidth=1;ctx.stroke();ctx.lineJoin='round';ctx.strokeStyle='#dbeaffb0';ctx.lineWidth=3;ctx.beginPath();if(W.bowl){for(const t of arenaDeck.towers){ctx.fillStyle=t.color+'85';ctx.fillRect(mx+(t.x-arenaDeck.half)*sc,my+(t.z-arenaDeck.half)*sc,2*arenaDeck.half*sc,2*arenaDeck.half*sc);ctx.rect(mx+(t.x-arenaDeck.half)*sc,my+(t.z-arenaDeck.half)*sc,2*arenaDeck.half*sc,2*arenaDeck.half*sc)}ctx.stroke();for(const p of arenaDeck.pads){ctx.fillStyle='#ffe695';ctx.fillRect(mx+p.x*sc-1.3,my+p.z*sc-1.3,2.6,2.6)}}else{path.forEach(a=>ctx.lineTo(mx+a.x*sc,my+a.z*sc));ctx.closePath();ctx.stroke();}
+ let sc=mapScale,mx=w-52,my=103;ctx.save();ctx.fillStyle='#09162dd9';ctx.beginPath();ctx.arc(mx,my,43,0,TAU);ctx.fill();ctx.strokeStyle='#88ffe59c';ctx.lineWidth=1;ctx.stroke();ctx.lineJoin='round';ctx.strokeStyle='#dbeaffb0';ctx.lineWidth=3;ctx.beginPath();if(W.bowl){for(const t of arenaDeck.towers){ctx.fillStyle=t.color+'85';ctx.fillRect(mx+(t.x-arenaDeck.half)*sc,my+(t.z-arenaDeck.half)*sc,2*arenaDeck.half*sc,2*arenaDeck.half*sc);ctx.rect(mx+(t.x-arenaDeck.half)*sc,my+(t.z-arenaDeck.half)*sc,2*arenaDeck.half*sc,2*arenaDeck.half*sc)}ctx.stroke();for(const p of arenaDeck.pads){ctx.fillStyle='#ffe695';ctx.fillRect(mx+p.x*sc-1.3,my+p.z*sc-1.3,2.6,2.6)}}else{drawMapLine(path,mx,my,sc,true);}
  if(!W.bowl){
    for(const [index,route] of shortcuts.entries()){
      const active=k.cutT!=null&&k.cutIndex===index,near=route.start===approaching;
      ctx.strokeStyle=active?'#ffdd67':near?'#ffffff':'#54efdc';
      ctx.lineWidth=active||near?2.45:1.35;ctx.beginPath();
-     route.pts.forEach(p=>ctx.lineTo(mx+p.x*sc,my+p.z*sc));ctx.stroke();
+     drawMapLine(route.pts,mx,my,sc,false);
      if(near){const p=route.pts[2];ctx.fillStyle='#65fff0';ctx.beginPath();ctx.arc(mx+p.x*sc,my+p.z*sc,2.75,0,TAU);ctx.fill()}
    }
    for(const bend of courseTurns){
@@ -13047,7 +13098,7 @@ let active=false,keys=new Set(),touch=new Map(),peer=null,up=null,clients=new Ma
 // Start each blend at the position currently displayed, rather than jumping to
 // the previous authoritative snapshot when a packet arrives mid-blend.
 function guestView(now){
- if(!old)return W;
+ if(!old||now-lastSnap>=netBlendMs)return W;
  const u=lim((now-lastSnap)/netBlendMs,0,1);
  return {...W,time:W.bowl||W.time<0||old.time<0||W.time<old.time?W.time:old.time+(W.time-old.time)*u,
    shots:tweenShots(old.shots,W.shots,u),k:W.k.map((a,i)=>tweenKart(old.k[i],a,u,W.time-old.time))}
@@ -13391,12 +13442,40 @@ function show(v){if(v&&!active){stopClubMusic();race3D.salon.release()}if(!v){ca
 // PeerJS JSON channels carry ordered packets. Keep each fragment below 16 KiB.
 let gpSequence=0,gpRecover=null,gpLastProbe=0;
 const gpPacked=new WeakMap();
-function gpPackets(state){
- if(gpPacked.has(state))return gpPacked.get(state);
- const data=JSON.stringify(state),size=8000,total=Math.ceil(data.length/size);
- const frame=++gpSequence;
- const packets=Array.from({length:total},(_,part)=>({frame,part,total,data:data.slice(part*size,(part+1)*size)}));
- gpPacked.set(state,packets);return packets
+// Share repeated property names across a full snapshot. Every update is
+// self-contained so a slow client can skip a frame without losing state.
+function gpTable(rows){
+ if(rows.length<3)return rows;
+ const keys=Object.keys(rows[0]).filter(key=>rows.every(row=>Object.prototype.hasOwnProperty.call(row,key)&&row[key]!==undefined));
+ const common=new Set(keys);
+ return {keys,rows:rows.map(row=>{
+   const values=keys.map(key=>row[key]);
+   let extra;
+   for(const key of Object.keys(row))if(!common.has(key))(extra??={})[key]=row[key];
+   if(extra)values.push(extra);
+   return values
+ })}
+}
+function gpRows(table,max){
+ if(Array.isArray(table))return table;
+ const keys=table?.keys,rows=table?.rows;
+ if(!Array.isArray(keys)||keys.length>256||keys.some(k=>typeof k!=='string'||!/^\w+$/.test(k)||k==='__proto__'||k==='constructor')||
+    !Array.isArray(rows)||rows.length>max)throw Error('Invalid snapshot table');
+ return rows.map(values=>{
+   if(!Array.isArray(values)||values.length<keys.length||values.length>keys.length+1)throw Error('Invalid snapshot row');
+   const row={...values[keys.length]};
+   for(let i=0;i<keys.length;i++)row[keys[i]]=values[i];
+   return row
+ })
+}
+function gpPackets(state,compact=false){
+ let cache=gpPacked.get(state);
+ if(!cache){cache={};gpPacked.set(state,cache)}
+ const key=compact?'table':'plain';
+ if(cache[key])return cache[key];
+ const data=JSON.stringify(compact?{...state,table:1,k:gpTable(state.k),shots:gpTable(state.shots)}:state,gpRound);
+ const size=8000,total=Math.ceil(data.length/size),frame=++gpSequence;
+ return cache[key]=Array.from({length:total},(_,part)=>({frame,part,total,data:data.slice(part*size,(part+1)*size)}))
 }
 function gpReceiver(){
  let frame=-1,parts=[],count=0;
@@ -13410,14 +13489,18 @@ function gpReceiver(){
   parts.push(data);
   if(parts.length<count)return null;
   frame=-1;
-  try{const state=JSON.parse(parts.join(''));return Array.isArray(state?.k)?state:null}
+  try{
+    const state=JSON.parse(parts.join(''));
+    if(state?.table===1){state.k=gpRows(state.k,12);state.shots=gpRows(state.shots,160);delete state.table}
+    return Array.isArray(state?.k)?state:null
+  }
   catch{return null}finally{parts=[]}
  }
 }
 const say=s=>$('status').textContent=s,send=(c,m)=>{if(!c?.open)return false;
  if((m.k||typeof m.s==='number')&&(c.dataChannel?.bufferedAmount||0)>=64000)return false;
  try{
-   if(m.k&&c.metadata?.frames===1){for(const packet of gpPackets(m))c.send(packet)}
+   if(m.k&&c.metadata?.frames===1){for(const packet of gpPackets(m,c.metadata.tables===1))c.send(packet)}
    else c.send(m);
    return true
  }catch(err){console.warn('Could not send room update',err);return false}},all=m=>clients.forEach((i,c)=>send(c,m));
@@ -13583,7 +13666,7 @@ function gpHostInvite(){
  $('gpInvite').hidden=false;$('gpLink').hidden=true;
  $('gpRoomNumber').textContent=room.toUpperCase();
  $('gpCopy').textContent='Copy invite link';
- $('gpLink').value=location.origin+location.pathname+'?v=controls-47&room='+room+'&event='+(mode===3?'battle':'race')
+ $('gpLink').value=location.origin+location.pathname+'?v=smooth-48&room='+room+'&event='+(mode===3?'battle':'race')
 }
 $('gpCopy').onclick=async()=>{
  const field=$('gpLink');
@@ -13678,7 +13761,7 @@ async function network(join,pool=-1,attempt=0){
        send(c,{slot:i,soundtrack:active?(W.bowl?12:W.id):selectedSong()});if(active)send(c,wireState(W));lobby()
      }else if(Number.isFinite(m.s)&&Math.abs(m.s)<=1){
        const prev=inputs[i]||{},armed=W?.bowl&&active&&W.time>=0;
-       inputs[i]={...(armed?{sight:Number.isInteger(m.sight)?m.sight&4095:0,seq:typeof m.seq==='string'&&/^[UDLR]{3}$/.test(m.seq)?m.seq:prev.seq||'',mode:m.mode===true||prev.mode===true,ultimate:m.ultimate===true||prev.ultimate===true,gun:m.gun===true,tap:m.tap===true||prev.tap===true,swap:m.swap===true||prev.swap===true,focus:m.focus===true||prev.focus===true,pick:[1,2,3].includes(m.pick)?m.pick:prev.pick||0}:{}),s:m.s,g:Number.isFinite(m.g)?lim(m.g,0,1):0,d:m.d===true,b:m.b===true,u:active&&W.time>=0&&(m.u===true||inputs[i]?.u===true)};stamp[i]=performance.now()
+       inputs[i]={...(armed?{sight:Number.isInteger(m.sight)?m.sight&4095:0,seq:typeof m.seq==='string'&&/^[UDLR]{3}$/.test(m.seq)?m.seq:prev.seq||'',mode:m.mode===true||prev.mode===true,ultimate:m.ultimate===true||prev.ultimate===true,gun:m.gun===true,tap:m.tap===true||prev.tap===true,swap:m.swap===true||prev.swap===true,focus:m.focus===true||prev.focus===true,pick:[1,2,3].includes(m.pick)?m.pick:prev.pick||0}:{}),s:m.s,g:Number.isFinite(m.g)?lim(m.g,0,1):0,d:m.d===true||prev.driftEdge===true,driftEdge:m.d===true||prev.driftEdge===true,driftReleased:m.d!==true,b:m.b===true,u:active&&W.time>=0&&(m.u===true||inputs[i]?.u===true)};stamp[i]=performance.now()
      }
    })
  });
@@ -13686,7 +13769,7 @@ async function network(join,pool=-1,attempt=0){
  function connectSeat(){
    if(!live())return;
    trace('connect:'+attempts);let link;
-   try{link=up=local.connect(id,{reliable:true,serialization:'json',metadata:{ticket,frames:1}})}catch{}
+   try{link=up=local.connect(id,{reliable:true,serialization:'json',metadata:{ticket,frames:1,tables:1}})}catch{}
    if(!link){if(++attempts>5)return fail();setTimeout(connectSeat,650*attempts);return}
    function lost(){
      if(!live()||link!==up)return;
@@ -14075,24 +14158,39 @@ $('gpPause').onclick=()=>pauseRace(true);$('gpResume').onclick=()=>pauseRace(fal
 $('gpRestart').onclick=()=>{pauseRace(false);launch()};$('gpExit').onclick=()=>exit('Event closed');
 document.addEventListener('visibilitychange',()=>{if(document.hidden&&active&&!peer)pauseRace(true)});
 window.addEventListener('keydown',e=>{if(active&&!peer&&!e.repeat&&(e.key==='Escape'||e.code==='KeyP')){e.preventDefault();pauseRace(!paused)}});
+// Keep the network clock independent of the display refresh rate.
+// After a stall skip missed deadlines instead of sending a backlog.
+function netDue(now){
+ const interval=guest?1000/30:50;
+ if(lastNet&&now+.5<lastNet+interval)return false;
+ lastNet=!lastNet||now-lastNet>=2*interval?now:lastNet+interval;
+ return true
+}
+function broadcastFrame(now){
+ let state=null,legacy=null;
+ clients.forEach((slot,channel)=>{
+   if(!grid[slot]||!channel.open)return;
+   const buffered=channel.dataChannel?.bufferedAmount||0;
+   if(buffered>=64000||buffered>24000&&now-(channel.gpSent||0)<145)return;
+   // A fresh wrapper per tick keeps cached packets separate from the mutable world.
+   const frame=channel.metadata?.frames===1?(state??={...W}):(legacy??=wireState(W));
+   if(send(channel,frame))channel.gpSent=now
+ })
+}
 function frame(now){requestAnimationFrame(frame);let elapsed=Math.max(0,(now-prev)/1000),dt=Math.min(.12,elapsed);prev=now;if(gridLoad||!active||paused||guest&&reclaiming)return;if(++frameSamples&&now-fpsTime>=1000){measuredFPS=Math.round(frameSamples*1000/(now-fpsTime));frameSamples=0;fpsTime=now}
  if(replay){playFilm(now);return}
  const drive=input(now);if(!guest){inputs[0]=drive;clients.forEach(i=>{if(now-stamp[i]>600)inputs[i]=null});if(gridFrame){elapsed=dt=0;gridFrame=false}
  // Use host wall time for the stationary intro and lights, even on slow renderers.
  if(W.time<0){const waiting=Math.min(elapsed,-W.time);step(waiting,inputs);dt=Math.min(.12,elapsed-waiting)}
  acc+=dt;while(acc>=1/60){if(acc<2/60)prior={path,time:W.time,
-   shots:W.bowl?null:W.shots.map(s=>({ref:s,x:s.x,z:s.z,h:s.h,y:s.y})),
+   shots:W.shots.map(s=>({ref:s,x:s.x,z:s.z,h:s.h,y:s.y,cast:s.cast,owner:s.owner,i:s.i,field:s.field,child:s.child,age:s.age})),
    k:W.k.map(a=>({x:a.x,z:a.z,h:a.h,q:a.q,railT:a.railT,lane:a.lane,fall:a.fall,cutT:a.cutT,cutIndex:a.cutIndex,
-     air:a.air,airY:a.airY,vy:a.vy,turn:a.turn,slide:a.slide,v:a.v,hop:a.hop,lean:a.lean,dive:a.dive,battleY:a.battleY}))};step(1/60,inputs);watchLap();armPending={};queued=0;driftTap=false;acc-=1/60}if(W.time>=0&&recordFinish(now))return;if(W.done){finish();return}}
- if(now-lastNet>=(guest?30:48)){lastNet=now;if(guest){if(up?.open&&!reclaiming&&send(up,drive)){armPending={};queued=0;driftTap=false}}else if(clients.size){
-   const state=wireState(W);
-   clients.forEach((slot,channel)=>{
-    if(!grid[slot])return;
-    const buffered=channel.dataChannel?.bufferedAmount||0;
-    if(buffered>24000&&now-(channel.gpSent||0)<145)return;
-    if(send(channel,state))channel.gpSent=now
-   })
- }}
+     air:a.air,airY:a.airY,vy:a.vy,turn:a.turn,slide:a.slide,v:a.v,hop:a.hop,lean:a.lean,dive:a.dive,battleY:a.battleY}))};step(1/60,inputs);clients.forEach(i=>{const a=inputs[i];if(a){if(a.driftReleased)a.d=false;a.driftEdge=false}});watchLap();armPending={};queued=0;driftTap=false;acc-=1/60}if(W.time>=0&&recordFinish(now))return;if(W.done){finish();return}}
+ if((guest||clients.size)&&netDue(now)){
+   if(guest){
+     if(up?.open&&!reclaiming&&send(up,drive)){armPending={};queued=0;driftTap=false}
+   }else broadcastFrame(now)
+ }
  if(guest&&!reclaiming&&!document.hidden&&now-lastSnap>3000&&elapsed<1){
    if(now-lastSnap>(W.cup?40000:18000)&&gpRecover){gpRecover();return}
    if(now-gpLastProbe>1500){gpLastProbe=now;send(up,{resync:true})}
@@ -14100,7 +14198,7 @@ function frame(now){requestAnimationFrame(frame);let elapsed=Math.max(0,(now-pre
  // Background peers keep networking and simulation alive without competing for the GPU.
  if(document.hidden)return;
  const from=guest?old:prior?.path===path?prior:null;
- if(!from){draw();return}
+ if(!from||guest&&now-lastSnap>=netBlendMs){draw();return}
  const next=W,u=lim(acc*60,0,1);
  W=guest?guestView(now):{...next,
    time:next.bowl?next.time:from.time+(next.time-from.time)*u,
