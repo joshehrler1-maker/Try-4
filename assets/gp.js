@@ -4454,6 +4454,7 @@ const gpAppleTouch=typeof navigator!=='undefined'&&(/iPhone|iPad|iPod/.test(navi
 function gpOpenDialog(d){if(d.showModal)d.showModal();else{d.open=true;d.setAttribute('open','')}}
 function gpCloseDialog(d){if(d.close)d.close();else{d.open=false;d.removeAttribute('open')}}
 
+if(!ctx)throw Error('Canvas unavailable. Close other tabs and retry.');
 const gpLite=new URLSearchParams(location.search).has('lite');
 const gpSmall=gpAppleTouch||gpLite;
 // Limit concurrent in-memory image decodes, including the garage artwork.
@@ -4482,7 +4483,7 @@ function gpEssential(img,path){
  img.addEventListener('error',retry);
  img.src=path;tries++;timer=setTimeout(retry,15000)
 }
-gpEssential(bg,'assets/gp-world.jpg');sheet.onload=()=>{sprites.width=768;sprites.height=384;let c=sprites.getContext('2d');c.drawImage(sheet,0,0,768,384);try{let im=c.getImageData(0,0,768,384),d=im.data;for(let i=0;i<d.length;i+=4){let excess=d[i+1]-Math.max(d[i],d[i+2]);if(excess>15){d[i+3]=lim(255-(excess-15)*5,0,255);d[i+1]-=excess}}c.putImageData(im,0,0)}catch(e){console.warn('Kart transparency unavailable',e)}ready=true;garage()};gpEssential(sheet,'assets/gp-karts.jpg');
+gpEssential(bg,'assets/gp-world.jpg');sheet.onload=()=>{sprites.width=768;sprites.height=384;let c=sprites.getContext('2d');c.drawImage(sheet,0,0,768,384);try{let im=c.getImageData(0,0,768,384),d=im.data;for(let i=0;i<d.length;i+=4){let excess=d[i+1]-Math.max(d[i],d[i+2]);if(excess>15){d[i+3]=lim(255-(excess-15)*5,0,255);d[i+1]-=excess}}c.putImageData(im,0,0)}catch(e){console.warn('Kart transparency unavailable',e)}ready=true;if($('titlePanel').hidden)garage()};gpEssential(sheet,'assets/gp-karts.jpg');
 const props=document.createElement('canvas'),landmark=new Image();landmark.onload=()=>{props.width=props.height=512;let c=props.getContext('2d');c.drawImage(landmark,0,0,512,512);let im=c.getImageData(0,0,512,512),d=im.data;for(let i=0;i<d.length;i+=4){if(d[i]>148&&d[i+2]>133&&d[i+1]<85)d[i+3]=0}c.putImageData(im,0,0)};landmark.src='assets/gp-props.jpg';
 function sprite(c,d,ch,x,y,w,yaw=.45){c.drawImage(race3D.thumbnail(d,ch,yaw),x-w/2,y-w*.87,w,w)}
 // Grand Prix mesh renderer. Coordinates in metres, +Z forward.
@@ -13022,7 +13023,7 @@ function playFilm(now){
 }
 const val=id=>$(id).selectedIndex,choice=()=>({d:val('driver'),c:val('car')});
 function garage(){let c=$('garage').getContext('2d');c.clearRect(0,0,160,140);sprite(c,val('driver'),val('car'),80,138,145);$('info').textContent=cars[val('car')]+' · '+Math.round((val('eventMode')===2?37+val('car')*.65:cruise(val('car')))/MPH)+' mph · '+handling[val('car')].feel;$('track').disabled=val('eventMode')===2}
-$('driver').onchange=garage;$('car').onchange=$('eventMode').onchange=garage;garage();
+$('driver').onchange=garage;$('car').onchange=$('eventMode').onchange=garage;
 let active=false,keys=new Set(),touch=new Map(),peer=null,up=null,clients=new Map(),inputs=[],stamp=[],guest=false,room='',seq=0,lastNet=0,pending=false,connected=false,reclaiming=false,lastSnap=0,old=null,netBlendMs=54;
 // Start each blend at the position currently displayed, rather than jumping to
 // the previous authoritative snapshot when a packet arrives mid-blend.
@@ -13358,7 +13359,7 @@ async function launch(){
    draw();await paintLoad();if(!current())return;
    prev=performance.now();gridFrame=true;fpsTime=prev;frameSamples=0;
    stopGridLoad();if(!calm()){const p=$('play');p.classList.add('festOpen');setTimeout(()=>p.classList.remove('festOpen'),650)}
-   if(clients.size&&!guest)all(wireState(W));if(entering)raceAudio();else{pitMixer.startGrid();score();if(playing>=0)pitMixer.gridIntro();warmCup()}lastNet=0
+   if(clients.size&&!guest)all(wireState(W));if(entering)raceAudio();else try{pitMixer.startGrid();score();if(playing>=0)pitMixer.gridIntro();warmCup()}catch(err){gpAudioFallback(err)}lastNet=0
  }catch(error){
    console.error('Grid preparation failed',error);
    if(current())exit('Could not prepare the event. Please try again.')
@@ -13547,7 +13548,27 @@ let prior=null,gridFrame=false;let prev=performance.now(),acc=0;
 // Device-local driving records. Never transmit a player's saved laps or preferences.
 const tour=(()=>{
  const key='gp.club.v1',fresh={xp:0,events:0,wins:0,medals:[0,0,0],times:{},badges:[],standings:{},paint:0};
- try{return {...fresh,...JSON.parse(localStorage.getItem(key)||'{}')}}catch{return fresh}
+ try{
+  const saved=JSON.parse(localStorage.getItem(key)||'{}');
+  const record=x=>x!==null&&typeof x==='object'&&!Array.isArray(x);
+  if(!record(saved))return fresh;
+  const result={...fresh,...saved};
+  const count=v=>Number.isSafeInteger(v)&&v>=0?v:0;
+  for(const field of ['xp','events','wins','career','paint','leagueSize','leagueColor'])result[field]=count(result[field]);
+  result.career=Math.min(3,result.career);
+  if(result.paint>Math.min(3,Math.floor(result.xp/120)))result.paint=0;
+  for(const field of ['leagueSize','leagueColor'])if(result[field]>2)result[field]=0;
+  result.medals=fresh.medals.map((_,i)=>count(saved.medals?.[i]));
+  result.badges=Array.isArray(saved.badges)?saved.badges.filter(v=>typeof v==='string'):[];
+  for(const field of ['times','standings','sectors','ribbons','mastery','champs','kits']){
+   if(!record(result[field]))result[field]={}
+  }
+  for(const field of ['times','sectors','standings','mastery','ribbons']){
+   for(const [id,v] of Object.entries(result[field]))if(!Number.isFinite(v)||v<0)delete result[field][id]
+  }
+  if(!record(result.pick))delete result.pick;
+  return result
+ }catch{return fresh}
 })();
 const liveries=['Factory finish','Lagoon pearl','Solar gold','Orchid chrome'];
 let paused=false,sessionLap=0,tape=[],ghostRun=null,tapeAt=0,position=0,positionNote='',positionUntil=0,wrongSince=null,measuredFPS=0,frameSamples=0,fpsTime=0,rankList=[],notice='',noticeUntil=0;
@@ -13981,6 +14002,14 @@ const pitMixer=(()=>{
  volume.oninput=()=>{levels();try{localStorage.setItem('gp.volume',volume.value)}catch{}};
  function stop(){for(let s of effectSources){s.stop();effectSources.delete(s)}preview=false;if(ac){locked=false;for(let n of [field,motor,wind.g,tyres.g,crowd.g,rivalGain])smooth(n.gain,0,.01)}levels()}
  function init(){
+  try{buildMixer()}catch(err){
+   // Discard partially initialized nodes so Start and visibility handlers can run silently.
+   const failed=ac;ac=null;enabled=false;
+   try{failed?.close()?.catch(()=>{})}catch{}
+   throw err
+  }
+ }
+ function buildMixer(){
   const AudioCtor=window.AudioContext||window.webkitAudioContext;try{ac=new AudioCtor({latencyHint:'interactive'})}catch{ac=new AudioCtor()};master=ac.createGain();master.gain.value=0;const limiter=ac.createDynamicsCompressor();
   limiter.threshold.value=-2;limiter.knee.value=2;limiter.ratio.value=12;limiter.attack.value=.002;limiter.release.value=.09;
   master.connect(limiter).connect(ac.destination);
@@ -13997,8 +14026,8 @@ const pitMixer=(()=>{
  }
  function prepareCue(key){
   if(!ac||buffers.has(key))return;
-  const data=pitSounds.pcm(key);if(!data)return;
-  const b=ac.createBuffer(1,data.length,24000);b.copyToChannel(data,0);buffers.set(key,b)
+  try{const data=pitSounds.pcm(key);if(!data)return;
+  const b=ac.createBuffer(1,data.length,24000);b.copyToChannel(data,0);buffers.set(key,b)}catch(err){console.warn('Skipped sound effect',key,err)}
  }
  // Build the opening cues first. Spread the rest across small menu tasks.
  let warming=false;
@@ -14182,7 +14211,7 @@ function preview(){garage();$('difficulty').hidden=val('eventMode')===3&&$('diff
    }
  }
 }
-$('track').onchange=$('eventMode').onchange=preview;preview();
+$('track').onchange=$('eventMode').onchange=preview;
 
 function gallery(id){circuitCard(id);artwork(id);$('tour').textContent=districts[id].join(' → ');$('art').src=artPath(id);$('art').alt=(courses[id]||'Skydeck Clash')+' decoration collection, six exhibits per district in route order'}
 
@@ -14259,13 +14288,13 @@ function primePlayer(){
  if(!wantMusic)return;
  prepared=-1;music.loop=false;
  music.src='data:audio/wav;base64,UklGRiwAAABXQVZFZm10IBAAAAABAAEAQB8AAEAfAAABAAgAZGF0YQgAAACAgICAgICAgA==';
- const v=++token;music.play().catch(()=>{}).finally(()=>{if(v===token&&!active&&!musicOn&&!gridLoad)selectedSong()===12?cacheArenaMusic().catch(()=>{}):prepareSong(selectedSong())})
+ const v=++token;Promise.resolve(music.play()).catch(()=>{}).finally(()=>{if(v===token&&!active&&!musicOn&&!gridLoad)selectedSong()===12?cacheArenaMusic().catch(()=>{}):prepareSong(selectedSong())})
 }
 function raceAudio(){
- unlockStadiumMusic();music.loop=true;musicOn=wantMusic;score();
+ try{unlockStadiumMusic();music.loop=true;musicOn=wantMusic;score();
  if(wantEffects)pitMixer.finishEffects();
  if(musicOn)pitMixer.gridIntro();
- pitMixer.raceSound(wantEffects);pitMixer.startGrid();warmCup()
+ pitMixer.raceSound(wantEffects);pitMixer.startGrid();warmCup()}catch(err){gpAudioFallback(err)}
 }
 // Start playback from the player's gesture, before synchronous course construction.
 // Waiting is bounded so missing audio or an autoplay restriction cannot lock the grid.
@@ -14274,19 +14303,24 @@ function cancelOpening(){
  if(!arming)return;
  arming=null;musicStop();$('setupPanel').inert=false;roomButtons();say('')
 }
+function gpAudioFallback(err){
+ console.warn('Continuing without event audio',err);
+ musicOn=false;playing=-1;token++;opening=null;
+ try{music.pause()}catch{}
+ try{pitMixer.raceSound(false)}catch{}
+}
 async function startWithAudio(){
- if(arming||active)return;stopClubMusic();unlockStadiumMusic();
+ if(arming||active||gridLoad)return;
  const ticket=arming={};
  $('setupPanel').inert=true;$('start').disabled=true;$('start').textContent='Preparing event…';
+ try{
+ stopClubMusic();unlockStadiumMusic();
  const effects=wantEffects||wantMusic?pitMixer.primeAudio(wantEffects):null;
  if(settings.bowl){
    // Unlock on the tap but reserve the first beat for the fully drawn grid.
    if(musicOn)musicStop();
    primePlayer();
-   if(wantEffects)pitMixer.finishEffects();
-   arming=null;$('setupPanel').inert=false;roomButtons();
-   return launch()
- }
+ }else{
  musicOn=wantMusic;
  if(musicOn){
    prepareSong(settings.id+round);
@@ -14305,11 +14339,14 @@ async function startWithAudio(){
    });
    await Promise.race([ready,new Promise(resolve=>{timer=setTimeout(resolve,500)})])
  }finally{clearTimeout(timer)}
+ }
+ if(ticket!==arming)return;
+ if(wantEffects)pitMixer.finishEffects();
+ if(musicOn)pitMixer.gridIntro()
+ }catch(err){if(ticket!==arming)return;gpAudioFallback(err)}
  if(ticket!==arming)return;
  arming=null;$('setupPanel').inert=false;roomButtons();
- if(wantEffects)pitMixer.finishEffects();
- if(musicOn)pitMixer.gridIntro();
- launch()
+ return launch()
 }
 function resumeBlockedAudio(event){
  if(!active||paused||document.hidden)return;
@@ -14340,7 +14377,7 @@ function score(){let i=active?(W.bowl?12:W.id):selectedSong();
  pitMixer.introLevel(music.volume);
  music.playbackRate=active&&W&&W.bowl?1+.025*lim((W.time-120)/8,0,1)+.065*lim((W.time-BATTLE_SECONDS+60)/60,0,1):active&&W&&W.k[me].q>=2*N?1.06:1;if(i===playing||playing<=-2&&prepared===i){coverBuffering();return}
  prepareSong(i);playing=i;let v=++token;music.loop=true;
- opening=music.play().catch(err=>{
+ opening=Promise.resolve(music.play()).catch(err=>{
    if(token!==v)return;
    if(err.name==='NotAllowedError'){playing=-2;coverBuffering();return}
    scoreUnavailable(v)
@@ -15302,7 +15339,7 @@ function lobbySong(){
  if(clubWaiting||!clubMusic.paused)return;
  const request=++clubRequest;clubWaiting=true;
  clearTimeout(clubTimer);clubTimer=setTimeout(clubBackup,600);
- clubMusic.play().catch(()=>{if(request===clubRequest)clubBackup()}).finally(()=>{if(request===clubRequest)clubWaiting=false})
+ Promise.resolve(clubMusic.play()).catch(()=>{if(request===clubRequest)clubBackup()}).finally(()=>{if(request===clubRequest)clubWaiting=false})
 }
 document.addEventListener('visibilitychange',lobbySong);
 window.addEventListener('pagehide',stopClubMusic);
@@ -15496,7 +15533,8 @@ $('eventMode').addEventListener('change',()=>{if(val('eventMode')!==2)raceFormat
 try{let i=localStorage.getItem('gp.level');if(i!==null&&['0','1','2','3'].includes(i))$('level').selectedIndex=Number(i)}catch{}
 $('level').onchange=()=>{try{localStorage.setItem('gp.level',val('level'))}catch{}};
 let roomKey='';setInterval(()=>{let s=[mode,!!peer,pending,guest,connected].join();if(s!==roomKey){roomKey=s;roomButtons()}},100);
-configure();
+// The setup preview builds a circuit and decodes art. Leave it until a menu needs it.
+if(gpSmall)roomButtons();else configure();
 clubPanel('title');
 
 window.gpBootDone?.();
