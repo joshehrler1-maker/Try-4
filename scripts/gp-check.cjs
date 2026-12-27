@@ -235,6 +235,25 @@ assert(ordinary&&loops&&screws);return {ordinary,loops,screws}`)(assert);
  controller.axes[0]=-.65;controller.buttons[5]=1;
  assert(input().s<0&&input().s>-1&&input().d,'analog steer and drift');
  controller.buttons[6]=1;assert(input().b&&!input().g,'brake overrides gas');
+ let polls=0;
+ navigator.getGamepads=()=>{polls++;return [controller]};
+ controller.buttons[6]=.23;
+ const first=input(100);padPoll(100);
+ assert(polls===1&&first.b&&first.d,'one reading per animation frame');
+ controller.buttons[5]=0;controller.buttons[6]=.18;controller.axes[0]=-.66;
+ const second=input(108);
+ assert(second.d&&second.b&&second.s<first.s&&second.s>curve(-.66,padZone),'tap retention, trigger stability and small corrections');
+ driftTap=false;controller.buttons[6]=.1;controller.axes[0]=.66;
+ const rev=input(116);
+ assert(!rev.d&&!rev.b&&rev.s===curve(.66,padZone),'immediate reversal and release');
+ controller.axes[0]=.06;controller.buttons[7]=0;
+ const rest=input(124);assert(!rest.s&&!rest.g,'immediate centering');
+ for(const hz of [30,60,90,120,144]){
+   let v=.4;
+   for(let j=0;j<hz/6;j++)v=padSmooth(v,.45,1000/hz);
+   assert(Math.abs(v-(.45-.05*Math.exp(-1000/6/22)))<1e-9,'consistent response at '+hz);
+ }
+ controller.buttons[7]={value:.52,pressed:true};
  controller.mapping='';controller.id='Custom';controller.axes=[0,0,.5];input();
  padMap={steer:['axis',0,0,-1],7:['axis',2,-1,1],6:['button',11]};
  controller.axes[0]=-1;assert(input().s===1&&input().g>.73,'custom axis layout');
