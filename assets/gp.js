@@ -13240,13 +13240,100 @@ for(const btn of buttons)if(['ArrowLeft','ArrowRight'].includes(btn.dataset.k)){
 $('gas').onpointermove=e=>{if(!touch.has(e.pointerId)||!gpHeld($('gas'),e.pointerId))return;let r=$('drift').getBoundingClientRect();touch.set(e.pointerId,e.clientX>=r.left-2&&e.clientX<=r.right+2&&e.clientY>=r.top-6&&e.clientY<=r.bottom+6?'gasDrift':'ArrowUp')};
 const binds={KeyW:'ArrowUp',KeyA:'ArrowLeft',KeyD:'ArrowRight',KeyS:'ArrowDown',ShiftLeft:'Shift',ShiftRight:'Shift',Space:' '};
 window.onkeydown=e=>{if(active&&W.bowl&&/^(Key[FQTCR]|Digit[123])$/.test(e.code)){keys.add(e.code);if(!e.repeat)armPress(e.code);e.preventDefault();return}let k=binds[e.code]||e.key;if(active&&['ArrowUp','ArrowLeft','ArrowRight','ArrowDown',' ','Shift'].includes(k)){if(W.bowl&&!e.repeat&&k.startsWith('Arrow'))pushDir(k[5]);if(!e.repeat)keys.delete(e.code||k);keys.add(e.code||k);if(k===' '&&!e.repeat)pulse();e.preventDefault()}};window.onkeyup=e=>keys.delete(e.code||e.key);
+// One driver per browser. Both menu and driving use the same physical device.
+let padChoice='auto',padIndex=-1,padIdentity='',padListKey='',padMap={},padLearn=null,padZone=.13;
+let padPauseHeld=false,padLastUI=-Infinity;
+const padActions=[['steer','Move the stick RIGHT'],[7,'Accelerate'],[6,'Brake / reverse'],[5,'Drift'],[0,'Use item / fire / confirm'],[1,'Back / cycle combo'],[4,'Swap weapon'],[2,'Combo'],[3,'Change target'],[8,'Special'],[9,'Pause'],[12,'D-pad up'],[13,'D-pad down'],[14,'D-pad left'],[15,'D-pad right']];
+function padDevices(){
+ try{return Array.from(navigator.getGamepads?.()||[]).filter(p=>p&&p.connected!==false&&p.buttons&&p.axes)}catch{return []}
+}
+function padValue(p,i){
+ const b=p?.buttons[i];return lim(Number(typeof b==='number'?b:b?.value)||Number(!!b?.pressed),0,1)
+}
+function padKey(p){return 'gp.pad.v1.'+p.id+'/'+p.mapping+'/'+p.axes.length+'/'+p.buttons.length}
+function padStore(){
+ try{localStorage.setItem(padIdentity,JSON.stringify(padMap));return true}catch{return false}
+}
+function padEnd(message){
+ padLearn=null;$('padMap').textContent='Map buttons';$('padSkip').hidden=true;
+ $('padHint').textContent=message
+}
+function padChoose(list){
+ let p=list.find(d=>d.index===(padChoice==='auto'?padIndex:+padChoice));
+ if(padChoice==='auto'){
+  const used=list.find(d=>d.buttons.some((b,i)=>padValue(d,i)>.55)||Math.abs(d.axes[0]||0)>.6);
+  if(!p||(!padLearn&&used&&used.index!==p.index&&!p.buttons.some((b,i)=>padValue(p,i)>.15)&&Math.abs(p.axes[0]||0)<.25))p=used||list[0]
+ }
+ const id=p?padKey(p):'';
+ if(id!==padIdentity||padIndex!==(p?.index??-1)){
+  padIndex=p?.index??-1;padIdentity=id;padMap={};padMask=0;padHeld=false;
+  try{const saved=JSON.parse(localStorage.getItem(id));if(saved&&typeof saved==='object'&&!Array.isArray(saved))padMap=saved}catch{}
+  padEnd(p?(p.mapping==='standard'?'Ready to drive.':'Check the meters. Map buttons if needed.'):'Waiting for a controller…')
+ }
+ return p
+}
+function padRead(p,key){
+ const binding=padMap[key];
+ if(!Array.isArray(binding))return key==='steer'?lim(p.axes[0]||0,-1,1):padValue(p,key);
+ const [kind,i,base,dir]=binding;
+ if(kind==='button')return padValue(p,i);
+ const x=(p.axes[i]??base)-base;
+ return lim(x*dir/Math.max(.1,1-dir*base),key==='steer'?-1:0,1)
+}
+function padSample(p){
+ if(!p)return null;
+ const value=i=>padRead(p,i),press=i=>value(i)>.5;
+ return {x:padRead(p,'steer'),y:padMap.steer?.[1]===1?0:p.axes[1]||0,value,press}
+}
+function padLearnNext(binding){
+ const a=padLearn;if(!a)return;
+ if(binding){
+  const key=padActions[a.i][0];
+  // Reassigned physical buttons must not also trigger their old default action.
+  if(binding[0]==='button'&&binding[1]!==key&&!a.map[binding[1]])a.map[binding[1]]=['button',-1];
+  a.map[key]=binding
+ }
+ a.i++;a.ready=false;
+ if(a.i===padActions.length){
+   padMap=a.map;padEnd(padStore()?'Layout saved for this controller.':'Layout ready for this session.');return
+ }
+ $('padHint').textContent=(a.i+1)+' / '+padActions.length+' · Release controls, then '+padActions[a.i][1]
+}
+function padCapture(p){
+ const a=padLearn;if(!a||!p)return;
+ const axis=p.axes.findIndex((v,i)=>Math.abs(v-a.base[i])>.62);
+ const button=p.buttons.findIndex((_,i)=>padValue(p,i)>.6);
+ if(!a.ready){
+   a.ready=button<0&&p.axes.every((v,i)=>Math.abs(v-a.base[i])<.28);return
+ }
+ if(button>=0&&a.i!==0)padLearnNext(['button',button]);
+ else if(axis>=0)padLearnNext(['axis',axis,a.base[axis],Math.sign(p.axes[axis]-a.base[axis])])
+}
+function padStatus(list,p,sample,now){
+ if(now-padLastUI<90)return;
+ padLastUI=now;
+ const key=list.map(d=>d.index+' '+d.id).join('|');
+ if(key!==padListKey){
+  padListKey=key;
+  if(padChoice!=='auto'&&!list.some(d=>d.index===+padChoice))padChoice='auto';
+  $('padSelect').replaceChildren(new Option('Automatic','auto'),...list.map(d=>new Option((d.index+1)+' · '+d.id,String(d.index))));
+  $('padSelect').value=padChoice
+ }
+ const label=p?'Connected · '+(p.id||'Gamepad').split(' (')[0].slice(0,42):typeof navigator.getGamepads==='function'?'Press any button':'Gamepad access unavailable';
+ if($('padBadge').textContent!==label)$('padBadge').textContent=label;
+ $('padMap').disabled=$('padReset').disabled=!p;
+ if(panel==='options'){
+  $('padTurn').value=sample?.x||0;$('padGas').value=sample?.value(7)||0;$('padBrake').value=sample?.value(6)||0
+ }
+}
+
 function input(){
  if(pausedInput||document.hidden)return {s:0,g:0,d:false,b:false,u:false};
- let held=new Set([...keys].map(k=>binds[k]||k));touch.forEach(k=>held.add(k));let pad=null;try{pad=Array.from(navigator.getGamepads?.()||[]).find(p=>p?.connected&&p.mapping==='standard')}catch{}
- let press=i=>Boolean(pad?.buttons[i]?.pressed);if(press(0)&&!padHeld)pulse();padHeld=press(0);
- if(press(14))held.add('ArrowLeft');if(press(15))held.add('ArrowRight');if(press(5))held.add('Shift');if(press(6)||pad?.buttons[6]?.value>.2)held.add('ArrowDown');
+ let held=new Set([...keys].map(k=>binds[k]||k));touch.forEach(k=>held.add(k));const pad=padSample(padChoose(padDevices()));
+ const press=pad?.press||(()=>false);if(press(0)&&!padHeld)pulse();padHeld=press(0);
+ if(press(14))held.add('ArrowLeft');if(press(15))held.add('ArrowRight');if(press(5))held.add('Shift');if(pad?.value(6)>.2||!W.bowl&&press(13))held.add('ArrowDown');
  if(held.has('gasDrift')){held.add('ArrowUp');held.add('Shift')}
- let g=held.has('ArrowUp')||val('throttle')===1||press(12)?1:lim(((pad?.buttons[7]?.value||0)-.04)/.96,0,1);
+ let g=held.has('ArrowUp')||val('throttle')===1||(!W.bowl&&press(12))?1:lim(((pad?.value(7)||0)-.04)/.96,0,1);
  if(held.has('ArrowDown'))g=0;if(g)held.add('ArrowUp');else held.delete('ArrowUp');
  // When keys overlap during a reversal, honour the latest press.
  let digital=0;
@@ -13254,7 +13341,7 @@ function input(){
  if(press(14)!==press(15))digital=press(15)?1:-1;
  for(const key of keys)direction(binds[key]||key);
  touch.forEach(direction);
- const s=digital||(pointer!==null?analog:curve(pad?.axes[0]||0,.13)),u=queued>performance.now();
+ const s=digital||(pointer!==null?analog:curve(pad?.x||0,padZone)),u=queued>performance.now();
  const n=Math.round(s*100);
  if(n!==displayed){
    displayed=n;
@@ -13265,7 +13352,7 @@ function input(){
  }
  buttons.forEach(b=>b.classList.toggle('down',held.has(b.dataset.k)));$('drift').classList.toggle('charged',W.k[me].charge>.55);
  if(W.bowl){
-   const mask=+press(2)+2*press(4)+4*press(3)+8*press(1)+16*press(9)+32*press(12)+64*press(13)+128*press(14)+256*press(15);
+   const mask=+press(2)+2*press(4)+4*press(3)+8*press(1)+16*press(8)+32*press(12)+64*press(13)+128*press(14)+256*press(15);
    for(let i=0;i<4;i++)if(mask&~padMask&(32<<i))pushDir('UDLR'[i]);
    if(mask&~padMask&1)armPress('KeyF');
    if(mask&~padMask&2)armPress('KeyQ');
@@ -13472,7 +13559,7 @@ function gpHostInvite(){
  $('gpInvite').hidden=false;$('gpLink').hidden=true;
  $('gpRoomNumber').textContent=room.toUpperCase();
  $('gpCopy').textContent='Copy invite link';
- $('gpLink').value=location.origin+location.pathname+'?v=menus-44&room='+room+'&event='+(mode===3?'battle':'race')
+ $('gpLink').value=location.origin+location.pathname+'?v=gamepad-45&room='+room+'&event='+(mode===3?'battle':'race')
 }
 $('gpCopy').onclick=async()=>{
  const field=$('gpLink');
@@ -14918,6 +15005,7 @@ $('gpEvents').onclick=e=>{
 
 function openPanel(to,push=true,restore=null){
  if(to!==panel){
+   if(padLearn)padEnd('Mapping cancelled.');
    cancelDriverConfirm();gpSwipe=null;festDown=null;
    const dialog=document.querySelector('dialog[open]');if(dialog)gpCloseDialog(dialog)
  }
@@ -15651,15 +15739,50 @@ window.addEventListener('keydown',e=>{
  if(e.key.startsWith('Arrow')){e.preventDefault();pitNav(e.key.slice(5).toLowerCase())}
  if(e.key==='Enter'&&!e.target.closest('button,summary,a')&&!e.repeat){e.preventDefault();pitNav('go')}
 });
+$('padSelect').onchange=()=>{padChoice=$('padSelect').value;padChoose(padDevices())};
+try{const z=Number(localStorage.getItem('gp.padZone'));if([.08,.13,.22].includes(z)){$('padZone').value=z;padZone=z}}catch{}
+$('padZone').onchange=()=>{padZone=Number($('padZone').value);try{localStorage.setItem('gp.padZone',padZone)}catch{}};
+$('padMap').onclick=()=>{
+ if(padLearn){padEnd('Mapping cancelled.');return}
+ const p=padChoose(padDevices());if(!p)return;
+ padLearn={base:Array.from(p.axes),map:{...padMap},i:-1,ready:false};
+ $('padMap').textContent='Cancel';$('padSkip').hidden=false;padLearnNext()
+};
+$('padSkip').onclick=()=>padLearnNext();
+$('padReset').onclick=()=>{padMap={};padStore();padEnd('Default layout restored.')};
+window.addEventListener('gamepaddisconnected',e=>{
+ if(e.gamepad.index!==padIndex)return;
+ padEnd('Controller disconnected.');padIndex=-1;padIdentity='';padMap={};padPauseHeld=false;
+ clear();if(active&&!peer&&!paused&&!gridLoad&&!replay)pauseRace(true)
+});
+function padNavigate(now){
+ const list=padDevices(),p=padChoose(list),sample=padSample(p);
+ padStatus(list,p,sample,now);
+ if(!sample){pitPad='';padPauseHeld=false;return}
+ const {press,x,y}=sample;
+ const start=press(9),toggle=start&&!padPauseHeld;padPauseHeld=start;
+ const key=press(0)?'go':press(1)?'back':press(12)||y<-.6?'up':press(13)||y>.6?'down':press(14)||x<-.6?'left':press(15)||x>.6?'right':'';
+ const hit=key&&(key!==pitPad||now>pitHold&&!['go','back'].includes(key));
+ if(hit)pitHold=now+290;
+ pitPad=key;
+ if(padLearn){if(panel!=='options'||!$('gpPads').open)padEnd('Mapping cancelled.');else padCapture(p);return}
+ if(arming||gridLoad||pausedInput)return;
+ if(!active){if(hit)pitNav(key);else if(toggle&&panel==='title')$('enter').click();return}
+ if(peer)return;
+ if(replay){if(toggle||hit&&key==='back')$('gpSkip').click();return}
+ if(toggle||paused&&hit&&key==='back'){pauseRace(!paused);return}
+ if(!paused||!hit||photo)return;
+ const options=[...$('gpBreak').querySelectorAll('button:enabled')].filter(b=>b.getClientRects().length);
+ if(!options.length)return;
+ const i=Math.max(0,options.indexOf(document.activeElement));
+ if(key==='go')options[i].click();else options[(i+options.length+(['left','up'].includes(key)?-1:1))%options.length].focus()
+}
+
 function pitLoop(now){
  requestAnimationFrame(pitLoop);
- if(active||arming||gridLoad||document.hidden)return;
- let pad;try{pad=navigator.getGamepads?.()?.[0]}catch{}
- if(pad){
-  const key=pad.buttons[0]?.pressed?'go':pad.buttons[1]?.pressed?'back':pad.buttons[12]?.pressed||pad.axes[1]<-.6?'up':pad.buttons[13]?.pressed||pad.axes[1]>.6?'down':pad.buttons[14]?.pressed||pad.axes[0]<-.6?'left':pad.buttons[15]?.pressed||pad.axes[0]>.6?'right':'';
-  if(key&&(key!==pitPad||now>pitHold&&!['go','back'].includes(key))){pitHold=now+290;pitNav(key)}
-  pitPad=key
- }
+ if(document.hidden)return;
+ padNavigate(now);
+ if(active||arming||gridLoad)return;
  festFrame(now);
 
 
