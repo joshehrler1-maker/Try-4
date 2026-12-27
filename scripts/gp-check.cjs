@@ -189,10 +189,11 @@ assert(ordinary&&loops&&screws);return {ordinary,loops,screws}`)(assert);
  const src=fs.readFileSync('assets/gp.js','utf8');
  const controls=src.slice(src.indexOf("const wheel=$('wheel'),buttons="),src.indexOf('function show(v)'));
  new Function('assert',`
- const handlers={},window={addEventListener:(name,fn)=>handlers[name]=fn},document={addEventListener(){},querySelectorAll:()=>[left,right]},navigator={},performance={now:()=>1000};
+ const gpAppleTouch=false,handlers={},window={addEventListener:(name,fn)=>handlers[name]=fn},document={addEventListener(){},querySelectorAll:()=>[left,right,gas,drift]},navigator={},performance={now:()=>1000};
  const W={bowl:false,time:1,k:[{}]},active=true,keys=new Set(),touch=new Map(),me=0,armPress=()=>{},val=id=>id==='steering'?2:0,lim=(x,l,h)=>Math.max(l,Math.min(x,h));
  let armPending={},sightMask=0,sequence='',padMask=0;
  const nodes={},$=id=>nodes[id]??={style:{},offsetWidth:44,clientWidth:120,classList:{remove(){},toggle(){}},setAttribute(){},getBoundingClientRect:()=>({left:0,width:120,top:0,height:120}),setPointerCapture(){},hasPointerCapture:()=>true};
+ const gas=$('gas'),drift=$('drift');gas.dataset={k:'ArrowUp'};drift.dataset={k:'Shift'};
  const left=$('left'),right=$('right');left.dataset={k:'ArrowLeft'};right.dataset={k:'ArrowRight'};
  `+controls+`
  const key=(code,repeat=false)=>window.onkeydown({code,key:code,repeat,preventDefault(){}});
@@ -212,6 +213,21 @@ assert(ordinary&&loops&&screws);return {ordinary,loops,screws}`)(assert);
  wheel.onpointermove({...e,clientX:80,clientY:60});assert(input().s>0&&input().s<1);
  key('KeyW');assert(input().g===1);window.onkeyup({code:'KeyW'});
  wheel.onpointercancel(e);assert(input().s===0);
+ for(const node of [wheel,gas,drift]){
+   node.contains=()=>false;node.setPointerCapture=()=>{throw Error('no capture')};node.hasPointerCapture=()=>false
+ }
+ const pedal={...e,pointerId:3},slide={...e,pointerId:4};
+ wheel.onpointerdown(e);gas.onpointerdown(pedal);drift.onpointerdown(slide);
+ assert(input().s===-1&&input().g===1&&input().d);
+ handlers.pointermove({...e,clientX:119,target:gas});
+ assert(input().s===1);
+ handlers.pointercancel(slide);assert(input().g===1&&!input().d);
+ handlers.pointerup(e);assert(input().s===0&&input().g===1);
+ handlers.pointerup(pedal);assert(input().g===0&&loosePointers.size===0);
+ wheel.setPointerCapture=()=>{};wheel.hasPointerCapture=()=>true;
+ wheel.onpointerdown(e);wheel.onlostpointercapture(e);
+ assert(input().s===-1,'fallback holds until the finger lifts');
+ handlers.pointerup(e);assert(input().s===0);
  `)(assert)
 }
 if(process.argv.includes('--steering')){
