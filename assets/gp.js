@@ -13472,7 +13472,7 @@ function gpHostInvite(){
  $('gpInvite').hidden=false;$('gpLink').hidden=true;
  $('gpRoomNumber').textContent=room.toUpperCase();
  $('gpCopy').textContent='Copy invite link';
- $('gpLink').value=location.origin+location.pathname+'?v=sync-43&room='+room+'&event='+(mode===3?'battle':'race')
+ $('gpLink').value=location.origin+location.pathname+'?v=menus-44&room='+room+'&event='+(mode===3?'battle':'race')
 }
 $('gpCopy').onclick=async()=>{
  const field=$('gpLink');
@@ -14500,12 +14500,20 @@ document.addEventListener('visibilitychange',()=>{if(document.hidden){if(arming&
 
 let panel='title',mode=0,trail=[],menuIndex=0,raceFormat=0;
 var musicLobby=false,nextHeat=false,garageOnly=false;
-let gpHistory=true;
+let gpHistory=true,returnHome=false;
+function menuSnapshot(){
+ return {panel,el:document.activeElement,y:scrollY,mode,raceFormat,careerRun,bonusRun,maskedPilot,gpInvited,garageOnly,gpBattleStats,venueChoice,ruleChoice,track:val('track')}
+}
+function resetMenuEvent(){
+ mode=raceFormat=bonusRun=maskedPilot=0;gpBattleStats=careerRun=gpInvited=garageOnly=false;
+ $('eventMode').selectedIndex=0;$('track').disabled=false
+}
 try{history.replaceState({...history.state,gpMenu:panel,gpIndex:0},'')}catch{gpHistory=false}
 const modes=['Solo race','Solo battle','Multiplayer race','Multiplayer battle'];
 $('musicGarage').addEventListener('click',()=>{try{localStorage.setItem('gp.menuAudio',wantMusic?'1':'0')}catch{}});try{wantMusic=localStorage.getItem('gp.menuAudio')!=='0'}catch{}
 function roomButtons(){
  let multi=mode>=2,hosting=multi&&peer&&!guest&&!pending;
+ if(panel==='setup')$('setupPanel').querySelector('[data-back]').textContent=peer||pending?'← Leave room':gpInvited?'← Vehicles':trail[menuIndex-1]?.panel==='home'?'← Home':'← Venue';
  $('private').hidden=!multi;$('start').disabled=!!(arming||pending||guest||multi&&!hosting);
  $('start').textContent=arming?'Preparing event…':guest?'Waiting for host':pending?'Connecting…':multi&&!hosting?'Host or join to play':mode%2?'Start battle':val('eventMode')===1?'Start '+cups[val('track')>>2]:val('eventMode')===3?'Start time trial':val('eventMode')===4?'Start practice':'Start race';
  if(!arming&&mode<2&&$('result').textContent)$('start').textContent=nextHeat?'Next race  ·  '+courses[settings.id+round]:'Play again';
@@ -14519,7 +14527,7 @@ for(const key of ['eventMode','track','driver','car'])$(key).addEventListener('c
 function configure(reset=true){
  let battle=mode%2;if(mode>=2&&raceFormat>=3)raceFormat=0;$('eventMode').options[3].disabled=$('eventMode').options[3].hidden=mode!==0;if(reset)$('gpCeremony').hidden=true;$('eventName').textContent=modes[mode];$('eventMode').parentElement.hidden=!!battle;$('track').parentElement.hidden=!!battle;
  $('eventMode').options[2].hidden=true;$('eventMode').options[2].disabled=true;
- $('eventMode').selectedIndex=battle?2:raceFormat;preview();roomButtons();if(!active)prepareSelection();
+ $('eventMode').selectedIndex=battle?2:raceFormat;preview();roomButtons();if(!active)try{prepareSelection()}catch(err){gpAudioFallback(err)}
  if(reset){clearStandings();if(!peer)say('')}
 }
 function garageKit(ch){return tour.kits?.[ch]||{}}
@@ -14550,11 +14558,11 @@ function studioFrame(t){studioRAF=0;if(panel!=='fleet'||document.hidden)return;
  if(spinOn||!ready)studioRAF=requestAnimationFrame(studioFrame)}
 function redrawStudio(){lastStudio=0;if(!studioRAF&&panel==='fleet')studioRAF=requestAnimationFrame(studioFrame)}
 function pick(n){highlight=(n+cars.length)%cars.length;for(let i=1;i<=2;i++)$('kitjet').options[i].disabled=!(tour.xp>=60*i);for(const [id,t] of [['rim',2],['primary',4],['jet',6]])$('kit'+id).options[$('kit'+id).options.length-1].disabled=(tour.mastery?.[highlight]||0)<t;for(let [key] of kitOptions)$('kit'+key).selectedIndex=garageKit(highlight)[key]||0;let i=highlight,battle=gpBattleStats,speed=(battle?37+i*.65:cruise(i))/MPH,t=handling[i],acc=launchRate(t,battle)*drivePull[i],steer=(battle?t.yaw:t.fast)*180/Math.PI;
- $('fleetMode').textContent=battle?'Battle ⇄':'Race ⇄';$('ghost').textContent='0'+(i+1);$('serial').textContent='CHASSIS / 0'+(i+1)+' OF 08';$('modelName').textContent=cars[i];$('modelClass').textContent=editions[i]+' · '+t.feel;$('take').textContent=garageOnly?'Save vehicle':'Select '+cars[i]+' →';$('fleetPanel').style.setProperty('--lac',enamel[i]);$('specs').innerHTML=[[battle?'Top speed':'Cruise speed',Math.round(speed)+' mph',speed/(battle?93:340)],['Launch acceleration',acc.toFixed(1)+' m/s²',acc/(launchRate(handling[5],battle)*drivePull[5])],[battle?'Low-speed steering':'High-speed steering',Math.round(steer)+'°/s',steer/(battle?134:149)],['Braking',Math.round(brakeRate(t,battle))+' m/s²',t.brake/80]].map(([k,v,f])=>'<div><strong>'+v+'</strong>'+k+'<i style="--fill:'+Math.min(100,f*100)+'%"></i></div>').join('');
+ $('fleetMode').textContent=battle?'Battle ⇄':'Race ⇄';$('fleetMode').setAttribute('aria-label',battle?'Showing battle stats. Show race stats':'Showing race stats. Show battle stats');$('ghost').textContent='0'+(i+1);$('serial').textContent='CHASSIS / 0'+(i+1)+' OF 08';$('modelName').textContent=cars[i];$('modelClass').textContent=editions[i]+' · '+t.feel;$('take').textContent=garageOnly?'Save vehicle':'Select '+cars[i]+' →';$('fleetPanel').style.setProperty('--lac',enamel[i]);$('specs').innerHTML=[[battle?'Top speed':'Cruise speed',Math.round(speed)+' mph',speed/(battle?93:340)],['Launch acceleration',acc.toFixed(1)+' m/s²',acc/(launchRate(handling[5],battle)*drivePull[5])],[battle?'Low-speed steering':'High-speed steering',Math.round(steer)+'°/s',steer/(battle?134:149)],['Braking',Math.round(brakeRate(t,battle))+' m/s²',t.brake/80]].map(([k,v,f])=>'<div><strong>'+v+'</strong>'+k+'<i style="--fill:'+Math.min(100,f*100)+'%"></i></div>').join('');
  [...$('samples').children].forEach((el,j)=>el.setAttribute('aria-pressed',j===i));yaw=2.38;$('spin').textContent=spinOn?'Pause rotation':'Rotate vehicle';redrawStudio();festPick()}
 cars.forEach((name,i)=>{let b=document.createElement('button');b.textContent='0'+(i+1);b.setAttribute('aria-label','Preview '+name);b.style.setProperty('--chip',enamel[i]);b.onclick=()=>pick(i);$('samples').append(b)});
 $('leftCar').onclick=()=>pick(highlight-1);$('rightCar').onclick=()=>pick(highlight+1);
-$('fleetPanel').onkeydown=e=>{if(e.target.tagName==='SELECT')return;if(e.key==='ArrowLeft'||e.key==='ArrowRight'){e.preventDefault();pick(highlight+(e.key==='ArrowRight'?1:-1))}};
+$('fleetPanel').onkeydown=e=>{if(e.target.closest('dialog')||e.target.tagName==='SELECT')return;if(e.key==='ArrowLeft'||e.key==='ArrowRight'){e.preventDefault();pick(highlight+(e.key==='ArrowRight'?1:-1))}};
 
 $('spin').onclick=()=>{spinOn=!spinOn;$('spin').textContent=spinOn?'Pause rotation':'Rotate vehicle';redrawStudio()};still.addEventListener('change',()=>{spinOn=!still.matches;if(panel==='fleet')pick(highlight)});document.addEventListener('visibilitychange',redrawStudio);window.addEventListener('resize',redrawStudio);
 $('take').onclick=()=>{$('car').selectedIndex=highlight;garage();saveGrid();if(garageOnly)back();else if(gpInvited&&mode>=2){
@@ -14777,7 +14785,7 @@ function sizeStage(){
  if(!(w&&h))return;
  stageW=w;stageH=h;stageR=Math.min(1.5,Math.max(1.15,devicePixelRatio||1),(detail?960:650)/w);
  stageUnit=orbit.children[val('driver')].offsetWidth;
- danceStage.width=Math.round(w*stageR);danceStage.height=Math.round(h*stageR)
+ const width=Math.round(w*stageR),height=Math.round(h*stageR);if(danceStage.width!==width)danceStage.width=width;if(danceStage.height!==height)danceStage.height=height
 }
 if(window.ResizeObserver)new ResizeObserver(sizeStage).observe($('gpOrbit'));
 window.addEventListener('resize',sizeStage);
@@ -14855,21 +14863,31 @@ function showDriverArt(){
  g.clearRect(0,0,c.width,c.height);
  if(img)g.drawImage(img,0,(d%2)*img.height/2,img.width,img.height/2,0,0,c.width,c.height)
 }
-artButton.onclick=()=>{loadDrivers();showDriverArt();gpOpenDialog(driverGallery)};
+artButton.onclick=()=>{cancelDriverConfirm();loadDrivers();showDriverArt();gpOpenDialog(driverGallery)};
 $('suitClose').onclick=()=>gpCloseDialog(driverGallery);
 $('suitNext').onclick=()=>gpSelect(val('driver')+1);
 $('suitPrev').onclick=()=>gpSelect(val('driver')-1);
 
-$('gpOrbit').onpointerdown=e=>{if(e.isPrimary)gpSwipe=[e.pointerId,e.clientX,e.clientY]};
+$('gpOrbit').onpointerdown=e=>{
+ if(!e.isPrimary||e.target.closest('#viewSuit'))return;
+ gpSwipe=[e.pointerId,e.clientX,e.clientY];
+ if(e.currentTarget.classList.contains('depthStage'))try{e.currentTarget.setPointerCapture(e.pointerId)}catch{}
+};
 $('gpOrbit').onpointercancel=()=>gpSwipe=null;
 $('gpOrbit').onpointerup=e=>{
  if(!gpSwipe||gpSwipe[0]!==e.pointerId)return;
  const dx=e.clientX-gpSwipe[1],dy=e.clientY-gpSwipe[2];gpSwipe=null;
  if(Math.abs(dx)>28&&Math.abs(dx)>Math.abs(dy)){gpBlock=performance.now()+300;gpSelect(val('driver')-Math.sign(dx))}
+ else if(Math.hypot(dx,dy)<12&&e.currentTarget.classList.contains('depthStage')){
+   const rect=e.currentTarget.getBoundingClientRect(),x=(e.clientX-rect.left)/rect.width;
+   if(x<.33||x>.67){gpBlock=performance.now()+300;gpSelect(val('driver')+(x<.33?-1:1))}
+ }
 };
 $('gpPrev').onclick=()=>gpSelect(val('driver')-1);$('gpNext').onclick=()=>gpSelect(val('driver')+1);
-$('driversPanel').onkeydown=e=>{if(e.target.tagName==='SELECT')return;if(['ArrowLeft','ArrowRight'].includes(e.key)){e.preventDefault();gpSelect(val('driver')+(e.key==='ArrowRight'?1:-1))}};
-$('gpConfirm').onclick=()=>{if(festWin&&!calm()){openPanel('fleet');return}festWin=performance.now();const b=$('gpOrbit').children[val('driver')];if(!calm()&&b.animate){b.animate([{scale:'1'},{scale:'1.12',rotate:'-4deg',offset:.5},{scale:'1'}],{duration:480});setTimeout(()=>{if(panel==='drivers'&&festWin)openPanel('fleet')},485)}else openPanel('fleet')};
+$('driversPanel').onkeydown=e=>{if(e.target.closest('dialog')||e.target.tagName==='SELECT')return;if(['ArrowLeft','ArrowRight'].includes(e.key)){e.preventDefault();gpSelect(val('driver')+(e.key==='ArrowRight'?1:-1))}};
+let confirmTimer=0;
+function cancelDriverConfirm(){clearTimeout(confirmTimer);confirmTimer=0;festWin=0}
+$('gpConfirm').onclick=()=>{if(panel!=='drivers'||confirmTimer)return;festWin=performance.now();const b=$('gpOrbit').children[val('driver')];if(!calm()&&b.animate){b.animate([{scale:'1'},{scale:'1.12',rotate:'-4deg',offset:.5},{scale:'1'}],{duration:480});confirmTimer=setTimeout(()=>{confirmTimer=0;if(panel==='drivers'&&!driverGallery.open)openPanel('fleet')},485)}else openPanel('fleet')};
 let gpBattleStats=false;
 $('fleetMode').onclick=()=>{gpBattleStats=!gpBattleStats;pick(highlight)};
 document.querySelectorAll('[data-pace]').forEach(b=>b.onclick=()=>{
@@ -14899,40 +14917,52 @@ $('gpEvents').onclick=e=>{
 };
 
 function openPanel(to,push=true,restore=null){
+ if(to!==panel){
+   cancelDriverConfirm();gpSwipe=null;festDown=null;
+   const dialog=document.querySelector('dialog[open]');if(dialog)gpCloseDialog(dialog)
+ }
  if(to!=='setup')cancelOpening();
  if(!active&&to==='home'&&(peer||pending))exit('Left room');
  if(push&&to!==panel){
   trail.length=menuIndex;
-  trail[menuIndex]={panel,el:document.activeElement,y:scrollY};
+  trail[menuIndex]=menuSnapshot();
   menuIndex++;
   if(gpHistory)try{history.pushState({gpMenu:to,gpIndex:menuIndex},'','#'+to)}catch{gpHistory=false}
  }
+ if(restore?.panel===to&&restore.forward&&to!=='home'&&to!=='title'){
+   ({mode,raceFormat,careerRun,bonusRun,maskedPilot,gpInvited,garageOnly,gpBattleStats,venueChoice,ruleChoice}=restore);
+   $('track').selectedIndex=restore.track;$('eventMode').selectedIndex=mode%2?2:raceFormat
+ }
+ if(to==='home')resetMenuEvent();
+ if(to==='events'){careerRun=false;bonusRun=maskedPilot=raceFormat=0}
  cancelAnimationFrame(gpFrame);
  panel=to;
  if(to==='pace')document.querySelectorAll('[data-pace]').forEach(b=>{
    const selected=Number(b.dataset.pace)===val('level');b.setAttribute('aria-pressed',selected);
    b.querySelector('em')?.remove();if(selected)b.insertAdjacentHTML('beforeend','<em>Current</em>')
  });
+ for(let id of ['home','records','venue','title','pace','drivers','events','fleet','setup','options'])$(id+'Panel').hidden=id!==to;
  if(to==='drivers'){
+   sizeStage();
    window.gpWarmMotors?.().catch(()=>{});gpSelect(val('driver'));gpFrame=requestAnimationFrame(gpAnimate)
  }
  if(to==='events')gpFormats(Number(mode>=2));
- if(to==='setup'&&!active){prepareSelection();if(wantEffects)pitMixer.primeAudio()}
+ if(to==='setup'&&!active){try{prepareSelection();if(wantEffects)pitMixer.primeAudio()}catch(err){gpAudioFallback(err)}}
  if(to==='setup'){cancelAnimationFrame(castFrame);castFrame=requestAnimationFrame(drawCast)}
- for(let id of ['home','records','venue','title','pace','drivers','events','fleet','setup','options'])$(id+'Panel').hidden=id!==to;
  if(!calm()&&$(to+'Panel').animate)$(to+'Panel').animate([{opacity:.55,transform:'translateY(7px)'},{opacity:1,transform:'translateY(0)'}],{duration:185,easing:'ease-out'});
  if(to==='fleet')pick(val('car'));let target=to==='options'?$('botPref'):$('fields');if($('difficulty').parentElement!==target)target.append($('difficulty'));$('difficulty').hidden=to==='setup'&&val('eventMode')===3;
  clubPanel(to);
  roomButtons();if(!active){let focus=(restore?.el?.isConnected&&restore.el)||$(to+'Panel').querySelector('h1,h2');if(focus){if(/^H[12]$/.test(focus.tagName))focus.tabIndex=-1;focus.focus({preventScroll:true})}window.scrollTo(0,restore?.y||0)}
 }
-function back(){if(menuIndex>0&&gpHistory)return history.back();if(panel==='setup'&&(peer||pending))exit('Room closed');const prev=menuIndex>0?trail[--menuIndex]:null;openPanel(prev?.panel||'title',false,prev)}
+function back(){const dialog=document.querySelector('dialog[open]');if(dialog){gpCloseDialog(dialog);return}if(menuIndex>0&&gpHistory){cancelDriverConfirm();return history.back()}if(panel==='setup'&&(peer||pending))exit('Room closed');const prev=menuIndex>0?trail[--menuIndex]:null;openPanel(prev?.panel||'title',false,prev)}
 window.addEventListener('popstate',e=>{
  if(active||panel==='setup'&&(peer||pending))exit('Room closed');
- trail[menuIndex]={panel,el:document.activeElement,y:scrollY};
- menuIndex=e.state?.gpIndex??0;
- openPanel(e.state?.gpMenu||'title',false,trail[menuIndex])
+ trail[menuIndex]=menuSnapshot();
+ const before=menuIndex;menuIndex=e.state?.gpIndex??0;
+ if(returnHome){returnHome=false;openPanel('home');return}
+ openPanel(e.state?.gpMenu||'title',false,{...trail[menuIndex],forward:menuIndex>before})
 });
-window.addEventListener('keydown',e=>{if(e.key==='Escape'&&!active&&panel!=='title'){e.preventDefault();back()}});
+window.addEventListener('keydown',e=>{if(e.key==='Escape'&&!active&&!e.defaultPrevented&&!e.repeat&&panel!=='title'){e.preventDefault();back()}});
 
 const clubShell=(id,from,title,html)=>'<div hidden id="'+id+'Panel" class="panel gpStage">'+gpTop(from,1,title)+html+'</div>';
 const pitIcon=path=>'<svg viewBox="0 0 32 32" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true"><path d="'+path+'"/></svg>';
@@ -15395,7 +15425,7 @@ function festCelebrate(d,pose){
  }return pose
 }
 function festArrival(){
- const orbit=$('gpOrbit');festWin=0;
+ const orbit=$('gpOrbit');cancelDriverConfirm();
  if(!calm()){
   orbit.animate?.([{clipPath:'inset(0 48% round 24px)'},{clipPath:'inset(0 0 round 20px)'}],{duration:310,easing:'ease-out'});
   $('gpBio').animate?.([{opacity:.3,transform:'translateX(22px)'},{opacity:1,transform:'none'}],{duration:260})
@@ -15462,7 +15492,13 @@ document.querySelectorAll('[data-play]').forEach(b=>b.onclick=()=>{mode=Number(b
 $('pitRecords').onclick=()=>openPanel('records');
 $('pitShop').onclick=()=>{garageOnly=true;gpBattleStats=false;openPanel('fleet')};
 $('pitQuick').onclick=()=>{careerRun=false;bonusRun=maskedPilot=mode=raceFormat=0;configure();openPanel('setup')};
-$('pitMenu').onclick=()=>{if(peer||pending)exit('');nextHeat=false;clearStandings();openPanel('home')};
+$('pitMenu').onclick=()=>{
+ if(peer||pending)exit('');
+ nextHeat=false;clearStandings();
+ const home=trail.slice(0,menuIndex).findIndex(entry=>entry?.panel==='home');
+ if(gpHistory&&menuIndex>0){returnHome=home<0;history.go(Math.max(0,home)-menuIndex);return}
+ menuIndex=Math.max(0,home);openPanel('home',home<0)
+};
 $('pitReady').onclick=()=>{saveGrid();configure();openPanel('setup')};
 function lineup(){
  const el=$('pitLine');el.replaceChildren();
@@ -15485,8 +15521,8 @@ function venues(){
  $('leagueRules').hidden=!bowl;$('leagueMode').options[6].disabled=mode!==1;if(mode!==1&&ruleChoice===6)ruleChoice=0;
  $('leagueMode').selectedIndex=ruleChoice;$('leagueGoal').textContent=rulesGP[ruleChoice];festRules();
  function choose(i){
-  if(bowl)venueChoice=i;else{bonusRun=i>=12?i-11:0;$('track').selectedIndex=bonusRun?[4,6][bonusRun-1]:i*step;$('track').dispatchEvent(new Event('change'))}
-  preview();saveGrid();festChoice=-1;festDraw=-1;festAt=performance.now();
+  if(bowl){venueChoice=i;preview()}else{bonusRun=i>=12?i-11:0;$('track').selectedIndex=bonusRun?[4,6][bonusRun-1]:i*step;$('track').dispatchEvent(new Event('change'))}
+  saveGrid();festChoice=-1;festDraw=-1;festAt=performance.now();
   Array.from(list.children).forEach((b,j)=>b.setAttribute('aria-pressed',i===j));
   const b=list.children[i];list.scrollLeft=b.offsetLeft-(list.clientWidth-b.offsetWidth)/2;
   $('pitReady').textContent=(bowl?'Review battle':raceFormat===4?'Review practice':raceFormat===3?'Review time trial':'Review grid')+'  →'
@@ -15506,10 +15542,10 @@ function clubPanel(to){
  $('pitDemo').hidden=true;
  if(to!=='options'&&to!=='setup'){nextHeat=false;clearStandings()}
  if(to==='home'||to==='drivers')garageOnly=false;
- if(to==='drivers'){sizeStage();gpLast=0}
+ if(to==='drivers')gpLast=0;
  
  if(to==='home'||to==='events')gpInvited=false;
- if(to==='title'){musicLobby=false;stopClubMusic();lastTrackTime=trackOffset=lastBeat=lastBeatTime=0;if(clubMusic.readyState)clubMusic.currentTime=0}
+ if(to==='title'){ $('enter').innerHTML=gpInvited?'Choose driver · '+gpInviteCode.toUpperCase():'Tap to start <span aria-hidden="true">›</span>';musicLobby=false;stopClubMusic();lastTrackTime=trackOffset=lastBeat=lastBeatTime=0;if(clubMusic.readyState)clubMusic.currentTime=0}
  if(to==='home')$('pitQuick').textContent='Quick play   ›   '+names[val('driver')]+'  ·  '+courses[val('track')];
  if(to==='records'){clubSummary();trophyCase()}
  if(to==='setup'||to==='venue'){
@@ -15517,23 +15553,24 @@ function clubPanel(to){
   else{
    $('fields').after($('route'),$('gpPreview'));lineup();
    if(!active&&!guest&&!$('result').textContent){preview();gridAssets(selectedSong()).catch(()=>{})}
-   if(nextHeat&&wantMusic)prepareSong(selectedSong())
+   if(nextHeat&&wantMusic)try{prepareSong(selectedSong())}catch(err){gpAudioFallback(err)}
   }
  }
- const steps=['events',...(((careerRun||raceFormat>=3)&&to!=='events')?[]:['pace']),'drivers','fleet','venue'];
+ const skipPace=to!=='events'&&(careerRun||raceFormat>=3);
+ const steps=gpInvited?['drivers','fleet']:['events',...(skipPace&&to!=='events'?[]:['pace']),'drivers','fleet','venue'];
  const bar=$(to+'Panel').querySelector('.gpTop,.fleetTop'),idx=steps.indexOf(to);
  if(bar){
   bar.querySelector('b')?.remove();
   if(idx>=0){
    const solo=garageOnly&&to==='fleet';
-   bar.querySelector('[data-back]').textContent='← '+(solo?'Home':({events:'Home',pace:'Modes',drivers:raceFormat>=3?'Modes':'Difficulty',fleet:'Drivers',venue:'Vehicles'})[to]);
+   bar.querySelector('[data-back]').textContent='← '+(solo?'Home':({events:'Home',pace:'Modes',drivers:gpInvited?'Title':skipPace?'Modes':'Difficulty',fleet:'Drivers',venue:'Vehicles'})[to]);
    bar.querySelector('small').innerHTML=solo?'GARAGE':steps.map((s,i)=>'<span class="'+(idx===i?'now':i<idx?'done':'')+'"><i>0'+(i+1)+'</i> '+({events:'Mode',pace:'Difficulty',drivers:'Driver',fleet:'Vehicle',venue:'Venue'})[s]+'</span>').join('')
   }
  }
  if(to==='setup'&&!$('result').textContent)$('eventName').textContent=(mode>=2?'Multiplayer  /  ':'')+(careerRun?'Career · '+cups[Math.min(2,tour.career||0)]:mode%2?grounds[venueChoice]+' · '+eventsGP[ruleChoice]:['Single Race','Grand Prix','','Time Trial','Practice'][raceFormat]);
- if(to==='setup')$('setupPanel').querySelector('[data-back]').textContent='← Back';
+ 
  if(to==='fleet'&&garageOnly)$('take').textContent='Save vehicle';
- lobbySong()
+ try{lobbySong()}catch(err){gpAudioFallback(err)}
 }
 
 
@@ -15586,7 +15623,8 @@ function clubPanel(to){
 
 function pitNav(key){
  const root=$(panel+'Panel'),focus=document.activeElement;
- if(active||gridLoad||arming||document.querySelector('dialog[open]')||root.hidden)return;
+ if(active||gridLoad||arming||root.hidden)return;
+ if(document.querySelector('dialog[open]')){if(key==='back')back();return}
  if(key==='back'){if(panel!=='title')back();return}
  if(panel==='title'&&key==='go'&&!focus.closest('button'))return $('enter').click();
  let dir=['left','up'].includes(key)?-1:1;
@@ -15597,7 +15635,15 @@ function pitNav(key){
  const buttons=[...root.querySelectorAll('button:enabled,summary,select:enabled,input:enabled')].filter(b=>b.tabIndex>=0&&b.getClientRects().length);
  if(!buttons.length)return;
  let i=buttons.indexOf(focus);
- if(key==='go'&&focus?.tagName==='SELECT'&&navigator.getGamepads?.()?.[0]){let s=focus;for(let j=1;j<=s.options.length;j++){let n=(s.selectedIndex+j)%s.options.length;if(!s.options[n].disabled){s.selectedIndex=n;s.dispatchEvent(new Event('change',{bubbles:true}));break}}return}if(key==='go')return (buttons[i]||root.querySelector('#gpConfirm,#take,#pitReady,#start:enabled,[data-play],[data-format],[data-pace][aria-pressed=true]')||buttons[0]).click();
+ if(key==='go'&&focus?.tagName==='SELECT'){let s=focus;for(let j=1;j<=s.options.length;j++){let n=(s.selectedIndex+j)%s.options.length;if(!s.options[n].disabled&&!s.options[n].hidden){s.selectedIndex=n;s.dispatchEvent(new Event('change',{bubbles:true}));break}}return}if(key==='go'){
+   const preferred=root.querySelector('#gpConfirm,#take,#pitReady,#start:enabled,[data-play],[data-format],[data-pace][aria-pressed=true]');
+   if(i<0&&!preferred&&panel==='setup'){
+     const target=guest||pending?$('leave'):gpInvited?$('join'):$('host');
+     target.focus();return
+   }
+   const action=buttons[i]||preferred||buttons[0];
+   if(action&&!action.disabled)action.click();return
+ }
  buttons[i<0?0:(i+dir+buttons.length)%buttons.length].focus()
 }
 window.addEventListener('keydown',e=>{
