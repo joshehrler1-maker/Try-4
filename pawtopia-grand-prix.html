@@ -123,7 +123,7 @@
   #play:has(#deck.combat) #feedback:not(:empty){top:103px!important}
  #play:has(#deck.combat) aside button{min-height:32px;padding:4px 8px;font-size:11px}
 }
-</style><div id="gpLoad" hidden role="status" aria-live="polite"><div><b>PAWTOPIA GRAND PRIX</b><strong id="loadName"></strong><span id="loadStep"></span><progress id="loadMeter" max="100" value="0"></progress><button id="loadCancel">Cancel</button></div></div><div id="play" hidden><canvas id="view"></canvas><aside><output id="hud"></output><button id="musicRace">Music off</button><button id="sound">Sound off</button><button id="quit">Exit</button></aside><span id="district" style="position:absolute;top:60px;left:2%;font:bold 12px system-ui;background:#171930c9;padding:5px 10px;border-left:3px solid #ffe193;border-radius:5px"></span><span id="feedback" style="position:absolute;left:2%;top:92px;color:#fff0a4;font:bold 14px system-ui;text-shadow:0 1px 3px black;background:#141a33d9;border-radius:6px"></span><div id="msg"></div><footer id="deck"><div id="wheel" role="slider" tabindex="0" aria-label="Steering" aria-valuemin="-100" aria-valuemax="100" aria-valuenow="0"><span id="hub">✦</span></div><div id="arrows" hidden><button data-k="ArrowLeft" aria-label="Left">◀</button> <button data-k="ArrowRight" aria-label="Right">▶</button></div><div id="actions"><button id="rackToggle" hidden aria-expanded="false" aria-controls="armBar">Gear</button><button id="quickSwap" hidden data-k="KeyQ" aria-label="Cycle weapons">Swap</button><button data-k="ArrowDown">Brake</button> <button data-k=" " id="use">Item</button><button id="drift" data-k="Shift">Hop / Drift</button><button id="gas" data-k="ArrowUp" aria-label="Gas pedal, hold to accelerate" aria-keyshortcuts="ArrowUp W"><b aria-hidden="true">↑</b>GAS</button></div></footer></div><script src="assets/gp.js?v=motor-league-33"></script><style>
+</style><div id="gpLoad" hidden role="status" aria-live="polite"><div><b>PAWTOPIA GRAND PRIX</b><strong id="loadName"></strong><span id="loadStep"></span><progress id="loadMeter" max="100" value="0"></progress><button id="loadCancel">Cancel</button></div></div><div id="play" hidden><canvas id="view"></canvas><aside><output id="hud"></output><button id="musicRace">Music off</button><button id="sound">Sound off</button><button id="quit">Exit</button></aside><span id="district" style="position:absolute;top:60px;left:2%;font:bold 12px system-ui;background:#171930c9;padding:5px 10px;border-left:3px solid #ffe193;border-radius:5px"></span><span id="feedback" style="position:absolute;left:2%;top:92px;color:#fff0a4;font:bold 14px system-ui;text-shadow:0 1px 3px black;background:#141a33d9;border-radius:6px"></span><div id="msg"></div><footer id="deck"><div id="wheel" role="slider" tabindex="0" aria-label="Steering" aria-valuemin="-100" aria-valuemax="100" aria-valuenow="0"><span id="hub">✦</span></div><div id="arrows" hidden><button data-k="ArrowLeft" aria-label="Left">◀</button> <button data-k="ArrowRight" aria-label="Right">▶</button></div><div id="actions"><button id="rackToggle" hidden aria-expanded="false" aria-controls="armBar">Gear</button><button id="quickSwap" hidden data-k="KeyQ" aria-label="Cycle weapons">Swap</button><button data-k="ArrowDown">Brake</button> <button data-k=" " id="use">Item</button><button id="drift" data-k="Shift">Hop / Drift</button><button id="gas" data-k="ArrowUp" aria-label="Gas pedal, hold to accelerate" aria-keyshortcuts="ArrowUp W"><b aria-hidden="true">↑</b>GAS</button></div></footer></div><script src="assets/gp.js?v=festival-34"></script><style>
 /* Pawtopia race weekend */
 #menu{max-width:1140px;isolation:isolate;--checks:repeating-conic-gradient(#fff3 0 25%,transparent 0 50%) 0 0/24px 24px}
 #menu:before,#menu:after{content:"";position:fixed;inset:0;pointer-events:none;z-index:-2}
@@ -588,5 +588,77 @@
   paintGarage();
   circuits();
 })();
-</script></html>
+</script><style>
+#menu #titlePanel{overflow:hidden}
+#menu #titlePanel #pitDemo{pointer-events:none;animation:festivalFilm .7s ease-out;grid-area:auto}
+#menu #titlePanel .ticket h1{transform:skewY(-4deg);text-shadow:0 2px #69e4ff,0 5px #3181d3,0 8px #183c83,0 11px #081b51,0 16px 15px #051638aa}
+#menu #titlePanel .ticket h1 em{color:#ffea72;text-shadow:0 3px #ffae23,0 6px #ff632d,0 9px #94234d,0 12px #411454}
+#menu #enter{animation:festivalStart .9375s infinite ease-in-out}
+#menu .gpTiles button,#menu .pitCards button{transition:transform .23s cubic-bezier(.22,1.65,.36,1),box-shadow .2s;isolation:isolate}
+#menu .gpTiles button svg{display:none}
+#menu .gpTiles button canvas,#menu #gpEvents button canvas{pointer-events:none;transform:none;z-index:0;animation:none;filter:drop-shadow(0 5px 3px #05092a80)}
+#menu #gpEvents button canvas{right:-1%;width:46%;height:96%;top:1%}
+#menu .gpTiles button :is(strong,small,span){z-index:1;position:relative;text-shadow:0 2px 3px #060d2b}
+#menu #gpEvents button{padding-right:41%;background:#121a42}
+#menu #gpEvents button:after{background:linear-gradient(108deg,#091539fa 20%,#17134be8 54%,var(--ink) 54.3% 55%,#12225930 55.3%)}
+#menu .gpTiles button:is(:hover,:focus-visible),#menu .pitCards button:is(:hover,:focus-visible){transform:translateY(-4px) rotate(-1deg) scale(1.022);box-shadow:0 0 0 3px white,0 7px 0 #081943,0 0 24px var(--ink,#5ffff9);z-index:2}
+#menu .gpTiles button canvas,#menu .pitCards canvas{scale:calc(1 + var(--pulse,0)*.029)}
+#menu :is(button,summary,select):focus-visible{outline:3px solid #fff;outline-offset:2px}
+#menu #pacePanel button[data-pace] canvas{width:96%;right:2%;height:57%;top:1%}
+#menu #pacePanel button[data-pace] em{z-index:2;top:6px;right:6px}
+#menu #pacePanel button[data-pace] strong{font-size:clamp(17px,2.25vw,29px)}
+#menu #fleetPanel .bay #workshop{position:absolute;width:100%;height:100%;inset:0;pointer-events:none}
+#menu .bay :is(i,small,#ghost){visibility:hidden}
+#menu #fleetPanel #podium{cursor:grab}
+#menu #fleetPanel #podium:active{cursor:grabbing}
+#menu #specs i{transform-origin:left;animation:festivalMeter .55s ease-out}
+#menu #setupPanel header{position:relative;overflow:hidden;padding:16px 46% 16px 16px;min-height:clamp(124px,22dvh,205px)}
+#menu #setupPanel header:has(#rollIn:not([hidden])) #garage{display:none}
+#menu #setupPanel header #rollIn{position:absolute;right:0;top:0;width:48%;height:100%;object-fit:contain;background:radial-gradient(ellipse 45% 10% at 50% 85%,#6fffffc9,#6166ff4a 80%,transparent)}
+#menu #raceRibbon{color:#ffef80;font:italic 1000 clamp(16px,2.5vw,36px)/1 system-ui;text-shadow:0 3px #db561d,0 5px #591948;transform:rotate(-3deg);margin-bottom:10px;animation:festivalMeter .4s ease-out}
+#menu #setupPanel header #eventName{font-size:clamp(15px,2vw,25px)}
+#menu #pitScene{object-fit:contain;background:#091334}
+#menu #festRules{display:flex;gap:6px;overflow:auto;max-width:100%;padding:5px;width:100%;flex-basis:100%}
+#menu #festRules button{white-space:nowrap;min-height:34px;padding:6px 10px;font-size:12px;background:#172659;border:1px solid #749fed}
+#menu #festRules button[aria-pressed=true]{color:#11163c;background:#71fff6;animation:festivalMeter .26s ease-out}
+#menu #festRules button i{display:inline-block;font:900 17px system-ui;color:#ffe05c}
+#menu #festRules button[aria-pressed=true] i{color:#132450;animation:festIcon 1.3s ease-in-out infinite alternate}
+@keyframes festIcon{to{transform:translateY(-2px) rotate(12deg) scale(1.17)}}
+#menu.festQuiet *,#menu.festQuiet *:after,#menu.festQuiet *:before{animation:none!important;transition:none!important}
+#menu #pacePanel .gpTiles button{min-width:0}
+#menu #pitScene{aspect-ratio:2}
+#menu #setupPanel header:has(#rollIn[hidden]){padding-right:14px}
+#menu #gpEvents button strong{overflow-wrap:anywhere}
+@media(min-width:651px) and (max-width:950px){#menu #gpEvents{grid-template-columns:repeat(2,minmax(0,1fr))}#menu #pacePanel button[data-pace] strong{font-size:clamp(15px,2.1vw,22px)}}
+@media(max-width:650px){#menu #gpEvents{grid-template-columns:repeat(2,minmax(0,1fr))}}
+
+#menu #leagueRules{flex-wrap:wrap}
+#menu #leagueRules label{position:absolute;clip-path:inset(50%);width:1px;height:1px;overflow:hidden}
+#menu #leagueRules label:focus-within{position:static;clip-path:none;width:auto;height:auto}
+#menu #pitChoices button[aria-pressed=true]{box-shadow:inset 0 0 0 3px #ffe874,0 0 12px #fca82080}
+#play.festOpen:before,#play.festOpen:after{content:"";position:absolute;z-index:120;pointer-events:none;top:0;bottom:0;width:51%;background:repeating-linear-gradient(#18336a 0 21px,#2f5093 22px 27px,#0b1539 28px 33px);animation:festivalGate .58s ease-in forwards}
+#play.festOpen:before{left:0;border-right:8px solid #72fffa;--door:-110%}
+#play.festOpen:after{right:0;border-left:8px solid #ffd445;--door:110%}
+@keyframes festivalGate{to{transform:translateX(var(--door))}}
+@keyframes festivalFilm{from{opacity:0}}
+@keyframes festivalMeter{from{opacity:.3;transform:scaleX(.6)}}
+@keyframes festivalStart{0%,100%{scale:1}12%{scale:1.035;box-shadow:0 4px #af5011,0 0 22px #ffdf56}53%{scale:1.015}}
+@media(max-width:650px) and (orientation:portrait){
+ #menu #gpEvents button{padding:9px;min-height:clamp(159px,23dvh,206px);justify-content:flex-end}
+ #menu #gpEvents button canvas{width:95%;right:2%;height:52%;top:0}
+ #menu #gpEvents button:after{background:linear-gradient(165deg,#13235b55 34%,var(--ink) 35% 36%,#0b1744ed 37%)}
+ #menu #pacePanel button[data-pace]{min-height:202px;padding:10px;justify-content:flex-end}
+ #menu #pacePanel button[data-pace] canvas{height:51%}
+ #menu #setupPanel header{padding:10px 43% 10px 9px}
+}
+@media(max-height:520px) and (orientation:landscape){
+ #menu #gpEvents button{padding:6px 35% 6px 8px}
+ #menu #gpEvents button canvas{width:37%}
+ #menu #pacePanel button[data-pace]{padding:7px;min-height:181px;justify-content:flex-end}
+ #menu #pacePanel button[data-pace] canvas{height:48%}
+ #menu #gpEvents button strong{font-size:clamp(14px,2.4vw,21px)}
+ #menu #pacePanel button[data-pace] span{font-size:11px}
+}
+@media(prefers-reduced-motion:reduce){#menu *,#menu *:before,#menu *:after{animation:none!important;transition:none!important}}
+</style></html>
 <style>.arenaResults{--cup:#ffe29a;width:100%;font-variant-numeric:tabular-nums}.cupTable.arenaResults tbody tr.ownFinish td:first-child{color:#081734}.arenaResults tbody tr.ownFinish td:first-child{box-shadow:inset 4px 0 #eb962e}.arenaMetricNote{font-size:.9rem;line-height:1.45;color:#c7ddf6}.arenaResults caption{font-weight:900;color:#9ff5e9}.arenaResults td,.arenaResults th{padding:9px 5px}.arenaVictory{background:radial-gradient(ellipse at 50% 100%,#56523b,#10304c 55%,#0b1230)!important;box-shadow:inset 0 0 50px #ffdd6b28}.arenaVictory:not(.arenaQuiet){animation:arenaWinGlow 4s ease-in-out infinite alternate}@keyframes arenaWinGlow{to{box-shadow:inset 0 0 75px #68ffe644}}@media(prefers-reduced-motion:reduce){.arenaVictory{animation:none!important}}@media(max-width:500px){.arenaResults td,.arenaResults th{padding:8px 3px;font-size:12px}}</style>
