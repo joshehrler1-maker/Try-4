@@ -260,6 +260,70 @@ assert(ordinary&&loops&&screws);return {ordinary,loops,screws}`)(assert);
  controller.connected=false;assert(input().s===0&&input().g===0,'disconnected input released');
  `)(assert)
 }
+
+// Replay controller presses against the live menu handlers.
+{
+ const src=fs.readFileSync('assets/gp.js','utf8');
+ const start=src.indexOf('function pitMove(');
+ const handlers=src.slice(start,src.indexOf("window.addEventListener('keydown'",start))+
+   src.slice(src.indexOf('function padNavigate('),src.indexOf('function pitLoop('));
+ new Function('Event',handlers+`
+let panel='title',active=false,gridLoad=false,arming=false,paused=false,photo=null,replay=null,peer=null,guest=false,pending=false,gpInvited=false,confirmTimer=0,padLearn=null,pausedInput=false,padPauseHeld=false,padAction='',padScreen='',padBlocked=false,pitHold=0,pitPad='',idx=0,highlight=0,now=0,down=[],x=0,y=0,backs=0;
+const els={},$=id=>els[id],document={activeElement:null,querySelector:()=>null,body:{classList:{add(){},contains(){return true},remove(){}}}};
+function node(id,opts={}){
+ const n=els[id]={id,tagName:'BUTTON',tabIndex:0,closest:()=>null,matches:()=>false,hasAttribute:()=>false,getClientRects:()=>[1],click(){},focus(){document.activeElement=n},...opts};return n
+}
+function screen(name,items){node(name+'Panel',{querySelectorAll:()=>items})}
+const go=p=>{panel=p;document.activeElement=null};
+const back=()=>backs++,val=()=>idx,pick=i=>highlight=i,gpSelect=i=>idx=i;
+const padStatus=()=>{},padPoll=()=>({sample:{x,y,press:i=>down.includes(i)}});
+const tick=(...buttons)=>{down=buttons;padNavigate(now+=20)};
+const tap=i=>{tick(i);tick()};
+const check=(v,m)=>{if(!v)throw Error(m)};
+node('start');let rear=node('back',{hasAttribute:()=>true});
+screen('title',[node('enter',{click:()=>go('home')})]);
+screen('home',[rear,node('solo',{matches:()=>true}),node('multi',{matches:()=>true,click:()=>go('drivers')})]);
+screen('drivers',[rear,node('gpConfirm',{click:()=>go('fleet')})]);
+screen('fleet',[rear,node('take',{click:()=>go('venue')})]);
+let selected=0;
+const tracks=Array.from({length:4},(_,i)=>node('track'+i,{closest:s=>s.includes('#pitChoices')?true:null,getAttribute:()=>String(selected===i),click:()=>selected=i}));
+node('pitChoices',{contains:n=>tracks.includes(n)});
+screen('venue',[rear,...tracks,node('pitReady',{click:()=>go('setup')})]);
+screen('setup',[rear,$('start')]);
+tick(0);tick(0);check(panel==='home','held confirmation');
+tick();tap(15);check(document.activeElement.id==='multi','menu starts on solo');
+tick(0,15);tick(15);tick(15);check(panel==='drivers'&&idx===0,'held direction');tick();
+tap(15);tap(0);tap(15);tap(0);check(idx===1&&highlight===1&&panel==='venue','carousel');
+tap(14);check(selected===3,'wrap venue');tap(0);check(panel==='setup','confirm venue');
+tap(1);check(backs===1,'back');
+const opt=node('opt',{tagName:'SELECT',options:[{},{disabled:true},{}],selectedIndex:0,dispatchEvent(){}});
+screen('options',[rear,opt]);go('options');tick();tap(15);check(opt.selectedIndex===2,'skip locked');tap(14);check(!opt.selectedIndex,'reverse option');
+return 'menu tests passed'
+`)(class{})
+}
+// A second incoming snapshot must continue from the visible mid-blend pose.
+{
+ const src=fs.readFileSync('assets/gp.js','utf8');
+ const view=src.slice(src.indexOf('function guestView('),src.indexOf('// Keep the existing race action'));
+ const recv=src.slice(src.indexOf('const received=performance.now();gpLastProbe'),src.indexOf('lastSnap=received;watchLap()')+'lastSnap=received;watchLap()'.length);
+ new Function('assert',simulation+view+`
+ begin(0,false,1);
+ let old=null,netBlendMs=50,lastSnap=100,gpLastProbe=0,changed=false,watchLap=()=>{},performance={now:()=>125};
+ W.time=1;old=wireState(W);old.time=.95;
+ const k=W.k[0];k.v=150;old.k[0].x=k.x-6;
+ const m=wireState(W);m.time=1.05;m.k[0].x+=6;
+ const expected=guestView(125).k[0].x;
+ `+recv+`
+ assert(Math.abs(guestView(125).k[0].x-expected)<.001,'guest position jumped');
+ const fast={...k,x:k.x+18};
+ assert(Math.abs(tweenKart(k,fast,.5,.12).x-k.x-9)<.001,'delayed high speed update');
+ assert(tweenKart(k,fast,.5,.02)===fast,'teleport correction');
+ const q=path.findIndex((p,i)=>i>1&&!stunt(p)&&!stunt(path[i-1]));
+ const p=path[q],before={...k,...offset(p,0),q,x:p.x+sin(p.h),z:p.z+cos(p.h),railT:null};
+ const after={...before,q:q-1,x:p.x-sin(p.h),z:p.z-cos(p.h)};
+ assert(tweenKart(before,after,.25).q===q&&tweenKart(before,after,.75).q===q-1,'reverse gate timing')
+ `)(assert)
+}
 if(process.argv.includes('--steering')){
  console.log('Manual steering checks passed');
  return;
