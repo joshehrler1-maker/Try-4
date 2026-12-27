@@ -324,6 +324,61 @@ return 'menu tests passed'
  assert(tweenKart(before,after,.25).q===q&&tweenKart(before,after,.75).q===q-1,'reverse gate timing')
  `)(assert)
 }
+
+// Check pacing across displays and mixed guest versions under burst load.
+{
+ const src=fs.readFileSync('assets/gp.js','utf8');
+ const section=(start,end)=>src.slice(src.indexOf(start),src.indexOf(end,src.indexOf(start)));
+ const network=simulation+section('const validDriver=','let quickRoom=')+
+   section('let gpSequence=','function gpRosterStatus')+section('function netDue(','function frame(now)')+
+   'let guest=false,lastNet=0;';
+ new Function(network+`
+const check=(v,m)=>{if(!v)throw Error(m)};
+let stats=[];
+for(const hz of [30,45,60,75,90,120,144]){
+ for(guest of [false,true]){
+   lastNet=0;let count=0;
+   for(let frame=0;frame<hz*5;frame++)if(netDue(100+frame*1000/hz))count++;
+   check(Math.abs(count-(guest?150:100))<=1,'cadence '+hz+' '+count);
+ }
+}
+
+ `)();
+ const result=new Function(network+`
+const clients=new Map(),check=(v,m)=>{if(!v)throw Error(m)};
+begin(0,true,1);W.time=1;
+for(const k of W.k){volley(k,3,3,false,3);volley(k,9,3);volley(k,8,1)}
+let received=0,max=0;
+for(let i=1;i<12;i++){
+ grid[i]={};const rx=gpReceiver();
+ const channel={open:true,metadata:i===1?{}:i===2?{frames:1}:{frames:1,tables:1},dataChannel:{bufferedAmount:i===11?69000:0},send(packet){
+ if(i!==1)max=Math.max(max,JSON.stringify(packet).length);
+ if(i===2)check(!packet.data.includes('"table":1'),'legacy');
+ const m=rx(packet);if(!m)return;
+ check(usableFrame(m),'invalid volley '+m.shots.length+' '+i);
+ check(m.shots.length===W.shots.length,'missing shots');
+ received++;
+ }};
+ clients.set(channel,i)
+}
+broadcastFrame(500);check(received===10,'congestion '+received);
+for(const c of clients.keys())c.dataChannel.bufferedAmount=0;
+const old=wireState(W);step(1/60,[{g:1}]);broadcastFrame(550);check(received===21,'recovery');
+const mixed=tweenShots(old.shots,W.shots,.5);
+let changed=0;
+for(let i=0;i<mixed.length;i++){const m=mixed[i],s=W.shots[i],b=old.shots.find(a=>a.cast===s.cast&&a.lane===s.lane);if(m===s||!b)continue;
+check(Math.abs((s.x+b.x)/2-m.x)<.001,'shot mismatch');changed++}
+check(changed>10,'no interpolation');return {shots:old.shots.length,changed,received,max}
+ `)();
+ assert(result.max<16384&&result.received===21);
+ new Function('assert',section('let underLoad=','function sheetForRacers')+`
+ let avg=16,scale=1,frameCount=0,photo=null,adaptiveLow=false,detail=1;
+ for(let i=0;i<120;i++)tuneResolution(1/30);
+ assert(adaptiveLow&&scale>=.57&&scale<.75,'adaptive rendering under load');
+ for(let i=0;i<1200;i++)tuneResolution(1/60);
+ assert(!adaptiveLow&&scale===1,'rendering quality recovers');
+ `)(assert)
+}
 if(process.argv.includes('--steering')){
  console.log('Manual steering checks passed');
  return;
