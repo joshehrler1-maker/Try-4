@@ -125,7 +125,7 @@
 }
 </style><div id="gpLoad" hidden role="status" aria-live="polite"><div><b>PAWTOPIA GRAND PRIX</b><strong id="loadName"></strong><span id="loadStep"></span><progress id="loadMeter" max="100" value="0"></progress><button id="loadCancel">Cancel</button></div></div><div id="play" hidden><canvas id="view"></canvas><aside><output id="hud"></output><button id="musicRace">Music off</button><button id="sound">Sound off</button><button id="quit">Exit</button></aside><span id="district" style="position:absolute;top:60px;left:2%;font:bold 12px system-ui;background:#171930c9;padding:5px 10px;border-left:3px solid #ffe193;border-radius:5px"></span><span id="feedback" style="position:absolute;left:2%;top:92px;color:#fff0a4;font:bold 14px system-ui;text-shadow:0 1px 3px black;background:#141a33d9;border-radius:6px"></span><div id="msg"></div><footer id="deck"><div id="wheel" role="slider" tabindex="0" aria-label="Steering" aria-valuemin="-100" aria-valuemax="100" aria-valuenow="0"><span id="hub">✦</span></div><div id="arrows" hidden><button data-k="ArrowLeft" aria-label="Left">◀</button> <button data-k="ArrowRight" aria-label="Right">▶</button></div><div id="actions"><button id="rackToggle" hidden aria-expanded="false" aria-controls="armBar">Gear</button><button id="quickSwap" hidden data-k="KeyQ" aria-label="Cycle weapons">Swap</button><button data-k="ArrowDown">Brake</button> <button data-k=" " id="use">Item</button><button id="drift" data-k="Shift">Hop / Drift</button><button id="gas" data-k="ArrowUp" aria-label="Gas pedal, hold to accelerate" aria-keyshortcuts="ArrowUp W"><b aria-hidden="true">↑</b>GAS</button></div></footer></div><div id="gpStartup" hidden role="status" style="position:fixed;z-index:25000;bottom:max(16px,env(safe-area-inset-bottom));left:50%;transform:translateX(-50%);width:min(90vw,440px);padding:16px;border:2px solid #66efff;background:#101731;color:white;border-radius:18px;text-align:center">
 <strong id="gpReason">Loading Grand Prix…</strong>
-<div id="gpRecovery" hidden style="margin-top:12px"><a href="?v=safari-40">Retry</a> · <a href="?v=safari-40&amp;lite=1">Low graphics</a></div></div>
+<div id="gpRecovery" hidden style="margin-top:12px"><a href="?v=startup-41">Retry</a> · <a href="?v=startup-41&amp;lite=1">Low graphics</a></div></div>
 <script>
 (()=>{
  const box=document.getElementById('gpStartup'),label=document.getElementById('gpReason'),links=document.getElementById('gpRecovery');
@@ -157,7 +157,7 @@
  window.addEventListener('error',e=>{if(!done&&e.message)window.gpLoadIssue('Startup error '+(e.lineno||'')+' · '+e.message.slice(0,130))});
 })();
 </script>
-<script src="assets/gp.js?v=safari-40" onerror="gpLoadIssue('The game script could not download.')"></script><style>
+<script src="assets/gp.js?v=startup-41" onerror="gpLoadIssue('The game script could not download.')"></script><style>
 /* Pawtopia race weekend */
 #menu{max-width:1140px;isolation:isolate;--checks:repeating-conic-gradient(#fff3 0 25%,transparent 0 50%) 0 0/24px 24px}
 #menu:before,#menu:after{content:"";position:fixed;inset:0;pointer-events:none;z-index:-2}
