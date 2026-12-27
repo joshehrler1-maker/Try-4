@@ -11489,7 +11489,7 @@ function clubPose(d,beat,still=false){
 }
 }
 // One immutable studio buffer. Draw ranges rotate about their own pivots.
-function showcaseDriver(d,parts){
+function showcaseDriver(d,parts,background=false){
  const w=driverShape[d][5],suit=paints[d],metal=[gold,silver,aqua,gold,silver,'#ffcb94',gold,silver][d];
  function part(id,pivot,build){
   const start=mesh.length;build();
@@ -11504,7 +11504,7 @@ function showcaseDriver(d,parts){
   orb(0,.89,0,w*.86,.17,.266,'#161f40');orb(0,.94,.245,.112,.084,.04,metal);
   for(let k of [-1,1])orb(k*w,1.34,0,.156,.153,.159,metal)
  });
- part('head',[0,1.56,0],()=>{if(painted)portraitMesh(d,false,false);else driverHead(d,false,false)});
+ part('head',[0,1.56,0],()=>{if(painted)portraitMesh(d,false,background);else driverHead(d,false,background)});
  function segment(id,len,r,color,trim){
   part(id,null,()=>{
    coachRod([0,0,0],[0,-len,0],r,color,14);
@@ -11560,6 +11560,7 @@ const salon=(()=>{
   return models.get(id)
  }
  function release(){
+  if(!gl||dead)return;
   for(const [id,m] of models)if(typeof id==='string'&&id.startsWith('salon/')){
    const i=buffers.indexOf(m.b);if(i>=0)buffers.splice(i,1);gl.deleteBuffer(m.b);models.delete(id)
   }
@@ -11625,7 +11626,10 @@ const salon=(()=>{
  }
  function hero(d,beat,x,y,z,lead){
   const parts={};
-  const m=asset('performer'+d+painted,()=>showcaseDriver(d,parts));
+  const m=asset('performer'+d+painted,()=>{
+   const prior=geometryTier;
+   try{if(!lead)geometryTier=2;showcaseDriver(d,parts,!lead)}finally{geometryTier=prior}
+  });
   if(!m.parts){for(const part of Object.values(parts))part.b=m.b;m.parts=parts}
   const p=clubPose(d,beat,calm());if(lead)festCelebrate(d,p);
   gl.uniform4f(u.motion,.001,0,0,0);
@@ -11753,7 +11757,8 @@ const salon=(()=>{
  }
  function cards(buttons,t,home){
   const all=Array.from(buttons),n=all.length;if(!n)return false;
-  const w=home?432:300,h=home?270:274,cols=Math.min(n,3),rows=Math.ceil(n/cols);
+  const compact=detail<2||innerWidth<760;
+  const w=home?(compact?304:400):(compact?196:268),h=home?(compact?190:250):(compact?180:246),cols=Math.min(n,3),rows=Math.ceil(n/cols);
   if(!start(panel,cols*w,rows*h,t))return false;
   for(let i=0;i<n;i++){
    const b=all[i],pace=b.hasAttribute('data-pace'),id=home?i:pace?+b.dataset.pace:b.dataset.career?5:+b.dataset.format;
@@ -11901,9 +11906,9 @@ const salon=(()=>{
   }
  }
  function trailer(out,t){
-  if(!start('title',960,540,t))return false;
+  if(!start('title',detail>1?960:704,detail>1?540:396,t))return false;
   const a=t*.56,d=9+1.8*cos(a),x=1.32*sin(t*.93);
-  camera(960,540,.44*sin(a),.19+.15*(1+cos(a)),d,1.22,5.62+.65*cos(a),0,0,x,0);
+  camera(canvas.width,canvas.height,.44*sin(a),.19+.15*(1+cos(a)),d,1.22,5.62+.65*cos(a),0,0,x,0);
   place(asset('stadium',()=>{
    block(0,-.32,9,7,.31,19,'#252e55');
    for(let k of [-1,1]){
@@ -11931,7 +11936,7 @@ const salon=(()=>{
    const v=j*pi/12;coachRod([1.09*sin(v),1.09*cos(v),.4*cos(3*v)],[1.36*sin(v),1.36*cos(v),.5*cos(3*v)],.033,[gold,ice,pink][j%3],5)
   }});
   for(let k of [-1,1])place(shower,k*4.79,5.9+1.03*sin(a+k),11+4*cos(t+k),a,0,t);
-  copy(out,true);return true
+  copy(out,true,0,0,canvas.width,canvas.height);return true
  }
  function run(fn,...args){
   try{return fn(...args)}catch(err){failed=true;console.warn('Menu 3D fallback',err);return false}
@@ -13162,7 +13167,7 @@ function input(){
    return {sight:sightMask,s,g,d:held.has('Shift'),b:held.has('ArrowDown'),u:u||held.has(' ')||press(0),gun:held.has('KeyF')||press(2),...armPending}
  }
  return {s,g,d:held.has('Shift'),b:held.has('ArrowDown'),u}}
-function show(v){if(v&&!active)stopClubMusic();if(!v){cancelAnimationFrame(castFrame);castFrame=requestAnimationFrame(drawCast)}if(photo)leavePhoto();$('speedPod').hidden=true;paused=false;$('gpBreak').hidden=true;$('gpPause').hidden=!!peer;$('gpTiming').hidden=true;if(active!==v){clear();active=v;pitMixer.state(v);if(!v)musicStop()}$('play').hidden=!v;$('menu').hidden=v;if(v&&panel!=='setup')openPanel('setup',false);}
+function show(v){if(v&&!active){stopClubMusic();race3D.salon.release()}if(!v){cancelAnimationFrame(castFrame);castFrame=requestAnimationFrame(drawCast)}if(photo)leavePhoto();$('speedPod').hidden=true;paused=false;$('gpBreak').hidden=true;$('gpPause').hidden=!!peer;$('gpTiming').hidden=true;if(active!==v){clear();active=v;pitMixer.state(v);if(!v)musicStop()}$('play').hidden=!v;$('menu').hidden=v;if(v&&panel!=='setup')openPanel('setup',false);}
 const say=s=>$('status').textContent=s,send=(c,m)=>{if(c?.open&&(c.dataChannel?.bufferedAmount||0)<64000)c.send(m)},all=m=>clients.forEach((i,c)=>send(c,m));
 function lobby(){if(panel==='setup')lineup();say((quickRoom?'Quick match':'Room '+room)+' · '+grid.filter(Boolean).length+' drivers · remaining seats use bots')}
 function exit(reason){if(gridLoad&&!active)musicStop();cancelOpening();stopGridLoad();if(active)pitMixer.raceSound(false);endFilm();seq++;let p=peer;peer=null;clients.clear();up=null;guest=pending=connected=reclaiming=false;grid=[];inputs=[];me=0;old=null;show(false);p?.destroy();say(reason);if(panel==='setup'){lineup();lobbySong();roomKey=''};$('start').disabled=false;$('driver').disabled=$('car').disabled=false}
@@ -14470,7 +14475,7 @@ function gpPortrait(c,d,time,live){
 let gpFrame=0,gpLast=0,gpSwipe=null,gpBlock=0;
 function gpAnimate(t){
  if(panel!=='drivers'||active)return;
- if(t-gpLast>=(calm()?500:22)&&!document.hidden&&!driverGallery.open){
+ if(t-gpLast>=(calm()?500:detail?30:46)&&!document.hidden&&!driverGallery.open){
    const d=val('driver');gpPortrait($('gpOrbit').children[d].firstChild,d,t/1000,true);gpLast=t
  }
  gpFrame=requestAnimationFrame(gpAnimate)
@@ -14515,7 +14520,7 @@ let stageW=0,stageH=0,stageR=0,stageUnit=0;
 function sizeStage(){
  const orbit=$('gpOrbit'),w=orbit.clientWidth,h=orbit.clientHeight;
  if(!(w&&h))return;
- stageW=w;stageH=h;stageR=Math.min(1.7,Math.max(1.3,devicePixelRatio||1),1120/w);
+ stageW=w;stageH=h;stageR=Math.min(1.5,Math.max(1.15,devicePixelRatio||1),(detail?960:650)/w);
  stageUnit=orbit.children[val('driver')].offsetWidth;
  danceStage.width=Math.round(w*stageR);danceStage.height=Math.round(h*stageR)
 }
@@ -14764,7 +14769,7 @@ function festSound(key,rev=-1){
  pitMixer.menu(key,rev)
 }
 function festPanel(to){
- if(to!=='fleet'&&to!=='drivers')race3D.salon.release();
+ race3D.salon.release();
  festAt=performance.now();festDraw=-1;festChoice=-1;
  const node=$(to+'Panel');$('menu').classList.toggle('festQuiet',calm());
  if(to==='events'){loadGiant(0);window.gpWarmMotors?.().catch(()=>{})}
