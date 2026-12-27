@@ -228,6 +228,17 @@ assert(ordinary&&loops&&screws);return {ordinary,loops,screws}`)(assert);
  wheel.onpointerdown(e);wheel.onlostpointercapture(e);
  assert(input().s===-1,'fallback holds until the finger lifts');
  handlers.pointerup(e);assert(input().s===0);
+ const controller={id:'Xbox One',index:2,connected:true,mapping:'standard',axes:[.06,0],buttons:Array(17).fill(0)};
+ navigator.getGamepads=()=>[null,null,controller];
+ controller.buttons[7]={value:.52,pressed:true};
+ assert(Math.abs(input().g-.5)<.001&&input().s===0,'trigger travel and stick dead zone');
+ controller.axes[0]=-.65;controller.buttons[5]=1;
+ assert(input().s<0&&input().s>-1&&input().d,'analog steer and drift');
+ controller.buttons[6]=1;assert(input().b&&!input().g,'brake overrides gas');
+ controller.mapping='';controller.id='Custom';controller.axes=[0,0,.5];input();
+ padMap={steer:['axis',0,0,-1],7:['axis',2,-1,1],6:['button',11]};
+ controller.axes[0]=-1;assert(input().s===1&&input().g>.73,'custom axis layout');
+ controller.connected=false;assert(input().s===0&&input().g===0,'disconnected input released');
  `)(assert)
 }
 if(process.argv.includes('--steering')){
