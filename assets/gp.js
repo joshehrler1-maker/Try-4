@@ -14224,8 +14224,8 @@ function gpFormats(multi){
  $('gpTicket').textContent=multi?'Multiplayer   /   Host a room or join friends':'Single player   /   Choose your challenge';
  document.querySelectorAll('[data-room]').forEach(b=>b.setAttribute('aria-pressed',Number(b.dataset.room)===multi));
  const format=(i,tag,title,caption)=>gpTile(i===4?0:i+3,tag,title,caption,'data-mode="'+(multi*2+Number(i===2))+'" data-format="'+i+'"');
- $('gpEvents').innerHTML=format(1,'FOUR RACES','Grand Prix','Win a championship.')+format(0,'THREE LAPS','Single Race','Pick any circuit.')+format(2,'FIVE MINUTES','Battle','Six arenas · seven rules')+(multi?'':format(3,'PERSONAL GHOST','Time Trial','Beat your best lap.')+format(4,'FREE RUN','Practice','Train against the giant solo.'));
- if(!multi)$('gpEvents').insertAdjacentHTML('beforeend',gpTile(4,'CAREER  /  '+Math.min(3,(tour.career||0)+1),'Road to glory',tour.career>=3?'Defend the champion cup':'Podium in three rising cups','data-mode="0" data-format="1" data-career="1"'));
+ $('gpEvents').innerHTML=format(1,'FOUR RACES','Grand Prix','Win a championship.')+format(0,'THREE LAPS','Single Race','Pick any circuit.')+format(2,'FIVE MINUTES','Battle',multi?'6 arenas · 6 rules':'6 arenas · 7 rules')+(multi?'':format(3,'PERSONAL GHOST','Time Trial','Beat your best lap.')+format(4,'FREE RUN','Practice','Dodge giant shots.'));
+ if(!multi)$('gpEvents').insertAdjacentHTML('beforeend',gpTile(4,'CAREER  /  '+Math.min(3,(tour.career||0)+1),'Road to glory',tour.career>=3?'Defend your title.':'Master three cups.','data-mode="0" data-format="1" data-career="1"'));
 
 
 
@@ -14371,7 +14371,7 @@ function festPanel(to){
  festAt=performance.now();festDraw=-1;festChoice=-1;
  const node=$(to+'Panel');$('menu').classList.toggle('festQuiet',calm());
  if(to==='events'){loadGiant(0);window.gpWarmMotors?.().catch(()=>{})}
- if(to==='fleet'&&calm())spinOn=false;if(to==='pace')node.querySelectorAll('[data-pace]').forEach((b,i)=>b.style.setProperty('--ink',festInk[i]));
+ if(to==='fleet'&&calm())spinOn=false;if(to==='pace')node.querySelectorAll('[data-pace]').forEach((b,i)=>{b.style.setProperty('--ink',festInk[i]);b.style.setProperty('--scene',['0% 0%','100% 33.333%','50% 33.333%','100% 66.667%'][i])});
  if(to==='setup'){$('raceRibbon').hidden=!!$('result').textContent||!!guest;$('rollIn').hidden=$('raceRibbon').hidden}
  if(!calm())node.querySelectorAll('.gpTiles button,.pitCards button,#pitChoices button').forEach((b,i)=>b.animate?.([{opacity:.3,transform:'perspective(550px) translateY(14px) rotateX(-12deg)'},{opacity:1,transform:'none'}],{duration:290,delay:Math.min(i,5)*33,fill:'backwards'}))
 }
@@ -14506,6 +14506,12 @@ function festVenue(t){
  const P=(x,y,z)=>[400+x*cos(a)-z*sin(a),213+.46*(z*cos(a)+x*sin(a))-y];
  if(!battle){
   festPlanet(g,119,114,71,t,'#43e1c1');
+  for(let i=0;i<12;i++){
+   const b=i*TAU/12+t*.21,x=119+101*cos(b),y=115+82*sin(b),r=i===id?15:8;
+   festOval(g,x,y+4,r,r*.55,'#233775');
+   festOval(g,x,y,r,r*.55,sentinels[i][1],i===id?'#fff':'#14254e',2);
+   festPath(g,[[x-r*.6,y],[x,y-r],[x+r*.6,y]],i===id?'#fff':sentinels[i][1])
+  }
   const route=festRoutes[id]??=(()=>{const ps=routePoints(id,false),scale=260/Math.max(...ps.map(p=>Math.hypot(p.x,p.z)));
    return {ps,scale,high:Math.round(Math.max(...ps.map(p=>p.y||0))-Math.min(...ps.map(p=>p.y||0)))}})();
   const {ps,scale}=route,pt=p=>P(p.x*scale*(bonusRun?-1:1),(p.y||0)*scale*1.34,p.z*scale);
