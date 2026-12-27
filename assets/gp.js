@@ -12627,7 +12627,7 @@ function drawScene(){
  else if(previousLeader>=0&&first!==previousLeader&&W.time>0)leaderTime=W.time;
  previousLeader=first;leaderClock=W.time;
  const quiet=calm()||paused||document.hidden,levels=stadiumMeter.read(performance.now(),musicOn&&!paused&&!document.hidden);stadiumVisual={time:music.currentTime||0,crowdTime:Math.max(0,W.time),quiet,levels,beams:W.site?[]:GPStadium.beams((music.currentTime||0)+Math.max(0,W.time-270)*.65,levels,quiet,arenaDeck.raycast)};if(W.time>=BATTLE_SECONDS-60&&levels.active&&!quiet)for(const beam of stadiumVisual.beams){beam.power=Math.min(.48,beam.power*1.18);if(W.time>=BATTLE_SECONDS-30&&beam.from.side%2===0)beam.color='#ffcf61';}const show=levels.active&&!quiet?'reactive':'ambient';if($('play').dataset.stadiumMusic!==show)$('play').dataset.stadiumMusic=show;}
- let w=cv.clientWidth,h=cv.clientHeight;if(!w||!h)return;
+ battleLayout(W.bowl);let w=cv.clientWidth,h=cv.clientHeight;if(!w||!h)return;
  // Draw the HUD at a stable density regardless of the 3D resolution.
  const density=Math.max(gpAppleTouch?.5:1,Math.min(devicePixelRatio||1,[1,1.3,1.6,2][detail],Math.sqrt((gpAppleTouch?1250000:1950000)/(w*h))));
  const ow=Math.round(w*density),oh=Math.round(h*density);
@@ -13066,7 +13066,6 @@ function armPress(code){
 }
 function rackHUD(k){
  hudFlag(armBar,'hidden',!W.bowl);
- battleLayout(W.bowl);
  if(!W.bowl&&$('use').dataset.arm){delete $('use').dataset.arm;delete $('use').dataset.itemId}
  if(W.bowl&&$('use').dataset.arm!=='1')$('use').dataset.arm='1';
  updateItemButton(k.item);
@@ -13120,7 +13119,7 @@ function gpLooseMove(e){
  if(owner&&owner!==e.target&&!owner.contains(e.target))owner.onpointermove?.(e)
 }
 function gpRelease(e){
- const id=e.pointerId;const owner=loosePointers.get(id);loosePointers.delete(id);touch.delete(id);if(owner&&owner!==wheel)owner.onpointerup?.(e);
+ const id=e.pointerId;const owner=loosePointers.get(id);loosePointers.delete(id);touch.delete(id);if(owner&&owner!==wheel&&!buttons.includes(owner))owner.onpointerup?.(e);
  if(pointer===id)wheel.onpointerup(e)
 }
 window.addEventListener('pointermove',gpLooseMove,true);
@@ -13172,9 +13171,16 @@ wheel.onpointermove=e=>{
    stickX=x/d;stickY=y/d;displayed=null
  }
 };
-wheel.onpointerup=wheel.onpointercancel=wheel.onlostpointercapture=e=>{if(pointer===e.pointerId){analog=stickX=stickY=0;displayed=null;pointer=null}};
+wheel.onpointerup=wheel.onpointercancel=e=>{if(pointer===e.pointerId){analog=stickX=stickY=0;displayed=null;pointer=null}};
 $('deck').oncontextmenu=e=>e.preventDefault();
-for(let btn of buttons){btn.onpointerdown=e=>{if(e.button!==0)return;gpCapture(btn,e);touch.set(e.pointerId,btn.dataset.k);armPress(btn.dataset.k);if(btn.dataset.k===' ')pulse()};btn.onlostpointercapture=btn.onpointercancel=btn.onpointerup=e=>touch.delete(e.pointerId)}
+for(let btn of buttons){btn.onpointerdown=e=>{if(e.button!==0)return;gpCapture(btn,e);touch.set(e.pointerId,btn.dataset.k);armPress(btn.dataset.k);if(btn.dataset.k===' ')pulse()};btn.onpointercancel=btn.onpointerup=e=>touch.delete(e.pointerId)}
+// A browser can revoke pointer capture while the finger is still down.
+for(const node of [wheel,...buttons])node.onlostpointercapture=e=>{
+ const id=e.pointerId;
+ if(node===wheel?pointer!==id:!touch.has(id))return;
+ if(e.buttons===0&&e.pointerType==='mouse'){gpRelease(e);return}
+ loosePointers.set(id,node)
+};
 // A captured thumb can cross the gap between the two steering buttons.
 for(const btn of buttons)if(['ArrowLeft','ArrowRight'].includes(btn.dataset.k)){
  btn.onpointermove=e=>{
