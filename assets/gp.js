@@ -13262,9 +13262,21 @@ function input(){
  }
  return {s,g,d:held.has('Shift'),b:held.has('ArrowDown'),u}}
 function show(v){if(v&&!active){stopClubMusic();race3D.salon.release()}if(!v){cancelAnimationFrame(castFrame);castFrame=requestAnimationFrame(drawCast)}if(photo)leavePhoto();$('speedPod').hidden=true;paused=false;$('gpBreak').hidden=true;$('gpPause').hidden=!!peer;$('gpTiming').hidden=true;if(active!==v){clear();active=v;pitMixer.state(v);if(!v)musicStop()}$('play').hidden=!v;$('menu').hidden=v;if(v&&panel!=='setup')openPanel('setup',false);}
-const say=s=>$('status').textContent=s,send=(c,m)=>{if(c?.open&&(c.dataChannel?.bufferedAmount||0)<64000)c.send(m)},all=m=>clients.forEach((i,c)=>send(c,m));
-function lobby(){if(panel==='setup')lineup();say((quickRoom?'Quick match':'Room '+room)+' · '+grid.filter(Boolean).length+' drivers · remaining seats use bots')}
-function exit(reason){if(gridLoad&&!active)musicStop();cancelOpening();stopGridLoad();if(active)pitMixer.raceSound(false);endFilm();seq++;let p=peer;peer=null;clients.clear();up=null;guest=pending=connected=reclaiming=false;grid=[];inputs=[];me=0;old=null;show(false);p?.destroy();say(reason);if(panel==='setup'){lineup();lobbySong();roomKey=''};$('start').disabled=false;$('driver').disabled=$('car').disabled=false}
+const say=s=>$('status').textContent=s,send=(c,m)=>{if(!c?.open)return false;
+ if((m.k||typeof m.s==='number')&&(c.dataChannel?.bufferedAmount||0)>=64000)return false;
+ try{c.send(m);return true}catch{try{c.close()}catch{}return false}},all=m=>clients.forEach((i,c)=>send(c,m));
+function gpRosterStatus(count,event){
+ $('gpSeats').hidden=false;
+ $('gpSeats').textContent=count+'/12 players · '+(12-count)+' CPU · '+event
+}
+function gpBroadcast(){
+ if(!peer||guest||pending||active)return;
+ const count=grid.filter(Boolean).length,event=mode===3?grounds[venueChoice]+' · '+eventsGP[ruleChoice]:raceFormat===1?cups[val('track')>>2]:courses[val('track')];
+ gpRosterStatus(count,event);
+ clients.forEach((i,c)=>{if(grid[i])send(c,{roster:count,event})})
+}
+function lobby(){if(panel==='setup')lineup();gpBroadcast();say((quickRoom?'Quick match':'Room '+room)+' · '+grid.filter(Boolean).length+' drivers · remaining seats use bots')}
+function exit(reason){$('gpSeats').hidden=$('gpInvite').hidden=$('gpLink').hidden=true;if(gridLoad&&!active)musicStop();cancelOpening();stopGridLoad();if(active)pitMixer.raceSound(false);endFilm();seq++;let p=peer;peer=null;clients.clear();up=null;guest=pending=connected=reclaiming=false;grid=[];inputs=[];me=0;old=null;show(false);p?.destroy();say(reason);if(panel==='setup'){lineup();lobbySong();roomKey=''};$('start').disabled=false;$('driver').disabled=$('car').disabled=false}
 $('leave').onclick=$('quit').onclick=()=>exit('Event closed');
 // Asset requests are shared with the garage. Keep the clock stationary
 // through image decoding, course generation and the first rendered frame.
@@ -13348,7 +13360,10 @@ async function launch(){
      if(!current())return;
      if(!ready&&!gpSmall){arenaTrack=null;exit('Arena download timed out. Please try again.');return}
      if(ticket.waiting.size){loadProgress('Waiting for other drivers…',81);await loadLimit(peers,45000)}
-   }else await loadLimit(Promise.all([assets,peers]),8500);
+   }else{
+     await loadLimit(assets,8500);if(!current())return;
+     if(ticket.waiting.size){loadProgress('Waiting for other drivers…',81);await loadLimit(peers,19000)}
+   }
    if(!current())return;
    ticket.built=true;loadProgress(id===12?'Building arena…':'Building course…',84);
    await paintLoad();if(!current())return;
@@ -13365,7 +13380,7 @@ async function launch(){
    if(current())exit('Could not prepare the event. Please try again.')
  }
 }
-$('start').onclick=()=>{if(gridLoad||active||arming||mode>=2&&!peer)return;if(guest||pending||!ready||!bg.naturalWidth){say('Waiting for artwork or room');return}if(nextHeat){nextHeat=false;clearStandings();startWithAudio();return}let format=val('eventMode'),id=val('track');grid[0]=choice();if(maskedPilot&&mode===0)grid[0].d=maskedPilot===1?2:4;clearStandings();saveGrid();const career=careerRun&&mode===0&&format===1,stage=Math.min(2,tour.career||0);if(career){id=4*stage;$('track').selectedIndex=id}if(format===0&&bonusRun&&mode===0)id=bonusRun===1?4:6;
+$('start').onclick=()=>{if(gridLoad||active||arming||mode>=2&&!peer)return;if([...clients.values()].some(i=>!grid[i])){say('A driver is connecting. Please wait a moment.');return}if(guest||pending||!ready||!bg.naturalWidth){say('Waiting for artwork or room');return}if(nextHeat){nextHeat=false;clearStandings();startWithAudio();return}let format=val('eventMode'),id=val('track');grid[0]=choice();if(maskedPilot&&mode===0)grid[0].d=maskedPilot===1?2:4;clearStandings();saveGrid();const career=careerRun&&mode===0&&format===1,stage=Math.min(2,tour.career||0);if(career){id=4*stage;$('track').selectedIndex=id}if(format===0&&bonusRun&&mode===0)id=bonusRun===1?4:6;
  settings={site:format===2?venueChoice:0,rule:format===2&&!(mode!==1&&ruleChoice===6)?ruleChoice:0,bonus:format===0&&mode===0?bonusRun:0,pilot:mode===0?maskedPilot:0,career,practice:mode===0&&format===4,trial:mode===0&&format===3,id:format===1?id-id%4:id,bowl:format===2,cup:format===1,scores:[],level:career?stage+1:val('level')};points=Array(12).fill(0);round=0;startWithAudio()};
 function result(str){show(false);pitMixer.finish();$('heading').textContent='Standings';$('result').textContent=str;openPanel('setup',false);roomButtons()}
 function finish(){let sorted=order();sorted.forEach((k,i)=>points[k.slot]+=12-i);if(settings.cup){
@@ -13381,7 +13396,7 @@ function finish(){let sorted=order();sorted.forEach((k,i)=>points[k.slot]+=12-i)
      round++;if(mode===0){nextHeat=true;result(courses[W.id]+'   /   '+round+' of 4\n'+sorted.slice().sort((a,b)=>points[b.slot]-points[a.slot]).map((k,i)=>(i+1)+'. '+names[k.d]+(k.slot===me?'  ★':'')+'   +'+earned[k.slot]+'   ·   '+points[k.slot]+' pts').join('\n'));$('heading').textContent='Cup standings';return}launch();return
    }
  }
- if(settings.cup)sorted.sort((a,b)=>points[b.slot]-points[a.slot]);let str=(W.bowl?grounds[W.site]+' · '+eventsGP[W.rule]:settings.cup?cups[settings.id>>2]+' · Cup final':raceName(W))+'\n'+sorted.map((a,i)=>(i+1)+'. '+pilotName(a)+' #'+(a.slot+1)+(a.bot?' CPU':'')+' · '+(W.bowl?objectiveScore(a):settings.cup?points[a.slot]+' pts':a.end?a.end.toFixed(2)+'s':'DNF')).join('\n');const rows=sorted.map(a=>({slot:a.slot,hiddenPilot:a.hiddenPilot,d:a.d,c:a.c,bot:a.bot,done:W.bowl||a.end!=null,...(W.bowl?{battleStats:arenaStats(a),objective:objectiveScore(a)}:{}),scores:settings.cup?settings.scores.map(r=>r[a.slot]):undefined}));clients.forEach((i,c)=>{if(c.open)c.send({result:str,rows})});result(str);awardResult(rows,W.trial)}
+ if(settings.cup)sorted.sort((a,b)=>points[b.slot]-points[a.slot]);let str=(W.bowl?grounds[W.site]+' · '+eventsGP[W.rule]:settings.cup?cups[settings.id>>2]+' · Cup final':raceName(W))+'\n'+sorted.map((a,i)=>(i+1)+'. '+pilotName(a)+' #'+(a.slot+1)+(a.bot?' CPU':'')+' · '+(W.bowl?objectiveScore(a):settings.cup?points[a.slot]+' pts':a.end?a.end.toFixed(2)+'s':'DNF')).join('\n');const rows=sorted.map(a=>({slot:a.slot,hiddenPilot:a.hiddenPilot,d:a.d,c:a.c,bot:a.bot,done:W.bowl||a.end!=null,...(W.bowl?{battleStats:arenaStats(a),objective:objectiveScore(a)}:{}),scores:settings.cup?settings.scores.map(r=>r[a.slot]):undefined}));all({result:str,rows});result(str);awardResult(rows,W.trial)}
 const validDriver=r=>r&&[r.d,r.c].every(v=>Number.isInteger(v)&&v>=0&&v<8);
 const slotOK=x=>Number.isInteger(x)&&x>=0&&x<12;
 function validRack(a){
@@ -13404,9 +13419,29 @@ function usableFrame(m){
  (a.cutT==null||!m.bowl&&Number.isInteger(a.cutIndex)&&a.cutIndex>=0&&a.cutIndex<5&&finite(a.cutT)&&a.cutT>=0&&a.cutT<=72));
 }
 let quickRoom=false;
+const gpParams=new URLSearchParams(location.search);
+const gpInviteCode=(gpParams.get?.('room')||'').toLowerCase();
+let gpInvited=/^[a-f0-9]{8}$/.test(gpInviteCode);
+if(gpInvited)$('code').value=gpInviteCode;
+function gpHostInvite(){
+ $('gpInvite').hidden=false;$('gpLink').hidden=true;
+ $('gpRoomNumber').textContent=room.toUpperCase();
+ $('gpCopy').textContent='Copy invite link';
+ $('gpLink').value=location.origin+location.pathname+'?v=friends-42&room='+room+'&event='+(mode===3?'battle':'race')
+}
+$('gpCopy').onclick=async()=>{
+ const field=$('gpLink');
+ try{await navigator.clipboard.writeText(field.value);$('gpCopy').textContent='Link copied'}
+ catch{field.hidden=false;field.focus();field.select();field.setSelectionRange(0,field.value.length);$('gpCopy').textContent='Select and copy link'}
+};
+$('code').onkeydown=e=>{if(e.key==='Enter'&&!peer&&!pending){e.preventDefault();$('join').click()}};
+function gpJoinRoom(quick){
+ try{primeRoomAudio()}catch(err){gpAudioFallback(err)}
+ return quick?network(false,0):network(true)
+}
 $('private').insertAdjacentHTML('beforeend','<p>Quick match is public. Direct connections can reveal your IP address to other players. Open seats use bots after 15 seconds.</p><button id="gpQuick">Quick match</button>');
 // Claim the shared room first. An occupied ID redirects us to its host immediately.
-$('gpQuick').onclick=()=>{primeRoomAudio();network(false,0)};
+$('gpQuick').onclick=()=>gpJoinRoom(true);
 async function network(join,pool=-1,attempt=0){
  if(peer||pending)return;
  const quick=pool>=0;
@@ -13422,6 +13457,7 @@ async function network(join,pool=-1,attempt=0){
      exit('Trying the same lobby again…');network(true,pool,attempt+1);return
    }
    if(!live())return;
+   if(!quick&&busy){exit('Room full or event already starting. Join before the next start.');return}
    if(!quick||connected||pool>=4)return fail();
    exit('Looking for an open race…');network(false,pool+1)
  };
@@ -13430,7 +13466,7 @@ async function network(join,pool=-1,attempt=0){
  try{
  if(!window.Peer)await new Promise((res,rej)=>{let s=document.createElement('script');s.src='https://cdn.jsdelivr.net/npm/peerjs@1.5.5/dist/peerjs.min.js';s.onload=res;s.onerror=rej;document.head.append(s)});
  if(!live())return;
- const id='pawtopia-gp-'+(mode===3?'league-v6-':'v10-')+room;
+ const id='pawtopia-gp-'+(quick&&mode===3?'league-v6-':'v10-')+room;
  const local=peer=new Peer(join?undefined:id,{config:{iceServers:[{urls:'stun:stun.l.google.com:19302'}]}});
  guest=join;
  local.on('error',err=>{
@@ -13450,11 +13486,12 @@ async function network(join,pool=-1,attempt=0){
    if(reserved!=null||[...clients.keys()].some(link=>link.peer===c.peer&&link.metadata?.ticket===key)){
      for(const [oldLink,slot] of clients){
        if((reserved==null?!!grid[slot]:slot!==reserved)||oldLink.peer!==c.peer||oldLink.metadata?.ticket!==key)continue;
+       if(gridLoad?.waiting.delete(oldLink)&&!gridLoad.waiting.size)gridLoad.release();
        clients.delete(oldLink);grid[slot]=null;inputs[slot]=null;if(active)W.k[slot].bot=true;
        oldLink.close()
      }
    }
-   if(active&&reserved==null||[...clients.values()].includes(reserved)||clients.size>=11){
+   if((active||gridLoad||arming)&&reserved==null||[...clients.values()].includes(reserved)||clients.size>=11){
      trace('busy');c.on('open',()=>{send(c,{busy:true});setTimeout(()=>c.close(),400)});return
    }
    let i=reserved??1;while([...clients.values()].includes(i))i++;clients.set(c,i);
@@ -13472,7 +13509,7 @@ async function network(join,pool=-1,attempt=0){
        return
      }
      if(!grid[i]){
-       if(active&&reserved==null||!validDriver(m)){trace('invalid-driver');remove();c.close();return}
+       if((active||gridLoad||arming)&&reserved==null||!validDriver(m)){trace('invalid-driver');remove();c.close();return}
        for(let [prev,n] of seats)if(n===i)seats.delete(prev);
        trace('accepted:'+i);seats.set(key,i);grid[i]=active?{d:W.k[i].d,c:W.k[i].c}:{d:m.d,c:m.c};
        if(active)W.k[i].bot=false;
@@ -13486,7 +13523,9 @@ async function network(join,pool=-1,attempt=0){
  let attempts=0;
  function connectSeat(){
    if(!live())return;
-   trace('connect:'+attempts);const link=up=local.connect(id,{reliable:true,serialization:'json',metadata:{ticket}});
+   trace('connect:'+attempts);let link;
+   try{link=up=local.connect(id,{reliable:true,serialization:'json',metadata:{ticket}})}catch{}
+   if(!link){if(++attempts>3)return fail();setTimeout(connectSeat,650*attempts);return}
    function lost(){
      if(!live()||link!==up)return;
      up=null;trace('lost:'+attempts+':'+connected);
@@ -13499,16 +13538,22 @@ async function network(join,pool=-1,attempt=0){
    link.on('open',()=>{trace('open');send(link,choice())});link.on('error',lost);link.on('close',lost);
    link.on('data',m=>{
      if(!live()||up!==link||!m)return;
-     if(!active&&!musicOn&&wantMusic&&Number.isInteger(m.soundtrack)&&m.soundtrack>=0&&m.soundtrack<=12)m.soundtrack===12?cacheArenaMusic().catch(()=>{}):prepareSong(m.soundtrack);
+     if(!active&&!musicOn&&wantMusic&&Number.isInteger(m.soundtrack)&&m.soundtrack>=0&&m.soundtrack<=12){
+       try{if(m.soundtrack===12)cacheArenaMusic().catch(()=>{});else prepareSong(m.soundtrack)}catch(err){console.warn('Room audio unavailable',err)}
+     }
      if(m.busy){if(!connected){retry(true);return}lost();link.close();return}
      if(slotOK(m.slot)&&m.slot>0&&(!active||!connected||me===m.slot)){
        trace('slot:'+m.slot);me=m.slot;pending=reclaiming=false;connected=true;attempts=0;lastSnap=performance.now();$('driver').disabled=$('car').disabled=true;say('Seat #'+(me+1)+' · waiting for host');return
      }
      if(!connected)return;
+     if(Number.isInteger(m.roster)&&m.roster>0&&m.roster<=12&&typeof m.event==='string'){
+       gpRosterStatus(m.roster,m.event.slice(0,90));return
+     }
+     if(m.soundtrack!=null&&!m.k)return;
      if(Number.isInteger(m.prepareGrid)&&m.prepareGrid>=0&&m.prepareGrid<=12&&Number.isSafeInteger(m.loadNumber)){
-       if(!active||W.done){
-         say('Loading event assets…');
-         (m.prepareGrid===12?loadLimit(gridAssets(12),44000):loadLimit(gridAssets(m.prepareGrid),7800)).then(()=>{if(live()&&up===link)send(link,{gridReady:m.loadNumber})})
+       if(!active||W.done||W.cup){
+         lastSnap=performance.now();say('Loading event assets…');
+         loadLimit(gridAssets(m.prepareGrid),m.prepareGrid===12?44000:18000).catch(()=>{}).then(()=>{if(live()&&up===link){lastSnap=performance.now();send(link,{gridReady:m.loadNumber})}})
        }
        return
      }
@@ -13521,7 +13566,7 @@ async function network(join,pool=-1,attempt=0){
      if(!usableFrame(m)){$('play').dataset.rejectedFrames=String((Number($('play').dataset.rejectedFrames)||0)+1);return;}
      const entering=!active,changed=entering||m.site!==W.site||m.rule!==W.rule||m.id!==W.id||m.bowl!==W.bowl;
      const received=performance.now();
-     if(changed){netBlendMs=54;if(!m.bowl)loadGiant(m.id);mode=m.bowl?3:2;
+     if(changed){netBlendMs=54;venueChoice=m.site;ruleChoice=m.rule;if(!m.bowl)loadGiant(m.id);mode=m.bowl?3:2;
      raceFormat=m.cup?1:0;if(!m.bowl)$('track').selectedIndex=m.cup?m.id-m.id%4:m.id;configure(false);circuit(m.id,m.bowl,m.site);show(true);old=null}else{
        const displayed=guestView(received);
        netBlendMs=lim(.62*netBlendMs+.38*lim((m.time-W.time)*1000,32,120),32,120);
@@ -13533,17 +13578,17 @@ async function network(join,pool=-1,attempt=0){
  local.on('open',()=>{
    if(!live()||!pending)return;
    if(join){connectSeat();return}
-   pending=false;grid[0]=choice();$('start').disabled=false;lobby();
+   pending=false;grid[0]=choice();$('start').disabled=false;if(!quick)gpHostInvite();lobby();
    const previous=W;
    if(quick)setTimeout(function countdown(){
      if(!live()||active||W!==previous)return;
-     if([...clients.values()].some(i=>!grid[i])){setTimeout(countdown,400);return}
+     if(!ready||!bg.naturalWidth||[...clients.values()].some(i=>!grid[i])){setTimeout(countdown,400);return}
      $('start').click()
    },15000)
  })
  }catch{fail()}
 }
-$('host').onclick=()=>network(false);$('join').onclick=()=>{primeRoomAudio();network(true)};
+$('host').onclick=()=>network(false);$('join').onclick=()=>gpJoinRoom(false);
 let prior=null,gridFrame=false;let prev=performance.now(),acc=0;
 // Device-local driving records. Never transmit a player's saved laps or preferences.
 const tour=(()=>{
@@ -13873,8 +13918,8 @@ function frame(now){requestAnimationFrame(frame);let elapsed=Math.max(0,(now-pre
    shots:W.bowl?null:W.shots.map(s=>({ref:s,x:s.x,z:s.z,h:s.h,y:s.y})),
    k:W.k.map(a=>({x:a.x,z:a.z,h:a.h,q:a.q,railT:a.railT,lane:a.lane,fall:a.fall,cutT:a.cutT,cutIndex:a.cutIndex,
      air:a.air,airY:a.airY,vy:a.vy,turn:a.turn,slide:a.slide,v:a.v,hop:a.hop,lean:a.lean,dive:a.dive,battleY:a.battleY}))};step(1/60,inputs);watchLap();armPending={};queued=0;acc-=1/60}if(W.time>=0&&recordFinish(now))return;if(W.done){finish();return}}
- if(now-lastNet>=(guest?30:48)){lastNet=now;if(guest){if(up?.open&&!reclaiming&&(up.dataChannel?.bufferedAmount||0)<64000){send(up,drive);armPending={};queued=0}}else if(clients.size){const state=wireState(W);clients.forEach((slot,channel)=>{if(grid[slot])send(channel,state)})}}
- if(guest&&!reclaiming&&now-lastSnap>12000&&elapsed<1){exit('Host stopped responding');return}
+ if(now-lastNet>=(guest?30:48)){lastNet=now;if(guest){if(up?.open&&!reclaiming&&send(up,drive)){armPending={};queued=0}}else if(clients.size){const state=wireState(W);clients.forEach((slot,channel)=>{if(grid[slot])send(channel,state)})}}
+ if(guest&&!reclaiming&&now-lastSnap>(W.cup?35000:12000)&&elapsed<1){exit('Host stopped responding');return}
  // Background peers keep networking and simulation alive without competing for the GPU.
  if(document.hidden)return;
  const from=guest?old:prior?.path===path?prior:null;
@@ -14262,7 +14307,7 @@ function prepareSelection(){
    if(selectedSong()===12&&!musicOn)cacheArenaMusic().catch(()=>{});
    else prepareSong(selectedSong());
  }
- if(peer&&!guest)all({soundtrack:selectedSong()});
+ if(peer&&!guest){all({soundtrack:selectedSong()});gpBroadcast();if(!quickRoom)gpHostInvite()}
  score()
 }
 function warmCup(){
@@ -14447,7 +14492,9 @@ $('leftCar').onclick=()=>pick(highlight-1);$('rightCar').onclick=()=>pick(highli
 $('fleetPanel').onkeydown=e=>{if(e.target.tagName==='SELECT')return;if(e.key==='ArrowLeft'||e.key==='ArrowRight'){e.preventDefault();pick(highlight+(e.key==='ArrowRight'?1:-1))}};
 
 $('spin').onclick=()=>{spinOn=!spinOn;$('spin').textContent=spinOn?'Pause rotation':'Rotate vehicle';redrawStudio()};still.addEventListener('change',()=>{spinOn=!still.matches;if(panel==='fleet')pick(highlight)});document.addEventListener('visibilitychange',redrawStudio);window.addEventListener('resize',redrawStudio);
-$('take').onclick=()=>{$('car').selectedIndex=highlight;garage();saveGrid();if(garageOnly)back();else openPanel('venue')};
+$('take').onclick=()=>{$('car').selectedIndex=highlight;garage();saveGrid();if(garageOnly)back();else if(gpInvited&&mode>=2){
+ configure();openPanel('setup');say('Invite loaded · Tap Join to connect to the host.');$('join').scrollIntoView?.({block:'center'})
+}else openPanel('venue')};
 document.head.insertAdjacentHTML('beforeend',`<style>.gpStage,#fleetPanel,#setupPanel,#optionsPanel{background:linear-gradient(145deg,#253653,#101729 75%);border-color:#536989;position:relative}
 .gpStage{padding:clamp(12px,2.4vw,24px);overflow:hidden}
 .gpTop{display:flex;align-items:center;justify-content:space-between;gap:6px}
@@ -14788,6 +14835,7 @@ $('gpEvents').onclick=e=>{
 
 function openPanel(to,push=true,restore=null){
  if(to!=='setup')cancelOpening();
+ if(!active&&to==='home'&&(peer||pending))exit('Left room');
  if(push&&to!==panel){
   trail.length=menuIndex;
   trail[menuIndex]={panel,el:document.activeElement,y:scrollY};
@@ -14812,7 +14860,7 @@ function openPanel(to,push=true,restore=null){
  clubPanel(to);
  roomButtons();if(!active){let focus=(restore?.el?.isConnected&&restore.el)||$(to+'Panel').querySelector('h1,h2');if(focus){if(/^H[12]$/.test(focus.tagName))focus.tabIndex=-1;focus.focus({preventScroll:true})}window.scrollTo(0,restore?.y||0)}
 }
-function back(){if(menuIndex>0&&gpHistory)return history.back();const prev=menuIndex>0?trail[--menuIndex]:null;openPanel(prev?.panel||'title',false,prev)}
+function back(){if(menuIndex>0&&gpHistory)return history.back();if(panel==='setup'&&(peer||pending))exit('Room closed');const prev=menuIndex>0?trail[--menuIndex]:null;openPanel(prev?.panel||'title',false,prev)}
 window.addEventListener('popstate',e=>{
  if(active||panel==='setup'&&(peer||pending))exit('Room closed');
  trail[menuIndex]={panel,el:document.activeElement,y:scrollY};
@@ -15307,7 +15355,7 @@ $('podium').onpointerup=$('podium').onpointercancel=$('podium').onlostpointercap
 
 
 $('titlePanel').onclick=e=>{if(!e.target.closest('button,a'))$('enter').click()};
-$('enter').innerHTML='Tap to start <span aria-hidden="true">›</span>';
+$('enter').innerHTML=gpInvited?'Choose driver · '+gpInviteCode.toUpperCase():'Tap to start <span aria-hidden="true">›</span>';
 let pitPad='',pitHold=0;
 function saveGrid(){
  tour.pick={...choice(),track:val('track')};persistTour()
@@ -15395,6 +15443,7 @@ function clubPanel(to){
  if(to==='home'||to==='drivers')garageOnly=false;
  if(to==='drivers'){sizeStage();gpLast=0}
  
+ if(to==='home'||to==='events')gpInvited=false;
  if(to==='title'){musicLobby=false;stopClubMusic();lastTrackTime=trackOffset=lastBeat=lastBeatTime=0;if(clubMusic.readyState)clubMusic.currentTime=0}
  if(to==='home')$('pitQuick').textContent='Quick play   ›   '+names[val('driver')]+'  ·  '+courses[val('track')];
  if(to==='records'){clubSummary();trophyCase()}
@@ -15519,7 +15568,10 @@ requestAnimationFrame(pitLoop);
 
 $('enter').onclick=()=>{
  if(panel!=='title')return;
- try{openPanel('home')}catch(err){
+ try{
+  if(gpInvited){mode=gpParams.get('event')==='battle'?3:2;gpBattleStats=mode===3;raceFormat=0;openPanel('drivers')}
+  else openPanel('home')
+ }catch(err){
   console.error('Start failed',err);
   window.gpLoadIssue?.('Start · '+String(err.message||err).slice(0,110));return
  }
