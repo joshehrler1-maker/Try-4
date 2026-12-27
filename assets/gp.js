@@ -13192,7 +13192,11 @@ if(gpAppleTouch){
 window.addEventListener('pageshow',()=>{pausedInput=false;clear();if(gpAppleTouch)gpScreen()});
 
 function pulse(){if(active&&W.time>=0)queued=performance.now()+240}
-function clear(){sightMask=0;sequence='';armPending={};padMask=0;keys.clear();touch.clear();loosePointers.clear();pointer=null;stickX=stickY=0;analog=queued=0;displayed=null;padHeld=true;buttons.forEach(b=>b.classList.remove('down'));$('hub').style.transform='';wheel.setAttribute('aria-valuenow','0')}
+let padFrame=null,padTime,filteredTurn=0,filteredGas=0,braking=false,driftTap=false;
+function resetPadMotion(){
+ padFrame=null;padTime=undefined;filteredTurn=filteredGas=0;braking=driftTap=false
+}
+function clear(){resetPadMotion();sightMask=0;sequence='';armPending={};padMask=0;keys.clear();touch.clear();loosePointers.clear();pointer=null;stickX=stickY=0;analog=queued=0;displayed=null;padHeld=true;buttons.forEach(b=>b.classList.remove('down'));$('hub').style.transform='';wheel.setAttribute('aria-valuenow','0')}
 window.onblur=()=>{pausedInput=true;clear()};window.onfocus=()=>pausedInput=false;
 document.addEventListener('visibilitychange',()=>{if(document.hidden)clear();else pausedInput=false});window.addEventListener('resize',()=>{
    displayed=null;
@@ -13260,13 +13264,13 @@ function padEnd(message){
 }
 function padChoose(list){
  let p=list.find(d=>d.index===(padChoice==='auto'?padIndex:+padChoice));
- if(padChoice==='auto'){
+ if(padChoice==='auto'&&(!active||!p)){
   const used=list.find(d=>d.buttons.some((b,i)=>padValue(d,i)>.55)||Math.abs(d.axes[0]||0)>.6);
   if(!p||(!padLearn&&used&&used.index!==p.index&&!p.buttons.some((b,i)=>padValue(p,i)>.15)&&Math.abs(p.axes[0]||0)<.25))p=used||list[0]
  }
  const id=p?padKey(p):'';
  if(id!==padIdentity||padIndex!==(p?.index??-1)){
-  padIndex=p?.index??-1;padIdentity=id;padMap={};padMask=0;padHeld=false;
+  resetPadMotion();padIndex=p?.index??-1;padIdentity=id;padMap={};padMask=0;padHeld=false;
   try{const saved=JSON.parse(localStorage.getItem(id));if(saved&&typeof saved==='object'&&!Array.isArray(saved))padMap=saved}catch{}
   padEnd(p?(p.mapping==='standard'?'Ready to drive.':'Check the meters. Map buttons if needed.'):'Waiting for a controller…')
  }
@@ -13327,21 +13331,37 @@ function padStatus(list,p,sample,now){
  }
 }
 
-function input(){
+// The menu and driving callbacks share a browser animation timestamp.
+function padPoll(now){
+ if(now!==undefined&&padFrame?.now===now)return padFrame;
+ const list=padDevices(),p=padChoose(list);
+ return padFrame={now,list,p,sample:padSample(p)}
+}
+// Only damp small fluctuations. Chassis physics handles the actual turn-in.
+function padSmooth(last,next,ms){
+ if(!(ms>0&&ms<90)||last*next<=0||Math.abs(next)===1||Math.abs(next-last)>=.07)return next;
+ return next+(last-next)*Math.exp(-ms/22)
+}
+function input(now){
  if(pausedInput||document.hidden)return {s:0,g:0,d:false,b:false,u:false};
- let held=new Set([...keys].map(k=>binds[k]||k));touch.forEach(k=>held.add(k));const pad=padSample(padChoose(padDevices()));
+ let held=new Set([...keys].map(k=>binds[k]||k));touch.forEach(k=>held.add(k));const pad=padPoll(now).sample,ms=now-padTime;
+ padTime=now;
+ braking=(pad?.value(6)||0)>(braking ? .14 : .20);
  const press=pad?.press||(()=>false);if(press(0)&&!padHeld)pulse();padHeld=press(0);
- if(press(14))held.add('ArrowLeft');if(press(15))held.add('ArrowRight');if(press(5))held.add('Shift');if(pad?.value(6)>.2||!W.bowl&&press(13))held.add('ArrowDown');
+ if(press(14))held.add('ArrowLeft');if(press(15))held.add('ArrowRight');if(press(5)&&now!==undefined&&W.time>=0)driftTap=true;
+ if(press(5)||driftTap)held.add('Shift');if(braking||!W.bowl&&press(13))held.add('ArrowDown');
  if(held.has('gasDrift')){held.add('ArrowUp');held.add('Shift')}
  let g=held.has('ArrowUp')||val('throttle')===1||(!W.bowl&&press(12))?1:lim(((pad?.value(7)||0)-.04)/.96,0,1);
- if(held.has('ArrowDown'))g=0;if(g)held.add('ArrowUp');else held.delete('ArrowUp');
+ if(held.has('ArrowDown'))g=0;
+ g=filteredGas=padSmooth(filteredGas,g,ms);if(g)held.add('ArrowUp');else held.delete('ArrowUp');
  // When keys overlap during a reversal, honour the latest press.
  let digital=0;
  const direction=key=>{if(key==='ArrowLeft')digital=-1;else if(key==='ArrowRight')digital=1};
  if(press(14)!==press(15))digital=press(15)?1:-1;
  for(const key of keys)direction(binds[key]||key);
  touch.forEach(direction);
- const s=digital||(pointer!==null?analog:curve(pad?.x||0,padZone)),u=queued>performance.now();
+ filteredTurn=digital||pointer!==null?0:padSmooth(filteredTurn,curve(pad?.x||0,padZone),ms);
+ const s=digital||(pointer!==null?analog:filteredTurn),u=queued>performance.now();
  const n=Math.round(s*100);
  if(n!==displayed){
    displayed=n;
@@ -13559,7 +13579,7 @@ function gpHostInvite(){
  $('gpInvite').hidden=false;$('gpLink').hidden=true;
  $('gpRoomNumber').textContent=room.toUpperCase();
  $('gpCopy').textContent='Copy invite link';
- $('gpLink').value=location.origin+location.pathname+'?v=gamepad-45&room='+room+'&event='+(mode===3?'battle':'race')
+ $('gpLink').value=location.origin+location.pathname+'?v=smooth-46&room='+room+'&event='+(mode===3?'battle':'race')
 }
 $('gpCopy').onclick=async()=>{
  const field=$('gpLink');
@@ -14052,14 +14072,14 @@ document.addEventListener('visibilitychange',()=>{if(document.hidden&&active&&!p
 window.addEventListener('keydown',e=>{if(active&&!peer&&!e.repeat&&(e.key==='Escape'||e.code==='KeyP')){e.preventDefault();pauseRace(!paused)}});
 function frame(now){requestAnimationFrame(frame);let elapsed=Math.max(0,(now-prev)/1000),dt=Math.min(.12,elapsed);prev=now;if(gridLoad||!active||paused||guest&&reclaiming)return;if(++frameSamples&&now-fpsTime>=1000){measuredFPS=Math.round(frameSamples*1000/(now-fpsTime));frameSamples=0;fpsTime=now}
  if(replay){playFilm(now);return}
- const drive=input();if(!guest){inputs[0]=drive;clients.forEach(i=>{if(now-stamp[i]>600)inputs[i]=null});if(gridFrame){elapsed=dt=0;gridFrame=false}
+ const drive=input(now);if(!guest){inputs[0]=drive;clients.forEach(i=>{if(now-stamp[i]>600)inputs[i]=null});if(gridFrame){elapsed=dt=0;gridFrame=false}
  // Use host wall time for the stationary intro and lights, even on slow renderers.
  if(W.time<0){const waiting=Math.min(elapsed,-W.time);step(waiting,inputs);dt=Math.min(.12,elapsed-waiting)}
  acc+=dt;while(acc>=1/60){if(acc<2/60)prior={path,time:W.time,
    shots:W.bowl?null:W.shots.map(s=>({ref:s,x:s.x,z:s.z,h:s.h,y:s.y})),
    k:W.k.map(a=>({x:a.x,z:a.z,h:a.h,q:a.q,railT:a.railT,lane:a.lane,fall:a.fall,cutT:a.cutT,cutIndex:a.cutIndex,
-     air:a.air,airY:a.airY,vy:a.vy,turn:a.turn,slide:a.slide,v:a.v,hop:a.hop,lean:a.lean,dive:a.dive,battleY:a.battleY}))};step(1/60,inputs);watchLap();armPending={};queued=0;acc-=1/60}if(W.time>=0&&recordFinish(now))return;if(W.done){finish();return}}
- if(now-lastNet>=(guest?30:48)){lastNet=now;if(guest){if(up?.open&&!reclaiming&&send(up,drive)){armPending={};queued=0}}else if(clients.size){
+     air:a.air,airY:a.airY,vy:a.vy,turn:a.turn,slide:a.slide,v:a.v,hop:a.hop,lean:a.lean,dive:a.dive,battleY:a.battleY}))};step(1/60,inputs);watchLap();armPending={};queued=0;driftTap=false;acc-=1/60}if(W.time>=0&&recordFinish(now))return;if(W.done){finish();return}}
+ if(now-lastNet>=(guest?30:48)){lastNet=now;if(guest){if(up?.open&&!reclaiming&&send(up,drive)){armPending={};queued=0;driftTap=false}}else if(clients.size){
    const state=wireState(W);
    clients.forEach((slot,channel)=>{
     if(!grid[slot])return;
@@ -15756,12 +15776,13 @@ window.addEventListener('gamepaddisconnected',e=>{
  clear();if(active&&!peer&&!paused&&!gridLoad&&!replay)pauseRace(true)
 });
 function padNavigate(now){
- const list=padDevices(),p=padChoose(list),sample=padSample(p);
- padStatus(list,p,sample,now);
+ const {list,p,sample}=padPoll(now);
+ if(!active)padStatus(list,p,sample,now);
  if(!sample){pitPad='';padPauseHeld=false;return}
  const {press,x,y}=sample;
  const start=press(9),toggle=start&&!padPauseHeld;padPauseHeld=start;
- const key=press(0)?'go':press(1)?'back':press(12)||y<-.6?'up':press(13)||y>.6?'down':press(14)||x<-.6?'left':press(15)||x>.6?'right':'';
+ const past=(axis,dir)=>axis>(pitPad===dir ? .42 : .6);
+ const key=press(0)?'go':press(1)?'back':press(12)||past(-y,'up')?'up':press(13)||past(y,'down')?'down':press(14)||past(-x,'left')?'left':press(15)||past(x,'right')?'right':'';
  const hit=key&&(key!==pitPad||now>pitHold&&!['go','back'].includes(key));
  if(hit)pitHold=now+290;
  pitPad=key;
