@@ -11,7 +11,7 @@ const {chromium}=require('playwright'),{PeerServer}=require('peer'),http=require
    const pixels=new Uint8Array(256*256*4),counts=[];
    const proof=document.createElement('canvas');proof.width=800;proof.height=600;
    const paint=proof.getContext('2d');paint.fillStyle='#273149';paint.fillRect(0,0,800,600);
-   const cam={x:0,y:.57,z:-1.46,cs:1,sn:0,co:1,si:0,roll:0},bounds={tx:.53,up:.405*.53};
+   const cam={x:0,y:.57,z:-1.46,cs:1,sn:0,co:1,si:0,roll:0},bounds={tx:.67,up:.81*.67};
    try{
     for(let id=0;id<12;id++)for(let tier=0;tier<5;tier++){
      gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT);
@@ -19,6 +19,10 @@ const {chromium}=require('playwright'),{PeerServer}=require('peer'),http=require
      const m=GuardianWorkshop.draw(gl,null,cam,bounds,id,tier,a,rig,3,.54,.12,0,0,()=>0,false);
      gl.readPixels(0,0,256,256,gl.RGBA,gl.UNSIGNED_BYTE,pixels);
      let lit=0;for(let j=3;j<pixels.length;j+=4)if(pixels[j])lit++;
+     if(id===0&&tier===2){
+       const lens=m.projection;
+       if(!lens||Math.abs(lens[0]-lens[1])>.00001)throw Error('Guardian projection aspect mismatch')
+     }
      if(gl.getError()||m.count>300000||lit<500||!rig.socket.every(Number.isFinite))throw Error('guardian draw '+[id,tier,lit]);
      counts.push([id,tier,m.count/3,lit]);
      if(tier===3)paint.drawImage(canvas,(id%4)*200,Math.floor(id/4)*200,200,200)
