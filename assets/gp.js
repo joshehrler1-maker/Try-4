@@ -14730,7 +14730,7 @@ async function network(join,pool=-1,attempt=0){
    if(active||arming||gridLoad)return;
    for(const [key,until] of holds)if(now>=until)forget(key)
  }
- let lastHeard=performance.now(),heartbeat=false,missedSince=0,retryAt=0,nextAttempt=0;
+ let connectSeat,lastHeard=performance.now(),heartbeat=false,missedSince=0,retryAt=0,nextAttempt=0;
  let wakeAt=0,signalAttempt=0,signalAt=0,stopped=false;
  const clock=()=>performance.now();
  function resume(){
@@ -14880,7 +14880,7 @@ async function network(join,pool=-1,attempt=0){
    })
  });
  let attempts=0;
- function connectSeat(){
+ connectSeat=function(){
    if(!live()||stopped||up)return;
    trace('connect:'+attempts);let link;
    try{link=up=local.connect(id,{reliable:true,serialization:'json',metadata:{ticket,frames:1,tables:1,keepAlive:1}})}catch{}
