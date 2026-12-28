@@ -3550,7 +3550,14 @@ function openRoad(k){
 function pursuitFrame(){
  if(!loopStage?.run||W.trial||W.bowl||W.time<0)return null;
  const {front,leader}=loopLeader(),at=trackIndex(front);if(!leader||!Number.isFinite(front))return null;
- if(front<0||at<loopStage.end)return null;
+ if(front<0)return null;
+ if(at<loopStage.end){
+   if(front<N||at>=loopStage.first-14)return null;
+   const u=ease01(at/Math.max(1,Math.min(18,loopStage.first-14)));
+   const from=pursuitSite(loopStage.run.length,W.id,W.time),home=loopStage.site;
+   for(const axis of ["x","z","y"])from[axis]+=(home[axis]-from[axis])*u;
+   from.y+=4*u*(1-u)*(home.size+120);from.face+=wrap(home.face-from.face)*u;from.weight*=1-u;from.lift=from.y-home.y;return from
+ }
  let m=pursuitMetres(at);
  const s=W.volley,age=s?W.time-s.time:99;
  if(s?.run!=null&&age>=0&&age<1&&!s.result){
@@ -3569,10 +3576,10 @@ function guardLoop(){
  const {front,leader}=loopLeader(),lap=Math.floor(front/N),at=trackIndex(front),shot=W.volley;
  if(shot&&!shot.result){
    const target=W.k[shot.slot],age=W.time-shot.time;
-   if(age<shot.flight&&front>=shot.start-1)return;
+   if(age+1e-7<shot.flight&&front>=shot.start-1)return;
    const mark=loopMark(shot.q,shot.lane);
    let result='Miss';
-   if(target===leader&&target.end==null&&openRoad(target)&&age>=shot.flight&&Math.abs(front-shot.q)<4){
+   if(target===leader&&target.end==null&&openRoad(target)&&age+1e-7>=shot.flight&&Math.abs(front-shot.q)<5){
      const dx=target.x-mark.x,dz=target.z-mark.z;
      if(Math.abs(dx*sin(mark.h)+dz*cos(mark.h))<15){
        result='Dodged';
@@ -3601,7 +3608,17 @@ function guardLoop(){
  if(count>=3||shot&&W.time-shot.impact<.96)return;
  const run=pursuitMetres(at),{length,start}=loopStage.run;
  if(run<Math.max(64,length*[.052,.29,.53][count]))return;
- const speed=leader.v,flight=W.id===6?1.23:1.48,stop=start+run+speed*flight;
+ // Predict longitudinal acceleration once. Steering never drags the landing marker.
+ const flight=W.id===6?1.23:1.48;
+ const projection={c:leader.c,x:leader.x,z:leader.z,v:leader.v,h:leader.h,boost:leader.boost||0,giantAt:leader.giantAt};
+ let speed=0;
+ for(let j=0;j<8;j++){
+   const v=projection.v;
+   driveSpeed(projection,{g:1},flight/8,cruise(leader.c),false);
+   speed+=(v+projection.v)/16;
+   projection.boost=Math.max(0,projection.boost-flight/8)
+ }
+ const stop=start+run+speed*flight;
  let i=Math.floor(at);
  while(i<N-1&&path[i+1].floorMetres<stop){
    const p=path[++i];
@@ -10056,7 +10073,7 @@ function drawSentinel(k,model,t){
    const kind='guardian-'+id;
    place(model(kind,()=>GPScenery.geometry(kind,{block,orb,quad})),x,y,z,rig.yaw,rig.lean||0)
  }
- if(run&&art)strideDraw(model,id,run,rig,age,t,adaptiveLow||!detail);
+ if(run&&art&&run.weight>.04)strideDraw(model,id,run,rig,age,t,adaptiveLow||!detail);
  if(!shot||age<0||shot.result==='Miss')return;
  const mark=loopMark(shot.q,shot.lane);
  const tx=mark.x-sin(mark.h)*sin(mark.pitch)*1.6,ty=mark.y+cos(mark.pitch)*1.6,tz=mark.z-cos(mark.h)*sin(mark.pitch)*1.6;
@@ -10071,7 +10088,7 @@ function drawSentinel(k,model,t){
  const u0=lim((age-release)/(shot.flight-release),0,1);
  let origin=rig;
  if(age>release){
-   if(shot.run!=null){
+   if(shot.run!=null&&loopStage.run){
      const start=pursuitSite(shot.run+shot.speed*release,id,shot.time+release);
      start.face=bearing;origin=chaseRig(id,start,release,bearing,shot.time+release)
    }else origin=giantPose(id,stage,release,bearing)
@@ -15172,10 +15189,10 @@ async function network(join,pool=-1,attempt=0){
        return
      }
      if(!usableFrame(m)){$('play').dataset.rejectedFrames=String((Number($('play').dataset.rejectedFrames)||0)+1);return;}
-     const entering=!active,changed=entering||m.site!==W.site||m.rule!==W.rule||m.id!==W.id||m.bowl!==W.bowl;
+     const entering=!active,changed=entering||m.site!==W.site||m.rule!==W.rule||m.id!==W.id||m.bowl!==W.bowl||m.bonus!==W.bonus;
      const received=performance.now();gpLastProbe=0;
      if(changed){netBlendMs=54;venueChoice=m.site;ruleChoice=m.rule;if(!m.bowl)loadGiant(m.id);mode=m.bowl?3:2;
-     raceFormat=m.cup?1:0;if(!m.bowl)$('track').selectedIndex=m.cup?m.id-m.id%4:m.id;$('eventMode').selectedIndex=m.bowl?2:raceFormat;circuit(m.id,m.bowl,m.site);W=m;show(true);old=null}else{
+     raceFormat=m.cup?1:0;if(!m.bowl)$('track').selectedIndex=m.cup?m.id-m.id%4:m.id;$('eventMode').selectedIndex=m.bowl?2:raceFormat;circuit(m.id,m.bowl,m.site,m.bonus||0);W=m;show(true);old=null}else{
        // Finish the previous blend using its original arrival time.
        const displayed=guestView(received);
        netBlendMs=lim(.62*netBlendMs+.38*lim((m.time-W.time)*1000,32,120),32,120);
