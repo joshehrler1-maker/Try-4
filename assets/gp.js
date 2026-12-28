@@ -15743,6 +15743,7 @@ $('titlePanel').insertAdjacentHTML('beforeend','<canvas hidden id="pitDemo" widt
 
 // Festival previews use the shared menu clock and stop completely on grid load.
 const festInk=['#5dffb0','#47cfff','#ff9d3e','#ff446f'],festRoutes=[],festCourts=[];
+let titleRetry=0;
 let festAt=0,festDraw=-1,festLast=0,festGap=33,festChoice=-1,festWin=0,festDown=null;
 function festAge(){return calm()?8:Math.max(0,(performance.now()-festAt)/1000)}
 function festSound(key,rev=-1){
@@ -16027,10 +16028,13 @@ function festReady(t){
  if(u>.65){g.globalCompositeOperation='destination-over';for(let k of [-1,1])festPath(g,[[240+k*47,168],[240+k*208,264],[240+k*31,264]],'#ffffca66');g.globalCompositeOperation='source-over'}
 }
 function festTitle(c,t){
- const g=festCanvas(c,960,540);g.save();g.scale(1.2,1.2);
- if(bg.naturalWidth)g.drawImage(bg,0,0,bg.naturalWidth/3,bg.naturalHeight/4,0,0,800,450);
+ const w=gpSmall?576:960,g=festCanvas(c,w,w*9/16);
+ g.save();g.scale(w/800,w/800);
+ g.fillStyle='#1c3576';g.fillRect(0,0,800,450);
+ if(bg.complete&&bg.naturalWidth)g.drawImage(bg,0,0,bg.naturalWidth/3,bg.naturalHeight/4,0,0,800,450);
  g.fillStyle='#0c164770';g.fillRect(0,0,800,450);
- if(race3D.salon.trailer(c,t)){g.restore();return}
+ if(!gpSmall&&race3D.salon.trailer(c,t)){g.restore();return true}
+ if(!ready){g.restore();return false}
  let bend=sin(t*.92)*190,sky=182+32*cos(t*.9);
  for(let i=0;i<4;i++){
   let x=80+i*215,y=sky-54-47*sin(i*4),v=(t*.54+i*.68)%1;
@@ -16057,17 +16061,23 @@ function festTitle(c,t){
   festOval(g,x,y,r*.42,r*.071,'#080d2da8');
   festKart(g,[0,1,6][i],x,y-r*.41-Math.max(0,sin(t*3+i))*v*85,r,.18*sin(i+t*3))
  }
- for(let i=0;i<41;i++){g.fillStyle=festInk[i%4];g.fillRect((i*197+t*58)%800,(i*59+t*72)%450,4+3*sin(i+t*4),7)}g.restore()
+ for(let i=0;i<41;i++){g.fillStyle=festInk[i%4];g.fillRect((i*197+t*58)%800,(i*59+t*72)%450,4+3*sin(i+t*4),7)}g.restore();return true
 }
 function festFrame(now){
  if(document.hidden||active||gridLoad||arming||!['title','events','pace','home','fleet','setup','venue'].includes(panel))return;
  if(festLast&&now-festLast<230)festGap=lim(festGap*.91+(now-festLast)*.09,16,90);festLast=now;
- const quiet=calm(),age=festAge(),gap=panel==='setup'||panel==='fleet'?Math.max(32,festGap*1.25):Math.max(30,festGap*1.22);
+ const quiet=calm(),age=festAge(),gap=panel==='title'&&gpSmall?Math.max(42,festGap*1.25):panel==='setup'||panel==='fleet'?Math.max(32,festGap*1.25):Math.max(30,festGap*1.22);
  if(festDraw>=0&&(now-festDraw<gap||quiet&&now-festDraw<1200))return;
  festDraw=now;const t=quiet?1.68:now*.001;
  if(panel==='title'){
-  const c=$('pitDemo');if(!ready)return;c.hidden=gpSmall||quiet||age%15<3.4;
-  if(!c.hidden)festTitle(c,age)
+  const c=$('pitDemo');
+  if(quiet||now<titleRetry){c.hidden=true;return}
+  // Keep the poster until the first complete frame. Never toggle it between laps.
+  try{c.hidden=!festTitle(c,age)}
+  catch(err){
+   c.hidden=true;titleRetry=now+2000;c.width=c.width;
+   console.warn('Title animation unavailable',err)
+  }
  }else if(panel==='venue')festVenue(quiet?0:age);
  else if(panel==='setup'){if(!$('rollIn').hidden&&!guest&&!$('result').textContent)festReady(age)}
  else if(panel==='fleet')festGarage(t);
