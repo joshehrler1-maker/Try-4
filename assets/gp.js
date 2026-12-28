@@ -3556,7 +3556,7 @@ function pursuitFrame(){
    const u=ease01(at/Math.max(1,Math.min(18,loopStage.first-14)));
    const from=pursuitSite(loopStage.run.length,W.id,W.time),home=loopStage.site;
    for(const axis of ["x","z","y"])from[axis]+=(home[axis]-from[axis])*u;
-   from.y+=4*u*(1-u)*(home.size+120);from.face+=wrap(home.face-from.face)*u;from.weight*=1-u;from.lift=from.y-home.y;return from
+   from.y+=ease01(Math.min(u,1-u)*dist(loopStage.run.route[loopStage.run.route.length-1],home)/32)*(home.size*.6+95*u*(1-u));from.face+=wrap(home.face-from.face)*u;from.weight*=1-u;from.lift=from.y-home.y;return from
  }
  let m=pursuitMetres(at);
  const s=W.volley,age=s?W.time-s.time:99;
