@@ -4877,7 +4877,7 @@ const stadiumHubArt=[],teamArt=new Image();
 let teamRevision=0;
 teamArt.onload=()=>{teamRevision++;stadiumHubArt.length=0;};
 function stadiumHub(index){
- if(stadiumHubArt[index])return stadiumHubArt[index];const c=document.createElement('canvas');c.width=512;c.height=256;const g=c.getContext('2d'),ink=arenaDeck.towers[index].color;
+ if(stadiumHubArt[index])return stadiumHubArt[index];const c=document.createElement('canvas');c.width=512;c.height=256;const g=c.getContext('2d'),ink=GPBattleDecks.towers[index].color;
  if(teamArt.naturalWidth){
    const w=teamArt.naturalWidth/2,h=teamArt.naturalHeight/2;
    const bg=g.createLinearGradient(0,0,0,256);
