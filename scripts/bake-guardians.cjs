@@ -33,7 +33,8 @@ function bake(workshop,id){
    const d=b.map((f,i)=>f-a[i]);volume(name,mix(a,b,.5),[x,hypot(...d)*.59,z],d,k,c)
  }
  if(manta||mech){
-   volume('spine',[0,.078,0],[width,.153,depth]);
+   volume('spine',[0,.078,0],[width,manta?.122:.153,depth]);
+   if(manta)volume('spine',[0,.118,.036],[.215,.083,.139],[0,1,-.23],.033);
    volume('hips',[0,-.062,.035],[width*.57,.134,depth*.74],[0,1,-.45],.036,0);
    for(const s of [-1,1]){
      if(manta)muscle('wing'+s,[0,.12,.015],[s*.34,.153,.077],.057,.085);
@@ -41,31 +42,44 @@ function bake(workshop,id){
    }
  }else{
    const bulk=[.94,.8,1.05,.86,1.12,.89,1,.97,1,1,1.03,1.06][id];
-   volume('hips',[0,-.116,.005],[width*.72,.092,.099]);
-   volume('spine',[0,-.013,0],[width*.66,.145,depth*.81],[0,1,0],.052);
-   volume('spine',[0,.098,.009],[width,.132,depth*1.05],[0,1,-.12],.04);
-   muscle('head',[0,.152,.021],[0,Y,-.018],R*.81,R*.78);
-   volume('head',[0,Y,-.012],[R*1.035,R*1.095,R*.97],[0,1,.12],.025,[0,5].includes(id)?0:1);
+   // Set rib cage, pelvis, shoulder and forearm proportions separately.
+   const [waist,pelvis,rib,limb]=[
+     [.71,.72,1.09,.93],[.58,.78,.87,.78],[.76,.76,1.04,1.03],[.57,.65,.89,.81],
+     [.68,.74,1.04,1.09],[.61,.65,.93,.85],[.57,.64,.92,.9],[.74,.83,1,.94],
+     [],[],[.61,.69,.98,.97],[.58,.64,.97,.94]
+   ][id];
+   volume('hips',[0,-.118,.009],[width*pelvis,.086,.094]);
+   volume('spine',[0,-.013,0],[width*waist,.149,depth*.74],[0,1,0],.052);
+   volume('spine',[0,.098,.009],[width*.96,.128,depth*rib],[0,1,-.12],.04);
+   muscle('head',[0,.152,.021],[0,Y,-.018],R*.685,R*.71);
+   volume('head',[0,Y,-.012],[R*(beast?.964:1.01),R*(id===10?1.18:1.084),R*.99],[0,1,.12],.025,[0,5].includes(id)?0:1);
    for(const s of [-1,1]){
      const shoulder=byName('arm'+s),elbow=byName('fore'+s),hand=byName('hand'+s);
      muscle('spine',[s*.018,Y-.049,.028],[s*width,.144,0],.048,.064);
-     volume('spine',[s*width*.42,.114,-depth*.835],[width*.51,.064*bulk,.052],[s*.18,1,.13],.026);
+     volume('spine',[s*width*.42,.114,-depth*.835],[width*.48,.056*bulk,.047],[s*.18,1,.13],.026);
+     // Collarbone, obliques, latissimus and neck tendons.
+     muscle('spine',[s*.018,.158,-depth*.87],[s*width*.89,.167,-.036],.019,.022,1,.013);
+     muscle('spine',[s*width*.67,.068,-.033],[s*width*.48,-.085,-.049],.033*bulk,.041,1,.023);
+     muscle('head',[s*.016,.164,-.071],[s*R*.65,Y-.018,-.012],.024,.021,1,.015);
      muscle('spine',[s*width*.77,.133,.068],[s*.058,-.071,.046],.056,.052);
      for(let j=0;j<3;j++)volume('spine',[s*.037,.041-.045*j,-depth*(.9-j*.065)],[.039,.027,.023],[s*.16,1,.05],.014);
      volume('head',[s*R*.54,Y-.024,-R*.65],[R*.394,.038,.047],[s*.19,1,.17],.016);
      muscle('head',[s*.012,Y+.025,-R],[s*R*.85,Y+.046,-R*.62],.019,.024);
      if(id!==0&&id!==2)volume('head',[s*.015,Y-.023,-(beast?.116:.094)],[.031,.028,beast?.043:.031],[0,1,.2],.014);
-     volume('arm'+s,shoulder,[.082*thick,.09*thick,.083*thick],[s*.27,-1,0],.032);
-     muscle('arm'+s,shoulder,elbow,.063*thick,.063*thick);
-     muscle('arm'+s,[shoulder[0],.126,-.044],[elbow[0],-.008,-.048],.048*thick,.044*thick);
+     volume('arm'+s,shoulder,[.078*thick*limb,.081*thick,.078*thick*limb],[s*.27,-1,0],.032);
+     muscle('arm'+s,shoulder,elbow,.054*thick*limb,.057*thick*limb);
+     muscle('arm'+s,[shoulder[0],.126,-.044],[elbow[0],-.008,-.048],.043*thick*limb,.042*thick*limb);
+     muscle('arm'+s,[shoulder[0],.131,.038],[elbow[0],.012,.019],.042*thick*limb,.041*thick*limb);
      volume('fore'+s,elbow,[.049*thick,.058,.054]);
-     muscle('fore'+s,elbow,hand,.048*thick,.048*thick);
-     muscle('fore'+s,elbow,mix(elbow,hand,.74),.06*thick,.056*thick);
+     muscle('fore'+s,elbow,hand,.039*thick*limb,.039*thick*limb);
+     muscle('fore'+s,elbow,mix(elbow,hand,.74),.054*thick*limb,.052*thick*limb);
      volume('hand'+s,hand,[.051,.047,.044]);
      for(let j=0;j<(id===5?3:1);j++){
        const key=s+':'+j;if(bone('thigh'+key)<0)continue;
        const a=byName('thigh'+key),b=byName('shin'+key),c=byName('foot'+key),r=id===5?.032:id===6?.049:.062;
-       muscle('thigh'+key,a,b,r*1.22,r*1.31);
+       muscle('thigh'+key,a,b,r*1.08,r*1.19);
+       muscle('thigh'+key,a,[b[0]+s*r*.45,b[1]+.023,b[2]-.018],r*.8,r*.87);
+       muscle('shin'+key,[b[0],b[1]-.024,b[2]+r*.59],c,r*.59,r*.68,1,.016);
        volume('shin'+key,b,[r,r,r],[0,1,0],.014,2);
        muscle('shin'+key,b,c,r*.76,r*.78,0);
        muscle('shin'+key,b,mix(b,c,.69),r*.91,r*.94);
@@ -121,6 +135,44 @@ function bake(workshop,id){
    }
  }
  if(pos.length/3>65535)throw Error('body overflow');
+ // Relax the extracted surface and diffuse weights across shared edges.
+ const countV=pos.length/3,neighbors=Array.from({length:countV},()=>new Set());
+ for(let i=0;i<idx.length;i+=3)for(let k=0;k<3;k++){
+   const u=idx[i+k],v=idx[i+(k+1)%3];neighbors[u].add(v);neighbors[v].add(u)
+ }
+ function relax(values,stride,alpha){
+   const prev=values.slice();
+   for(let i=0;i<countV;i++){
+     const edges=neighbors[i];if(!edges.size)continue;
+     for(let d=0;d<3;d++){
+       let sum=0;for(const j of edges)sum+=prev[j*stride+d];
+       values[i*stride+d]+=alpha*(sum/edges.size-prev[i*stride+d])
+     }
+   }
+ }
+ for(const strength of [.52,-.38,.53,-.31,.37])relax(pos,3,strength);
+ for(let pass=0;pass<3;pass++){
+   const old=bones.slice(),wg=weights.slice();
+   for(let i=0;i<countV;i++){
+     const totals=new Map();
+     function contribute(j,k){for(let d=0;d<2;d++){
+       const n=old[j*4+d];totals.set(n,(totals.get(n)||0)+k*wg[j*4+d])
+     }}
+     contribute(i,neighbors[i].size*.7);for(const j of neighbors[i])contribute(j,1);
+     const pair=[...totals].sort((a,b)=>b[1]-a[1]),a=pair[0],b=pair[1]||[a[0],0];
+     bones[i*4]=a[0];bones[i*4+1]=b[0];
+     weights[i*4]=Math.round(255*a[1]/(a[1]+b[1]));weights[i*4+1]=255-weights[i*4]
+   }
+ }
+ for(const q of [.55,.43,.31])relax(nor,3,q);
+ bounds[0].fill(1);bounds[1].fill(-1);
+ for(let i=0;i<pos.length;i+=3){
+   const normal=norm(nor.slice(i,i+3));
+   for(let d=0;d<3;d++){
+     const f=Math.fround(pos[i+d]);pos[i+d]=f;nor[i+d]=normal[d];
+     bounds[0][d]=min(bounds[0][d],f);bounds[1][d]=max(bounds[1][d],f)
+   }
+ }
  // Bake short-range occlusion along a cone of six rays through the signed field.
  for(let i=0;i<pos.length;i+=3){
    const x=pos[i]/step+43.5,y=pos[i+1]/step+53.5,z=pos[i+2]/step+29.5;
@@ -135,10 +187,11 @@ function bake(workshop,id){
    const ao=1-.101*oc;
    for(let d=0;d<3;d++)rgb[i/3*4+d]=Math.round(rgb[i/3*4+d]*ao)
  }
+ relax(rgb,4,.52);relax(rgb,4,.38);
  const json={asset:{version:'2.0',generator:'Pawtopia Guardian Foundry'},scene:0,scenes:[{nodes:[0,joints.length]}],nodes:joints.map((j,i)=>{
    const p=joints[j.parent],children=joints.map((b,k)=>b.parent===i?k:-1).filter(k=>k>=0);
    return {name:j.name,translation:j.p.map((x,k)=>x-(p?p.p[k]:0)),...(children.length?{children}:{})}
- }),accessors:[],bufferViews:[],buffers:[{}],extras:{id,revision:69}};
+ }),accessors:[],bufferViews:[],buffers:[{}],extras:{id,revision:70}};
  json.nodes.push({mesh:0,skin:0});
  const pieces=[];let length=0;
  function pack(data,componentType,type,count,extra={}){

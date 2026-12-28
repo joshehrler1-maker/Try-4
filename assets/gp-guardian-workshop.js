@@ -28,7 +28,7 @@ function decodeBody(bytes,id){
  const header=new DataView(bytes),u=i=>header.getUint32(i,true),start=28+u(12);
  if(u(0)!==0x46546c67||u(4)!==2||u(8)!==bytes.byteLength||u(16)!==0x4e4f534a||u(start-4)!==0x004e4942)throw Error('Guardian GLB header');
  const doc=JSON.parse(new TextDecoder().decode(new Uint8Array(bytes,20,u(12))));
- if(doc.extras.revision!==69||doc.extras.id!==id)throw Error('Guardian GLB revision');
+ if(doc.extras.revision!==70||doc.extras.id!==id)throw Error('Guardian GLB revision');
  const prim=doc.meshes[0].primitives[0],read=(i,Type)=>{
    const v=doc.bufferViews[doc.accessors[i].bufferView];
    return new Type(bytes,start+v.byteOffset,v.byteLength/Type.BYTES_PER_ELEMENT)
@@ -47,7 +47,7 @@ function preload(id){
  if(bodies.has(id))return Promise.resolve(true);
  if(pending.has(id))return pending.get(id);
  const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),6500);
- const job=fetch('assets/guardians/body-'+id+'.glb?v=69',{signal:controller.signal})
+ const job=fetch('assets/guardians/body-'+id+'.glb?v=70',{signal:controller.signal})
    .then(r=>{if(!r.ok)throw Error('HTTP '+r.status);return r.arrayBuffer()})
    .then(b=>{
      bodies.set(id,decodeBody(b,id));
@@ -59,37 +59,54 @@ function preload(id){
 }
 function bodyTier(body,lod){
  if(lod>1)return body;
- if(body.medium)return body.medium;
+ const tier=lod?'medium':'far';
+ if(body[tier])return body[tier];
+ const scale=lod?57:31,counts=[],influence=[];
  const map=new Map(),remap=[],data=[],idx=[];
  for(let k=0;k<body.data.length;k+=12){
-   const v=body.data,key=Math.round(v[k]*49)*10000+Math.round(v[k+1]*49)*100+Math.round(v[k+2]*49);
-   if(!map.has(key)){map.set(key,data.length/12);for(let j=0;j<12;j++)data.push(v[k+j])}
-   remap.push(map.get(key))
+   const v=body.data,key=Math.round(v[k]*scale)*16384+Math.round(v[k+1]*scale)*128+Math.round(v[k+2]*scale);
+   if(!map.has(key)){map.set(key,data.length/12);counts.push(0);influence.push(new Map());for(let j=0;j<12;j++)data.push(0)}
+   const i=map.get(key),weights=influence[i];counts[i]++;remap.push(i);
+   for(let j=0;j<9;j++)data[i*12+j]+=v[k+j];
+   for(let j=0;j<2;j++){
+     const b=v[k+9+j];weights.set(b,(weights.get(b)||0)+(j?v[k+11]:1-v[k+11]))
+   }
+ }
+ for(let i=0;i<counts.length;i++){
+   const k=i*12;
+   for(let j=0;j<9;j++)data[k+j]/=counts[i];
+   const l=hypot(...data.slice(k+3,k+6))||1;
+   for(let j=3;j<6;j++)data[k+j]/=l;
+   const [a,b]=[...influence[i]].sort((a,b)=>b[1]-a[1]);
+   data[k+9]=a[0];data[k+10]=b?b[0]:a[0];data[k+11]=b?b[1]/(a[1]+b[1]):0;
  }
  for(let i=0;i<body.indices.length;i+=3){
    const a=remap[body.indices[i]],b=remap[body.indices[i+1]],c=remap[body.indices[i+2]];
    if(a!==b&&b!==c&&a!==c)idx.push(a,b,c)
  }
- return body.medium={data:new Float32Array(data),indices:new Uint16Array(idx)}
+ return body[tier]={data:new Float32Array(data),indices:new Uint16Array(idx)}
 }
 function sculpt(id,lod){
- const body=lod>0&&bodies.get(id);
- const data=[],indices=[],joints=[],C=palette[id],fine=lod>=2,mid=lod>0,N=[5,8,13,19,26][lod]+(lod===4&&[0,4,6,9,10,11].includes(id)?3:0),M=[3,5,8,12,17][lod]+(lod===4&&[0,4,6,9,10,11].includes(id)?2:0);
+ const body=bodies.get(id);
+ const data=[],indices=[],joints=[],C=palette[id],fine=lod>=2,mid=lod>0,N=[7,11,15,19,26][lod]+(lod===4&&[0,4,6,9,10,11].includes(id)?3:0),M=[4,7,9,12,17][lod]+(lod===4&&[0,4,6,9,10,11].includes(id)?2:0);
  const [width,depth,R,Y]=form[id],drone=id===9,manta=id===8,side=right.includes(id)?1:-1;
  const bone=(name,parent,p)=>{joints.push({name,parent,p});return joints.length-1};
  const root=bone('hips',-1,[0,-.137,0]),spine=bone('spine',root,[0,-.07,0]),head=bone('head',spine,[0,Y-.074,0]),jaw=bone('jaw',head,[0,Y-R*.27,-R*.6]),eyes=bone('eyes',head,[0,Y,-R]);
  function surface(n,m,point,c,b,r=0,alt=b,blend=0){
    const base=data.length/12;
+   // Keep material IDs constant on each primitive, including the moving details.
+   const name=joints[b].name;
+   const kind=name==='eyes'?7:c===4?6:c===2?2:c===3?3:c===5?5:c===0?1:4;
    for(let j=0;j<=m;j++)for(let i=0;i<=n;i++){
      const [p,v]=point(i/n*T,j/m),k=base+j*(n+1)+i;
-     data.push(...p,...v,...C[c],b,alt,typeof blend==='function'?blend(j/m):blend);
+     data.push(...p,...v,...C[c],b,alt+kind/16,typeof blend==='function'?blend(j/m):blend);
      if(i<n&&j<m)indices.push(k,k+1,k+n+1,k+n+1,k+1,k+n+2)
    }
  }
  function oval(b,p,r,c,n=N,m=M){
    surface(n,m,(a,t)=>{let f=sin(t*PI),v=[cos(a)*f,cos(t*PI),sin(a)*f];return [v.map((x,i)=>p[i]+x*r[i]),unit(v.map((x,i)=>x/r[i]))]},c,b)
  }
- function limb(b,p,q,w,d,c,n=[4,6,8,11,14][lod],other=b){
+ function limb(b,p,q,w,d,c,n=[6,8,10,12,14][lod],other=b){
    const axis=sub(q,p),axisN=unit(axis),u=unit(cross(axisN,Math.abs(axisN[1])>.95?[1,0,0]:[0,1,0])),v=cross(axisN,u);
    surface(n,other===b?1:4,(a,t)=>{
      const radial=add(mul(u,cos(a)),mul(v,sin(a)));
@@ -101,7 +118,7 @@ function sculpt(id,lod){
      if(flat){v.push(v.splice(1,1)[0]);o.push(o.splice(1,1)[0])}return [add(p,add(o,mul(v,t))),v]},c,b)
  }
  const dot=(b,p,r,c)=>oval(b,p,[r,r,r],c,[4,5,7,11,15][lod],[3,4,5,7,9][lod]);
- const blade=(b,p,q,w,c)=>limb(b,p,q,w,.0006,c,[4,5,6,8,10][lod]);
+ const blade=(b,p,q,w,c)=>limb(b,p,q,w,.0006,c,[5,7,8,9,10][lod]);
  const both=fn=>{fn(-1);fn(1)};
  // Sweep a curved, tapered section with elliptical cross sections.
  function sweep(b,p,h,q,rx,ry,c,segments=6){
@@ -242,7 +259,7 @@ function sculpt(id,lod){
    if(!manta&&!drone){
      const shoulder=[s*width*.93,.138,0],elbow=[s*(width+.084),-.018,-.022],palm=[s*(width+.11),-.14,-.162];
      const arm=bone('arm'+s,spine,shoulder),fore=bone('fore'+s,arm,elbow),hand=bone('hand'+s,fore,palm);
-     const thick=[2,4,6,10,11].includes(id)?1.13:.87;
+     const thick=[.9,.71,1.13,.74,1.18,.84,1.01,.91,1,1,1.02,1.06][id];
  if(!body){
      dot(arm,shoulder,.084*thick,1);
      limb(arm,shoulder,elbow,.072*thick,.047*thick,1,N,fore);
@@ -281,7 +298,11 @@ function sculpt(id,lod){
      for(let j=0;j<(mid?7:4);j++){
        let p=add(shoulder,[s*(.012+.058*cos(j*2.4)),.073,.057*sin(j*2.4)]);
        if(id===7||id===1){limb(arm,p,add(p,[0,.046,0]),.008,.006,3);oval(arm,add(p,[0,.05,0]),[.034,.021,.033],j%2?2:5,7,4)}
-       else blade(arm,p,add(p,[s*.039,.028+.048*(.5+.5*sin(j*37)),.023]),.022,j%3?2:4)
+       else if(id===3||id===4||id===6||id===11)blade(arm,p,add(p,[s*.032,.021+.039*(.5+.5*sin(j*37)),.023]),.019,j%3?2:4);
+       else if(id===0||id===5||id===10){
+         const a=add(shoulder,[s*(.016+.009*j),.073-.009*j,-.04]);
+         sweep(arm,a,add(a,[s*.065,.012,-.047]),add(a,[s*.104,-.055,-.028]),.012,.009,j%2?2:1,4)
+       }
      }
    }
    if(ground.includes(id)||id===11){
@@ -491,12 +512,12 @@ function sculpt(id,lod){
    }
  });
  if(id===1||id===6||id===3||id===10||id===7||id===11||id===4){
-   const count=[14,35,76,145,280][lod];
+   const count=[14,35,76,145,225][lod];
    for(let i=0;i<count;i++){
      const a=i*2.39996,u=(i+.5)/count,r=Math.sqrt(1-u*u),dir=[cos(a)*r,u,sin(a)*r];
      const p=[R*dir[0],Y+.96*R*dir[1],-.013+R*.87*dir[2]];
      if(p[2]<-.058&&p[1]<Y+.043)continue;
-     const len=.035+.047*(.5+.5*sin(i*53));
+     const len=.022+.036*(.5+.5*sin(i*53));
      blade(head,p,add(p,[dir[0]*len,-.013+.02*u,len]),.013,id===10?5:id===6?3:id===4?0:i%4?1:5)
    }
  }
@@ -758,14 +779,18 @@ function relief(id,n=256){
    switch(id){
      case 0:h=.28*f+.047*sin(T*61*v+f*5)-.35*ease(1-line*22);break;
      case 1:h=.54*f+.18*sin(T*36*u+wave*4+f*19)+.07*sin(T*71*u+f*20);break;
-     case 2:case 8:{
+     case 2:{
+       const x=frac(u*13+wave*.16)-.5,y=frac(v*12+f*.35)-.5;
+       h=.46*f+.19*ease(1-(x*x+y*y)*6)+.065*sin(T*(u*17+v*7)+f*8);break
+     }
+     case 8:{
        const row=Math.floor(v*10),x=frac(u*9+.5*row)-.5,y=frac(v*10);
        h=.33*f+.39*(1-x*x*2-y*.5)-.26*ease(1-Math.abs(y-.82+1.5*x*x)*11);break
      }
      case 3:h=.42*f+.24*Math.abs(sin(T*(5*u+4*v)+f*3))+.18*Math.abs(sin(T*(7*u-5*v)));break;
      case 4:h=.86*f-.52*ease(1-Math.abs(f+.02)*23)+.11*random();break;
      case 5:h=.36*f+.17*sin(T*15*u+wave*3)-.2*ease(1-line*12);break;
-     case 6:h=.35*f-.41*ease(1-Math.abs(f-.08)*26)+.08*wave+.09*random();break;
+     case 6:h=.35*f-.39*ease(1-Math.abs(f-.08)*26)+.08*wave+.074*sin(T*u*53+wave*3+f*11);break;
      case 7:h=.7*f+.22*sin(T*11*u+wave+f*11)+.065*sin(T*41*u+f*14);break;
      case 9:h=.14*f-.31*ease(1-Math.min(line,Math.abs(frac(u*3)-.5))*28)+.025*random();break;
      case 10:h=.47*f+.13*sin(T*28*u+wave*3+f*13)+.12*random();break;
@@ -800,7 +825,7 @@ uniform vec3 offset;
 uniform vec4 lens;
 uniform mediump vec2 action;
 varying mediump vec3 color,normal,ray,object;
-varying mediump float mist;
+varying mediump float mist,finishPart;
 varying mediump vec3 posed;
 varying mediump vec3 bindNormal;
 varying mediump vec4 frame;
@@ -808,6 +833,7 @@ uniform mediump vec4 life;
 vec3 turn(vec4 q,vec3 v){return v+2.*cross(q.xyz,cross(q.xyz,v)+q.w*v);}
 void main(){
  int a=int(j.x)*2,b=int(j.y)*2;
+ finishPart=fract(j.y)*16.;
  bindNormal=n;
  frame=mix(joints[a],joints[b]*mix(-1.,1.,step(0.,dot(joints[a],joints[b]))),j.z);
  frame=vec4(rotation.w*frame.xyz+frame.w*rotation.xyz+cross(rotation.xyz,frame.xyz),rotation.w*frame.w-dot(rotation.xyz,frame.xyz));
@@ -840,7 +866,7 @@ void main(){
 }`;
 const fs=`precision mediump float;
 varying vec3 color,normal,ray,object;
-varying float mist;
+varying float mist,finishPart;
 varying vec3 bindNormal;
 varying vec4 frame;
 uniform vec4 life;
@@ -876,10 +902,15 @@ void main(){
  vec3 P=object;
  vec2 uv=P.xy+P.z*vec2(.42,.28);
  float id=finish.z,t=finish.w,distFade=1.-mist;
+ float part=floor(finishPart+.5);
+ float trim=1.-step(.5,abs(part-2.)),ivory=1.-step(.5,abs(part-3.));
+ float accent=1.-step(.5,abs(part-5.)),core=1.-step(.5,abs(part-6.));
+ float optic=step(6.5,part);
  float mask=1.-smoothstep(.012,.11,distance(color,spark));
  if(finish.x<.5){
    float k=max(0.,dot(N,L));
-   vec3 lit=color*(.52+.55*k+.13*N.y)+spark*(mask*.57+pow(1.-clamp(dot(N,V),0.,1.),3.)*.17);
+   float mottling=texture2D(reliefMap,uv*4.).a;
+   vec3 lit=color*(.47+.54*k+.12*N.y+.17*mottling)+spark*(mask*.57+pow(1.-clamp(dot(N,V),0.,1.),3.)*.17);
    gl_FragColor=vec4(mix(lit,haze,.53*mist),1.);return;
  }
  // Blend in bind space, then rotate the detail with the skinned surface.
@@ -891,6 +922,14 @@ void main(){
  vec4 rot=normalize(frame);
  slope+=2.*cross(rot.xyz,cross(rot.xyz,slope)+rot.w*slope);
  float speck=noise(uv*30.),grain=detail.a;
+ // Two scales of pigmentation, directional fibre flow and polished edges.
+ float broad=noise(uv*9.+id);
+ float fade=distFade*(.26+.74*smoothstep(.5,2.5,finish.x));
+ vec2 flow=vec2(abs(P.x)-.21*P.y+.009*speck,P.y+.12*P.z);
+ vec4 fineMap=texture2D(reliefMap,flow*vec2(12.,4.));
+ float hair=(fineMap.a-.5)*fade;
+ float wear=smoothstep(.55,.85,grain)*smoothstep(.32,.85,speck);
+ float soft=smoothstep(.12,.33,abs(P.x));
  float ridges=0.,rough=finish.y,metal=.03,trans=0.;
  vec3 base=color,glow=spark*mask*.49;
  if(id<.5||abs(id-5.)<.5||abs(id-9.)<.5){
@@ -928,29 +967,97 @@ void main(){
    base+=vec3(.077,.17,.011)*smoothstep(.34,.72,speck+N.y*.22);
  }else if(abs(id-3.)<.5||abs(id-6.)<.5&&color.b>color.r+.19){
    rough=.17;trans=.58;metal=.24;
-   ridges=hash(floor(uv*39.))-.5;
+   ridges=(grain-.5)*.8;
    base+=.11*cos(vec3(0.,2.,4.)+dot(N,V)*13.+ridges*3.);
    glow+=spark*pow(grain,7.)*.37;
  }else{
-   float strand=noise(vec2(uv.x*267.+speck*6.,uv.y*28.));
+   float strand=fineMap.a;
    float fur=id<2.||id<7.||color.b>.65?1.:.14;
    base*=.92+fur*(strand-.41)*.34;
    trans=.23;ridges=fur*(strand-.5);
    if(abs(id-10.)<.5&&color.r>color.b+.22){metal=step(.7,color.r)*.46;trans=.37;}
  }
+ // The underlying body and the fitted pieces respond to different light.
+ if(id<.5){
+   float feather=smoothstep(.17,.28,abs(P.x))*smoothstep(.018,.135,P.z);
+   float barbs=sin(uv.y*301.+abs(P.x)*191.+speck*4.);
+   base=mix(base,base*vec3(.96,.79,.64)*(.96+.14*barbs*fade),feather);
+   base+=vec3(.03,.17,.13)*smoothstep(.6,.88,broad)*(1.-trim);
+   rough+=feather*.24;metal-=feather*.34;
+ }else if(id<1.5){
+   float cream=smoothstep(.43,.82,broad+.14*grain);
+   base*=vec3(.97,.87,.91)+hair*.61;
+   base=mix(base,vec3(1.,.89,.81),cream*.34*(1.-accent));
+   trans=.23+.34*smoothstep(.33,.45,P.y);rough=.79;
+ }else if(id<2.5){
+   float spots=smoothstep(.61,.8,grain+speck*.15);
+   base*=.78+.34*broad+.18*spots;
+   base+=vec3(.05,.21,.17)*spots*(1.-trim);
+   trans=.23;rough=.15+.21*(1.-grain);glow+=spark*spots*.088;
+ }else if(id<3.5){
+   float membrane=soft*smoothstep(.026,.111,P.z);
+   float vein=1.-smoothstep(.008,.064,abs(.52-abs(sin(uv.x*53.+speck*3.+uv.y*18.))));
+   base=mix(base,color*(.75+.34*broad-.21*vein),membrane);
+   rough=mix(.19,.62,membrane);trans=.63+.28*membrane;metal=.04;
+ }else if(id<4.5){
+   float ash=smoothstep(.1,.92,N.y)*smoothstep(.33,.83,speck);
+   base+=vec3(.19,.17,.15)*ash;
+   rough=.68+.23*broad;glow*=.84+.27*grain;
+ }else if(id<5.5){
+   float coat=1.-trim;
+   base+=coat*.086*cos(vec3(.4,2.2,3.7)+dot(N,V)*9.+broad*4.);
+   metal=.52+.4*trim;rough=.22+.17*grain;
+ }else if(id<6.5){
+   float fur=(1.-trim)*(1.-ivory)*(1.-core);
+   base=mix(base,color*(.85+.23*broad+.54*hair),fur);
+   rough=mix(.15,.81,fur);trans=mix(.78,.18,fur);metal=.02;
+   base+=vec3(.1,.12,.14)*smoothstep(.23,.88,N.y)*speck;
+ }else if(id<7.5){
+   float cap=smoothstep(.34,.4,P.y);
+   float moss=smoothstep(.45,.78,broad+.24*N.y);
+   base=mix(base,vec3(.31,.46,.14)*(.65+.54*grain),moss*.57);
+   base=mix(base,color*(.83+.45*grain),cap);
+   rough=mix(.93,.39,cap);trans=.2*cap;
+ }else if(id<8.5){
+   float flank=smoothstep(.12,.37,abs(P.x));
+   base+=vec3(.038,.097,.16)*flank*grain;
+   rough=.19+.19*speck;trans=.36*flank;
+   glow+=spark*.23*smoothstep(.68,.89,grain)*flank;
+ }else if(id<9.5){
+   float coat=1.-trim;
+   base=mix(base,color*(.78+.4*wear+.08*grain),coat*.66);
+   metal=.48+.46*trim;rough=.16+.28*wear;
+ }else if(id<10.5){
+   float beard=max(accent,ivory);
+   base=mix(color*vec3(1.,.93,.88)*(.88+.21*broad+.14*grain),color*(.88+.46*hair+.16*speck),beard);
+   rough=.54+.24*beard;trans=.35-.19*beard;metal=.02;
+ }else{
+   float dust=smoothstep(.31,.74,speck)*smoothstep(.05,.76,N.y);
+   base+=dust*vec3(.157,.12,.22);
+   rough=.63+.25*grain;metal=.14+.16*wear;
+ }
+ // Exposed trim, horn, cloth, teeth, enamel and lenses.
+ if(trim>.5&&(id<.5||abs(id-2.)<.5||abs(id-5.)<.5||abs(id-9.)<.5||id>9.5)){
+   base=color*(.72+.23*grain+.26*wear);
+   rough=.22+.21*(1.-grain);metal=.91;trans=0.;glow*=.18;
+ }else if(ivory>.5&&abs(id-6.)>.5&&abs(id-3.)>.5&&abs(id-10.)>.5){
+   base=color*(.84+.25*broad);metal=.04;rough=.32+.24*speck;trans=.24;glow*=.12;
+ }
+ if(core>.5){base=color*.58;glow=spark*(.58+.21*grain);rough=.18;}
+ if(optic>.5){base=color;glow=spark*mask*.29;rough=.11;metal=.02;trans=.08;}
  float eyeZone=length(vec3(abs(P.x)-faceLight.x,P.y-faceLight.y,P.z-faceLight.z));
  float skinMask=smoothstep(.009,.029,eyeZone)*(1.-mask);
  float seam=1.-smoothstep(.025,.10,abs(P.y+.123));
  float patina=(1.-smoothstep(.19,.58,grain))*skinMask;
  rough=clamp(rough+skinMask*((detail.b-.5)*.45+.13*seam),.1,.94);
  base*=1.-patina*(.32+.14*seam);
- if(abs(id-6.)<.5&&color.b>color.r+.16){
+ if(abs(id-6.)<.5&&(trim+ivory)>.5){
    float split=1.-smoothstep(.06,.31,grain);
    base=mix(base,vec3(.78,.95,1.),.29*smoothstep(.14,.81,N.y));
    glow+=spark*split*(.19+.55*action.x);
    trans=.8;
  }
- N=normalize(N+distFade*skinMask*(slope*(.35+.64*rough)+vec3(.16,-.09,.14)*ridges));
+ N=normalize(N+distFade*skinMask*(slope*(.28+.46*rough)+vec3(.16,-.09,.14)*ridges));
  float nd=dot(N,L),k=max(0.,nd),rim=pow(1.-clamp(dot(V,N),0.,1.),3.);
  float shade=max(max(contactShade(blockers[0],L),contactShade(blockers[1],L)),max(contactShade(blockers[2],L),contactShade(blockers[3],L)));
  float key=1.-.56*shade;
@@ -981,7 +1088,7 @@ void main(){
  float nearHand=1./(1.+dot(toPalm,toPalm)*72.);
  lit+=spark*nearHand*action.x*(.34+.66*max(0.,dot(N,normalize(toPalm))));
  lit+=trans*base*max(0.,-nd)*(.4+rim)+rim*(spark*.23+.13);
- lit+=glow+spark*exp(-eyes*76.)*faceLight.w*(.41+.58*action.x);
+ lit+=glow+spark*exp(-eyes*89.)*faceLight.w*(.27+.36*action.x)*(1.-optic);
  float pulse=abs(length(vec2(P.x,P.y-.1))-life.w);
  lit+=spark*action.x*(.075+.53*(1.-smoothstep(.012,.083,pulse))*(.28+patina+mask));
  float catchlight=pow(max(0.,dot(N,normalize(V+vec3(-.35,.56,-.2)))),48.);
@@ -993,6 +1100,9 @@ void main(){
    lit+=base*sheen*max(.12,dot(-N,L))*.5;
  }
  lit=mix(lit,haze,vapor*.52*smoothstep(.26,.77,noise(posed.xy*vec2(5.,21.)+vec2(.16*t,0.))));
+ // Roll bright highlights off gently to retain surface detail.
+ vec3 excess=max(lit-.79,vec3(0.));
+ lit=min(lit,vec3(.79))+excess/(1.+excess*4.9);
  gl_FragColor=vec4(mix(max(lit,vec3(.01)),haze,clamp(.55*mist+.08*smoothstep(.14,.56,P.y),0.,1.)),1.);
 }`;
 let device=null,shader=null,previous,cache=new Map(),loc={};
@@ -1017,7 +1127,7 @@ function prepare(gl,id,lod){
    for(const m of cache.values()){gl.deleteBuffer(m.v);gl.deleteBuffer(m.i)}
    cache.clear();uploadSkin(gl,id);previous=id
  }
- if(lod>0&&cache.has(lod)&&!cache.get(lod).imported&&bodies.has(id)){
+ if(cache.has(lod)&&!cache.get(lod).imported&&bodies.has(id)){
    const m=cache.get(lod);gl.deleteBuffer(m.v);gl.deleteBuffer(m.i);cache.delete(lod)
  }
  if(!cache.has(lod)){
@@ -1079,5 +1189,5 @@ function silhouette(id,a,yaw,t,age,terrain){
  }
  return points
 }
-return {form,palette,preload,version:69,silhouette,guardianPCM,sculpt,animate,draw,prepare,reset}
+return {form,palette,preload,version:70,silhouette,guardianPCM,sculpt,animate,draw,prepare,reset}
 })();

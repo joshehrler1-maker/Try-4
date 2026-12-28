@@ -25,9 +25,9 @@ const {chromium}=require('playwright'),{PeerServer}=require('peer'),http=require
        const lens=m.projection;
        if(!lens||Math.abs(lens[0]-lens[1])>.00001)throw Error('Guardian projection aspect mismatch')
      }
-     if((tier>0&&!m.imported)||gl.getError()||m.count>300000||lit<500||!rig.socket.every(Number.isFinite))throw Error('guardian draw '+[id,tier,lit]);
+     if(!m.imported||gl.getError()||m.count>300000||lit<500||!rig.socket.every(Number.isFinite))throw Error('guardian draw '+[id,tier,lit]);
      counts.push([id,tier,m.count/3,lit]);
-     if(tier===3)paint.drawImage(canvas,(id%4)*200,Math.floor(id/4)*200,200,200)
+     if(tier===3)paint.drawImage(canvas,39,31,180,180,(id%4)*200,Math.floor(id/4)*200,200,200)
     }
    }}finally{GuardianWorkshop.reset();gl.getExtension('WEBGL_lose_context')?.loseContext()}
    console.log('GIANT_VIEW='+proof.toDataURL('image/jpeg',.79).split(',')[1]);return counts
