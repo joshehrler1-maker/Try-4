@@ -409,6 +409,29 @@ for(let site=1;site<=5;site++){
  assert(deck.presentation(1,false).every(f=>f.points.every(p=>Number.isFinite(p.x+p.y+p.z))));
 }
 `)(assert);
+// Compare spectator positions across both renderers and protect the playable square.
+new Function('assert',simulation+`
+const layouts=new Set();
+for(let id=1;id<=5;id++){
+ const deck=courtyard(id);
+ let faces=0;
+ const fans=worldStands(id,(a,b,c,d,ink)=>{
+   assert(/^#[a-f0-9]{6}$/i.test(ink));
+   for(const [x,y,z] of [a,b,c,d]){
+     assert(Number.isFinite(x+y+z));
+     assert(Math.max(Math.abs(x),Math.abs(z))>204,'intruding grandstand')
+   }
+   faces++
+ });
+ assert(faces<15000&&fans.length>=700);
+ assert(standCanvas(deck,id).length>500);
+ assert(JSON.stringify(deck.standFans)===JSON.stringify(fans),'seating mismatch');
+ layouts.add(JSON.stringify(fans));
+ const pose=(t,q)=>JSON.stringify(deck.presentation(t,q));
+ assert(pose(1,true)===pose(3,true)&&pose(1,false)!==pose(3,false),'motion preference');
+}
+assert.equal(layouts.size,5)
+`)(assert);
 if(process.argv.includes('--steering')){
  console.log('Manual steering checks passed');
  return;
