@@ -1167,7 +1167,14 @@ const locks=[];
    }
  }
  function resolve(k,prev){setLocks();
-  let x=prev.x,z=prev.z,dx=k.x-x,dz=k.z-z;
+  let x=lim(prev.x,-198.19,198.19),z=lim(prev.z,-198.19,198.19),dx=k.x-prev.x,dz=k.z-prev.z;
+  // A delayed snapshot may place the kart inside a newly closed gate.
+  for(const b of locks){
+   if(Math.abs(x)<11.8&&Math.abs(z-b.z)<2.8){
+    if(11.8-Math.abs(x)<2.8-Math.abs(z-b.z))x=(Math.sign(x)||1)*11.81;
+    else z=b.z+(Math.sign(z-b.z)||Math.sign(dz)||1)*2.81
+   }
+  }
   const steps=Math.max(1,Math.ceil(Math.max(Math.abs(dx),Math.abs(dz))/1.2));
   for(let i=0;i<steps;i++)for(const axis of [0,1]){
    const X=x+(axis?0:dx/steps),Z=z+(axis?dz/steps:0);
@@ -1182,12 +1189,14 @@ const locks=[];
   if(k.air){k.vy-=(id===5&&k.battlePad>0?22:34)*dt;k.battleY=Math.max(ground,k.battleY+dt*k.vy);if(k.battleY<=ground){k.air=k.vy=0;k.battleLanded=true}}
   else k.battleY=ground;
   k.airY=k.battleY;special(k,dt);k.coating=lim((k.coating||0)+dt*(!k.air&&Math.abs(k.v)>14?.29:-.37),0,1);
-  if(!k.air&&zones.some(p=>dist(k,p)<p.r)){
+  const inZone=zones.some(p=>dist(k,p)<p.r);
+  if(id===5&&!inZone)k.onLaunchPad=false;
+  if(!k.air&&inZone){
    if(id===1)k.v*=Math.exp(-.75*dt);
    if(id===2&&!k.battlePad){k.boost=1.15;k.battlePad=2}
    if(id===3&&!(W.rule===6&&k.slot===11))k.hp=Math.min(100,k.hp+Math.min(100-k.hp,Math.floor(W.time*6)-Math.floor((W.time-dt)*6)));
    if(id===4)k.v*=Math.exp(-1.4*dt);
-   if(id===5&&!k.battlePad){k.air=3;k.vy=22;k.battleLaunch=true;k.battlePad=2}
+   if(id===5&&!k.battlePad&&!k.onLaunchPad){k.onLaunchPad=true;k.air=3;k.vy=22;k.battleLaunch=true;k.battlePad=2}
   }
  }
  function goal(k,foe,time){setLocks();
@@ -3745,6 +3754,30 @@ function stadiumThreat(k,world){
  return best;
 }
 function chaseGoal(k){
+ // Finish a roof crossing before diverting to a pickup. Aim beyond the pad
+ // once aligned, so the driver keeps enough speed to trigger it.
+ if(!W.site&&!k.air&&k.battleY>=27.95&&!objectiveGoal(k)){
+   const tile=arenaDeck.surface(k.x,k.z,k.battleY+.5);
+   if(tile.tower>=0)k.deckTower=tile.tower;
+   const hub=arenaDeck.towers[k.deckTower];
+   if(hub){
+     const foe=target(k),sx=-Math.sign(hub.x),sz=-Math.sign(hub.z);
+     const X=(k.x-hub.x)*sx,Z=(k.z-hub.z)*sz;
+     if(Math.hypot(X,Z)>68)return arenaDeck.goal(k,foe,W.time);
+     if(k.padHub!==hub.id||k.padNorth==null||k.deckRoute<6){
+       k.padHub=hub.id;k.padNorth=!!(foe&&foe.z*hub.z<0&&Math.abs(foe.z-hub.z)>Math.abs(foe.x-hub.x)+12)
+     }
+     const north=k.padNorth;
+     const along=north?Z:X,across=north?X:Z;
+     if(Math.abs(across)<10&&along>=-6){
+       k.deckRoute=6;
+       const lead=Math.min(72,Math.max(17,along+20));
+       return {x:hub.x+(north?0:sx*lead),z:hub.z+(north?sz*lead:0)}
+     }
+     return {x:hub.x,z:hub.z}
+   }
+ }
+
  if(W.time<1.6&&k.item<0&&!k.air){
    const p=arenaDeck.starts[k.slot];
    if(dist(k,p)<19)return {x:p.x+30*sin(p.h),z:p.z+30*cos(p.h)};
@@ -3752,7 +3785,7 @@ function chaseGoal(k){
  if(!(W.rule===3&&W.flags.includes(k.slot))&&k.item<0&&!k.air&&!k.superReady&&k.deckRoute!==1&&k.deckRoute!==4){
    let best=null,score=78;
    for(let i=0;i<boxes.length;i++){
-     const b=boxes[i];if(W.cool[i]>W.time||Math.abs(b.y-k.battleY)>1||supply(i)>9&&supply(i)!==15&&supply(i)!==14)continue;
+     const b=boxes[i];if(W.cool[i]>W.time||Math.abs(b.y-k.battleY)>1||!armTypes.includes(supply(i))&&supply(i)!==15&&supply(i)!==14)continue;
      const d=dist(k,b)+Math.abs(wrap(angle(k,b)-k.h))*9;
      if(d<score&&!blocked(k,{...b,battleY:b.y})){score=d;best=b}
    }
@@ -4139,7 +4172,7 @@ function drawCache(k){
  return !k.superReady&&Math.random()<.14?14:choices[Math.floor(Math.random()*choices.length)]
 }
 function setupCombat(k){
- Object.assign(k,{scorchAt:-60,returnAt:-60,cache:null,reflect:0,emp:0,ice:0,decoy:0,link:0,linkTo:-1,lockAt:-60,heroAt:-60,botEscapeUntil:0,botStuck:0,battlePad:0,battleBlocked:false,hop:0,driftSide:0,charge:0,driftHeld:false,bounceAt:-60,hitAt:-60,need:0,pod:0,podTime:0,flat:0,slipTime:0,bastion:0,tow:0,ram:0,trap:0,rack:[null,null,null],selected:0,item:-1,lock:-1,manual:false,nextItemAt:0,castAt:-5,castId:-1,fireYaw:0,superAt:-60,shortAt:-60,gotAt:-60,spent:null,scanAt:0,hp:100,heat:0,jam:0,amp:0,superReady:false,mode:1,dxHit:0,dzHit:0,down:0,chain:0,shield:0,immune:0,stun:0,air:0,vy:0,v:0,slide:0,turn:0,boost:0,navGoal:null,deckRoute:0,rollHit:0,burn:0})
+ Object.assign(k,{scorchAt:-60,returnAt:-60,cache:null,reflect:0,emp:0,ice:0,decoy:0,link:0,linkTo:-1,lockAt:-60,heroAt:-60,botEscapeUntil:0,botStuck:0,battlePad:0,onLaunchPad:false,ventUntil:0,coating:0,battleBlocked:false,hop:0,driftSide:0,charge:0,driftHeld:false,bounceAt:-60,hitAt:-60,need:0,pod:0,podTime:0,flat:0,slipTime:0,bastion:0,tow:0,ram:0,trap:0,rack:[null,null,null],selected:0,item:-1,lock:-1,manual:false,nextItemAt:0,castAt:-5,castId:-1,fireYaw:0,superAt:-60,shortAt:-60,gotAt:-60,spent:null,scanAt:0,hp:100,heat:0,jam:0,amp:0,superReady:false,mode:1,dxHit:0,dzHit:0,down:0,chain:0,shield:0,immune:0,stun:0,air:0,vy:0,v:0,slide:0,turn:0,boost:0,navGoal:null,deckRoute:0,rollHit:0,burn:0})
 }
 function equip(k,i){k.need=0;k.selected=i;k.item=k.rack[i]?.id??-1;k.lock=-1;k.manual=false;k.scanAt=0}
 function cycleArm(k){for(let n=1;n<=3;n++){const i=(k.selected+n)%3;if(k.rack[i])return equip(k,i)}equip(k,0)}
@@ -4360,6 +4393,11 @@ function reflectRound(s){
  }
  return false
 }
+function breakIce(contact,s){
+ if(W.site!==1||contact?.gate==null||!s.speed)return false;
+ W.barriers??=[0,0];W.barriers[contact.gate]=W.time+9;
+ comicEvent(3,s.i,s.effect||0,s,s.h);s.life=0;return true
+}
 function techStep(s,dt){
  const id=s.i;
  if(!s.field){
@@ -4369,7 +4407,9 @@ function techStep(s,dt){
      const u=Math.min(1,s.age/s.travel);
      s.y=s.base+(s.floor+1-s.base)*u+u*(1-u)*(id===19?14:23)
    }
-   if(arenaCameraHit(last,s)||arenaDeck.shotBlocked(s)){
+   const contact=arenaCameraHit(last,s);
+   if(breakIce(contact,s))return;
+   if(contact||arenaDeck.shotBlocked(s)){
      Object.assign(s,last);s.floor=s.y-1;
      if(id===24||id===23){s.life=0;comicEvent(1,id,0,s);return}
    }else if(s.age<s.travel&&!W.k.some(a=>a.slot!==s.owner&&!a.down&&!allied(a,W.k[s.owner])&&dist(s,a)<2.5&&Math.abs(a.battleY+1-s.y)<2.3))return;
@@ -4545,10 +4585,12 @@ function moveArms(dt){
    const contact=s.speed||s.y!==prevY?arenaCameraHit(last,s):null;
    const terrain=contact||s.y<=0||arenaDeck.shotBlocked(s);
    if(contact){
-     s.x=prevX+(s.x-prevX)*contact.t;s.z=prevZ+(s.z-prevZ)*contact.t;
-     s.y=Math.max(0,prevY+(s.y-prevY)*contact.t)
+     // Detonate on the incoming side so the splash visibility ray cannot begin inside cover.
+     const t=Math.max(0,contact.t-.001);
+     s.x=prevX+(s.x-prevX)*t;s.z=prevZ+(s.z-prevZ)*t;
+     s.y=Math.max(0,prevY+(s.y-prevY)*t)
    }
-   if(W.site===1&&contact?.gate!=null&&s.speed){W.barriers??=[0,0];W.barriers[contact.gate]=W.time+9;comicEvent(3,id,m,s,s.h)}
+   if(breakIce(contact,s))continue;
    if(terrain&&id===5&&m===3&&(s.bounces||0)<4){
      s.bounces=(s.bounces||0)+1;
      comicEvent(3,id,m,s,s.h);
@@ -4562,15 +4604,15 @@ function moveArms(dt){
      s.x=prevX;s.z=prevZ;continue
    }
    const fireball=id===9&&m===1,patch=id===4&&m===2;
-   if(terrain&&!fireball){if(id!==4)comicEvent(1,id,m,s,s.h);s.life=0;continue}
+   if(terrain&&!fireball&&id!==6){if(id!==4)comicEvent(1,id,m,s,s.h);s.life=0;continue}
    if(id===4&&s.age<.48)continue;
-   if(id===6&&s.age<1.1)continue;
+   if(id===6&&!terrain&&s.age<1.1)continue;
    const close=k=>!k.down&&!allied(k,W.k[s.owner])&&k.slot!==s.owner&&Math.abs(k.battleY+.8-s.y)<2.6&&!(id===4&&k.pod===16&&m!==3);
    const trigger=k=>close(k)&&dist(k,s)<3&&!arenaCameraHit(s,{x:k.x,y:k.battleY+1,z:k.z});
    const splash=id===6||fireball&&(terrain||s.life<=0||W.k.some(trigger))||patch&&W.k.some(trigger);
    if(splash){
      if(patch)for(const t of W.shots)if(t.cast===s.cast)t.life=0;
-     if(id===6&&m===2){if(W.pits.length>=10)W.pits.shift();W.pits.push({x:s.x,z:s.z,y:s.floor,until:W.time+6})}
+     if(id===6&&m===2&&(!terrain||contact?.axis==='y')){if(W.pits.length>=10)W.pits.shift();W.pits.push({x:s.x,z:s.z,y:s.floor,until:W.time+6})}
      comicEvent(1,id,m,s,s.h);     emitFX('use',id,W.k[s.owner])
    }
    for(const k of W.k){
@@ -5028,7 +5070,7 @@ function updateStadiumBoard(){
   const shops=['PAWTOPIA • PET EQUIPMENT','PAWTOPIA • COMPANIONS','PAWTOPIA • ARCADE','PAWTOPIA • TOWN SQUARE'];
   line(W.site?grounds[W.site].toUpperCase():phase?'SKYDECK CLASH':shops[Math.floor(Math.max(0,frame)/7)%4],102,36,accent);
   const scorer=hit&&W.k[hit[5]],victim=hit&&W.k[hit[4]];
-  if(W.site&&!gpSmall&&!phase&&!hit&&updateStadiumBoard.live&&updateStadiumBoard.last===Math.floor(W.time*2)){
+  if(W.site&&!gpSmall&&!phase&&!hit&&updateStadiumBoard.live&&updateStadiumBoard.last>=0&&Math.abs(updateStadiumBoard.last-Math.floor(W.time*2))<=1){
     g.drawImage(updateStadiumBoard.live,64,124);
     g.fillStyle=accent;g.font='900 42px system-ui';g.fillText('LIVE',750,195);
     g.fillStyle='white';g.fillText(leader?names[leader.d]+' leads':grounds[W.site],750,269,400)
@@ -13776,7 +13818,10 @@ function championshipHUD(k,w,h){
      }
      if(W.site===2||W.site===4){
        const beat=venueBeat(W.site,k.x>0?1:0,W.time);
-       if(Math.hypot(Math.abs(k.x)-(W.site===2?90:82),k.z)<39&&(beat.warn||beat.live))cue=W.site===2?(beat.warn?'VENT IGNITING':'HOT VENT'):'BRIDGE RISING'
+       if(Math.hypot(Math.abs(k.x)-(W.site===2?90:82),k.z)<39){
+         if(W.site===2)cue=beat.warn?'VENT IGNITING':beat.live?'HOT VENT':'';
+         else cue=beat.warn?'BRIDGE LIFT SOON':beat.lift>0?(beat.p>=9.5?'BRIDGE LOWERING':beat.p>=8.5?'BRIDGE UP':'BRIDGE RISING'):''
+       }
      }
      if(cue){ctx.save();ctx.translate(w/2,h*.3);ctx.fillStyle='#101932db';ctx.fillRect(-74,-12,148,24);ctx.fillStyle='#ffde78';ctx.font='900 13px system-ui';ctx.textAlign='center';ctx.fillText(cue,0,5);ctx.restore()}
    }
@@ -14643,7 +14688,7 @@ function usableFrame(m){
  &&Array.isArray(m.cool)&&m.cool.length<=4096&&m.cool.every(finite)
  &&(!m.fx||Array.isArray(m.fx)&&m.fx.length<=32&&m.fx.every(f=>Array.isArray(f)&&f.length===6&&slotOK(f[4])&&slotOK(f[5])&&typeof f[2]==='string'&&[f[0],f[1],f[3]].every(finite)))
  &&(!m.bowl||Array.isArray(m.pops)&&m.pops.length<=36&&m.pops.every(e=>Array.isArray(e)&&e.length===8&&e.every(finite)&&Number.isInteger(e[1])&&e[1]>=0&&e[1]<=3&&armTypes.includes(e[2])&&Number.isInteger(e[3])&&e[3]>=0&&e[3]<=3))
- &&m.k.every((a,i)=>validDriver(a)&&(a.giantAt==null||!m.bowl&&finite(a.giantAt)&&a.giantAt>=0&&a.giantAt<=m.time+.001)&&a.slot===i&&[a.x,a.z,a.h,a.v,a.turn,a.slide].every(finite)&&validCheckpoint(a.q)&&(!m.bowl||validRack(a)&&finite(a.hp)&&a.hp>=0&&a.hp<=100&&finite(a.heat)&&[1,2,3].includes(a.mode))&&(!m.bowl||finite(a.battleY)&&a.battleY>=0&&a.battleY<80)&&
+ &&m.k.every((a,i)=>validDriver(a)&&(a.giantAt==null||!m.bowl&&finite(a.giantAt)&&a.giantAt>=0&&a.giantAt<=m.time+.001)&&a.slot===i&&[a.x,a.z,a.h,a.v,a.turn,a.slide].every(finite)&&validCheckpoint(a.q)&&(!m.bowl||validRack(a)&&(a.coating==null||finite(a.coating)&&a.coating>=0&&a.coating<=1)&&finite(a.hp)&&a.hp>=0&&a.hp<=100&&finite(a.heat)&&[1,2,3].includes(a.mode))&&(!m.bowl||finite(a.battleY)&&a.battleY>=0&&a.battleY<80)&&
  (a.cutT==null||!m.bowl&&Number.isInteger(a.cutIndex)&&a.cutIndex>=0&&a.cutIndex<5&&finite(a.cutT)&&a.cutT>=0&&a.cutT<=72));
 }
 let quickRoom=false;
