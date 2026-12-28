@@ -15245,7 +15245,7 @@ requestAnimationFrame(frame);
 // Keep the selected portrait with the vehicle stats in event setup.
 function castPreview(){
  const canvas=$('castFace'),d=val('driver');
- if(!canvas||d<0||active||panel!=='setup'||document.hidden)return;
+ if(!canvas||d<0||active||!$('play').hidden||panel!=='setup'||document.hidden)return;
  const g=canvas.getContext('2d');g.clearRect(0,0,144,144);
  const t=performance.now()/1000,face=expression({d,slot:-1},{time:-6,fx:[]},calm());
  face.glance=calm()?0:.23*sin(t*cast[d].pace*2);
@@ -15807,7 +15807,7 @@ for(const [id,title,options] of kitOptions){
 }
 let highlight=0,yaw=2.38,spinOn=!still.matches,studioRAF=0,lastStudio=0,down=null;
 const enamel=['#ff5473','#ad8aff','#29dcea','#ffc448','#68adff','#ff87ba','#e89561','#9896d7'],editions=['Beetle-style cabriolet','Midsize pickup','Trail 4×4','Touring SUV','Lifted monster truck','Sport motorcycle','Hero kart · driver colors','Cruiser motorcycle'];
-function studioFrame(t){studioRAF=0;if(panel!=='fleet'||document.hidden)return;
+function studioFrame(t){studioRAF=0;if(panel!=='fleet'||document.hidden||!$('play').hidden)return;
  if(!lastStudio||t-lastStudio>=(detail?32:42)){if(spinOn&&lastStudio)yaw+=Math.min(.06,(t-lastStudio)*.00042);lastStudio=t;
  let c=$('podium'),density=Math.min(1.65,Math.max(detail>1?1.18:1,devicePixelRatio||1));
  let w=Math.max(1,Math.round(c.clientWidth*density)),h=Math.max(1,Math.round(c.clientHeight*density));if(c.width!==w||c.height!==h){c.width=w;c.height=h}let ctx=c.getContext('2d');ctx.clearRect(0,0,w,h);let drawn=race3D.studio(c,highlight,yaw,val('driver'));c.classList.toggle('depthBay',drawn);if(!drawn){ctx.fillStyle='white';ctx.textAlign='center';ctx.fillText('3D preview unavailable',w/2,h/2)}}
@@ -16536,7 +16536,7 @@ function festTitle(c,t){
  const shown=race3D.salon.trailer(c,t);g.restore();return shown
 }
 function festFrame(now){
- if(document.hidden||active||gridLoad||arming||!['title','events','pace','home','fleet','setup','venue'].includes(panel))return;
+ if(document.hidden||active||!$('play').hidden||gridLoad||arming||!['title','events','pace','home','fleet','setup','venue'].includes(panel))return;
  if(festLast&&now-festLast<230)festGap=lim(festGap*.91+(now-festLast)*.09,16,90);festLast=now;
  const quiet=calm(),age=festAge(),gap=panel==='title'&&gpSmall?Math.max(42,festGap*1.25):panel==='setup'||panel==='fleet'?Math.max(32,festGap*1.25):Math.max(30,festGap*1.22);
  if(festDraw>=0&&(now-festDraw<gap||quiet&&now-festDraw<1200))return;
