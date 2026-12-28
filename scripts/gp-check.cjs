@@ -432,6 +432,23 @@ for(let id=1;id<=5;id++){
 }
 assert.equal(layouts.size,5)
 `)(assert);
+// Battle atlas is shared. Build it before Skydeck has ever been opened.
+{
+ const src=fs.readFileSync('assets/gp.js','utf8');
+ const hub=src.slice(src.indexOf('function stadiumHub('),src.indexOf('const stadiumSectionArt='));
+ new Function('assert',simulation+hub+`
+ const teamArt={naturalWidth:1024,naturalHeight:1024},stadiumHubArt=[];
+ const ctx=new Proxy({createLinearGradient:()=>({addColorStop(){}})},{get:(o,k)=>o[k]||(()=>{})});
+ const document={createElement:()=>({getContext:()=>ctx})};
+ for(const id of [1,2,3,4,5,0]){
+   arenaDeck=courtyard(id);stadiumHubArt.length=0;
+   for(let i=0;i<4;i++){
+     assert(stadiumHub(i).width===512);
+     assert(ctx.strokeStyle===GPBattleDecks.towers[i].color)
+   }
+ }
+ `)(assert)
+}
 if(process.argv.includes('--steering')){
  console.log('Manual steering checks passed');
  return;
