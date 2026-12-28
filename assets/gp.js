@@ -12504,7 +12504,23 @@ const speed=lim(k.v/MAX,0,1),subdued=calm()||!!photo,intro=subdued?0:lim((-W.tim
      gl.uniform4f(u.stride,gust,-1,cos(runner.face),-sin(runner.face))
    }
    place(p.m);
-   if(runner&&!subdued)gl.uniform4f(u.stride,0,0,0,0)
+   if(runner&&!subdued){
+     gl.uniform4f(u.stride,0,0,0,0);
+     if(!leanRace&&[1,2,6,7].includes(W.id)&&dist(center,k)<110){
+       const phase=runner.phase*2-dist(center,k)*.013,fall=(phase/TAU+90)%1;
+       if(fall<.55&&Math.floor(phase/TAU)%3===0){
+         const tree=group.find(o=>o.kind==='garden');
+         if(tree){
+           const f=fall/.55,l=tree.size*5,dx=cos(runner.face)*f*l,dz=-sin(runner.face)*f*l;
+           if(!p.branch)p.branch=make(()=>{
+             block(0,0,0,1.3,.085,.085,'#734631',.64);
+             for(let i=0;i<5;i++)orb(.36+i*.2,.2*sin(i*3),.15*cos(i*4),.25,.14,.19,gardens[W.id][1],6,3)
+           });
+           place(p.branch,tree.x+dx,height(tree.x,tree.z)+l*(1-f*f),tree.z+dz,runner.face,f*4,f*5)
+         }
+       }
+     }
+   }
  }
  function model(key,fn){if(!models.has(key))models.set(key,make(fn));return models.get(key)}
  if(!W.bowl&&loopStage?.site&&W.time<0&&!models.has("pursuit"+W.id+"-grip")){
