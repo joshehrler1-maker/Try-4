@@ -327,7 +327,7 @@ function update(k,dt,previous){
  if(k.air===3){
    const was=y;k.vy-=34*dt;y+=k.vy*dt;
    const floor=surface(k.x,k.z,was+.4);
-   if(k.vy<=0&&y<=floor.y){y=floor.y;k.air=0;k.vy=0;k.deckRoute=5;k.battleLanded=true;}
+   if(k.vy<=0&&y<=floor.y){y=floor.y;k.air=0;k.vy=0;k.deckRoute=floor.level===2?5:floor.level===1?2:0;k.battleLanded=true;}
  }else{
    const floor=surface(k.x,k.z,y+Math.max(.5,Math.abs(k.v||0)*dt*.34));
    if(y-floor.y>1){k.air=3;k.vy=0;}else y=floor.y;
@@ -898,7 +898,7 @@ function courtyard(id){
    return {y:0,tower:-1,gx:0,gz:0}
  }
  function tilt(k,side){
-   if(k.air)return side?0:Math.atan2(k.vy||0,Math.max(20,Math.abs(k.v)))*.35;
+   if(k.air)return side?0:Math.atan2(k.vy||0,Math.max(20,Math.abs(k.v)))*.55;
    const p=surface(k.x,k.z),h=k.h+(side?Math.PI/2:0);
    return Math.atan(p.gx*sin(h)+p.gz*cos(h))
  }
@@ -2174,7 +2174,7 @@ function sharedExit(k,c,j,y){
  return false;
 }
 function awardBox(k,i){
- if(k.air||W.trial||W.cool[i]>W.time)return;
+ if((k.air&&!rampPickup(k,boxes[i]))||W.trial||W.cool[i]>W.time)return;
  if(W.bowl){const id=supply(i);if(takeSupply(k,id))W.cool[i]=W.time+(id>=10?12:6);return}
  if(k.item>=0)return;
  W.cool[i]=W.time+1.6;
@@ -2600,7 +2600,12 @@ function tweenKart(b,a,u,span=0){
      if(gateDistance(sample,q)<0)sample.q=b.q
    }else if(!a.fall&&a.cutT==null&&b.cutT==null&&a.q===b.q-1&&b.air===a.air&&gateDistance(sample,path[trackIndex(b.q)])>=0)sample.q=b.q;
  }
- if(a.battleY!=null&&b.battleY!=null){sample.battleY=b.battleY+(a.battleY-b.battleY)*u;arenaDeck.resolve(sample,b);}
+ if(a.battleY!=null&&b.battleY!=null){sample.battleY=b.battleY+(a.battleY-b.battleY)*u;
+   if(b.air&&u<1){
+     sample.air=b.air;
+     sample.vy=(b.vy||0)+((a.vy||0)-(b.vy||0))*u
+   }
+   arenaDeck.resolve(sample,b);sample.airY=sample.battleY;}
  return tweenPosture(sample,b,a,u)
 }
 // Motion for race items shares the same clock as the driver, trails and wheels.
@@ -4622,6 +4627,41 @@ function driftInput(k,a,dt,blocked){
  return !!k.driftSide;
 }
 function hopHeight(k){const t=(k.hop||0)/hopDuration;return 4*t*(1-t)*.84}
+// Transfer uphill travel into vertical speed when the front of the kart clears a crest.
+function rampFlight(k,dt,prev){
+ const oldY=k.battleY,grounded=!k.air;
+ arenaDeck.update(k,dt,prev);
+ if(!grounded||k.air||k.battleBlocked||k.stun||k.v<17||dt<=0||oldY<=0)return;
+ const before=arenaDeck.surface(prev.x,prev.z,oldY+.15);
+ if(!before.ramp||Math.abs(before.y-oldY)>.25)return;
+ const top=arenaDeck.surface(k.x,k.z,k.battleY+.15);
+ if(top.ramp||top.y<oldY-.001||Math.abs(top.y-k.battleY)>.1)return;
+ const dx=k.x-prev.x,dz=k.z-prev.z;
+ let speed,slope;
+ if(W.site){
+   const grade=Math.hypot(before.gx,before.gz);
+   if(!grade)return;
+   speed=(dx*before.gx+dz*before.gz)/(grade*dt);
+   slope=grade
+ }else if(before.dance){
+   if(!top.dance)return;
+   const reach=(x,z)=>Math.max(Math.abs(x),Math.abs(z),Math.abs(x)+Math.abs(z)-14*arenaDeck.scale);
+   speed=(reach(prev.x,prev.z)-reach(k.x,k.z))/dt;
+   slope=.30/arenaDeck.scale
+ }else{
+   if(top.tower!==before.tower||top.level!==before.level)return;
+   speed=dx*(before.level===1?1:-1)/dt;
+   slope=14/(48*arenaDeck.scale)
+ }
+ speed=Math.min(speed,k.v);
+ if(speed<17)return;
+ k.air=3;k.vy=lim(speed*(.16+.59*slope),5,18);
+ k.battleY+=hopHeight(k);k.airY=k.battleY;k.hop=0;
+ k.battleLaunch=true
+}
+function rampPickup(k,b){
+ return W.bowl&&W.site&&k.air===3&&b?.y>0&&k.battleY>=b.y-.1&&k.battleY-b.y<5.8
+}
 function step(dt,inputs){
  if(W.bowl){W.drops=W.drops.filter(p=>p.until>W.time);W.pits=(W.pits||[]).filter(p=>p.until>W.time)}
  if(W.done)return;
@@ -4695,7 +4735,7 @@ function step(dt,inputs){
  k.x+=sin(k.h+k.slide)*k.v*dt;k.z+=cos(k.h+k.slide)*k.v*dt;
  if(W.bowl){
  k.x+=k.dxHit*dt;k.z+=k.dzHit*dt;k.dxHit*=Math.exp(-3.6*dt);k.dzHit*=Math.exp(-3.6*dt);
- const dropSpeed=k.vy;arenaDeck.update(k,dt,{x:previousX,z:previousZ});if(k.battleLaunch){emitFX('launch',11,k);k.battleLaunch=false}if(k.battleLanded){k.impactScale=lim(Math.abs(dropSpeed||0)/27,.65,1.5);k.bounceAt=W.time;emitFX('land',12,k);k.battleLanded=false}}
+ const dropSpeed=k.vy;rampFlight(k,dt,{x:previousX,z:previousZ});if(k.battleLaunch){emitFX('launch',11,k);k.battleLaunch=false}if(k.battleLanded){k.impactScale=lim(Math.abs(dropSpeed||0)/27,.65,1.5);k.bounceAt=W.time;emitFX('land',12,k);k.battleLanded=false}}
  else{if(p.junction&&enterPath(k,q)){
    const c=shortcuts[k.cutIndex];k.q=k.cutBase+Math.floor((c.end-c.start)*k.cutT/(c.pts.length-1));
    continue;
@@ -4710,18 +4750,18 @@ function step(dt,inputs){
  const passed=gateDistance(k,next),behind=gateDistance(k,p);
  if(behind<-.15&&dist(k,p)<Math.max(24,18*(p.width||1))){
    k.q--;k.stall=0;
- }else if(passed>=0&&dist(k,next)<Math.max(24,18*(next.width||1))){k.q++;k.stall=0;if(stunt(next)&&!k.air)stuntDrive(k,0,passed);if(next.lip){emitFX("launch",11,k);k.air=next.type==='glider'?2:1;k.airY=next.y;k.vy=k.air===2?19:12;if(k.air===2)k.boost=1.1}}
+ }else if(passed>=0&&dist(k,next)<Math.max(24,18*(next.width||1))){k.q++;k.stall=0;if(stunt(next)&&!k.air)stuntDrive(k,0,passed);if(next.lip){emitFX("launch",11,k);k.air=next.type==='glider'?2:1;k.airY=next.y;k.vy=k.air===2?19:lim(10+.055*k.v,11,18);if(k.air===2)k.boost=1.1}}
  else if(dist(k,p)>Math.max(50,dist(p,next)+24)||(k.bot&&k.stall>7)){Object.assign(k,{x:p.x,z:p.z,h:angle(p,next),v:4,stall:0,air:0,airY:0})}
  if(!k.fall&&!k.air)roadEdge(k,trackIndex(k.q));
  markLap(k);if(k.q>=(W.trial?1:3)*N){k.end=W.time;W.finish??=W.time;if(!k.bot)W.playerFinish??=W.time}}
  if(!W.bowl&&!k.air)for(let i of [q,(q+1)%N]){let kind=feature(i);if(kind&&(kind==='gate'?hitsCourseHazard(k,i):dist(k,featurePos(i))<3)){if(kind==='pad')k.boost=Math.max(k.boost,.85);else if(!k.immune&&!k.shield){emitFX("bump",13,k);k.v*=.57;k.immune=1;k.stun=.28}}}
- if(!k.air&&(W.bowl||k.item<0)&&!W.trial){
+ if((!k.air||W.bowl&&W.site&&k.air===3)&&(W.bowl||k.item<0)&&!W.trial){
    const range2=k.mag?144:16;
    for(let i=0;i<boxes.length;i++){
      const b=boxes[i],dx=k.x-b.x,dz=k.z-b.z;
      if(b.branch!=null||dx*dx+dz*dz>=range2||W.cool[i]>W.time)continue;
      if(!W.bowl&&(Math.abs(poseRoad(k).y-((b.y||0)+deckLift(path[b.at])))>3.4||Math.min(trackIndex(q-b.at),trackIndex(b.at-q))>4))continue;
-     if(W.bowl&&Math.abs((b.y||0)-(k.battleY||0))>=2)continue;
+     if(W.bowl&&!rampPickup(k,b)&&(k.air||Math.abs((b.y||0)-(k.battleY||0))>=2))continue;
      if(W.bowl&&blocked(k,{...b,battleY:b.y||0}))continue;
      awardBox(k,i);break;
    }
@@ -13254,7 +13294,7 @@ function drawScene(){
    const guide=raceGuide(k,district);district=guide[0];approaching=guide[2];
    if($('district').dataset.cue!==guide[1])$('district').dataset.cue=guide[1];
  }else if($('district').dataset.cue)delete $('district').dataset.cue;
- if(W.bowl)district=W.site?grounds[W.site]:(k.air===3?'Boost-jump flight':(k.battleY||0)>27?'Rooftop deck':(k.battleY||0)>13?'Lower deck':'Courtyard')+' · '+grounds[W.site];if($('district').textContent!==district)$('district').textContent=district;artwork(W.bowl?12:W.id);
+ if(W.bowl)district=(k.air===3?'Airborne · ':W.site?'':(k.battleY>27?'Rooftop deck':k.battleY>13?'Lower deck':'Courtyard')+' · ')+grounds[W.site];if($('district').textContent!==district)$('district').textContent=district;artwork(W.bowl?12:W.id);
  ctx.clearRect(0,0,w,h);
  if(!race3D(k,w,h)){
    const message=race3D.problem||'WebGL unavailable';
