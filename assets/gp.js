@@ -3530,14 +3530,23 @@ function pursuitMetres(at){
  const i=Math.floor(at),a=path[i],b=path[Math.min(N-1,i+1)];
  return a.floorMetres-loopStage.run.start+(at-i)*(b.floorMetres-a.floorMetres)
 }
+const cycleRates=[4,6,3,4,4.3,7,5.7,4.9,3,6,4.7,3.5];
+function footAnchor(route,size,rate,phase,x,z){
+ const d=Math.max(0,phase*size/rate);
+ let lo=0,hi=route.length-1;
+ while(hi-lo>1){const mid=(hi+lo)>>1;if(route[mid].travel<d)lo=mid;else hi=mid}
+ const a=route[lo],b=route[hi],f=lim((d-a.travel)/Math.max(.0001,b.travel-a.travel),0,1);
+ const face=a.face+wrap(b.face-a.face)*f;
+ return {face,x:a.x+(b.x-a.x)*f+size*(cos(face)*x+sin(face)*z),z:a.z+(b.z-a.z)*f+size*(cos(face)*z-sin(face)*x)}
+}
 function pursuitSite(m,id,time){
  const {route,step,length}=loopStage.run,u=lim(m,0,length)/step,i=Math.min(route.length-2,Math.floor(u)),a=route[i],b=route[i+1];
  const f=lim(u-i,0,1),t=f*.64+.36*ease01(f),mix=k=>a[k]+(b[k]-a[k])*t;
- const size=loopStage.site.size,travel=mix('travel'),phase=travel/size*[4,6,3,4,4.3,7,5.7,4.9,3,6,4.7,3.5][id];
+ const size=loopStage.site.size,travel=mix('travel'),phase=travel/size*cycleRates[id];
  const weight=ease01(m/90),fly=[0,2,3,8,9,11].includes(id);
  const lift=b.leap*ease01(Math.min(t,1-t)*(b.travel-a.travel)/80),s=sin(phase),beat=fly?.16+.04*sin(time*2+id):.036*s*s;
  const y=-7*weight+size*(.5+weight*(beat+.006*sin(time*2.6)))+lift;
- return {x:mix('x'),z:mix('z'),y,size,face:a.face+wrap(b.face-a.face)*ease01(f),phase,weight,fly,lift,travel}
+ return {x:mix('x'),z:mix('z'),y,size,face:a.face+wrap(b.face-a.face)*ease01(f),phase,weight,fly,lift,travel,contact:fly?null:(step,x,z)=>footAnchor(route,size,cycleRates[id],step,x,z)}
 }
 function pursuitLane(k,q){
  const c=loopMark(q,0);
@@ -6023,10 +6032,11 @@ void main(){
    tex=vec3(0.,0.,-12.);
    if(titan.y>1.5)shade=col*1.27+elementTint*.19;
  }
- if(giantShadow.z>0.&&col.b< -4.5&&col.b> -7.5){
-   vec2 delta=(pos.xz-giantShadow.xy)/vec2(96.,155.);
+ if(giantShadow.z>0.&&((col.b< -4.5&&col.b> -7.5)||stride.y< -1.5)){
+   vec2 surfaceXZ=(p+eye).xz;
+   vec2 delta=(surfaceXZ-giantShadow.xy)/vec2(96.,155.);
    float cover=1.-smoothstep(.09,1.,dot(delta,delta));
-   vec2 local=pos.xz-giantShadow.xy;
+   vec2 local=surfaceXZ-giantShadow.xy;
    float arm=min(length(local-castArms.xy),length(local-castArms.zw));
    float foot=min(length(local-castFeet.xy),length(local-castFeet.zw));
    cover=max(cover,max(.84*(1.-smoothstep(17.,49.,arm)),.68*(1.-smoothstep(13.,38.,foot))));
@@ -9710,6 +9720,8 @@ function animateKart(a,dt,y,h,pitch,roll,yaw){
 }
 let wheelSpin=[],farModels=[],arenaPitch=[],chaseBoost=0,landed=0,wasFlying=false,arenaEye=null;
 let titanMap=null,titanSource=null;
+const guardianFog=cityColors.map(row=>[1,3,5].map(i=>parseInt(row[3].slice(i,i+2),16)/255));
+let lastLook=null;
 // UV landmarks on the original sheets, from shoulder to elbow to grip.
 // The manta and drone aim with their central vortex and reactor.
 const giantRig=[
@@ -10058,6 +10070,7 @@ function strideDraw(model,id,a,rig,age,t,low,sculpted){
    }
  }
 }
+const formHeight=[.27,.30,.28,.275,.32,.26,.286,.28,.205,.14,.298,.32];
 function guardianScaleFX(model,id,a,rig,t,age,lod){
  if(!t||lod<1)return;
  const H=a.size,h=rig.yaw,base=height(a.x,a.z)+a.y;
@@ -10071,6 +10084,16 @@ function guardianScaleFX(model,id,a,rig,t,age,lod){
      }
    });
    for(const s of [-1,1])place(birds,...at(s*(.24+.65*f),.2+.37*f,-.08-f*.25),h,.16*sin(t*9+s),.27*s*sin(t*8))
+ }
+ if(age>.43&&age<1.12&&lod>1){
+   const u=(age-.43)/.69;
+   const wave=model('cast-front'+id,()=>{
+     for(let j=0;j<24;j++){
+       const a=TAU*j/24;
+       block(39*cos(a),29*sin(a),0,1.2,1.5,1.5,sentinels[id][1])
+     }
+   });
+   place(wave,...at(0,id===9?.103:formHeight[id]-.034,-.14-.31*u),h,0,u*.67)
  }
  const phase=a.phase||0;
  if(a.weight>.1&&!a.fly&&a.lift<6){
@@ -10094,10 +10117,21 @@ function guardianScaleFX(model,id,a,rig,t,age,lod){
      });
      place(debris,a.x,py+97*r*(1-r),a.z,h+r*1.9,r*.52)
    }
-   const side=Math.floor(phase/Math.PI)%2?1:-1;
-   const px=a.x+cos(h)*H*.096*side,pz=a.z-sin(h)*H*.096*side;
-   place(wave,px,py+6*sin(Math.PI*r)-8*r,pz,h);
-   place(dust,px,py+12*sin(Math.PI*r)-9*r,pz,h+r*.8)
+   const step=Math.floor(phase/Math.PI),side=step%2?-1:1;
+   const anchor=a.contact?.(step*Math.PI,side*(id===5?.19:.092),0);
+   const px=anchor?.x??a.x,pz=anchor?.z??a.z;
+   if(anchor&&lod>1){
+     const cracks=model('heel-print'+id,()=>{
+       for(let i=0;i<9;i++){
+         const theta=i*2.4,x=cos(theta),z=sin(theta),d=18+12*sin(i*5);
+         quad([x*4-z,.1,z*4+x],[x*d-z,.1,z*d+x],[x*d+z,.1,z*d-x],[x*4+z,.1,z*4-x],'#382a36');
+         quad([x*d-z,.1,z*d+x],[x*d-6*z+8*x,.1,z*d+6*x+8*z],[x*d+z,.1,z*d-x],[x*d,.1,z*d],'#382a36')
+       }
+     });
+     place(cracks,px,height(px,pz)-6.95-2*ease01((r-.69)/.31),pz,anchor.face)
+   }
+   place(wave,px,height(px,pz)-7+6*sin(Math.PI*r)-8*r,pz,h);
+   place(dust,px,height(px,pz)-7+12*sin(Math.PI*r)-9*r,pz,h+r*.8)
  }
 }
 function drawSentinel(k,model,t){
@@ -10120,6 +10154,11 @@ function drawSentinel(k,model,t){
    const leader=loopLeader().leader||k;
    const reaction=shot?.result?(shot.result==='Hit'?1:-1)*ease01((W.time-shot.impact)/.19)*ease01((shot.impact+1.54-W.time)/.76):0;
    const aim=lim(wrap(angle(leader,stage.site)-rig.yaw),-.56,.56);
+   if(run){
+     if(!lastLook||lastLook.path!==path||t<=lastLook.t||t-lastLook.t>.4)lastLook={path,t,aim};
+     lastLook.aim+=(aim-lastLook.aim)*(1-Math.exp(-9*(t-lastLook.t)));
+     lastLook.t=t;run.lookLag=lastLook.aim-aim;run.haze=guardianFog[id]
+   }
    shape=GuardianWorkshop.draw(gl,program,fxCamera,frustum,id,lod,stage.site,rig,t,age,aim,gesture?.weight||0,t?reaction:0,height,!t);
    guardianScaleFX(model,id,stage.site,rig,t,age,lod);
    gl.uniform3fv(u.elementTint,giantColors[id]);
@@ -10179,7 +10218,7 @@ function drawSentinel(k,model,t){
      const start=pursuitSite(shot.run+shot.speed*release,id,shot.time+release);
      start.face=bearing;origin=chaseRig(id,start,release,bearing,shot.time+release);
      if(sculpted)origin.socket=GuardianWorkshop.animate(shape,id,start,origin.yaw,t?shot.time+release:0,release,0,0,0,height,!t)
-   }else origin=giantPose(id,stage,release,bearing)
+   }else {origin=giantPose(id,stage,release,bearing);if(sculpted)origin.socket=GuardianWorkshop.animate(shape,id,stage.site,origin.yaw,t?shot.time+release:0,release,0,0,0,height,!t)}
  }
  const [ox,oy,oz]=origin.socket;
  const flight=f=>[ox+(tx-ox)*f,oy+(ty-oy)*f+(id===10?49:224)*f*(1-f),oz+(tz-oz)*f];
@@ -12558,6 +12597,7 @@ const speed=lim(k.v/MAX,0,1),subdued=calm()||!!photo,intro=subdued?0:lim((-W.tim
  if(!leanArena)GPScenery.animated(venueScene,still.matches||$('subtle').checked?0:Math.max(0,W.time),height,(kind,x,y,z,h,roll)=>{
    if(Math.hypot(k.x-x,k.z-z)<330&&!outside(x,y,z,95))place(model('landmark-'+kind,()=>GPScenery.geometry(kind,{block,orb,quad})),x,y,z,h,0,roll);
  });
+ if(runner)gl.uniform4f(u.stride,0,-2,0,0);
  if(!leanArena)for(const o of lots){
    const d=dist(o,k),limit=leanRace?240:[245,310,340,400][detail];
    if(d>=limit)continue;
@@ -12566,6 +12606,7 @@ const speed=lim(k.v/MAX,0,1),subdued=calm()||!!photo,intro=subdued?0:lim((-W.tim
    const simple=!W.bowl&&!photo&&d>(leanRace?93:204);
    place(model((simple?'farCity':'city')+o.t,()=>house(o.t,simple)),o.x,y,o.z,o.angle)
  }
+ if(runner)gl.uniform4f(u.stride,0,0,0,0);
  for(const p of patches){
    const {center,radius,group}=p;
    if(dist(center,k)>radius+(leanRace?164:240)||outside(center.x,height(center.x,center.z)+11,center.z,radius))continue;
@@ -12574,7 +12615,8 @@ const speed=lim(k.v/MAX,0,1),subdued=calm()||!!photo,intro=subdued?0:lim((-W.tim
      if(o.kind==='garden')for(let j=first;j<mesh.length;j+=9)if(mesh[j+1]>height(o.x,o.z)+2&&mesh[j+8]>=0)mesh[j+4]+=40
    }));
    if(runner&&!subdued&&dist(center,k)<180){
-     const gust=.12*runner.weight*Math.pow(Math.max(0,cos(runner.phase*2-dist(center,k)*.013)),6);
+     const cast=W.volley&&!W.volley.result?ease01((W.time-W.volley.time-.27)/.28)*ease01((W.volley.time+1.11-W.time)/.54):0;
+     const gust=.116*cast+.12*runner.weight*Math.pow(Math.max(0,cos(runner.phase*2-dist(center,k)*.013)),6);
      gl.uniform4f(u.stride,gust,-1,cos(runner.face),-sin(runner.face))
    }
    place(p.m);
