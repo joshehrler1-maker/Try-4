@@ -496,6 +496,24 @@ let stats=[];for(let id=0;id<6;id++){begin(0,true,1,id);W.time=1;let k=W.k[0],b=
  assert(!site||taken,'missed raised pickup '+site)
 }
 `)(assert);
+// Validate the same material assignments used by previews and gameplay.
+new Function('assert',simulation+`
+for(let id=1;id<=5;id++){
+ const site=courtyard(id),counts=[0,0,0];
+ site.mesh({quad(a,b,c,d,color,n){
+   assert(/^#[0-9a-f]{6}$/i.test(color)&&[...a,...b,...c,...d,...n].every(Number.isFinite))
+ },finish(a,b,c,d,n,layer){
+   counts[layer]++;
+   assert(Math.abs(Math.hypot(...n)-1)<.001);
+   for(const [x,y,z] of [a,b,c,d]){
+     if(layer===0)assert(y===0);
+     if(layer===1)assert(Math.abs(site.surface(x,z).y-y)<.04);
+     if(layer===2)assert(Math.max(Math.abs(x),Math.abs(z))>=200||site.cover.some(p=>Math.abs(x-p.x)<=p.w&&Math.abs(z-p.z)<=p.l))
+   }
+ }});
+ assert(counts[0]===100&&counts[1]===site.banks.length*5&&counts[2]===5*(4+site.cover.length))
+}
+`)(assert);
 if(process.argv.includes('--steering')){
  console.log('Manual steering checks passed');
  return;
