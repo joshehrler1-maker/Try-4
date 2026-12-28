@@ -3570,6 +3570,8 @@ function pursuitFrame(){
  if(s?.run!=null&&age>=0&&age<1&&!s.result)site.face+=wrap(s.bearing-site.face)*ease01(age/.32)*ease01((1-age)/.4);
  return site
 }
+// Course-specific release windows favour stretches with the guardian in the forward view.
+const giantWindows=[[0.052,0.369,0.671],[0.052,0.29,0.53],[0.099,0.347,0.53],[0.055,0.421,0.53],[0.088,0.331,0.53],[0.052,0.29,0.593],[0.073,0.29,0.53],[0.052,0.302,0.632],[0.052,0.29,0.53],[0.052,0.343,0.53],[0.228,0.402,0.53],[0.187,0.383,0.675]];
 function guardLoop(){
  if(!loopStage?.run||W.bowl||W.trial||W.k.length<2&&!W.practice)return;
  if(W.finish!=null){if(W.volley&&!W.volley.result)W.volley={...W.volley,result:"Miss",impact:W.time};return}
@@ -3607,7 +3609,7 @@ function guardLoop(){
  const count=shot?.lap===lap?shot.count:0;
  if(count>=3||shot&&W.time-shot.impact<.96)return;
  const run=pursuitMetres(at),{length,start}=loopStage.run;
- if(run<Math.max(64,length*[.052,.29,.53][count]))return;
+ if(run<Math.max(64,length*giantWindows[W.id][count]))return;
  // Predict longitudinal acceleration once. Steering never drags the landing marker.
  const flight=W.id===6?1.23:1.48;
  const projection={c:leader.c,x:leader.x,z:leader.z,v:leader.v,h:leader.h,boost:leader.boost||0,giantAt:leader.giantAt};
@@ -12453,7 +12455,10 @@ const speed=lim(k.v/MAX,0,1),subdued=calm()||!!photo,intro=subdued?0:lim((-W.tim
    const frame=Math.atan2(a.y+height(a.x,a.z)+a.size*.31-height(k.x,k.z),Math.max(1,dist(k,a)*Math.max(.67,cos(angle(k,a)-view))))-.17;
    desired+=liftView*lim(frame-desired,0,.43)
  }
- if(chaseView)desired+=.082*chaseView;
+ if(chaseView){
+   const elevation=Math.atan2(runner.y+runner.size*.35+height(runner.x,runner.z)-height(k.x,k.z),Math.max(1,dist(k,runner)));
+   desired+=chaseView*lim(elevation-.43,.052,.168)
+ }
  let photoPitch=-.09;
  if(tourBend){
   const o=tourBend.fans[3],y=height(o.edge.x,o.edge.z)+o.rise;
