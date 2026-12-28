@@ -24,6 +24,82 @@ const wings=[0,3,5,8,9],ground=[1,4,5,6,7,10],right=[0,1,3,5,7],form=[
  [.255,.115,.075,.205],[.14,.128,.097,.14],[.179,.127,.096,.298],[.188,.136,.11,.32]];
 // GLB 2.0 bodies use the same bind space and joint order as the accessory rig.
 const bodies=new Map(),pending=new Map();
+// Shape the continuous skin once, before generating the distance tiers.
+// Project smoothing along the surface normal so uneven triangle density
+// cannot drag a joint or slide the skin across its attachment.
+function finishBody(data,indices,id){
+ const size=data.length/12,delta=new Float32Array(size),count=new Uint16Array(size);
+ const [width,depth]=form[id],organic=id!==8&&id!==9;
+ const bell=x=>Math.exp(-x*x);
+ function contours(k){
+   const x=Math.abs(data[k]),y=data[k+1],z=data[k+2],u=x/width;
+   if(!organic){
+     if(id===9)return 0;
+     return .012*bell((x-.12)/.08)*bell((z+.02)/.15)-.006*bell((x-.21)/.05);
+   }
+   const front=ease(.5-z/depth),back=1-front;
+   // Collarbone, breast, sternum, flank, shoulder blade and lumbar groove.
+   const trunk=.015*bell((y-.109+.024*u)/.058)*bell((u-.45)/.39)*front
+      -.007*bell(x/.019)*bell((y-.075)/.098)
+      +.008*bell((y-.163+.019*u)/.017)*bell((u-.47)/.41)*front
+      +.012*back*bell((u-.57)/.31)*bell((y-.105)/.086)
+      -.009*bell((y+.049)/.058)*bell((u-.6)/.34)
+      +.006*bell((y+.115)/.041)*bell((u-.54)/.38);
+   const shoulder=.010*bell((x-width)/.059)*bell((y-.129)/.062);
+   const upper=.008*bell((x-width-.044)/.056)*bell((y-.057)/.049);
+   const lower=.007*bell((x-width-.094)/.046)*bell((y+.064)/.044)
+       -.004*bell((x-width-.11)/.045)*bell((y+.119)/.024);
+   let leg=0;
+   if((ground.includes(id)||id===11)&&id!==5){
+     leg=bell((x-.089)/.064)*(.009*bell((y+.201)/.057)*front
+       +.012*bell((y+.333)/.047)*back-.005*bell((y+.4)/.03)
+       +.005*bell((y+.277)/.024)*front);
+   }
+   return (trunk+shoulder+upper+lower+leg)*[.59,.74,.5,.68,1.15,.52,.82,.94,0,0,1.08,1][id]
+ }
+ function laplace(){
+   delta.fill(0);count.fill(0);
+   for(let t=0;t<indices.length;t+=3)for(let a=0;a<3;a++){
+     const i=indices[t+a],k=i*12,b=indices[t+(a+1)%3]*12,c=indices[t+(a+2)%3]*12;
+     for(let d=0;d<3;d++)delta[i]+=(data[b+d]+data[c+d]-2*data[k+d])*data[k+3+d];
+     count[i]+=2
+   }
+   for(let i=0;i<size;i++)delta[i]/=count[i]||1
+ }
+ for(const strength of [.54,-.33,.39]){
+   laplace();
+   for(let i=0,k=0;i<size;i++,k+=12){
+     const move=strength*Math.max(-.003,Math.min(.003,delta[i]))+(strength===.54?contours(k):0);
+     for(let d=0;d<3;d++)data[k+d]+=move*data[k+3+d]
+   }
+ }
+ // Area-weighted normals. Orient each face using the original gradient.
+ const normals=new Float32Array(size*3);
+ for(let t=0;t<indices.length;t+=3){
+   const a=indices[t]*12,b=indices[t+1]*12,c=indices[t+2]*12;
+   const x=data[b]-data[a],y=data[b+1]-data[a+1],z=data[b+2]-data[a+2];
+   const u=data[c]-data[a],v=data[c+1]-data[a+1],w=data[c+2]-data[a+2];
+   const nx=y*w-z*v,ny=z*u-x*w,nz=x*v-y*u;
+   const sign=nx*data[a+3]+ny*data[a+4]+nz*data[a+5]<0?-1:1;
+   for(let j=t;j<t+3;j++){
+     const k=indices[j]*3;
+     normals[k]+=sign*nx;normals[k+1]+=sign*ny;normals[k+2]+=sign*nz
+   }
+ }
+ for(let i=0,k=0;i<size;i++,k+=12){
+   const j=i*3,len=hypot(normals[j],normals[j+1],normals[j+2])||1;
+   let l=0;
+   for(let d=0;d<3;d++){
+     const v=data[k+3+d]=.38*data[k+3+d]+.62*normals[j+d]/len;l+=v*v
+   }
+   for(let d=0;d<3;d++)data[k+3+d]/=Math.sqrt(l)||1
+ }
+ laplace();
+ for(let i=0,k=0;i<size;i++,k+=12){
+   const recess=sat(delta[i]*410);
+   for(let d=6;d<9;d++)data[k+d]*=1-.32*recess
+ }
+}
 function decodeBody(bytes,id){
  const header=new DataView(bytes),u=i=>header.getUint32(i,true),start=28+u(12);
  if(u(0)!==0x46546c67||u(4)!==2||u(8)!==bytes.byteLength||u(16)!==0x4e4f534a||u(start-4)!==0x004e4942)throw Error('Guardian GLB header');
@@ -41,6 +117,7 @@ function decodeBody(bytes,id){
    for(let d=0;d<3;d++){data[k+d]=p[i*3+d];data[k+d+3]=n[i*3+d];data[k+d+6]=c[i*4+d]/255}
    data[k+9]=j[i*4];data[k+10]=j[i*4+1];data[k+11]=w[i*4+1]/255
  }
+ finishBody(data,indices,id);
  return {data,indices,names:doc.skins[0].joints.map(i=>doc.nodes[i].name)}
 }
 function preload(id){
@@ -61,7 +138,7 @@ function bodyTier(body,lod){
  if(lod>1)return body;
  const tier=lod?'medium':'far';
  if(body[tier])return body[tier];
- const scale=lod?57:31,counts=[],influence=[];
+ const scale=lod?74:39,counts=[],influence=[];
  const map=new Map(),remap=[],data=[],idx=[];
  for(let k=0;k<body.data.length;k+=12){
    const v=body.data,key=Math.round(v[k]*scale)*16384+Math.round(v[k+1]*scale)*128+Math.round(v[k+2]*scale);
@@ -138,7 +215,10 @@ function sculpt(id,lod){
    const rings=[[-.169,.51,.47],[-.129,.67,.72],[-.082,.59,.72],[-.036,.64,.8],[.035,.79,.92],[.10,.98,1.11],[.145,1.02,1.05],[.18,.88,.85],[.213,.47,.62],[.241,.32,.48]];
    const profile=(a,u)=>{
      const j=Math.min(rings.length-2,Math.floor(u*(rings.length-1))),t=u*(rings.length-1)-j;
-     const [y,w,d]=rings[j].map((v,k)=>v+(rings[j+1][k]-v)*t);
+     const [y,w,d]=rings[j].map((v,k)=>{
+       const next=rings[j+1][k],a=rings[Math.max(0,j-1)][k],b=rings[Math.min(rings.length-1,j+2)][k];
+       return v+.5*t*(next-a+t*(2*a-5*v+4*next-b+t*(3*(v-next)+b-a)))
+     });
      const x=width*w*cos(a),front=Math.max(0,-sin(a)),midline=Math.exp(-Math.abs(x)*115);
      const pec=.031*Math.exp(-((y-.119)**2)/.0026)*(.8-.55*midline);
      const core=.009*(.64+.36*cos(y*143))*Math.exp(-((y+.012)**2)/.006)*(1-midline);
@@ -759,6 +839,26 @@ function guardianPCM(id,type){
 // full palette within the WebGL 1 minimum vertex uniform budget.
 // Tileable packed surface map: tangent slopes, roughness and cavity height.
 // Reuse one mip chain for the active track. No network texture dependency.
+// A second, tileable field controls surface structure independently of height.
+// Its lower frequencies survive mip filtering on the approach to a loop.
+function materialField(id,u,v,f,r){
+ const bend=sin(T*v*2+f*6),ridge=x=>Math.pow(.5+.5*cos(T*x),6);
+ const strand=u*47+1.3*bend+f*9;
+ switch(id){
+   case 0:return .26*sin(T*v*85+f*4)-.58*ridge(v*8+.04*bend)+.39*f;
+   case 1:return .26*sin(T*strand)+.19*sin(T*(u*87+2*bend+f*12))+.32*f;
+   case 2:return .47*ridge(u*11+.38*bend)*ridge(v*13+f)-.15+.42*f;
+   case 3:return .35*Math.abs(sin(T*(8*u-5*v)+f*2))-.39*ridge(u*6+v*9+f);
+   case 4:return .54*f+.28*r-.58*ridge(f*2.2+.3)+.12*sin(T*v*15+f*24);
+   case 5:return .27*sin(T*(u*18+v*3)+bend*5)-.41*ridge(v*7+f*.2)+.19*r;
+   case 6:return .26*sin(T*(strand+v*6))-.51*ridge(f*2.8+.2)+.32*f;
+   case 7:return .42*f-.55*ridge(u*19+f*3+.36*bend)+.16*sin(T*strand);
+   case 8:return .3*sin(T*(u*9+v*4)+3*bend)+.23*ridge(v*26+f*3)+.25*f;
+   case 9:return .18*r-.52*Math.max(ridge(u*6),ridge(v*8))+.12*sin(T*v*94);
+   case 10:return .27*r+.28*f+.13*sin(T*strand)-.16*ridge(v*9+f*2);
+   default:return .52*f+.23*r-.49*ridge(3*f+.32)+.21*sin(T*(u*3+v*7)+f*11)
+ }
+}
 function relief(id,n=256){
  const out=new Uint8Array(n*n*4),field=new Float32Array(n*n);
  const sample=(x,y)=>field[(y&(n-1))*n+(x&(n-1))];
@@ -796,13 +896,15 @@ function relief(id,n=256){
      case 10:h=.47*f+.13*sin(T*28*u+wave*3+f*13)+.12*random();break;
      case 11:h=.51*f+.17*sin(T*(4*u+3*v)+f*14)-.38*ease(1-Math.abs(f)*19);break
    }
-   field[k]=h
+   const structure=materialField(id,u,v,f,random()-.5);
+   out[k*4+2]=255*sat(.5+.81*structure-.19*h);
+   field[k]=h+.083*structure
  }
  for(let j=0,k=0;j<n;j++)for(let i=0;i<n;i++,k++){
    const h=field[k];
    out[k*4]=255*sat(.5+1.6*(sample(i-1,j)-sample(i+1,j)));
    out[k*4+1]=255*sat(.5+1.6*(sample(i,j-1)-sample(i,j+1)));
-   out[k*4+2]=255*sat(.42+random()*.23-.67*h);
+
    out[k*4+3]=255*sat(.5+.94*h)
  }
  return out
@@ -1045,11 +1147,31 @@ void main(){
  }
  if(core>.5){base=color*.58;glow=spark*(.58+.21*grain);rough=.18;}
  if(optic>.5){base=color;glow=spark*mask*.29;rough=.11;metal=.02;trans=.08;}
+ // Fine material variation follows the same joint frame as the surface.
+ float nearDetail=fade*(1.-optic)*(1.-core);
+ float structure=detail.b-.5;
+ float edge=smoothstep(.57,.84,detail.b);
+ float cavity=1.-smoothstep(.12,.44,detail.b);
+ float alloy=metal*metal;
+ float fibre=max(accent,ivory)*step(9.5,id)*step(id,10.5);
+ if(abs(id-1.)<.5||abs(id-6.)<.5)fibre=max(fibre,(1.-trim)*(1.-ivory));
+ float stone=step(.5,max(1.-abs(id-4.),1.-abs(id-11.)));
+ float wet=step(.5,max(1.-abs(id-2.),1.-abs(id-8.)));
+ float polish=alloy*.69+wet*.28+trim*.17;
+ base*=1.+nearDetail*(structure*.39-.19*cavity+.24*fibre*(fineMap.b-.5));
+ base+=nearDetail*edge*polish*vec3(.13,.12,.10);
+ rough+=nearDetail*(cavity*.18-edge*polish*.23+stone*.06);
+ glow+=nearDetail*stone*spark*cavity*cavity*.23;
+ // Fine scratches run along worked edges, with softer relief on fur.
+ vec3 brush=vec3(fineMap.r-.5,fineMap.g-.5,0.);
+ brush+=2.*cross(rot.xyz,cross(rot.xyz,brush)+rot.w*brush);
+ slope+=brush*nearDetail*(.29*alloy+.37*fibre+.14*stone);
+ slope-=N*dot(slope,N);
  float eyeZone=length(vec3(abs(P.x)-faceLight.x,P.y-faceLight.y,P.z-faceLight.z));
- float skinMask=smoothstep(.009,.029,eyeZone)*(1.-mask);
+ float skinMask=(1.-optic)*(1.-core)*smoothstep(.009,.029,eyeZone)*(1.-mask);
  float seam=1.-smoothstep(.025,.10,abs(P.y+.123));
  float patina=(1.-smoothstep(.19,.58,grain))*skinMask;
- rough=clamp(rough+skinMask*((detail.b-.5)*.45+.13*seam),.1,.94);
+ rough=clamp(rough+skinMask*((detail.b-.5)*.18+.13*seam),.1,.94);
  base*=1.-patina*(.32+.14*seam);
  if(abs(id-6.)<.5&&(trim+ivory)>.5){
    float split=1.-smoothstep(.06,.31,grain);
@@ -1189,5 +1311,5 @@ function silhouette(id,a,yaw,t,age,terrain){
  }
  return points
 }
-return {form,palette,preload,version:70,silhouette,guardianPCM,sculpt,animate,draw,prepare,reset}
+return {form,palette,preload,version:71,silhouette,guardianPCM,sculpt,animate,draw,prepare,reset}
 })();
