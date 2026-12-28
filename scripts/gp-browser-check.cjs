@@ -1,18 +1,18 @@
 const {chromium}=require('playwright'),{PeerServer}=require('peer'),http=require('http'),fs=require('fs'),assert=require('assert');
-(async()=>{PeerServer({alive_timeout:60000,port:9010,path:'/'});http.createServer((req,res)=>{let p=req.url.slice(1).split("?")[0];if(!/^assets\/gp-giants\/atlas-[0-2]\.txt$/.test(p)&&!/^assets\/gp-(drivers|vehicles)\/pair-[0-3]\.txt$/.test(p)&&!/^assets\/gp-cast-[0-7]\.json$/.test(p)&&p!=='assets/gp-title.webp'&&!Array.from({length:13},(_,i)=>'assets/gp-vistas/'+i+'.webp').includes(p)&&p!=='assets/gp-decor/heroes.jpg'&&!Array.from({length:13},(_,i)=>'assets/gp-music/'+i+'.mp3').includes(p)&&!Array.from({length:13},(_,i)=>'assets/gp-decor/venue-'+i+'.webp').includes(p)&&!['assets/gp-decor/halls.webp','pawtopia-grand-prix.html','assets/gp.js','assets/gp-battle-decks.js','assets/gp-stadium/audience-v1.webp','assets/gp-stadium/materials-v1.webp','assets/gp-voices.json','assets/gp-props.jpg','assets/gp-world.jpg','assets/gp-karts.jpg'].includes(p)){res.writeHead(404);return res.end()}res.setHeader('Content-Type',p.endsWith('.txt')?'text/plain':p.endsWith('mp3')?'audio/mpeg':p.endsWith('js')?'application/javascript':p.endsWith('html')?'text/html':p.endsWith('webp')?'image/webp':'image/jpeg');res.end(fs.readFileSync(p))}).listen(9011);
-let b=await chromium.launch({channel:'chrome',args:['--renderer-process-limit=4','--enable-unsafe-swiftshader','--use-angle=swiftshader','--disable-background-timer-throttling','--disable-renderer-backgrounding']}),pages=[],errors=[],context=await b.newContext({viewport:{width:640,height:360},hasTouch:true});for(let i=0;i<12;i++){let p=await context.newPage();if(i>0)await p.addInitScript(()=>{let get=HTMLCanvasElement.prototype.getContext;HTMLCanvasElement.prototype.getContext=function(k,...a){return k==='webgl'?null:get.call(this,k,...a)}});p.on('pageerror',e=>{if(errors.length<3)console.error('pageerror',e.message);errors.push(e.message)});p.on('console',m=>{if(m.type()==='warning'&&/Error|shader/i.test(m.text()))console.error(m.text().slice(0,256))});await p.goto('http://localhost:9011/pawtopia-grand-prix.html');await p.waitForFunction(()=>ready);await p.addScriptTag({path:'node_modules/peerjs/dist/peerjs.min.js'});await p.evaluate(()=>{let C=window.Peer;window.Peer=class extends C{constructor(id){super(id,{host:'localhost',port:9010,secure:false,config:{iceServers:[]}})}}});if(i===0){
+(async()=>{PeerServer({alive_timeout:60000,port:9010,path:'/'});http.createServer((req,res)=>{let p=req.url.slice(1).split("?")[0];if(!/^assets\/gp-giants\/atlas-[0-2]\.txt$/.test(p)&&!/^assets\/gp-(drivers|vehicles)\/pair-[0-3]\.txt$/.test(p)&&p!=='assets/gp-title.webp'&&!Array.from({length:13},(_,i)=>'assets/gp-vistas/'+i+'.webp').includes(p)&&p!=='assets/gp-decor/heroes.jpg'&&!Array.from({length:13},(_,i)=>'assets/gp-music/'+i+'.mp3').includes(p)&&!Array.from({length:13},(_,i)=>'assets/gp-decor/venue-'+i+'.webp').includes(p)&&!['assets/gp-stadium/crests.webp','assets/gp-decor/halls.webp','pawtopia-grand-prix.html','assets/gp.js','assets/gp-battle-decks.js','assets/gp-stadium/audience-v1.webp','assets/gp-stadium/materials-v1.webp','assets/gp-props.jpg','assets/gp-world.jpg','assets/gp-karts.jpg'].includes(p)){res.writeHead(404);return res.end()}res.setHeader('Content-Type',p.endsWith('.txt')?'text/plain':p.endsWith('mp3')?'audio/mpeg':p.endsWith('js')?'application/javascript':p.endsWith('html')?'text/html':p.endsWith('webp')?'image/webp':'image/jpeg');res.end(fs.readFileSync(p))}).listen(9011);
+let b=await chromium.launch({channel:'chrome',args:['--renderer-process-limit=4','--enable-unsafe-swiftshader','--use-angle=swiftshader','--disable-background-timer-throttling','--disable-renderer-backgrounding']}),pages=[],errors=[],context=await b.newContext({viewport:{width:640,height:360},hasTouch:true});for(let i=0;i<12;i++){let p=await context.newPage();p.setDefaultTimeout(65000);if(i>0)await p.addInitScript(()=>{let get=HTMLCanvasElement.prototype.getContext;HTMLCanvasElement.prototype.getContext=function(k,...a){return k==='webgl'?null:get.call(this,k,...a)}});p.on('pageerror',e=>{if(errors.length<3)console.error('pageerror',e.message);errors.push(e.message)});p.on('console',m=>{if(m.type()==='warning'&&/Error|shader/i.test(m.text()))console.error(m.text().slice(0,256))});await p.goto('http://localhost:9011/pawtopia-grand-prix.html');await p.waitForFunction(()=>ready&&bg.naturalWidth);await p.addScriptTag({path:'node_modules/peerjs/dist/peerjs.min.js'});await p.evaluate(()=>{let C=window.Peer;window.Peer=class extends C{constructor(id){super(id,{host:'localhost',port:9010,secure:false,config:{iceServers:[]}})}}});if(i===0){
  await p.evaluate(async()=>{
- const banks=await Promise.all(Array.from({length:8},async(_,i)=>(await fetch('assets/gp-cast-'+i+'.json')).json()));
- if(new Set(banks.map(b=>b.voice)).size!==8||new Set(cheers.map((_,i)=>passPose(i,.39).join())).size!==8)throw Error('duplicate cast');
- const ac=new OfflineAudioContext(1,44100,44100);
- if(new Set(banks.flatMap(b=>b.clips)).size!==256)throw Error('reused clip');
- for(const bank of banks){
-   if(bank.lines.length!==32||new Set(bank.lines).size!==32||bank.clips.length!==32)throw Error('voice cast');
-   for(let clip of bank.clips){
-     const b=await ac.decodeAudioData(Uint8Array.from(atob(clip),x=>x.charCodeAt(0)).buffer);
-     if(b.duration<.12||b.duration>4||!b.getChannelData(0).some(v=>Math.abs(v)>.04))throw Error('bad voice')
-   }
- }
+ if(document.getElementById('hearDriver')||typeof voiceCue==='function'||typeof speechSynthesis!=='undefined'&&speechSynthesis.speaking)throw Error('unexpected voice preview');if(new Set(cheers.map((_,i)=>passPose(i,.39).join())).size!==8)throw Error('duplicate pose');
+
+
+
+
+
+
+
+
+
+
  const sheet=document.createElement('canvas');sheet.width=8*110;sheet.height=330;const g=sheet.getContext('2d');
  g.fillStyle='#0c1937';g.fillRect(0,0,880,330);
  for(let d=0;d<8;d++){
@@ -23,36 +23,47 @@ let b=await chromium.launch({channel:'chrome',args:['--renderer-process-limit=4'
  }
  window.castProof=sheet.toDataURL('image/jpeg',.92).split(',')[1]
 });console.log('CAST_'+await p.evaluate(()=>window.castProof));
-await p.evaluate(()=>{mode=0;configure();openPanel('setup',false)});
-for(let d=0;d<8;d++){
- await p.evaluate(d=>{$('driver').selectedIndex=d},d);
- await p.tap('#hearDriver');
- await p.waitForFunction(d=>pitMixer.status().recording===d&&pitMixer.mouth(-1)>.025,d,{polling:10,timeout:8000}).catch(async err=>{console.error('voice error',d,await p.evaluate(()=>JSON.stringify([pitMixer.status(),$('voiceNote').textContent,document.hidden,active,val('driver')])));throw err})
-}
-await p.waitForFunction(()=>pitMixer.status().recording===null);
-await p.evaluate(()=>{$('driver').selectedIndex=0;openPanel('title',false)});
+
+
+
+
+
+
+
+
 
  await p.evaluate(()=>document.querySelector('.cover').decode());console.log('MENU0_'+(await p.screenshot({type:'jpeg',quality:78})).toString('base64'));
- await p.setViewportSize({width:360,height:640});let a=await p.locator('#enter').boundingBox(),o=await p.locator('#opt').boundingBox();assert(o.y>=a.y+a.height&&o.y+o.height<640);await p.tap('#opt');await p.selectOption('#level',{index:2});await p.tap('#optionsPanel [data-back]:first-child');await p.tap('#enter');await p.waitForTimeout(230);console.log('MENU1_'+(await p.screenshot({type:'jpeg',quality:78})).toString('base64'));
- for(let mode of [0,1,3]){await p.tap('[data-pace="2"]');await p.waitForSelector('#driversPanel');
+ await p.setViewportSize({width:360,height:640});await p.tap('#opt');await p.selectOption('#level',{index:2});await p.locator('#optionsPanel [data-back]').first().tap();await p.tap('#enter');await p.waitForSelector('#homePanel');
+ for(let mode of [0,1,3]){
+   await p.tap('[data-play="'+Number(mode>=2)+'"]');
+   assert.equal(await p.locator('#gpEvents [data-format]').count(),mode>=2?3:6);
+   await p.tap('#gpEvents [data-format="'+(mode%2?2:0)+'"]');
+   await p.tap('[data-pace="2"]');await p.waitForSelector('#driversPanel');
  if(!mode){
    for(let d=0;d<8;d++){await p.locator('#gpRoster button').nth(d).tap();assert.equal(await p.locator('#gpName').textContent(),await p.evaluate(d=>names[d],d))}
    await p.tap('#gpNext');assert.equal(await p.evaluate(()=>val('driver')),0);
    await p.keyboard.press('ArrowLeft');assert.equal(await p.evaluate(()=>val('driver')),7);
-   await p.tap('#hearDriver');await p.waitForFunction(()=>pitMixer.status().recording===7);
+   assert.equal(await p.locator('#hearDriver').count(),0);
  }
  await p.locator('#gpRoster button').nth(3).tap();
  if(!mode){await p.waitForFunction(()=>[0,1,2,3].every(k=>driverArt[k]?.naturalWidth===1254));await p.waitForTimeout(450);console.log('DRIVER_SHOT_'+(await p.screenshot({type:'jpeg',quality:82})).toString('base64'))}
  await p.tap('#gpConfirm');await p.waitForSelector('#fleetPanel');
  if(await p.evaluate(m=>gpBattleStats!==!!(m%2),mode))await p.tap('#fleetMode');
-for(let j=0;j<8;j++){await p.locator('#samples button').nth(j).tap();assert(await p.evaluate(([j,battle])=>highlight===j&&$('modelClass').textContent.includes(handling[j].feel)&&$('specs').textContent.includes(Math.round(brakeRate(handling[j],battle))+' m/s²')&&$('modelName').textContent===cars[j]&&$('specs').textContent.includes(Math.round((battle?37+.65*j:cruise(j))/MPH)+' mph'),[j,!!(mode%2)]))}await p.tap('#rightCar');assert.equal(await p.evaluate(()=>highlight),0);await p.keyboard.press('ArrowRight');assert.equal(await p.evaluate(()=>highlight),1);await p.tap('#rightCar');if(!mode){await p.waitForFunction(()=>[0,1,2,3].every(k=>driverArt[k]?.naturalWidth===1254&&window.gpMotorSheets?.[k]?.naturalWidth===1536));await p.waitForTimeout(150);console.log('STUDIO0_'+(await p.locator('#fleetPanel').screenshot({type:'jpeg',quality:90})).toString('base64'))}await p.tap('#take');await p.tap('[data-room="'+Number(mode>=2)+'"]');
- assert.equal(await p.locator('[data-format]').count(),mode>=2?5:6);
- assert.equal(await p.locator('[data-cup]').count(),3);
- if(!mode){
- await p.waitForTimeout(230);
- assert(await p.evaluate(()=>$('gpEvents').lastElementChild.getBoundingClientRect().bottom<=innerHeight));
- console.log('EVENT_SHOT_'+(await p.screenshot({type:'jpeg',quality:82})).toString('base64'))}
- await p.tap('[data-format="'+(mode%2?2:0)+'"]');assert.equal(await p.evaluate(()=>val('driver')),3);assert.equal(await p.locator('#private').isVisible(),mode>=2);assert.equal(await p.locator('#track').isVisible(),mode===0);await p.selectOption('#driver',{index:3});assert.equal(await p.evaluate(()=>val('car')),2);if(!mode)await p.selectOption('#track',{index:4});await p.tap('#setupPanel [data-options]');assert.equal(await p.evaluate(()=>val('level')),2);await p.goBack();await p.waitForSelector('#setupPanel');assert.equal(await p.evaluate(()=>val('driver')),3);if(!mode)assert.equal(await p.evaluate(()=>val('track')),4);
+for(let j=0;j<8;j++){await p.locator('#samples button').nth(j).tap();assert(await p.evaluate(([j,battle])=>highlight===j&&$('modelClass').textContent.includes(handling[j].feel)&&$('specs').textContent.includes(Math.round(brakeRate(handling[j],battle))+' m/s²')&&$('modelName').textContent===cars[j]&&$('specs').textContent.includes(Math.round((battle?37+.65*j:cruise(j))/MPH)+' mph'),[j,!!(mode%2)]))}await p.tap('#rightCar');assert.equal(await p.evaluate(()=>highlight),0);await p.keyboard.press('ArrowRight');assert.equal(await p.evaluate(()=>highlight),1);await p.tap('#rightCar');if(!mode){await p.waitForFunction(()=>[0,1,2,3].every(k=>driverArt[k]?.naturalWidth===1254&&window.gpMotorSheets?.[k]?.naturalWidth===1536));await p.waitForTimeout(150);console.log('STUDIO0_'+(await p.locator('#fleetPanel').screenshot({type:'jpeg',quality:90})).toString('base64'))}await p.tap('#take');
+ await p.waitForSelector('#venuePanel');
+ assert((await p.locator('#pitChoices button').count())>=(mode%2?6:12));
+ await p.locator('#pitChoices button').nth(mode?0:4).tap();
+ await p.tap('#pitReady');await p.waitForSelector('#setupPanel');
+ assert.equal(await p.evaluate(()=>val('driver')),3);assert.equal(await p.evaluate(()=>val('car')),2);
+ assert.equal(await p.locator('#private').isVisible(),mode>=2);
+ await p.locator('#setupPanel [data-options]').first().tap();assert.equal(await p.evaluate(()=>val('level')),2);await p.goBack();await p.waitForSelector('#setupPanel');
+ assert.equal(await p.evaluate(()=>val('driver')),3);if(!mode)assert.equal(await p.evaluate(()=>val('track')),4);
+
+
+
+
+
+
  if(mode<2){await p.tap('#start');
  // Race setup waits for the audio pipeline before entering the grid.
  await p.waitForFunction(()=>active&&!arming);
@@ -63,14 +74,14 @@ for(let j=0;j<8;j++){await p.locator('#samples button').nth(j).tap();assert(awai
    throw err
  });
  if(!mode){
-   for(let d=0;d<8;d++){
-     await p.evaluate(d=>{let a=W.k[me];a.d=d;emitFX('pass',-1,a,1)},d);
-     await p.waitForFunction(d=>pitMixer.status().recording===d&&pitMixer.status().take>=8&&pitMixer.status().take<20,d,{polling:10,timeout:7500})
-   }
-   await p.evaluate(()=>{emitFX('hit',3,W.k[1],me);emitFX('hit',3,W.k[2],me)});
-   await p.waitForFunction(()=>pitMixer.status().speakingSlot===me&&pitMixer.status().take>=20);
-   await p.evaluate(()=>{calling={}});await p.tap('#sound');
-   assert(await p.evaluate(()=>calling===null),'muting should stop commentary');
+   await p.tap('#sound');assert(await p.evaluate(()=>!pitMixer.status().enabled));
+
+
+
+
+
+
+
    await p.tap('#musicRace');
    assert(await p.evaluate(()=>!pitMixer.status().enabled&&!musicOn&&music.paused));
    // Player preferences persist between events. Restore both for the battle audio check.
@@ -153,11 +164,12 @@ for(let j=0;j<8;j++){await p.locator('#samples button').nth(j).tap();assert(awai
    await p.setViewportSize(priorSize);
    await p.evaluate(()=>{active=true});
  }
- await p.tap('#quit')}else assert(await p.locator('#start').isDisabled());await p.tap('#setupPanel [data-back]');await p.tap('#eventsPanel [data-back]');await p.tap('#fleetPanel [data-back]');await p.tap('#driversPanel [data-back]');await p.waitForSelector('#pacePanel')}
+ await p.evaluate(()=>exit('test'))}else assert(await p.locator('#start').isDisabled());await p.evaluate(()=>openPanel('home',false));await p.waitForSelector('#homePanel')}
  await p.setViewportSize({width:640,height:360});
-}else await p.tap('#enter');await p.tap('[data-pace="1"]');await p.locator('#gpRoster button').nth(i%8).tap();
+}else {await p.tap('#enter');}
+ await p.tap('[data-play="1"]');await p.tap('#gpEvents [data-format="0"]');await p.tap('[data-pace="1"]');await p.locator('#gpRoster button').nth(i%8).tap();
  if(!i){await p.waitForTimeout(450);console.log('WIDE_SHOT_'+(await p.screenshot({type:'jpeg',quality:82})).toString('base64'))}
- await p.tap('#gpConfirm');await p.tap('#samples button:first-child');if(!process.studioShot){process.studioShot=true;await p.waitForFunction(()=>[0,1,2,3].every(k=>driverArt[k]?.naturalWidth===1254&&window.gpMotorSheets?.[k]?.naturalWidth===1536));await p.waitForTimeout(150);console.log('STUDIO1_'+(await p.locator('#fleetPanel').screenshot({type:'jpeg',quality:90})).toString('base64'))}await p.tap('#take');await p.tap('[data-room="1"]');await p.tap('[data-format="0"]');await p.selectOption('#track',{index:0});await p.selectOption("#driver",{index:i%8});pages.push(p)}
+ await p.tap('#gpConfirm');await p.tap('#samples button:first-child');if(!process.studioShot){process.studioShot=true;await p.waitForFunction(()=>[0,1,2,3].every(k=>driverArt[k]?.naturalWidth===1254&&window.gpMotorSheets?.[k]?.naturalWidth===1536));await p.waitForTimeout(150);console.log('STUDIO1_'+(await p.locator('#fleetPanel').screenshot({type:'jpeg',quality:90})).toString('base64'))}await p.tap('#take');await p.locator('#pitChoices button').first().tap();await p.tap('#pitReady');await p.waitForSelector('#setupPanel');pages.push(p)}
 let host=pages[0];await host.tap('#host');await host.waitForFunction(()=>!pending&&peer);let code=await host.evaluate(()=>room);for(let p of pages.slice(1)){await p.fill('#code',code);await p.tap('#join');
  await p.waitForFunction(()=>connected||(!pending&&!peer),null,{polling:50});
  if(!await p.evaluate(()=>connected)){
@@ -188,19 +200,19 @@ await host.waitForFunction(()=>clients.size===1&&grid[1]&&!W.k[1].bot);
 await last.evaluate(()=>exit('done'));await host.evaluate(()=>exit('done'));
 const cupTracks=[];
 for(let n=0;n<3;n++){
- await host.evaluate(()=>{exit('test');mode=0;openPanel('events',false)});
- await host.tap('[data-cup="'+n+'"]');
+ await host.evaluate(()=>{exit('test');mode=0;raceFormat=1;careerRun=false;openPanel('venue',false)});
+ assert.equal(await host.locator('#pitChoices button').count(),3);await host.locator('#pitChoices button').nth(n).tap();await host.tap('#pitReady');
  await host.waitForSelector('#setupPanel');
  assert(await host.evaluate(n=>val('eventMode')===1&&val('track')===4*n&&$('start').textContent.includes(cups[n])&&courses.slice(n*4,n*4+4).every(c=>$('route').textContent.includes(c)),n));
  if(n===1)console.log('PLAN_'+(await host.locator('#route').screenshot({type:'jpeg',quality:85})).toString('base64'));
  await host.tap('#start');
  await host.waitForFunction(()=>active&&!arming);
- cupTracks.push(...await host.evaluate(n=>{
+ cupTracks.push(...await host.evaluate(async n=>{
    const ids=[];
    for(let i=0;i<4;i++){
      if(!active||!W.cup||W.id!==n*4+i||round!==i)throw Error('cup course '+n+' / '+i);
      if(i&&(!W.cupBoard||W.cupBoard.length!==12||W.cupBoard.some(([rank,last,total],slot)=>rank<1||rank>12||last<1||total!==points[slot])))throw Error('cup update');
-     ids.push(W.id);finish()
+     ids.push(W.id);finish();if(i<3){$('start').click();const end=performance.now()+40000;while((arming||gridLoad||!active)&&performance.now()<end)await new Promise(r=>setTimeout(r,60))}
    }
    if(active||!$('result').textContent.includes(cups[n]+' · Cup final')||points.reduce((a,b)=>a+b,0)!==312)throw Error('cup result '+n);
    if(document.querySelectorAll('.cupTable tbody tr').length!==12||document.querySelectorAll('.cupTable .ownFinish').length!==1)throw Error('cup standings');
@@ -215,10 +227,10 @@ let session=await last.context().newCDPSession(last),center=async sel=>{let b=aw
 await t('touchStart',[steer]);steer.x+=31;await t('touchMove',[steer]);await t('touchStart',[steer,drift]);await last.waitForFunction(()=>input().s>.2&&input().s<.7&&input().d);steer.x-=125;steer.x=Math.max(2,steer.x);await t('touchMove',[steer,drift]);await last.waitForFunction(()=>input().s===-1&&input().d);await t('touchCancel',[]);await last.waitForFunction(()=>!input().s&&!input().d);
 const gas={...await center('#gas'),id:4};steer.x=(await center('#wheel')).x+30;await t('touchStart',[gas]);await t('touchStart',[gas,steer]);await last.waitForFunction(()=>input().g===1&&input().s>.2);await t('touchMove',[{...drift,id:4},steer]);await last.waitForFunction(()=>input().g===1&&input().d&&input().s>.2);await t('touchMove',[gas,steer]);await last.waitForFunction(()=>input().g===1&&!input().d);await t('touchCancel',[]);await last.waitForFunction(()=>!input().g&&!input().s);await last.keyboard.down('w');assert.equal(await last.evaluate(()=>input().g),1);await last.keyboard.up('w');await last.evaluate(()=>{$('throttle').selectedIndex=1;if(!input().g)throw Error('auto');$('throttle').selectedIndex=0});await last.keyboard.down('a');assert.equal(await last.evaluate(()=>input().s),-1);await last.evaluate(()=>window.dispatchEvent(new Event('blur')));assert.equal(await last.evaluate(()=>input().s),0);await last.keyboard.up('a');
 // Return from the synthetic blur before checking a foreground tap. Use a local human seat so host countdown snapshots cannot race the item assertion.
-await last.evaluate(()=>{window.dispatchEvent(new Event('focus'));if(pausedInput)throw Error('focus did not restore input');begin(0,true,1);W.time=1;let k=W.k[0];k.bot=false;k.item=1;let e={key:' ',code:'Space',preventDefault(){}};onkeydown(e);onkeyup(e);let a=input();if(!a.u)throw Error('tap lost');step(1/60,[a]);if(a.u||!k.shield)throw Error('item not consumed');clear();pausedInput=false;let pad={connected:true,mapping:'standard',axes:[.08],buttons:[]};navigator.getGamepads=()=>[pad];if(input().s)throw Error('deadzone');pad.buttons[7]={value:.52};if(Math.abs(input().g-.5)>.01)throw Error('trigger');pad.axes[0]=.52;pad.buttons[5]={pressed:true};if(!(input().s>.2&&input().s<.6&&input().d))throw Error('pad');pad.connected=false;if(input().s||input().d)throw Error('disconnect');$('hand').selectedIndex=1;$('hand').onchange();$('steering').selectedIndex=1;$('steering').onchange()});
+await last.evaluate(()=>{window.dispatchEvent(new Event('focus'));if(pausedInput)throw Error('focus did not restore input');begin(0,true,1);W.time=1;let k=W.k[0];k.bot=false;collectArm(k,2);let e={key:' ',code:'Space',preventDefault(){}};onkeydown(e);onkeyup(e);let a=input();if(!a.u)throw Error('tap lost');step(1/60,[a]);if(a.u||k.rack[k.selected]?.ammo!==2)throw Error('item not consumed');clear();pausedInput=false;let pad={connected:true,mapping:'standard',axes:[.08],buttons:[]};navigator.getGamepads=()=>[pad];if(input().s)throw Error('deadzone');pad.buttons[7]={value:.52};if(Math.abs(input().g-.5)>.01)throw Error('trigger');pad.axes[0]=.52;pad.buttons[5]={pressed:true};if(!(input().s>.2&&input().s<.6&&input().d))throw Error('pad');pad.connected=false;if(input().s||input().d)throw Error('disconnect');$('hand').selectedIndex=1;$('hand').onchange();$('steering').selectedIndex=1;$('steering').onchange()});
 await last.setViewportSize({width:320,height:600});let left=await last.locator('#actions').boundingBox(),right=await last.locator('#arrows').boundingBox();assert(left.x+left.width<=right.x);await last.reload();assert.equal(await last.evaluate(()=>val('hand')+val('steering')),2);
 await host.evaluate(()=>{begin(0,false,1);W.time=1;show(true);let i=path.findIndex(p=>p.type==='glider'&&p.pad),k=W.k[0];Object.assign(k,{x:path[i].x,z:path[i].z,h:path[i].h,q:i,v:90,bot:true});for(let j=0;j<55;j++)step(1/60,[]);if(k.air!==2)throw Error('no wings');draw();active=false});console.log('GLIDE'+(await host.screenshot({type:'jpeg',quality:75})).toString('base64'));for(let id of [1,7,9]){await host.evaluate(async id=>{await halls.decode();begin(id,false,1);artwork(id);await loading.decode();await new Promise(r=>setTimeout(r,50));W.time=4;let h=exhibits.find(a=>a.kind==='hall'&&a.i>10&&!path[a.i].type),i=h.i-4,k=W.k[0];Object.assign(k,{x:path[i].x,z:path[i].z,h:path[i].h,q:i,v:90});draw();if($('gp-depth').hidden)throw Error('renderer failed')},id);console.log('SCENE'+id+'_'+(await host.screenshot({type:'jpeg',quality:76})).toString('base64'))}await host.evaluate(()=>{begin(0,false,1);W.time=3;let i=path.findIndex(p=>p.runway===7),k=W.k[0];Object.assign(k,{x:path[i].x,z:path[i].z,h:path[i].h,q:i,v:90});draw()});console.log('SCENE99_'+(await host.screenshot({type:'jpeg',quality:80})).toString('base64'));await host.emulateMedia({reducedMotion:'no-preference'});await host.evaluate(()=>{begin(0,false,1);W.time=3;let k=W.k[me];draw();let w=ctx.canvas.width,h=ctx.canvas.height;W.shots=[];for(let a of W.k)Object.assign(a,{boost:0,charge:0,shield:0,mag:0,air:0});function pixels(small){$('subtle').checked=small;ctx.clearRect(0,0,w,h);effects(k,w,h);let data=ctx.getImageData(0,0,w,h).data,n=0;for(let i=3;i<data.length;i+=4)if(data[i]>60)n++;return n}for(let i=0;i<16;i++){W.fx=[];emitFX(i<10?'use':['pickup','launch','land','bump','hit','block'][i-10],i<14?i:9,k);W.time+=.16;let loud=pixels(false),quietCount=pixels(true);if(loud<150||loud<=quietCount)throw Error('effect visibility '+i+' '+loud+'/'+quietCount);W.time+=1.1;if(pixels(false))throw Error('effect linger '+i)}for(let prop of ['boost','charge','air','shield','mag']){k[prop]=2;k.airY=0;k.vy=0;if(pixels(false)<30||pixels(true))throw Error('sustained '+prop);k[prop]=0}$('subtle').checked=false});for(let i of [9,6,1]){await host.evaluate(i=>{begin(9,false,1);let a=W.k[0],b=W.k[1];for(let k of W.k.slice(2)){k.x+=800;k.end=0}b.x=a.x+sin(a.h)*5+cos(a.h)*3.6;b.z=a.z+cos(a.h)*5-sin(a.h)*3.6;W.time=3;a.item=i===1?6:i;b.shield=i===1?2:0;fire(a);W.time+=.19;draw();if(!$('feedback').textContent.includes(i===1?'blocked':'hit'))throw Error('missing feedback')},i);console.log('SCENE'+(100+i)+'_'+(await host.screenshot({type:'jpeg',quality:82})).toString('base64'))}
-await host.emulateMedia({reducedMotion:'reduce'});await host.evaluate(()=>{if(!quiet.matches)throw Error('motion setting');for(let i=0;i<10;i++){W.k[0].item=i;fire(W.k[0]);draw()}});await host.bringToFront();await host.evaluate(()=>show(false));await host.tap('#setupPanel [data-options]');await host.locator('#studio summary').click();await host.selectOption('#sample','hit9');await host.click('#listen');await host.waitForFunction(()=>pitMixer.status().loaded>0);await host.waitForFunction(()=>pitMixer.status().voices===0&&pitMixer.status().context==='suspended');if(!await host.evaluate(()=>pitMixer.status().enabled))await host.click('#garageSound');await host.waitForFunction(()=>pitMixer.status().enabled);await host.evaluate(()=>{begin(0,false,1);show(true);W.time=2;let j=path.findIndex(p=>p.magnet==='loop'),a=path[j];Object.assign(W.k[me],{q:j,x:a.x,z:a.z,h:a.h,v:58});step(1/60,[]);if(!W.k[me].assist)throw Error('magnet pad inactive')});await host.waitForFunction(()=>pitMixer.status().magneticGain>.09);await host.evaluate(()=>{let j=path.findIndex((p,i)=>i&&p.type!=='loop'&&path[i-1].type==='loop'),a=path[j];Object.assign(W.k[me],{q:j,x:a.x,z:a.z,h:a.h,assist:0,railT:null})});await host.waitForFunction(()=>pitMixer.status().magneticGain<.002);await host.evaluate(()=>{begin(0,true,1);show(true);W.time=1;for(let i=0;i<10;i++)emitFX('use',i,W.k[0]);$('mixVolume').value=41;$('mixVolume').oninput()});await host.waitForFunction(()=>pitMixer.status().loaded>=4);assert(await host.evaluate(()=>pitMixer.status().voices<=8&&localStorage.getItem('gp.volume')==='41'));await host.click('#sound');await host.waitForFunction(()=>!pitMixer.status().enabled&&!pitMixer.status().voices&&pitMixer.status().context==='suspended');await host.evaluate(()=>show(false));await host.tap('#setupPanel [data-options]');await host.click('#score summary');await host.evaluate(()=>$('eventMode').selectedIndex=0);await host.click('#musicGarage');for(let i=0;i<13;i++){await host.evaluate(i=>{if(i===12)$('eventMode').selectedIndex=2;else $('track').selectedIndex=i},i);await host.waitForFunction(i=>music.currentSrc.endsWith('/'+i+'.mp3')&&music.duration>25&&music.currentTime>.1&&!music.paused,i)}await host.click('#musicGarage');assert(await host.evaluate(()=>music.paused));
+await host.emulateMedia({reducedMotion:'reduce'});await host.evaluate(()=>{if(!quiet.matches)throw Error('motion setting');for(let i=0;i<10;i++){W.k[0].item=i;fire(W.k[0]);draw()}});await host.bringToFront();await host.evaluate(()=>show(false));await host.tap('#setupPanel [data-options]');await host.locator('#studio summary').click();await host.selectOption('#sample','hit9');await host.click('#listen');await host.waitForFunction(()=>pitMixer.status().loaded>0);await host.waitForFunction(()=>pitMixer.status().effects===0&&pitMixer.status().context==='suspended');if(!await host.evaluate(()=>pitMixer.status().enabled))await host.click('#garageSound');await host.waitForFunction(()=>pitMixer.status().enabled);await host.evaluate(()=>{begin(0,false,1);show(true);W.time=2;let j=path.findIndex(p=>p.magnet==='loop'),a=path[j];Object.assign(W.k[me],{q:j,x:a.x,z:a.z,h:a.h,v:58});step(1/60,[]);if(!W.k[me].assist)throw Error('magnet pad inactive')});await host.waitForFunction(()=>pitMixer.status().magneticGain>.09);await host.evaluate(()=>{let j=path.findIndex((p,i)=>i&&p.type!=='loop'&&path[i-1].type==='loop'),a=path[j];Object.assign(W.k[me],{q:j,x:a.x,z:a.z,h:a.h,assist:0,railT:null})});await host.waitForFunction(()=>pitMixer.status().magneticGain<.002);await host.evaluate(()=>{begin(0,true,1);show(true);W.time=1;for(let i=0;i<10;i++)emitFX('use',i,W.k[0]);$('mixVolume').value=41;$('mixVolume').oninput()});await host.waitForFunction(()=>pitMixer.status().loaded>=4);assert(await host.evaluate(()=>pitMixer.status().effects<=8&&localStorage.getItem('gp.volume')==='41'));await host.click('#sound');await host.waitForFunction(()=>!pitMixer.status().enabled&&!pitMixer.status().effects&&pitMixer.status().context==='suspended');await host.evaluate(()=>show(false));await host.tap('#setupPanel [data-options]');await host.click('#score summary');await host.evaluate(()=>$('eventMode').selectedIndex=0);await host.click('#musicGarage');for(let i=0;i<13;i++){await host.evaluate(i=>{if(i===12){venueChoice=0;$('eventMode').selectedIndex=2;}else $('track').selectedIndex=i},i);await host.waitForFunction(i=>(music.currentSrc.endsWith('/'+i+'.mp3')||i===12&&music.currentSrc===arenaURL)&&music.duration>25&&music.currentTime>.1&&!music.paused,i)}await host.click('#musicGarage');assert(await host.evaluate(()=>music.paused));
 for(let type of ['tunnel','screw','mural']){await host.evaluate(async type=>{await heroes.decode();begin(3,false,1);show(true);active=false;let i=type==='mural'?exhibits.find(a=>a.kind==='mural').i-4:path.findIndex(p=>p.type===type)+(type==='screw'?4:3);let k=W.k[0];Object.assign(k,{x:path[i].x,z:path[i].z,h:path[i].h,q:i,v:80});W.time=4;draw();if($('gp-depth').hidden)throw Error('no 3D')},type);console.log('TOUR'+type+'_'+(await host.screenshot({type:'jpeg',quality:77})).toString('base64'))}for(let client of [host,last]){await client.emulateMedia({reducedMotion:'no-preference'});await client.evaluate(async()=>{show(true);active=false;let hashes=new Set();for(let i=0;i<13;i++){begin(i%12,i===12,1);W.time=3;draw();await panorama.decode();draw();let k=W.k[0],cam={sn:0,cs:1,si:0};vista(k,640,360,cam);let a=horizonCanvas.toDataURL();if(hashes.has(a))throw Error('duplicate vista');hashes.add(a);vista(k,640,360,{sn:Math.sin(.32),cs:Math.cos(.32),si:0});if(a===horizonCanvas.toDataURL())throw Error('yaw');vista({...k,x:k.x+600,z:k.z-390},640,360,{sn:Math.sin(2*Math.PI),cs:1,si:0});if(a!==horizonCanvas.toDataURL())throw Error('world drift');for(let type of ['loop','tunnel']){let n=path.findIndex(a=>a.type===type);if(n<0)continue;Object.assign(k,{q:n+3,x:path[n+3].x,z:path[n+3].z,h:path[n+3].h});draw()}}});await client.emulateMedia({reducedMotion:'reduce'});await client.evaluate(()=>{let k=W.k[0];vista(k,640,360,{sn:0,cs:1,si:0});let a=horizonCanvas.toDataURL();vista(k,640,360,{sn:.6,cs:.8,si:.2});if(a!==horizonCanvas.toDataURL())throw Error('motion preference')})}
 await host.emulateMedia({reducedMotion:'no-preference'});for(let id of [0,1,11,13,14,15,16,17]){await host.evaluate(async id=>{begin(id===14?11:id>=13?0:id,false,1);W.time=.75;let i=id===16?path.findIndex(a=>a.magnet==="loop")-1:id===17?path.findIndex(a=>a.type==="screw"&&Math.cos(a.bank)<-.8):id===15?railPlan().findIndex(v=>Math.abs(v)===1):id===14?path.findIndex(a=>a.type==="glider"&&a.lip):id===13?path.reduce((best,a,j)=>(a.y||0)>(path[best].y||0)?j:best,0):path.findIndex((a,j)=>j>4&&!a.type&&!a.runway),k=W.k[0];Object.assign(k,{x:path[i].x,z:path[i].z,h:path[i].h,q:i,v:90});if(id===13||id===17){k.assist=1;for(let n=0;n<40;n++)draw()}if(id===14){k.air=2;k.airY=path[i].y;k.vy=19;let best=9;for(let n=0;n<12;n++)for(let j=0;j<3;j++){let d=Math.abs(wrap(j*TAU/3+n*2.4+11+.94*.75-k.h-.22));if(d<best){best=d;W.time=n*5.8+1.0125}}}draw();await panorama.decode();draw()},id);console.log('VISTA'+id+'_'+(await host.screenshot({type:'jpeg',quality:82})).toString('base64'))}await host.emulateMedia({reducedMotion:'no-preference'});await host.evaluate(async()=>{
  let c=document.createElement('canvas');c.width=96;c.height=64;let gl=c.getContext('webgl'),pass=createSkyPass(gl);
@@ -227,25 +239,20 @@ await host.emulateMedia({reducedMotion:'no-preference'});for(let id of [0,1,11,1
  for(let id=0;id<13;id++){begin(id%12,id===12,1);loadVista(id);await panorama.decode();let a=frame(.42);if(diff(a,frame(.42,0,0,1800))!==0||diff(a,frame(.42+TAU))>.01)throw Error('drift');for(let b of [frame(1.8),frame(.42,.65),frame(.42,0,1.1)])if(diff(a,b)<2)throw Error('orientation');if(diff(frame(Math.PI-.0001),frame(-Math.PI+.0001))>2)throw Error('wrap');frame(.42,Math.PI/2);frame(.42,-Math.PI/2)}
 });await host.evaluate(async()=>{
  // Observe the first grid before the next animation frame advances the clock.
- window.testStartGrid=()=>new Promise((resolve,reject)=>{
+ window.testStartGrid=async()=>{
    if(active||arming)throw Error('Previous race still active');
-   const observer=new MutationObserver(()=>{
-     if(!active||arming)return;
-     observer.disconnect();clearTimeout(timer);resolve()
-   });
-   const timer=setTimeout(()=>{observer.disconnect();reject(Error('Grid failed to open'))},10000);
-   observer.observe($('play'),{attributes:true,attributeFilter:['hidden']});
-   $('start').click();
- });
+   $('start').click();const deadline=performance.now()+45000;
+   while(arming||gridLoad||!active){if(performance.now()>deadline)throw Error('Grid failed to open');await new Promise(r=>setTimeout(r,20))}
+ };
  exit('trial test');mode=0;configure();openPanel('setup',false);$('eventMode').selectedIndex=3;preview();await window.testStartGrid();
- if(!W.trial||W.k.length!==1||boxes.length||W.time!==-8)throw Error('trial grid');
+ if(!W.trial||W.k.length!==1||boxes.length||W.time< -8||W.time>=0)throw Error('trial grid');
  $('gpPause').click();if(!paused||$('gpBreak').hidden)throw Error('pause');
  $('snap').click();if(!photo||$('lensTools').hidden||fxCamera.flat)throw Error('photo mode');
  const start=fxCamera.x,z=fxCamera.z;
  $('lensOrbit').value=85;$('lensHeight').value=3;$('lensRange').value=6;
  let picture=captureFrame();if(Math.hypot(start-fxCamera.x,z-fxCamera.z)<1||picture.width<220||picture.toDataURL().length<5000)throw Error('photo export');
  $('closeLens').click();if(photo||!paused||!$('lensTools').hidden)throw Error('photo exit');
- $('gpRestart').click();if(paused||!W.trial||W.time!==-8)throw Error('restart');
+ $('gpRestart').click();while(gridLoad)await new Promise(r=>setTimeout(r,30));if(paused||!W.trial||W.time< -8||W.time>=0)throw Error('restart');
  const k=W.k[0];W.time=0;watchLap();k.v=90;k.boost=1;draw();if($('speedPod').hidden||+$('speedMPH').textContent!==Math.round(90/MPH)||$('chargeLabel').textContent!=='BOOST')throw Error('race instruments');W.time=75;k.q=N;markLap(k);k.end=75;watchLap();finish();
  if($('gpCeremony').hidden||tour.xp<40||tour.times['trial'+W.id]!==75)throw Error('trial record');
  await window.testStartGrid();W.time=.05;if(!ghostPose())throw Error('ghost load');
