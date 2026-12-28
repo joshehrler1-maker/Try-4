@@ -4105,7 +4105,7 @@ function startSignal(time){
 function begin(id,bowl,difficulty,site=0,rule=0,bonus=0){
  circuit(id,bowl,site,bonus);W={bonus,site,rule,id,bowl,difficulty,time:-(GRID_INTRO+START_COUNT),shots:[],cool:boxes.map(()=>0),done:false,finish:null,round,k:Array.from({length:12},(_,i)=>{
  let q=bowl?i*10:-1-i,p=path[(N+q)%N],pos=bowl?arenaDeck.starts[i]:offset(p,gridLane(i)*p.width);
- return {...pos,h:bowl?pos.h:p.h,v:0,slide:0,turn:0,q,score:0,boost:0,shield:0,stun:0,immune:0,charge:0,item:-1,...(bowl?{rack:[null,null,null],selected:0,lock:-1,gunAt:0,scanAt:0}: {}),mag:0,slot:i,d:grid[i]?.d??i%8,c:grid[i]?.c??(i*3)%8,bot:!grid[i],end:null,stall:0}})};if(bowl){W.pops=[];W.drops=[];W.pits=[];W.k.forEach(setupCombat)}
+ return {...pos,h:bowl?pos.h:p.h,v:0,slide:0,turn:0,q,score:0,boost:0,shield:0,stun:0,immune:0,charge:0,item:-1,...(bowl?{rack:[null,null,null],selected:0,lock:-1,gunAt:0,scanAt:0}: {}),mag:0,slot:i,d:grid[i]?.d??grid.held?.[i]?.d??i%8,c:grid[i]?.c??grid.held?.[i]?.c??(i*3)%8,bot:!grid[i],end:null,stall:0}})};if(bowl){W.pops=[];W.drops=[];W.pits=[];W.k.forEach(setupCombat)}
  if(bowl){W.teams=[0,0];W.flags=[-1,-1];W.barrage=5;W.salvo=0;W.leg=0}
 }
 function target(k){let best=null,s=Infinity;for(let a of W.k)if(a!==k&&!allied(k,a)&&!a.down&&a.end==null&&(!W.bowl||Math.abs((a.battleY||0)-(k.battleY||0))<3)){let n=dist(k,a)*(W.bowl||Math.abs(wrap(angle(k,a)-k.h))<1.5?1:4);if(n<s){best=a;s=n}}return best}
@@ -14473,6 +14473,7 @@ function input(now){
 function show(v){if(v&&!active){stopClubMusic();race3D.salon.release()}if(!v){cancelAnimationFrame(castFrame);castFrame=requestAnimationFrame(drawCast)}if(photo)leavePhoto();$('speedPod').hidden=true;paused=false;$('gpBreak').hidden=true;$('gpPause').hidden=!!peer;$('gpTiming').hidden=true;if(active!==v){clear();active=v;pitMixer.state(v);if(!v)musicStop()}$('play').hidden=!v;$('menu').hidden=v;if(v&&panel!=='setup')openPanel('setup',false);}
 // PeerJS JSON channels carry ordered packets. Keep each fragment below 16 KiB.
 let gpSequence=0,gpRecover=null,gpLastProbe=0;
+let gpStopRoom=null,gpLastResult=null;
 const gpPacked=new WeakMap();
 // Share repeated property names across a full snapshot. Every update is
 // self-contained so a slow client can skip a frame without losing state.
@@ -14547,7 +14548,7 @@ function gpBroadcast(){
  clients.forEach((i,c)=>{if(grid[i])send(c,{roster:count,event})})
 }
 function lobby(){if(panel==='setup')lineup();gpBroadcast();say((quickRoom?'Quick match':'Room '+room)+' · '+grid.filter(Boolean).length+' drivers · remaining seats use bots')}
-function exit(reason){gpRecover=null;gpLastProbe=0;$('gpSeats').hidden=$('gpInvite').hidden=$('gpLink').hidden=true;if(gridLoad&&!active)musicStop();cancelOpening();stopGridLoad();if(active)pitMixer.raceSound(false);endFilm();seq++;let p=peer;peer=null;clients.clear();up=null;guest=pending=connected=reclaiming=false;grid=[];inputs=[];me=0;old=null;show(false);p?.destroy();say(reason);if(panel==='setup'){lineup();lobbySong();roomKey=''};$('start').disabled=false;$('driver').disabled=$('car').disabled=false}
+function exit(reason){gpStopRoom?.();gpStopRoom=null;gpLastResult=null;gpRecover=null;gpLastProbe=0;$('gpSeats').hidden=$('gpInvite').hidden=$('gpLink').hidden=true;if(gridLoad&&!active)musicStop();cancelOpening();stopGridLoad();if(active)pitMixer.raceSound(false);endFilm();seq++;let p=peer;peer=null;clients.clear();up=null;guest=pending=connected=reclaiming=false;grid=[];inputs=[];stamp=[];lastNet=0;me=0;old=null;show(false);p?.destroy();say(reason);if(panel==='setup'){lineup();lobbySong();roomKey=''};$('start').disabled=false;$('driver').disabled=$('car').disabled=false}
 $('leave').onclick=$('quit').onclick=()=>exit('Event closed');
 // Asset requests are shared with the garage. Keep the clock stationary
 // through image decoding, course generation and the first rendered frame.
@@ -14618,7 +14619,7 @@ async function launch(){
  if($('gpStartup'))$('gpStartup').hidden=true;
  if(gridLoad)return;
  const id=settings.bowl?12:settings.id+round;
- const ticket=gridLoad={number:++loadNumber,waiting:new Set([...clients.keys()].filter(c=>grid[clients.get(c)]))};
+ const ticket=gridLoad={id,site:settings.site,number:++loadNumber,waiting:new Set([...clients.keys()].filter(c=>grid[clients.get(c)]))};
  const current=()=>gridLoad===ticket;
  const peers=new Promise(resolve=>{ticket.release=resolve;if(!ticket.waiting.size)resolve()});
  $('loadName').textContent=id===12?grounds[settings.site||0]:bonusNames[settings.bonus]||courses[id];
@@ -14640,7 +14641,7 @@ async function launch(){
    if(!current())return;
    ticket.built=true;loadProgress(id===12?'Building arena…':'Building course…',84);
    await paintLoad();if(!current())return;
-   inputs=[];stamp=[];endFilm();acc=0;prior=null;gridFrame=true;begin(settings.id+round,settings.bowl,settings.level,settings.site,settings.rule,settings.bonus);W.career=settings.career;W.k[0].hiddenPilot=settings.pilot;W.cup=!!settings.cup;if(W.cup&&round)W.cupBoard=settings.board;W.practice=!!settings.practice;if(W.practice)W.k.length=1;W.trial=!!settings.trial;if(W.trial){W.k.length=1;boxes=[];W.cool=[]}resetTiming();const entering=!active;show(true);
+   gpLastResult=null;   inputs=[];stamp=[];endFilm();acc=0;prior=null;gridFrame=true;begin(settings.id+round,settings.bowl,settings.level,settings.site,settings.rule,settings.bonus);W.career=settings.career;W.k[0].hiddenPilot=settings.pilot;W.cup=!!settings.cup;if(W.cup&&round)W.cupBoard=settings.board;W.practice=!!settings.practice;if(W.practice)W.k.length=1;W.trial=!!settings.trial;if(W.trial){W.k.length=1;boxes=[];W.cool=[]}resetTiming();const entering=!active;show(true);
    toggleGear(false);clear();
    loadProgress('Preparing the starting grid…',94);
    await paintLoad();if(!current())return;
@@ -14669,7 +14670,7 @@ function finish(){let sorted=order();sorted.forEach((k,i)=>points[k.slot]+=12-i)
      round++;if(mode===0){nextHeat=true;result(courses[W.id]+'   /   '+round+' of 4\n'+sorted.slice().sort((a,b)=>points[b.slot]-points[a.slot]).map((k,i)=>(i+1)+'. '+names[k.d]+(k.slot===me?'  ★':'')+'   +'+earned[k.slot]+'   ·   '+points[k.slot]+' pts').join('\n'));$('heading').textContent='Cup standings';return}launch();return
    }
  }
- if(settings.cup)sorted.sort((a,b)=>points[b.slot]-points[a.slot]);let str=(W.bowl?grounds[W.site]+' · '+eventsGP[W.rule]:settings.cup?cups[settings.id>>2]+' · Cup final':raceName(W))+'\n'+sorted.map((a,i)=>(i+1)+'. '+pilotName(a)+' #'+(a.slot+1)+(a.bot?' CPU':'')+' · '+(W.bowl?objectiveScore(a):settings.cup?points[a.slot]+' pts':a.end?a.end.toFixed(2)+'s':'DNF')).join('\n');const rows=sorted.map(a=>({slot:a.slot,hiddenPilot:a.hiddenPilot,d:a.d,c:a.c,bot:a.bot,done:W.bowl||a.end!=null,...(W.bowl?{battleStats:arenaStats(a),objective:objectiveScore(a)}:{}),scores:settings.cup?settings.scores.map(r=>r[a.slot]):undefined}));all({result:str,rows});result(str);awardResult(rows,W.trial)}
+ if(settings.cup)sorted.sort((a,b)=>points[b.slot]-points[a.slot]);let str=(W.bowl?grounds[W.site]+' · '+eventsGP[W.rule]:settings.cup?cups[settings.id>>2]+' · Cup final':raceName(W))+'\n'+sorted.map((a,i)=>(i+1)+'. '+pilotName(a)+' #'+(a.slot+1)+(a.bot?' CPU':'')+' · '+(W.bowl?objectiveScore(a):settings.cup?points[a.slot]+' pts':a.end?a.end.toFixed(2)+'s':'DNF')).join('\n');const rows=sorted.map(a=>({slot:a.slot,hiddenPilot:a.hiddenPilot,d:a.d,c:a.c,bot:a.bot,done:W.bowl||a.end!=null,...(W.bowl?{battleStats:arenaStats(a),objective:objectiveScore(a)}:{}),scores:settings.cup?settings.scores.map(r=>r[a.slot]):undefined}));if(peer&&!guest){gpLastResult={result:str,rows};all(gpLastResult)}result(str);awardResult(rows,W.trial)}
 const validDriver=r=>r&&[r.d,r.c].every(v=>Number.isInteger(v)&&v>=0&&v<8);
 const slotOK=x=>Number.isInteger(x)&&x>=0&&x<12;
 function validRack(a){
@@ -14722,6 +14723,69 @@ async function network(join,pool=-1,attempt=0){
  room=quick?'open-'+mode+'-'+pool:join?$('code').value.trim().toLowerCase():gpRoomId().slice(0,8);
  if(!quick&&!/^[0-9a-f]{8}$/.test(room)){say('Enter the eight-character host code');return}
  const token=++seq,live=()=>token===seq,ticket=gpRoomId(),seats=new Map();
+ const gpSeatChoices=grid.held=[];
+ const holds=new Map(),owners=new Map(),saved=new Map();
+ const forget=key=>{delete gpSeatChoices[seats.get(key)];seats.delete(key);owners.delete(key);holds.delete(key);saved.delete(key)};
+ function expire(now){
+   if(active||arming||gridLoad)return;
+   for(const [key,until] of holds)if(now>=until)forget(key)
+ }
+ let lastHeard=performance.now(),heartbeat=false,missedSince=0,retryAt=0,nextAttempt=0;
+ let wakeAt=0,signalAttempt=0,signalAt=0,stopped=false;
+ const clock=()=>performance.now();
+ function resume(){
+   if(stopped||!live()||document.hidden)return;
+   wakeAt=clock();signalAt=0;if(reclaiming)retryAt=wakeAt;
+   if(reclaiming&&!up)nextAttempt=wakeAt;
+   if(guest&&up?.open&&!reclaiming){send(up,{resync:true});gpLastProbe=wakeAt}
+   service()
+ }
+ function service(){
+   if(stopped||!live()||!peer||peer.destroyed)return;
+   const now=clock();
+   if(peer.disconnected&&now>=signalAt&&navigator.onLine!==false){
+     signalAt=now+Math.min(12000,1000*2**Math.min(4,signalAttempt++));
+     try{peer.reconnect()}catch{}
+   }
+   if(!join){
+     expire(now);
+     for(const [c,i] of clients){
+       if(!grid[i]||!c.open||!c.metadata?.keepAlive)continue;
+       if(now-Math.max(c.gpSeen||0,wakeAt)>90000&&!document.hidden){
+         c.gpRemove();try{c.close()}catch{};continue
+       }
+       if(!c.bufferSize&&now-(c.gpPing||0)>=2500&&(c.dataChannel?.bufferedAmount||0)<32000){
+         c.gpPing=now;send(c,{pulse:1,loading:!!(gridLoad||arming),playing:active})
+       }
+     }
+     return
+   }
+   if(!connected)return;
+   if(reclaiming){
+     if(!up&&now>=nextAttempt&&navigator.onLine!==false&&!document.hidden){
+       if(now-retryAt>120000&&now-wakeAt>20000){fail();return}
+       if(!peer.disconnected)connectSeat()
+     }
+     return
+   }
+   if(document.hidden||!up)return;
+   const idle=now-Math.max(lastHeard,wakeAt);
+   if(!up.open||idle>35000&&(heartbeat||active)){gpRecover?.();return}
+   if(active&&now-lastSnap>3000&&now-gpLastProbe>2000){
+     gpLastProbe=now;send(up,{resync:true})
+   }
+   if((up.dataChannel?.bufferedAmount||0)>64000){
+     if(!missedSince)missedSince=now;
+     if(now-Math.max(missedSince,wakeAt)>18000)gpRecover?.()
+   }else missedSince=0
+ }
+ const timer=setInterval(service,1000);
+ window.addEventListener('online',resume);window.addEventListener('pageshow',resume);
+ document.addEventListener('visibilitychange',resume);
+ gpStopRoom=()=>{
+   stopped=true;clearInterval(timer);window.removeEventListener('online',resume);
+   window.removeEventListener('pageshow',resume);document.removeEventListener('visibilitychange',resume)
+ };
  const trace=event=>{const el=$('play');el.dataset.networkTrace=((el.dataset.networkTrace||'')+'|'+event).split('|').slice(-24).join('|')};trace(join?'join':'host');
  const fail=()=>{if(live())exit('Room unavailable or disconnected. Retry or play solo.')};
  const retry=(busy=false)=>{
@@ -14740,7 +14804,7 @@ async function network(join,pool=-1,attempt=0){
  if(!window.Peer)await new Promise((res,rej)=>{let s=document.createElement('script');s.src='https://cdn.jsdelivr.net/npm/peerjs@1.5.5/dist/peerjs.min.js';s.onload=res;s.onerror=rej;document.head.append(s)});
  if(!live())return;
  const id='pawtopia-gp-'+(quick&&mode===3?'league-v6-':'v10-')+room;
- const local=peer=new Peer(join?undefined:id,{config:{iceServers:[{urls:'stun:stun.l.google.com:19302'}]}});
+ const local=peer=new Peer(join?undefined:id,{config:{iceServers:[{urls:['stun:stun.l.google.com:19302','stun:stun1.l.google.com:19302']}]}});
  guest=join;
  local.on('error',err=>{
    if(!live())return;
@@ -14749,38 +14813,47 @@ async function network(join,pool=-1,attempt=0){
    if(quick&&!join&&err.type==='unavailable-id'){if(attempt>=3)return retry(true);exit('Found a lobby');network(true,pool,attempt+1);return}
    if(!connected)retry()
  });
- local.on('disconnected',()=>{if(live()&&!pending&&!local.destroyed)try{local.reconnect()}catch{if(!active)fail()}});
+ local.on('disconnected',()=>{if(live()&&!local.destroyed)service()});
  local.on('connection',c=>{
    const key=c.metadata?.ticket;
    if(!live()||join||typeof key!=='string'||key.length!==36){c.close();return}
+   expire(clock());
    const reserved=seats.get(key);trace('incoming:'+(reserved??'new')+':'+active);
+   if(reserved!=null&&owners.get(key)!==c.peer){c.close();return}
    // A returning driver's new channel may open before the old close reaches the host.
    // Replace only that same peer's reserved channel; ignore its late close notification.
+   let waiting=false;
    if(reserved!=null||[...clients.keys()].some(link=>link.peer===c.peer&&link.metadata?.ticket===key)){
      for(const [oldLink,slot] of clients){
-       if((reserved==null?!!grid[slot]:slot!==reserved)||oldLink.peer!==c.peer||oldLink.metadata?.ticket!==key)continue;
-       if(gridLoad?.waiting.delete(oldLink)&&!gridLoad.waiting.size)gridLoad.release();
-       clients.delete(oldLink);grid[slot]=null;inputs[slot]=null;if(active)W.k[slot].bot=true;
+       if(oldLink.peer!==c.peer||oldLink.metadata?.ticket!==key)continue;
+       if(gridLoad?.waiting.delete(oldLink))waiting=true;
+       clients.delete(oldLink);grid[slot]=null;inputs[slot]=null;if(active&&W?.k[slot])W.k[slot].bot=true;
        oldLink.close()
      }
    }
-   if((active||gridLoad||arming)&&reserved==null||[...clients.values()].includes(reserved)||clients.size>=11){
+   const taken=new Set([...clients.values(),...seats.values()]);
+   if((active||gridLoad||arming||taken.size>=11)&&reserved==null||[...clients.values()].includes(reserved)||clients.size>=11){
      trace('busy');c.on('open',()=>{send(c,{busy:true});setTimeout(()=>c.close(),400)});return
    }
-   let i=reserved??1;while([...clients.values()].includes(i))i++;clients.set(c,i);
+   let i=reserved??1;if(reserved==null)while(taken.has(i))i++;
+   if(reserved!=null)holds.delete(key);clients.set(c,i);if(waiting&&gridLoad)gridLoad.waiting.add(c);
    function remove(){
      if(!live()||!clients.has(c))return;
      if(gridLoad?.waiting.delete(c)&&!gridLoad.waiting.size)gridLoad.release();
      trace('remove:'+i+':'+active);clients.delete(c);grid[i]=null;inputs[i]=null;
-     if(active)W.k[i].bot=true;else seats.delete(key);lobby()
+      if(seats.has(key))holds.set(key,clock()+45000);
+      if(active&&W?.k[i])W.k[i].bot=true;
+      lobby()
    }
-   c.on('close',remove);c.on('error',remove);setTimeout(()=>{if(live()&&clients.has(c)&&!grid[i]){remove();c.close()}},12000);
+    c.gpRemove=remove;   c.on('close',remove);c.on('error',remove);setTimeout(()=>{if(live()&&clients.has(c)&&!grid[i]){remove();c.close()}},18000);
    c.on('data',m=>{
      if(!live()||!clients.has(c)||!m)return;
+      c.gpSeen=clock();
+      if(m.echo===1)return;
      if(m.resync===true&&grid[i]){
        if(active&&!gridLoad&&(!c.gpProbe||performance.now()-c.gpProbe>800)){
          c.gpProbe=performance.now();send(c,wireState(W))
-       }
+        }else if(!active&&!gridLoad&&gpLastResult)send(c,gpLastResult);
        return
      }
      if(gridLoad&&m.gridReady===gridLoad.number&&gridLoad.waiting.delete(c)){
@@ -14789,10 +14862,17 @@ async function network(join,pool=-1,attempt=0){
      }
      if(!grid[i]){
        if((active||gridLoad||arming)&&reserved==null||!validDriver(m)){trace('invalid-driver');remove();c.close();return}
-       for(let [prev,n] of seats)if(n===i)seats.delete(prev);
-       trace('accepted:'+i);seats.set(key,i);grid[i]=active?{d:W.k[i].d,c:W.k[i].c}:{d:m.d,c:m.c};
-       if(active)W.k[i].bot=false;
-       send(c,{slot:i,soundtrack:active?(W.bowl?venueSong(W.site):W.id):selectedSong()});if(active)send(c,wireState(W));lobby()
+       for(let [prev,n] of seats)if(n===i&&prev!==key)forget(prev);
+       owners.set(key,c.peer);holds.delete(key);
+       if(!saved.has(key))saved.set(key,{d:m.d,c:m.c});
+       trace('accepted:'+i);seats.set(key,i);grid[i]=active?{d:W.k[i].d,c:W.k[i].c}:saved.get(key);
+       gpSeatChoices[i]=saved.get(key);inputs[i]=null;stamp[i]=clock();
+       if(active){W.k[i].bot=false;W.k[i].botEscapeUntil=0;W.k[i].botStuck=0}
+       send(c,{slot:i,keepAlive:1,soundtrack:active?(W.bowl?venueSong(W.site):W.id):selectedSong()});
+       if(gridLoad&&!gridLoad.built)send(c,{prepareGrid:gridLoad.id,site:gridLoad.site,loadNumber:gridLoad.number});
+       else if(active)send(c,wireState(W));
+       else if(reserved!=null&&gpLastResult)send(c,gpLastResult);
+       lobby()
      }else if(Number.isFinite(m.s)&&Math.abs(m.s)<=1){
        const prev=inputs[i]||{},armed=W?.bowl&&active&&W.time>=0;
        inputs[i]={...(armed?{sight:Number.isInteger(m.sight)?m.sight&4095:0,seq:typeof m.seq==='string'&&/^[UDLR]{3}$/.test(m.seq)?m.seq:prev.seq||'',mode:m.mode===true||prev.mode===true,ultimate:m.ultimate===true||prev.ultimate===true,gun:m.gun===true,tap:m.tap===true||prev.tap===true,swap:m.swap===true||prev.swap===true,focus:m.focus===true||prev.focus===true,pick:[1,2,3].includes(m.pick)?m.pick:prev.pick||0}:{}),s:m.s,g:Number.isFinite(m.g)?lim(m.g,0,1):0,d:m.d===true||prev.driftEdge===true,driftEdge:m.d===true||prev.driftEdge===true,driftReleased:m.d!==true,b:m.b===true,u:active&&W.time>=0&&(m.u===true||inputs[i]?.u===true)};stamp[i]=performance.now()
@@ -14801,31 +14881,41 @@ async function network(join,pool=-1,attempt=0){
  });
  let attempts=0;
  function connectSeat(){
-   if(!live())return;
+   if(!live()||stopped||up)return;
    trace('connect:'+attempts);let link;
-   try{link=up=local.connect(id,{reliable:true,serialization:'json',metadata:{ticket,frames:1,tables:1}})}catch{}
-   if(!link){if(++attempts>5)return fail();setTimeout(connectSeat,650*attempts);return}
+   try{link=up=local.connect(id,{reliable:true,serialization:'json',metadata:{ticket,frames:1,tables:1,keepAlive:1}})}catch{}
+   if(!link){
+     if(connected){nextAttempt=clock()+Math.min(8000,800*++attempts);return}
+     if(++attempts>3)return retry();setTimeout(connectSeat,650*attempts);return
+   }
    function lost(){
      if(!live()||link!==up)return;
      up=null;trace('lost:'+attempts+':'+connected);
      if(!connected){if(++attempts>2)return retry();say('Retrying connection…');setTimeout(connectSeat,600*attempts);return}
-     if(++attempts>5)return fail();
-     reclaiming=true;clear();$('msg').textContent='Reconnecting…';say('Reconnecting…');setTimeout(connectSeat,650*attempts)
+     if(!reclaiming)retryAt=clock();
+     nextAttempt=clock()+Math.min(8000,600*++attempts);missedSince=0;old=null;
+     reclaiming=true;clear();$('msg').textContent='Reconnecting…';say('Reconnecting…')
    }
    gpRecover=()=>{if(up===link&&live()){lost();try{link.close()}catch{}}};
    const unpack=gpReceiver();
    // Match the host handshake window: cold scene work can delay channel-open callbacks.
-   setTimeout(()=>{if(live()&&up===link&&(!connected||attempts)){lost();link.close()}},connected?12000:6000);
-   link.on('open',()=>{trace('open');send(link,choice())});link.on('error',lost);link.on('close',lost);
+   setTimeout(()=>{if(live()&&up===link&&(!connected||reclaiming)){lost();link.close()}},connected?15000:8000);
+   link.on('open',()=>{if(!live()||up!==link)return;trace('open');send(link,choice())});link.on('error',gpRecover);link.on('close',lost);
    link.on('data',m=>{
      if(!live()||up!==link||!m)return;
-     m=unpack(m);if(!m)return;
+      lastHeard=clock();
+      if(m.pulse===1){
+        heartbeat=true;send(link,{echo:1});
+        if(connected&&active!==m.playing&&!m.loading&&clock()-gpLastProbe>1500){gpLastProbe=clock();send(link,{resync:true})}
+        return
+      }
+      m=unpack(m);if(!m)return;
      if(!active&&!musicOn&&wantMusic&&Number.isInteger(m.soundtrack)&&m.soundtrack>=0&&m.soundtrack<=12){
        try{if(m.soundtrack===12)cacheArenaMusic().catch(()=>{});else prepareSong(m.soundtrack)}catch(err){console.warn('Room audio unavailable',err)}
      }
      if(m.busy){if(!connected){retry(true);return}lost();link.close();return}
      if(slotOK(m.slot)&&m.slot>0&&(!active||!connected||me===m.slot)){
-       trace('slot:'+m.slot);me=m.slot;pending=reclaiming=false;connected=true;attempts=0;lastSnap=performance.now();$('driver').disabled=$('car').disabled=true;say('Seat #'+(me+1)+' · waiting for host');return
+       heartbeat=m.keepAlive===1;gpLastProbe=0;lastNet=0;old=null;trace('slot:'+m.slot);me=m.slot;pending=reclaiming=false;connected=true;attempts=0;lastSnap=performance.now();$('driver').disabled=$('car').disabled=true;$('msg').textContent='';if(active){say('Reconnected')}else say('Seat #'+(me+1)+' · waiting for host');return
      }
      if(!connected)return;
      if(Number.isInteger(m.roster)&&m.roster>0&&m.roster<=12&&typeof m.event==='string'){
@@ -14859,7 +14949,8 @@ async function network(join,pool=-1,attempt=0){
    })
  }
  local.on('open',()=>{
-   if(!live()||!pending)return;
+   if(!live())return;signalAttempt=signalAt=0;
+   if(!pending){resume();return}
    if(join){connectSeat();return}
    pending=false;grid[0]=choice();$('start').disabled=false;if(!quick)gpHostInvite();lobby();
    const previous=W;
@@ -15205,7 +15296,7 @@ function broadcastFrame(now){
  clients.forEach((slot,channel)=>{
    if(!grid[slot]||!channel.open)return;
    const buffered=channel.dataChannel?.bufferedAmount||0;
-   if(buffered>=64000||buffered>24000&&now-(channel.gpSent||0)<145)return;
+   if(channel.bufferSize>0||buffered>=64000||buffered>24000&&now-(channel.gpSent||0)<145)return;
    // A fresh wrapper per tick keeps cached packets separate from the mutable world.
    const frame=channel.metadata?.frames===1?(state??={...W}):(legacy??=wireState(W));
    if(send(channel,frame))channel.gpSent=now
@@ -15225,10 +15316,10 @@ function frame(now){requestAnimationFrame(frame);let elapsed=Math.max(0,(now-pre
      if(up?.open&&!reclaiming&&send(up,drive)){armPending={};queued=0;driftTap=false}
    }else broadcastFrame(now)
  }
- if(guest&&!reclaiming&&!document.hidden&&now-lastSnap>3000&&elapsed<1){
-   if(now-lastSnap>(W.cup?40000:18000)&&gpRecover){gpRecover();return}
-   if(now-gpLastProbe>1500){gpLastProbe=now;send(up,{resync:true})}
- }
+
+
+
+
  // Background peers keep networking and simulation alive without competing for the GPU.
  if(document.hidden)return;
  const from=guest?old:prior?.path===path?prior:null;
