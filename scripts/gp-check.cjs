@@ -449,6 +449,19 @@ assert.equal(layouts.size,5)
  }
  `)(assert)
 }
+// No gameplay path may substitute sprite vehicles for a failed 3D scene.
+{
+ const src=fs.readFileSync('assets/gp.js','utf8');
+ const body=src.slice(src.indexOf('function drawScene(){'),src.indexOf('for(let [id,list]'));
+ assert(body.includes('if(!race3D(k,w,h))')&&!/sprite\(|flat:true|visibleArenaFaces\(/.test(body));
+ assert(!/if\([^)]*gpLite[^)]*\)return false/.test(src));
+ const gate=body.slice(body.indexOf('if(!race3D(k,w,h))'),body.indexOf('atmosphere(k,w,h)'));
+ const render=new Function('race3D','exit','window','const k={},w=960,h=540,gridLoad=true,drawScene={};'+gate+'return true');
+ let exits=0,notice='';
+ const stop=()=>exits++,ui={gpLoadIssue:m=>notice=m};
+ assert(render(()=>true,stop,ui)&&!exits);
+ assert(!render(()=>false,stop,ui)&&exits===1&&notice.includes('WebGL'));
+}
 if(process.argv.includes('--steering')){
  console.log('Manual steering checks passed');
  return;
