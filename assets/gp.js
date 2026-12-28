@@ -3499,52 +3499,119 @@ function loopLeader(){
  }
  return {front,leader}
 }
+// Distances are local to the loop exit. Build the chase once per course.
+function pursuitRoute(stage,id){
+ const home=stage.site,H=home.size,start=path[stage.end].floorMetres;
+ const length=path[N-1].floorMetres-start,route=[{...home,m:0,travel:0}];
+ const divisions=Math.max(5,Math.round(length/142));
+ let j=stage.end;
+ for(let n=1;n<=divisions;n++){
+   const m=length*n/divisions;
+   while(j<N-1&&path[j].floorMetres<start+m)j++;
+   let ahead=j;while(ahead<N-1&&path[ahead].floorMetres<start+m+205)ahead++;
+   const p={...path[j],h:ahead===j?path[j].h:angle(path[j],path[ahead])},prev=route[n-1],side=((id+Math.floor(2.8*m/length))%2?1:-1);
+   let best=null,cost=Infinity;
+   for(const r of [510,635,790,980,1250])for(const delta of [.56,-.56,.84,-.84,.38,-.38,1.2,-1.2,1.65,-1.65,2.25,-2.25,3.14]){
+     const a=p.h+delta*side,o={x:p.x+r*sin(a),z:p.z+r*cos(a)};
+     const score=dist(o,prev)*.42+Math.abs(delta-.56)*350+(r-510)*.6;
+     if(score<cost&&roadRoom(o,home.room+78)){best=o;cost=score}
+   }
+   const o=best||{x:prev.x,z:prev.z},d=dist(o,prev);
+   let leap=0;
+   for(let b=1;b<Math.ceil(d/24);b++){
+     const f=b/Math.ceil(d/24),a={x:prev.x+(o.x-prev.x)*f,z:prev.z+(o.z-prev.z)*f};
+     if(!roadRoom(a,home.room+5))leap=Math.max(leap,H*.61+60)
+   }
+   route.push({...o,m,travel:prev.travel+d,leap,face:angle(p,o)})
+ }
+ stage.run={route,start,length,step:length/divisions}
+}
+function pursuitMetres(at){
+ const i=Math.floor(at),a=path[i],b=path[Math.min(N-1,i+1)];
+ return a.floorMetres-loopStage.run.start+(at-i)*(b.floorMetres-a.floorMetres)
+}
+function pursuitSite(m,id,time){
+ const {route,step,length}=loopStage.run,u=lim(m,0,length)/step,i=Math.min(route.length-2,Math.floor(u)),a=route[i],b=route[i+1];
+ const f=lim(u-i,0,1),t=f*.64+.36*ease01(f),mix=k=>a[k]+(b[k]-a[k])*t;
+ const size=loopStage.site.size,travel=mix('travel'),phase=travel/size*[4,6,3,4,4.3,7,5.7,4.9,3,6,4.7,3.5][id];
+ const weight=ease01(m/90),fly=[0,2,3,8,9,11].includes(id);
+ const lift=b.leap*ease01(Math.min(t,1-t)*(b.travel-a.travel)/80),s=sin(phase),beat=fly?.16+.04*sin(time*2+id):.036*s*s;
+ const y=-7*weight+size*(.5+weight*(beat+.006*sin(time*2.6)))+lift;
+ return {x:mix('x'),z:mix('z'),y,size,face:a.face+wrap(b.face-a.face)*ease01(f),phase,weight,fly,lift,travel}
+}
+function pursuitLane(k,q){
+ const c=loopMark(q,0);
+ return (k.x-c.x)*cos(c.h)-(k.z-c.z)*sin(c.h)
+}
+function openRoad(k){
+ const p=path[trackIndex(k.q)];
+ return !k.air&&!k.fall&&k.cutT==null&&k.railT==null&&!stunt(p)&&!p.glideZone&&!p.runway&&!p.lip&&p.type!=='jump'&&p.type!=='tunnel'&&!(p.load>.65)
+}
+function pursuitFrame(){
+ if(!loopStage?.run||W.trial||W.bowl||W.time<0)return null;
+ const {front,leader}=loopLeader(),at=trackIndex(front);if(!leader||!Number.isFinite(front))return null;
+ if(front<0||at<loopStage.end)return null;
+ let m=pursuitMetres(at);
+ const s=W.volley,age=s?W.time-s.time:99;
+ if(s?.run!=null&&age>=0&&age<1&&!s.result){
+   const blend=ease01((age-.54)/.46);
+   m+=(s.run+s.speed*age-m)*(1-blend)
+ }
+ const site=pursuitSite(m,W.id,W.time);
+ const heading=angle(leader,site);
+ site.face+=wrap(heading-site.face)*site.weight*.69;
+ if(s?.run!=null&&age>=0&&age<1&&!s.result)site.face+=wrap(s.bearing-site.face)*ease01(age/.32)*ease01((1-age)/.4);
+ return site
+}
 function guardLoop(){
- if(!loopStage||W.bowl||W.trial||W.k.length<2&&!W.practice||W.finish!=null)return;
- const {front,leader}=loopLeader();
- const lap=Math.floor(front/N),at=front-lap*N,{first,end}=loopStage;
- const shot=W.volley;
- if(shot&&shot.result==null){
-   const target=W.k[shot.slot];
-   if(!target||target.fall||target.end!=null||W.time-shot.time>4||target.railT==null&&front<shot.q){
-     W.volley={...shot,result:'Miss',impact:W.time};
-   }else if(front>=shot.q){
-     let result=target===leader?'Dodged':'Miss';
-     if(target===leader&&target.railT!=null&&Math.abs(target.lane-shot.lane)<2.65&&!target.immune){
-       if(target.shield>0){
-         result='Blocked';target.shield=0;target.immune=.7;emitFX('block',1,target);
-       }else{
-         // Refresh on another hit without compounding the speed loss or affecting steering.
-         result='Hit';if(!giantTime(target))target.v*=giantPace;
-         target.giantAt=W.time;target.boost=0;target.immune=.65;emitFX('guardian',W.id,target);
+ if(!loopStage?.run||W.bowl||W.trial||W.k.length<2&&!W.practice)return;
+ if(W.finish!=null){if(W.volley&&!W.volley.result)W.volley={...W.volley,result:"Miss",impact:W.time};return}
+ const {front,leader}=loopLeader(),lap=Math.floor(front/N),at=trackIndex(front),shot=W.volley;
+ if(shot&&!shot.result){
+   const target=W.k[shot.slot],age=W.time-shot.time;
+   if(age<shot.flight&&front>=shot.start-1)return;
+   const mark=loopMark(shot.q,shot.lane);
+   let result='Miss';
+   if(target===leader&&target.end==null&&openRoad(target)&&age>=shot.flight&&Math.abs(front-shot.q)<4){
+     const dx=target.x-mark.x,dz=target.z-mark.z;
+     if(Math.abs(dx*sin(mark.h)+dz*cos(mark.h))<15){
+       result='Dodged';
+       if(Math.abs(dx*cos(mark.h)-dz*sin(mark.h))<2.65&&!target.immune){
+         if(target.shield>0){result='Blocked';target.shield=0;target.immune=.7;emitFX('block',1,target)}
+         else{
+           result='Hit';if(!giantTime(target))target.v*=giantPace;
+           target.giantAt=W.time;target.boost=0;target.immune=.65;emitFX('guardian',W.id,target)
+         }
        }
      }
-     W.volley={...shot,result,impact:W.time};
-     if(result==='Dodged'){
-       target.evades=shot.count===1?1:target.evadeLap===lap&&target.evades===shot.count-1?shot.count:0;target.evadeLap=lap;
-       if(target.evades===3){target.cleanLoop=true;target.rewardAt=W.time;target.boost=Math.max(target.boost,1.4)}
-     }
    }
-   if(W.volley.result!=='Blocked'){W.scars=(W.scars||[]).filter(p=>p.until>W.time).slice(-2);W.scars.push({q:shot.q,lane:shot.lane,until:W.time+4,broken:W.volley.result!=='Hit'})}
+   W.volley={...shot,result,impact:W.time};
+   if(result==='Dodged'){
+     target.evades=shot.count===1?1:target.evadeLap===lap&&target.evades===shot.count-1?shot.count:0;target.evadeLap=lap;
+     if(target.evades===3){target.cleanLoop=true;target.rewardAt=W.time;target.boost=Math.max(target.boost,1.4)}
+   }
+   if(result==='Hit'||result==='Dodged'){
+     W.scars=(W.scars||[]).filter(p=>p.until>W.time).slice(-2);
+     W.scars.push({q:shot.q,lane:shot.lane,until:W.time+4,broken:result==='Dodged'})
+   }
    return
  }
- if(lap<0||at<first||at>=end||leader.railT==null||leader.fall||leader.v<4)return;
+ if(lap<0||at<loopStage.end||!openRoad(leader)||leader.v<24||lap<(shot?.lap??0))return;
  const count=shot?.lap===lap?shot.count:0;
- if(count>=3||lap<(shot?.lap??0)||at<first+(end-first)*[.035,.355,.675][count])return;
- // Lock to a real point on the curved road about 1.25 seconds ahead.
- let q=front,left=lim(leader.v*1.25,72,200);
- while(q<lap*N+end-1&&left>.001){
-   const i=Math.floor(q),a=path[trackIndex(i)],b=path[trackIndex(i+1)];
-   const len=Math.max(.01,Math.hypot(dist(a,b),(b.y||0)-(a.y||0)));
-   const step=Math.min(i+1-q,left/len);
-   q+=step;left-=step*len;
+ if(count>=3||shot&&W.time-shot.impact<.96)return;
+ const run=pursuitMetres(at),{length,start}=loopStage.run;
+ if(run<Math.max(64,length*[.052,.29,.53][count]))return;
+ const speed=leader.v,flight=W.id===6?1.23:1.48,stop=start+run+speed*flight;
+ let i=Math.floor(at);
+ while(i<N-1&&path[i+1].floorMetres<stop){
+   const p=path[++i];
+   if(stunt(p)||p.glideZone||p.runway||p.lip||p.type==='jump'||p.type==='tunnel')return
  }
- if(left>1)return;
- const origin=loopStage.site||loopStage,start=loopMark(front,leader.lane);
- const bearing=Math.atan2(origin.x-start.x,origin.z-start.z);
- const elevation=.72*Math.atan2(origin.y+height(origin.x,origin.z)-start.y,dist(origin,start));
- W.volley={lap,count:count+1,slot:leader.slot,lane:leader.lane,q,time:W.time,flight:1.14,bearing,elevation};
- emitFX("warning",W.id,leader);
+ if(i>=N-2||path[i].load>.65||path[i+1].load>.65)return;
+ const q=lap*N+i+(stop-path[i].floorMetres)/Math.max(.01,path[i+1].floorMetres-path[i].floorMetres);
+ const lane=pursuitLane(leader,front),site=pursuitSite(run+speed*.54,W.id,W.time+.54);
+ W.volley={lap,count:count+1,slot:leader.slot,lane,q,start:front,time:W.time,flight,run,speed,bearing:angle(loopMark(q,lane),site),elevation:0};
+ emitFX('warning',W.id,leader)
 }
 function circuit(id,bowl,site=0,bonus=0){arenaDeck=courtyard(bowl?site:0);arenaCameraBoxes=null;path=routePoints(id,bowl);N=path.length;
  if(bonus)for(const p of path){p.x=-p.x;if(p.rail!=null)p.rail=-p.rail;if(p.bank)p.bank=-p.bank}
@@ -3568,6 +3635,7 @@ function circuit(id,bowl,site=0,bonus=0){arenaDeck=courtyard(bowl?site:0);arenaC
    for(const line of [path,...shortcuts.map(c=>c.pts)]){
      lapMetres(line);
    }
+   if(loopStage?.site)pursuitRoute(loopStage,id);
  }
  if(bowl)courseTurns=[];else{paceNotes(id);for(const c of courseTurns)supporterSites(id,c)}
  venueScene=bowl?{pieces:[],rail:[]}:GPScenery.layout(id,path,shortcuts);
@@ -5596,7 +5664,7 @@ function initDevice(){
  for(let [type,src] of [[gl.VERTEX_SHADER,`
  attribute vec3 pos,norm,col;uniform vec3 eye,origin;uniform vec4 rot,cam;uniform vec2 lens;uniform float roll;uniform vec2 horizon;
  varying mediump vec3 facade;varying mediump vec3 shade;varying mediump float depth;varying mediump vec3 tex;
- uniform vec2 localYaw,titan;uniform vec4 upperJoint,lowerJoint;uniform vec2 sweep;uniform vec3 elementTint;
+ uniform vec2 localYaw,titan;uniform vec4 upperJoint,lowerJoint,stride,giantShadow;uniform vec2 sweep;uniform vec3 elementTint;
  uniform vec4 casters[4];
  uniform mediump vec3 spill;
  uniform vec4 cabin;
@@ -5678,6 +5746,20 @@ void main(){
    normal=normalize(normal);
  }
  if(col.b< -7.5&&col.b> -8.8){
+   if(stride.y>0.){
+     float side=sign(pos.x),leg=smoothstep(.62,.97,col.y)*(1.-norm.x);
+     float wave=sin(stride.x)*side,weight=stride.y*stride.w;
+     float flight=stride.z;
+     float reach=smoothstep(.23,.47,abs(col.x-.5))*(1.-norm.x);
+     float hip=sin(stride.x+.38)*.018*weight*(1.-flight);
+     point.z+=leg*wave*weight*mix(.129,.042,flight)+hip*side*leg;
+     point.y+=leg*max(0.,-side*cos(stride.x))*.077*weight*(1.-flight);
+     point.y+=reach*flight*.059*weight*sin(titan.x*3.8+abs(pos.x)*.017);
+     float head=(1.-smoothstep(.16,.34,col.y))*(1.-norm.x);
+     point.x+=weight*(.012*sin(stride.x)*leg+.009*sin(titan.x*1.7)*head);
+     point.y+=weight*.006*sin(titan.x*2.6)*head;
+     point.z+=weight*.026*reach*sin(stride.x+col.y*5.);
+   }
    float r=lowerJoint.w*norm.y;
    vec2 d=point.yz-lowerJoint.yz;
    point.yz=lowerJoint.yz+vec2(d.x*cos(r)+d.y*sin(r),d.y*cos(r)-d.x*sin(r));
@@ -5825,6 +5907,10 @@ void main(){
    normal.xy=leanFrame*normal.xy;
    normal.yz=slopeFrame*normal.yz;
  }
+ if(norm.y>38.&&norm.y<42.&&col.b>=0.&&motion.x==0.){
+   if(stride.y<0.)point.xz+=stride.zw*stride.x*6.;
+   normal.y-=40.;
+ }
  vec3 rel=origin+turn(point)-driver.xyz;
  roadLocal=vec3(rel.x*cos(driver.w)-rel.z*sin(driver.w),rel.y,rel.x*sin(driver.w)+rel.z*cos(driver.w));
  if(col.b== -3.25)point.y+=(1.1*(1.-smoothstep(24.,100.,distance(pos.xz,stadiumPulse.yz)))*stadiumPulse.x*(.65+.35*sin(pos.x+pos.z+climate.z*7.))+1.12*pow(max(0.,cos(atan(pos.z,pos.x)-climate.z*.837758)),16.)+.09*sin(climate.z*(2.1+floor((pos.y-8.9)/3.65+.01)*.12)+pos.x*.19+pos.z*.14)+.08*stadiumPulse.x)*stadiumPulse.w;
@@ -5916,6 +6002,10 @@ void main(){
    shade+=elementTint*edge*.29;
    tex=vec3(0.,0.,-12.);
    if(titan.y>1.5)shade=col*1.27+elementTint*.19;
+ }
+ if(giantShadow.z>0.&&col.b< -4.5&&col.b> -7.5){
+   vec2 delta=(pos.xz-giantShadow.xy)/vec2(96.,155.);
+   shade*=1.-giantShadow.z*(1.-smoothstep(.09,1.,dot(delta,delta)))*(1.-.001*giantShadow.w);
  }
  if(col.b< -12.5){shade=norm;tex=col;if(col.b< -15.5)mirrorRay=reflect(-sight,n);}
  if(col.b== -18.){
@@ -6225,7 +6315,7 @@ void main(){
  gl_FragColor=vec4(mix(c.rgb+popGlow,haze,.45*smoothstep(80.,400.,depth)),1.);
 }`;
  let s=gl.createShader(type);gl.shaderSource(s,src);gl.compileShader(s);if(!gl.getShaderParameter(s,gl.COMPILE_STATUS))throw Error(gl.getShaderInfoLog(s));gl.attachShader(program,s);gl.deleteShader(s)}
- ['pos','norm','col'].forEach((k,i)=>gl.bindAttribLocation(program,i,k));gl.linkProgram(program);if(!gl.getProgramParameter(program,gl.LINK_STATUS))throw Error('shader link: '+gl.getProgramInfoLog(program));gl.useProgram(program);for(let k of ['bridgeRise','residue','supporter','wingFlex','sweep','upperJoint','lowerJoint','elementTint','titan','eye','origin','rot','cam','lens','roll','localYaw','horizon','airlight','haze','motion','axles','driver','ride','contactFrame','climate','rigging','controls','bodyTilt','acting','mood','keyLight','gradeColor','reflectionPower','casters[0]','spill','cabin','tirePair','tireLoss','staticArena','coachTint','workshop','neon','stadiumPulse','arenaMode','popLight[0]','popTint[0]','floorMirror','danceBeat','danceMix','kartAura','exhaustHeat'])u[k]=gl.getUniformLocation(program,k);gl.uniform1f(u.bridgeRise,1);
+ ['pos','norm','col'].forEach((k,i)=>gl.bindAttribLocation(program,i,k));gl.linkProgram(program);if(!gl.getProgramParameter(program,gl.LINK_STATUS))throw Error('shader link: '+gl.getProgramInfoLog(program));gl.useProgram(program);for(let k of ['bridgeRise','residue','supporter','wingFlex','sweep','stride','giantShadow','upperJoint','lowerJoint','elementTint','titan','eye','origin','rot','cam','lens','roll','localYaw','horizon','airlight','haze','motion','axles','driver','ride','contactFrame','climate','rigging','controls','bodyTilt','acting','mood','keyLight','gradeColor','reflectionPower','casters[0]','spill','cabin','tirePair','tireLoss','staticArena','coachTint','workshop','neon','stadiumPulse','arenaMode','popLight[0]','popTint[0]','floorMirror','danceBeat','danceMix','kartAura','exhaustHeat'])u[k]=gl.getUniformLocation(program,k);gl.uniform1f(u.bridgeRise,1);
  gl.uniform1i(gl.getUniformLocation(program,'panoramaMap'),3);
  gl.uniform3f(u.keyLight,-.45,.85,-.3);gl.uniform3f(u.gradeColor,1,1,1);
  floorTextures=['raceFloor','cutFloor','groundFloor'].map((name,i)=>{
@@ -9800,8 +9890,128 @@ function pointingTip(id,H,ink){
   quad(d,c,[0,0,-length],[0,0,-length],'#fff6cd',n)
  }
 }
+// The throw, projectile and elemental gauntlet share one world-space grip.
+function chaseRig(id,a,age,bearing,time){
+ const rig=giantPose(id,{site:a},age*.335/.54,bearing);
+ const stride=sin(a.phase),w=a.weight,free=ease01((age-1.02)/.62);
+ const [sx,sy,ex,ey,hx,hy]=giantRig[id],side=Math.sign(hx-.5);
+ const drive=ease01((age-.22)/.32)*(1-ease01((age-.66)/.77));
+ const draw=ease01(age/.26)*(1-ease01((age-.26)/.24));
+ rig.up+=side?(.25*stride*w*free+(id===10?1:-1)*(.51*drive-.35*draw)):0;
+ rig.bend+=side?-.22*drive:0;
+ rig.yaw+=side*(.085*stride*free+.18*draw-.23*drive)*w;
+ const p=giantJoint(id,a.size,hx,hy);
+ for(const [joint,theta] of [[rig.joint,rig.bend],[rig.shoulder,rig.up]]){
+   const y=p[1]-joint[1],z=p[2]-joint[2];
+   p[1]=joint[1]+y*cos(theta)+z*sin(theta);
+   p[2]=joint[2]+z*cos(theta)-y*sin(theta)
+ }
+ const h=rig.yaw;
+ rig.socket=[a.x+p[0]*cos(h)+p[2]*sin(h),height(a.x,a.z)+a.y+p[1],a.z-p[0]*sin(h)+p[2]*cos(h)];
+ return rig
+}
+function strideAssets(model,id,H,ink){
+ const dark=['#43283c','#812347','#114a68','#432769','#532331','#854322','#205396','#306449','#16326f','#631c76','#996323','#332764'][id];
+ const trim=['#ffe491','#fff4fb','#baffec','#ffe7ff','#ffdd75','#fff9bf','#e1ffff','#ffffce','#b1ecff','#ffcdf5','#fffada','#eae7ff'][id];
+ const key='pursuit'+id+'-';
+ const make=(name,build)=>model(key+name,build);
+ const pod=(x,y,z,w,h,d,c,n=8)=>orb(H*x,H*y,H*z,H*w,H*h,H*d,c,n,5);
+ const shard=(x,y,z,w,h,d,c)=>block(H*x,H*y,H*z,H*w,H*h,H*d,c,.11);
+ const gauntlet=make('grip',()=>{
+   pod(0,0,0,.046,.042,.041,dark,12);
+   pod(0,0,-.015,.043,.036,.039,ink,12);
+   for(let i=0;i<10;i++){
+     const a=i*TAU/10;
+     pod(.041*cos(a),.041*sin(a),-.012,.008,.008,.01,i%2?trim:dark)
+   }
+   pod(0,0,-.05,.023,.023,.012,trim)
+ });
+ const finger=make('talon',()=>{
+   pod(0,0,0,.009,.01,.011,dark);
+   pod(0,.009,-.009,.008,.014,.009,ink);
+   shard(0,.026,-.013,.007,.01,.006,trim)
+ });
+ const mote=make('debris',()=>{
+   for(let j=0;j<12;j++){
+     const a=2.4*j,r=.042+.035*sin(7*j),x=r*cos(a),z=r*sin(a);
+     if(id===2||id===6||id===8)shard(x,.015,z,.007,.027,.007,j%2?trim:ink);
+     else pod(x,.018+.012*cos(j),z,.011,.009,.01,j%3?dark:ink,6)
+   }
+ });
+ const mantle=make('crest',()=>{
+   // Each guardian has a different layered, rigid ornament or articulated appendage.
+   if(id===0||id===3||id===8){
+     for(let i=0;i<7;i++){
+       const r=.118-i*.009;
+       pod(.025*i,-.01*i,.018*i,.025,r,.022,i%2?dark:ink);
+       shard(.025*i,r-.01*i,.018*i,.017,.035,.012,trim)
+     }
+   }else if(id===2||id===7){
+     for(let i=0;i<9;i++){
+       const y=-i*.031,x=.065*sin(i*.44);
+       pod(x,y,0,.038-i*.002,.041,.032,dark);
+       pod(x,y,-.028,.019,.019,.009,i%2?ink:trim)
+     }
+   }else if(id===9||id===5){
+     for(let i=0;i<16;i++){
+       const a=i*TAU/16;
+       pod(.093*cos(a),.093*sin(a),0,.023,.023,.023,i%4?dark:trim);
+       pod(.093*cos(a),.093*sin(a),-.019,.013,.013,.009,ink)
+     }
+     pod(0,0,0,.066,.066,.042,dark);
+     pod(0,0,-.034,.046,.046,.033,ink)
+   }else{
+     for(let i=0;i<5;i++){
+       const x=.036*i,y=.011*sin(i*2),r=[.056,.097,.125,.089,.044][i];
+       pod(x,y,0,.043,.043,.054,dark);
+       shard(x,y+r*.75,0,.03,r,.032,i%2?ink:trim);
+       pod(x,y,-.048,.015,.015,.01,ink)
+     }
+   }
+ });
+ return {gauntlet,finger,mote,mantle}
+}
+function strideDraw(model,id,a,rig,age,t,low){
+ const H=a.size,ink=sentinels[id][1],{gauntlet,finger,mote,mantle}=strideAssets(model,id,H,ink);
+ const h=rig.yaw,x=a.x,z=a.z,y=height(x,z)+a.y,f=sin(a.phase),beat=t?a.phase:0;
+ const pos=(u,v,d)=>[x+H*(u*cos(h)+d*sin(h)),y+v*H,z+H*(d*cos(h)-u*sin(h))];
+ for(const side of [-1,1]){
+   const wing=id===0||id===3||id===8,tail=id===2||id===7;
+   const flex=wing?.49*sin(t*[3.2,0,0,4.2,0,0,0,0,2.6][id]):tail?.34*sin(beat+side):.068*f;
+   const offset=id===9||id===5?.364:tail?.23:.206;
+   place(mantle,...pos(side*offset,tail?-.13:wing?.085:.109,.013),h,side*.13*f,side*(flex+(side<0?Math.PI:0))+(id===9||id===5?t*side:0),tail&&side<0?Math.PI:0)
+ }
+ if(age<1.44&&id!==8&&id!==9){
+   place(gauntlet,...rig.socket,h,rig.up+rig.bend);
+   if(!low)for(let j=0;j<5;j++){
+     const roll=j*TAU/5,reach=H*.037,u=reach*cos(roll),v=reach*sin(roll);
+     place(finger,rig.socket[0]+u*cos(h)-H*.026*sin(h),rig.socket[1]+v,rig.socket[2]-u*sin(h)-H*.026*cos(h),h,-.84+.94*ease01((age-.46)/.13),roll-Math.PI*.5)
+   }
+ }
+ if(!t||low||!a.weight)return;
+ for(let j=0;j<3;j++){
+   const d=lim(a.travel/H*5-j,0,1),r=(t*.77+j/3)%1;
+   if(!d)continue;
+   const p=pos(.095*sin(j*9+beat),-.35+.29*r,.06+.24*r);
+   place(mote,...p,h+t*.28,r*2,beat*.14)
+ }
+ if(!a.fly&&a.lift<5){
+   for(let j=0;j<3;j++){
+     const q=Math.floor(a.phase/Math.PI)-j;
+     if(q<0)break;
+     const run=loopStage.run,{route}=run,d=q*Math.PI*H/[4,6,3,4,4.3,7,5.7,4.9,3,6,4.7,3.5][id];
+     const i=route.findIndex(a=>a.travel>=d);
+     if(i<1||route[i].leap)continue;
+     const b=route[i-1],c=route[i],u=(d-b.travel)/Math.max(.001,c.travel-b.travel);
+     const dx=(q%2?1:-1)*H*.103,px=b.x+(c.x-b.x)*u+dx*cos(c.face),pz=b.z+(c.z-b.z)*u-dx*sin(c.face),py=height(px,pz)-6;
+     const mark=model('stepMark'+id,()=>{orb(0,.25,0,H*.059,1.2,H*.092,'#392741',10,4);for(let n=-1;n<=1;n++)orb(n*H*.035,.43,-H*.091,5,1.2,7,ink,7,3)});
+     place(mark,px,py,pz,c.face);
+     if(!j){const r=(a.phase/Math.PI)%1;place(mote,px,py+H*.108*4*r*(1-r),pz,c.face+r,r*.4)}
+   }
+ }
+}
 function drawSentinel(k,model,t){
- const stage=loopStage;
+ const run=pursuitFrame(),stage=run?{site:run}:loopStage;
  if(!stage||W.bowl||!stage.site)return;
  const {x,z,size:H,face}=stage.site,id=W.id,ink=sentinels[id][1],shot=W.volley;
  const age=shot&&shot.result!=='Miss'?W.time-shot.time:99,casting=shot&&shot.result==null&&age>=0;
@@ -9809,8 +10019,8 @@ function drawSentinel(k,model,t){
  // Cull the whole aura only when it is off camera. A throw can still cross the view.
  if(!casting&&(!shot||W.time-shot.impact>1.12)&&frustum&&outside(x,y,z,H*1.05))return;
  const art=giants.get(id),bearing=shot?.bearing??face;
- const rig=giantPose(id,stage,age,bearing);
- const gesture=challenge(stage,id,t);
+ const rig=run?chaseRig(id,run,age,bearing,W.time):giantPose(id,stage,age,bearing);
+ const gesture=run?null:challenge(stage,id,t);
  if(gesture)Object.assign(rig,gesture);
  if(art){
    gl.activeTexture(gl.TEXTURE0);
@@ -9823,12 +10033,14 @@ function drawSentinel(k,model,t){
      gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,gl.LINEAR);titanSource=art
    }
    gl.uniform3fv(u.elementTint,[1,3,5].map(i=>parseInt(ink.slice(i,i+2),16)/255));
-   gl.uniform2f(u.titan,t,id===10&&age>=.335&&age<1.05?4:1);
+   gl.uniform2f(u.titan,t,id===10&&age>=(run?.54:.335)&&age<1.05?4:1);
    gl.uniform2f(u.sweep,rig.swing||0,rig.flick||0);
    gl.uniform4f(u.upperJoint,...rig.shoulder,rig.up);
    gl.uniform4f(u.lowerJoint,...rig.joint,rig.bend);
-   const n=!photo&&(adaptiveLow||!detail)?56:112;
+   const n=!photo&&(adaptiveLow||!detail||dist(k,stage.site)>920)?56:112;
+   if(run)gl.uniform4f(u.stride,t?run.phase:0,run.weight,run.fly?1:0,H);
    place(model('titan'+id+'-'+n,()=>titanBody(id,art,H,n)),x,y,z,rig.yaw,rig.lean||0,rig.bank||0);
+   if(run)gl.uniform4f(u.stride,0,0,0,0);
    if(gesture&&gesture.weight>.04){
     gl.uniform2f(u.titan,t,2);
     place(model('point-tip-'+id,()=>pointingTip(id,H,ink)),gesture.px,gesture.py,gesture.pz,gesture.heading,gesture.pitch)
@@ -9844,6 +10056,7 @@ function drawSentinel(k,model,t){
    const kind='guardian-'+id;
    place(model(kind,()=>GPScenery.geometry(kind,{block,orb,quad})),x,y,z,rig.yaw,rig.lean||0)
  }
+ if(run&&art)strideDraw(model,id,run,rig,age,t,adaptiveLow||!detail);
  if(!shot||age<0||shot.result==='Miss')return;
  const mark=loopMark(shot.q,shot.lane);
  const tx=mark.x-sin(mark.h)*sin(mark.pitch)*1.6,ty=mark.y+cos(mark.pitch)*1.6,tz=mark.z-cos(mark.h)*sin(mark.pitch)*1.6;
@@ -9853,10 +10066,16 @@ function drawSentinel(k,model,t){
    return
  }
  // Both sides of the release evaluate the very same skeleton and timestamp.
- const release=.335;
+ const release=shot.run!=null?.54:.335;
  if(art&&id===10&&age<release)return;
  const u0=lim((age-release)/(shot.flight-release),0,1);
- const origin=age<=release?rig:giantPose(id,stage,release,bearing);
+ let origin=rig;
+ if(age>release){
+   if(shot.run!=null){
+     const start=pursuitSite(shot.run+shot.speed*release,id,shot.time+release);
+     start.face=bearing;origin=chaseRig(id,start,release,bearing,shot.time+release)
+   }else origin=giantPose(id,stage,release,bearing)
+ }
  const [ox,oy,oz]=origin.socket;
  const flight=f=>[ox+(tx-ox)*f,oy+(ty-oy)*f+(id===10?49:224)*f*(1-f),oz+(tz-oz)*f];
  const [X,Y,Z]=flight(u0);
@@ -12110,14 +12329,16 @@ const speed=lim(k.v/MAX,0,1),subdued=calm()||!!photo,intro=subdued?0:lim((-W.tim
  const approach=loopStage?loopStage.first-trackIndex(k.q)-segment(k).t:99;
  const liftView=approach>0&&approach<17&&!k.air&&!photo&&!replay&&k.cutT==null?
    Math.min(1,(17-approach)/6,approach/3):0;
+ const runner=!W.bowl&&!photo&&!replay&&loopStage?.run&&k.q>=loopStage.end&&trackIndex(k.q)>=loopStage.end?pursuitFrame():null;
+ const chaseView=runner&&!k.air&&!stunt(segment(k).a)?runner.weight*ease01((1.23-Math.abs(wrap(angle(k,runner)-heading)))/.61):0;
  const spread=liftView&&loopStage.site?liftView*lim((720-dist(k,loopStage.site))/1040+.055,0,.285):0;
  // Ramp out of the wider framing before touchdown. Keep photo mode independent.
  const glideFrame=k.air===2&&!replay&&!subdued?lim(Math.min((19-k.vy)/6,k.airY/12),0,1):0;
  const glideEase=glideFrame*glideFrame*(3-2*glideFrame);
  const extraBack=glideEase*lim(1.8*h/w,1.55,3.4);
- const shake=subdued?0:W.bowl?(k.stun?.016:0)+(k.boost?.0035:0)+comicShake(k):(approach>0&&approach<19&&!W.trial?.012*Math.max(0,cos(W.time*6))**12:0)+.007*ease01((k.stun||0)/.16)+.002*chaseBoost+.011*ease01(1-(W.time-(k.scrapeAt??-10))/.26),
+ const shake=subdued?0:W.bowl?(k.stun?.016:0)+(k.boost?.0035:0)+comicShake(k):(runner&&!runner.fly&&runner.lift<4?.003*Math.max(0,cos(runner.phase*2))**12:0)+(approach>0&&approach<19&&!W.trial?.012*Math.max(0,cos(W.time*6))**12:0)+.007*ease01((k.stun||0)/.16)+.002*chaseBoost+.011*ease01(1-(W.time-(k.scrapeAt??-10))/.26),
    view=(tourBend?angle(k,tourBend.fans[3]):heading)+orbit+shake*sin(W.time*(W.bowl?69:29));
- let sn=sin(view),cs=cos(view),g=grade(k.x,k.z,view),back=photo?photo.distance:7.3+(!subdued&&!W.bowl?.56*speed*speed:0)+extraBack+travel*18+(replay&&!subdued?(cut<.52?2:-1.4):0),F=Math.min(h*.84,w*.93)*(1-spread)*(subdued?1:1-.093*speed*speed-.055*chaseBoost),high=(photo?photo.lift:h*(.34-.088*glideEase)*back/F+travel*3.1)-(subdued?0:(W.bowl?landed*sin(landed*21):.094*ease01(landed/.28)*sin(Math.PI*(1-landed/.28))));
+ let sn=sin(view),cs=cos(view),g=grade(k.x,k.z,view),back=photo?photo.distance:7.3+(!subdued&&!W.bowl?.56*speed*speed:0)+extraBack+travel*18+(replay&&!subdued?(cut<.52?2:-1.4):0),F=Math.min(h*.84,w*.93)*(1-spread-.135*chaseView)*(subdued?1:1-.093*speed*speed-.055*chaseBoost),high=(photo?photo.lift:h*(.34-.088*glideEase)*back/F+travel*3.1)-(subdued?0:(W.bowl?landed*sin(landed*21):.094*ease01(landed/.28)*sin(Math.PI*(1-landed/.28))));
  let own=displayPose(k),desired=(k.air?-.105:own.pitch)+g*cos(own.pitch);
  if(!W.bowl&&k.air){
    // Look down the flight path, then ease toward the landing surface.
@@ -12129,6 +12350,7 @@ const speed=lim(k.v/MAX,0,1),subdued=calm()||!!photo,intro=subdued?0:lim((-W.tim
    const frame=Math.atan2(a.y+height(a.x,a.z)+a.size*.31-height(k.x,k.z),Math.max(1,dist(k,a)*Math.max(.67,cos(angle(k,a)-view))))-.17;
    desired+=liftView*lim(frame-desired,0,.43)
  }
+ if(chaseView)desired+=.082*chaseView;
  let photoPitch=-.09;
  if(tourBend){
   const o=tourBend.fans[3],y=height(o.edge.x,o.edge.z)+o.rise;
@@ -12187,6 +12409,10 @@ const speed=lim(k.v/MAX,0,1),subdued=calm()||!!photo,intro=subdued?0:lim((-W.tim
  gl.uniform3f(u.keyLight,cos(az),sunY+.1*sin(day),sin(az));
  gl.uniform3fv(u.gradeColor,[16,8,0].map(n=>(!W.bowl&&weatherOn&&!subdued?.58+.03*cos(W.time*.27+W.id*1.7):.61)+(W.site&&!subdued?.08*ease01((W.time-BATTLE_SECONDS+60)/60):0)+.45*((tint>>n)&255)/255));
  const shadowData=new Float32Array(16);
+ if(runner){
+   const a=angle(k,runner),d=dist(k,runner),length=Math.min(d,runner.size*1.47);
+   gl.uniform4f(u.giantShadow,runner.x-sin(a)*length,runner.z-cos(a)*length,runner.weight*.33,runner.lift)
+ }else gl.uniform4f(u.giantShadow,0,0,0,0);
  if(detail&& !W.bowl){
    const close=lots.filter(o=>dist(o,k)<118).sort((a,b)=>dist(a,k)-dist(b,k));
    for(let i=0;i<Math.min(close.length,4);i++){
@@ -12224,10 +12450,19 @@ const speed=lim(k.v/MAX,0,1),subdued=calm()||!!photo,intro=subdued?0:lim((-W.tim
  for(const p of patches){
    const {center,radius,group}=p;
    if(dist(center,k)>radius+(leanRace?164:240)||outside(center.x,height(center.x,center.z)+11,center.z,radius))continue;
-   if(!p.m)p.m=make(()=>group.forEach(sculpture));
-   place(p.m)
+   if(!p.m)p.m=make(()=>group.forEach(o=>{
+     const first=mesh.length;sculpture(o);
+     if(o.kind==='garden')for(let j=first;j<mesh.length;j+=9)if(mesh[j+1]>height(o.x,o.z)+2&&mesh[j+8]>=0)mesh[j+4]+=40
+   }));
+   if(runner&&!subdued&&dist(center,k)<180){
+     const gust=.12*runner.weight*Math.pow(Math.max(0,cos(runner.phase*2-dist(center,k)*.013)),6);
+     gl.uniform4f(u.stride,gust,-1,cos(runner.face),-sin(runner.face))
+   }
+   place(p.m);
+   if(runner&&!subdued)gl.uniform4f(u.stride,0,0,0,0)
  }
  function model(key,fn){if(!models.has(key))models.set(key,make(fn));return models.get(key)}
+ if(!W.bowl&&loopStage?.site&&W.time<0&&!models.has("pursuit"+W.id+"-grip"))strideAssets(model,W.id,loopStage.site.size,sentinels[W.id][1]);
  if(W.bowl&&W.time<0&&!models.has('gear-28'))for(const id of armTypes)model('gear-'+id,()=>armMesh(id));
  leagueScene(model,k,subdued?0:W.time);
  function visible(a){let dx=a.x-k.x,dz=a.z-k.z;return (photo||intro||gridView||Math.abs(pitch)>.6||dx*sn+dz*cs> -5)&&dx*dx+dz*dz<170*170}
@@ -13617,13 +13852,14 @@ function drawFace(g,d,a,x,y,r){
 function sentinelHUD(k,w,h){
  if(!loopStage||W.bowl||W.time<0||photo)return;
  const {first,end}=loopStage,q=trackIndex(k.q);
- if(q<first-6||q>=end||k.cutT!=null)return;
+ if(q<first-6||k.cutT!=null)return;
  const lap=Math.floor(k.q/N),s=W.volley?.lap===lap?W.volley:null;
  const [name,ink,attack]=sentinels[W.id],t=calm()?0:W.time;
  const age=s?W.time-s.time:99,impact=s?.result!=null?W.time-s.impact:99;
  const live=s&&s.result==null,mine=s?.slot===k.slot;
  const r=Math.min(64,w*.098,h*.116),x=r+Math.max(13,w*.024),y=h*.44;
- const turn=TAU*((q-first)+(k.railT||0))/(end-first);
+ const pursuit=q>=end;
+ const turn=pursuit?TAU*pursuitMetres(q)/loopStage.run.length:TAU*((q-first)+(k.railT||0))/(end-first);
  const tile=giantTile(W.id);
  const disk=(x,y,r,c,fill=true)=>{
    ctx.beginPath();ctx.arc(x,y,r,0,TAU);
@@ -13643,7 +13879,7 @@ function sentinelHUD(k,w,h){
  ctx.drawImage(tile,-tile.width*f/2,-tile.height*f/2,tile.width*f,tile.height*f);
  ctx.restore();
  if(live){
-   const a=TAU*(s.q-lap*N-first)/(end-first),u=lim((age-.335)/(s.flight-.335),0,1);
+   const a=pursuit?TAU*pursuitMetres(trackIndex(s.q))/loopStage.run.length:TAU*(s.q-lap*N-first)/(end-first),u=lim((age-.54)/(s.flight-.54),0,1);
    const dx=r*sin(a),dy=r*cos(a);
    ctx.strokeStyle=ink;ctx.beginPath();ctx.moveTo(x,y);
    for(let j=1;j<=8;j++){
@@ -13661,7 +13897,7 @@ function sentinelHUD(k,w,h){
  label(name,y-r-13,'white');
  if(!W.trial)label(impact<.8&&mine?s.result.toUpperCase():attack+'  '+(s?.count||0)+'/3',y+r+15,ink);
  if(live&&mine){
-   const lane=k.lane||0,danger=Math.abs(lane-s.lane)<2.65;
+   const lane=pursuit?pursuitLane(k,raceProgress(k)):k.lane||0,danger=Math.abs(lane-s.lane)<2.65;
    const width=Math.min(210,w*.31),cx=w*.5,cy=h*.455;
    const unit=width/(2*Math.max(13,Math.abs(s.lane)+2.65,Math.abs(lane)+.7));
    ctx.fillStyle='#061127dd';ctx.fillRect(cx-width/2,cy-5,width,10);
@@ -13920,7 +14156,7 @@ function drawScene(){
    return
  }
  drawScene.waiting=0;
- atmosphere(k,w,h);raceLighting(k,w,h);effects(k,w,h);if(photo)return;broadcast(k,w,h);if(loopStage&&trackIndex(k.q)>=loopStage.first-6&&trackIndex(k.q)<loopStage.end)sentinelHUD(k,w,h);else reactionInset(k,w,h);raceInfo(k);
+ atmosphere(k,w,h);raceLighting(k,w,h);effects(k,w,h);if(photo)return;broadcast(k,w,h);if(loopStage?.run&&trackIndex(k.q)>=loopStage.first-6&&(trackIndex(k.q)<loopStage.end||W.volley?.slot===k.slot&&(!W.volley.result||W.time-W.volley.impact<1.2)))sentinelHUD(k,w,h);else reactionInset(k,w,h);raceInfo(k);
  const gauge=$('speedPod');
  hudFlag(gauge,'hidden',W.time<0||!!replay);
  if(!gauge.hidden){
@@ -14683,7 +14919,7 @@ function validRack(a){
 function usableFrame(m){
  const finite=v=>Number.isFinite(v)&&Math.abs(v)<1e7;
  return (!m.barriers||Array.isArray(m.barriers)&&m.barriers.length===2&&m.barriers.every(finite))&&(!m.bowl||Array.isArray(m.teams)&&m.teams.length===2&&m.teams.every(finite)&&Array.isArray(m.flags)&&m.flags.length===2&&m.flags.every(f=>f===-1||slotOK(f))&&m.rule!==6)&&(!m.scars||Array.isArray(m.scars)&&m.scars.length<=3&&m.scars.every(s=>s&&[s.q,s.lane,s.until].every(finite)))&&Number.isInteger(m.site)&&m.site>=0&&m.site<=5&&Number.isInteger(m.rule)&&m.rule>=0&&m.rule<=6&&Array.isArray(m.k)&&m.k.length===12&&slotOK(m.id)&&typeof m.bowl==='boolean'&&!m.trial&&finite(m.time)
- &&(!m.volley||slotOK(m.volley.slot)&&[m.volley.time,m.volley.flight,m.volley.lane,m.volley.q,m.volley.lap,m.volley.count,m.volley.bearing??0,m.volley.elevation??0].every(finite)&&m.volley.flight>.335&&(!m.volley.result||['Miss','Hit','Blocked','Dodged'].includes(m.volley.result)&&finite(m.volley.impact)))
+ &&(!m.volley||(m.volley.run==null||[m.volley.run,m.volley.speed,m.volley.start].every(finite))&&slotOK(m.volley.slot)&&[m.volley.time,m.volley.flight,m.volley.lane,m.volley.q,m.volley.lap,m.volley.count,m.volley.bearing??0,m.volley.elevation??0].every(finite)&&m.volley.flight>.335&&(!m.volley.result||['Miss','Hit','Blocked','Dodged'].includes(m.volley.result)&&finite(m.volley.impact)))
  &&(!m.bowl||Array.isArray(m.pits)&&m.pits.length<=10&&m.pits.every(p=>p&&[p.x,p.y,p.z,p.until].every(finite))&&Array.isArray(m.drops)&&m.drops.length<=18&&m.drops.every(p=>p&&armTypes.includes(p.id)&&Number.isInteger(p.ammo)&&p.ammo>0&&p.ammo<=ammoLimit&&[p.x,p.y,p.z,p.until].every(finite)))
  &&Array.isArray(m.shots)&&m.shots.length<=160&&m.shots.every(s=>s&&[s.x,s.z,s.h].every(finite)&&(m.bowl?finite(s.y):s.y==null||finite(s.y))&&(slotOK(s.i)||m.bowl&&techArms.includes(s.i))&&slotOK(s.owner))
  &&Array.isArray(m.cool)&&m.cool.length<=4096&&m.cool.every(finite)
