@@ -697,21 +697,93 @@ function courtyard(id){
  const cover=[],zones=[],faces=[],stations=[];
  const wall=(x,z,w,l,h)=>cover.push({x,z,w,l,h,lo:[x-w,0,z-l],hi:[x+w,h,z+l]});
  const rot=(x,z,j)=>[[x,z],[-z,x],[-x,-z],[z,-x]][j];
- for(let j=0;j<4;j++){
-  const solid=(x,z,w,l,h)=>wall(...rot(x,z,j),j%2?l:w,j%2?w:l,h);
-  if(id===1){solid(55,46,8,33,12);solid(119,106,33,8,18);solid(155,37,6,15,9)}
-  if(id===2){solid(55,55,14,14,10);solid(108,28,25,6,7);solid(128,137,18,18,20)}
-  if(id===3){solid(33,88,6,28,6);solid(66,115,32,6,6);solid(122,65,6,36,6);solid(143,145,8,8,8)}
-  if(id===4){solid(74,72,49,7,7);solid(130,120,7,39,9);solid(147,30,16,7,6)}
-  if(id===5){for(let n=0;n<4;n++){let u=(n+.5)*Math.PI/8;solid(96*cos(u),96*sin(u),8,8,12+n*2)}solid(46,147,24,5,6)}
-  zones.push({x:rot(0,112,j)[0],z:rot(0,112,j)[1],r:15})
+ // Half extents for solid cover and banked, driveable platforms.
+ const banks=[],routes=[];
+ const bank=(x,z,w,l,h,run)=>banks.push({x,z,w,l,h,run});
+ const zone=(x,z)=>zones.push({x,z,r:15});
+ const ring=(x,z,rx,rz)=>routes.push(Array.from({length:49},(_,i)=>[x+rx*cos(i*TAU/48),z+rz*sin(i*TAU/48)]));
+ const pair=(x,z,w,l,h)=>{wall(x,z,w,l,h);wall(-x,-z,w,l,h)};
+ if(id===1){
+   // Two staggered glacial trenches with high passes across the ends.
+   pair(38,64,9,54,19);pair(87,-36,12,65,25);pair(144,48,9,51,14);
+   pair(110,143,39,8,12);pair(27,-137,11,14,16);
+   for(const d of [-1,1]){
+     bank(53*d,-66*d,20,44,5,16);bank(0,75*d,23,35,6,19);
+     zone(116*d,8*d);zone(66*d,107*d)
+   }
+ }else if(id===2){
+   // Smelters occupy the corners of four broad firing ramps.
+   for(const i of [-1,1])for(const j of [-1,1]){
+     bank(88*i,88*j,52,50,10,31);wall(155*i,154*j,11,12,23);
+     wall(67*i,24*j,21,6,9);wall(21*i,124*j,6,23,14);
+     zone(155*i,53*j)
+   }
+   ring(0,0,31,31)
+ }else if(id===3){
+   // Two garden loops cross in the healing plaza.
+   for(const d of [-1,1]){
+     ring(85*d,0,85,118);wall(86*d,0,33,34,6);
+     for(const side of [-1,1]){
+       wall(87*d,side*60,18,8,5);wall(145*d,139*side,17,10,9);
+       bank(85*d,side*115,36,32,5,18);zone(26*d,53*side)
+     }
+   }
+ }else if(id===4){
+   // Quays along the water, market alleys and two elevated wharves.
+   pair(107,48,49,10,12);pair(52,110,10,32,17);
+   pair(117,133,26,14,9);pair(142,-18,15,11,16);
+   pair(44,-32,11,14,10);pair(100,-94,13,17,8);
+   for(const d of [-1,1]){
+     bank(0,101*d,30,45,7,23);zone(99*d,84*d);zone(153*d,-94*d)
+   }
+ }else{
+   // Split annulus with four radial transfer lanes.
+   ring(0,0,52,52);ring(0,0,155,155);
+   for(let j=0;j<4;j++){
+     const solid=(x,z,w,l,h)=>wall(...rot(x,z,j),j%2?l:w,j%2?w:l,h);
+     solid(47,99,24,10,12);solid(91,79,13,10,16);solid(105,44,10,22,9);
+     solid(138,141,12,12,20);
+     bank(...rot(0,102,j),j%2?35:19,j%2?19:35,5,16);
+     zone(...rot(0,51,j))
+   }
+ }
+ function surface(x,z){
+   for(const b of banks){
+     const dx=x-b.x,dz=z-b.z,u=b.w-Math.abs(dx),v=b.l-Math.abs(dz);
+     if(u<=0||v<=0)continue;
+     const ramp=Math.min(u,v)<b.run,s=ramp?-b.h/b.run:0;
+     return {y:b.h*Math.min(1,u/b.run,v/b.run),ramp,tower:-1,gx:u<v?s*Math.sign(dx):0,gz:u<v?0:s*Math.sign(dz)}
+   }
+   return {y:0,tower:-1,gx:0,gz:0}
+ }
+ function tilt(k,side){
+   if(k.air)return side?0:Math.atan2(k.vy||0,Math.max(20,Math.abs(k.v)))*.35;
+   const p=surface(k.x,k.z),h=k.h+(side?Math.PI/2:0);
+   return Math.atan(p.gx*sin(h)+p.gz*cos(h))
+ }
+ // Clip the camera or shot against the same five planes as the ramp mesh.
+ function raycast(a,b){
+   let hit=null;
+   for(const p of banks){
+     if(Math.min(a.y,b.y)>p.h||Math.abs(a.x-p.x)>p.w+Math.abs(b.x-a.x)||Math.abs(a.z-p.z)>p.l+Math.abs(b.z-a.z))continue;
+     let near=0,far=1;
+     const clip=(u,v)=>{if(u>0&&v>0)far=-1;else if(u>0)near=Math.max(near,u/(u-v));else if(v>0)far=Math.min(far,u/(u-v))};
+     clip(a.y-p.h,b.y-p.h);
+     const m=p.run/p.h;
+     for(const d of [-1,1]){
+       clip(d*(a.x-p.x)+a.y*m-p.w,d*(b.x-p.x)+b.y*m-p.w);
+       clip(d*(a.z-p.z)+a.y*m-p.l,d*(b.z-p.z)+b.y*m-p.l)
+     }
+     if(near>.0001&&near<=far&&(!hit||near<hit.t))hit={t:near,axis:'y',x:a.x+(b.x-a.x)*near,y:a.y+(b.y-a.y)*near,z:a.z+(b.z-a.z)*near}
+   }
+   return hit
  }
  const free=(p,m)=>!cover.some(v=>Math.abs(v.x-p.x)<v.w+m&&Math.abs(v.z-p.z)<v.l+m);
  const starts=GPBattleDecks.starts;
  for(const p of starts)stations.push({x:p.x+14*sin(p.h),z:p.z+14*cos(p.h),y:0,supply:2});
  for(let j=0;j<4;j++)for(let n=0;n<25;n++){
   let [x,z]=rot(18+36*(n%5),18+36*Math.floor(n/5),j),p={x,z,y:0,supply:[3,5,14,4,15,13,8,10,9,6,15,12,11,15,14][n%15]};
-  if(free(p,6)&&!stations.some(b=>dist(b,p)<13))stations.push(p)
+  if(free(p,6)&&!banks.some(b=>Math.abs(p.x-b.x)<b.w+3&&Math.abs(p.z-b.z)<b.l+3)&&!stations.some(b=>dist(b,p)<13))stations.push(p)
  }
  function face(color,...xyz){faces.push({color,points:xyz.map(([x,y,z])=>({x,y,z}))})}
  function slab(x,z,w,l,y,h,c){
@@ -727,25 +799,77 @@ function courtyard(id){
   const {x,z,w,l,h}=b;
   slab(x,z,w,l,0,h,base);slab(x,z,w+.04,l+.04,h-.8,h+.1,tint);slab(x,z,w+.06,l+.06,.45,.84,tint)
  }
+ // Solid geometry for both renderers, including trim and navigation markings.
+ for(const b of banks){
+   const rim=(r,y)=>[[-1,-1],[-1,1],[1,1],[1,-1]].map(([i,j])=>[b.x+i*(b.w-r),y,b.z+j*(b.l-r)]);
+   const top=rim(b.run,b.h);
+   face(['','#539ccb','#a74738','#439c81','#987452','#6762ac'][id],...top);
+   const edge=rim(0,.035);
+   for(let j=0;j<4;j++){
+     const k=(j+1)%4;
+     face(['','#367bb4','#793640','#368276','#755641','#423881'][id],edge[j],edge[k],top[k],top[j]);
+     const point=(f,u)=>edge[j].map((v,i)=>(1-f)*(v+(edge[k][i]-v)*u)+f*(top[j][i]+(top[k][i]-top[j][i])*u)+(i===1?.08:0));
+     for(const f of [.25,.55,.85])face(tint,point(f-.12,.36),point(f,.5),point(f-.12,.64),point(f-.1,.5));
+     face(tint,point(.955,0),point(.955,1),point(1,1),point(1,0))
+   }
+   stations.push({x:b.x,z:b.z,y:b.h,supply:15})
+ }
+ for(const route of routes)for(let i=1;i<route.length;i++){
+   const [x,z]=route[i-1],[X,Z]=route[i],a=Math.atan2(X-x,Z-z);
+   for(const side of [-1,1]){
+     const v=(x,z,r)=>[x+side*r*cos(a),.055,z-side*r*sin(a)];
+     face(i%4?tint:'#fff5ba',v(x,z,9),v(x,z,9.65),v(X,Z,9.65),v(X,Z,9))
+   }
+ }
+ for(const b of cover){
+   const {x,z,w,l,h}=b;
+   for(const d of [-1,1]){
+     slab(x+d*(w-.8),z,.71,l+.14,1,h-1,['','#438cc2','#b04c36','#329470','#416488','#6a5ebe'][id]);
+     for(let i=-1;i<=1;i++)slab(x+w*.56*i,z+d*(l+.1),w*.19,.12,h*.44,h*.61,i?'#ffdc8a':tint)
+   }
+ }
+ for(const p of zones){
+   for(let j=0;j<8;j++){
+     const a=j*TAU/8,v=(u,r)=>[p.x+r*sin(u),.09,p.z+r*cos(u)];
+     face(tint,v(a-.2,11),v(a,7),v(a+.2,11),v(a,9))
+   }
+ }
  for(const p of zones)for(let n=0;n<24;n++){
   const v=(i,r)=>[p.x+r*sin(i*TAU/24),.08,p.z+r*cos(i*TAU/24)];
   face(tint,v(n,13),v(n,15),v(n+1,15),v(n+1,13))
  }
+ function presentation(time,quiet){
+   // Lightweight silhouettes for the Canvas renderer.
+   const out=[],t=quiet?0:time;
+   for(let i=0;i<cover.length;i++){
+     const b=cover[i],r=Math.min(6,b.w,b.l),h=[0,16,13,14,9,11][id];
+     const pt=(u,y,v)=>({x:b.x+u,y:b.h+y,z:b.z+v});
+     for(let j=0;j<5;j++){
+       const a=j*TAU/5,c=a+TAU/5,s=id===1?.08:id===3?1.3:.65;
+       out.push({color:j%2?tint:['','#b7ecff','#c75522','#fdc0cf','#fa865c','#767cf5'][id],points:[pt(r*cos(a),0,r*sin(a)),pt(r*cos(c),0,r*sin(c)),pt(s*r*cos(c),h,s*r*sin(c)),pt(s*r*cos(a),h,s*r*sin(a))]})
+     }
+     const y=h+4+2*sin(i+t*2),a=i+t;
+     out.push({color:'#ffecac',points:[pt(-3*cos(a),y,-3*sin(a)),pt(0,y+3,0),pt(3*cos(a),y,3*sin(a)),pt(0,y-3,0)]})
+   }
+   return out
+ }
  function resolve(k,prev){
-  let x=prev.x,z=prev.z,dx=k.x-x,dz=k.z-z;k.battleBlocked=false;
+  let x=prev.x,z=prev.z,dx=k.x-x,dz=k.z-z;
   const steps=Math.max(1,Math.ceil(Math.max(Math.abs(dx),Math.abs(dz))/1.2));
   for(let i=0;i<steps;i++)for(const axis of [0,1]){
    const X=x+(axis?0:dx/steps),Z=z+(axis?dz/steps:0);
    if(Math.max(Math.abs(X),Math.abs(Z))<198.2&&free({x:X,z:Z},1.8)){x=X;z=Z}
    else{k.battleBlocked=true;k.battleNormalX=axis?0:-Math.sign(dx);k.battleNormalZ=axis?-Math.sign(dz):0}
   }
-  k.x=x;k.z=z
+  k.x=x;k.z=z;if(!k.air)k.airY=k.battleY=surface(x,z).y
  }
  function update(k,dt,prev){
-  resolve(k,prev);k.battlePad=Math.max(0,k.battlePad-dt);
-  if(k.air){k.vy-=34*dt;k.battleY=Math.max(0,k.battleY+dt*k.vy);if(!k.battleY){k.air=k.vy=0;k.battleLanded=true}}
+  k.battleBlocked=false;resolve(k,prev);k.battlePad=Math.max(0,k.battlePad-dt);
+  const ground=surface(k.x,k.z).y;
+  if(k.air){k.vy-=34*dt;k.battleY=Math.max(ground,k.battleY+dt*k.vy);if(k.battleY<=ground){k.air=k.vy=0;k.battleLanded=true}}
+  else k.battleY=ground;
   k.airY=k.battleY;
-  if(!k.air&&zones.some(p=>dist(k,p)<15)){
+  if(!k.air&&zones.some(p=>dist(k,p)<p.r)){
    if(id===1)k.v*=Math.exp(-.75*dt);
    if(id===2&&!k.battlePad){k.boost=1.15;k.battlePad=2}
    if(id===3&&!(W.rule===6&&k.slot===11))k.hp=Math.min(100,k.hp+Math.min(100-k.hp,Math.floor(W.time*6)-Math.floor((W.time-dt)*6)));
@@ -764,8 +888,8 @@ function courtyard(id){
   }return {x:0,z:0}
  }
  return {...GPBattleDecks,boxes:stations,towers:[],pads:[],patches:[],cover,zones,starts,resolve,update,goal,
- surface:()=>({y:0,tower:-1}),roll:()=>0,pitch:()=>0,danceY:()=>0,danceTiles:()=>[],presentation:()=>[],raycast:()=>null,
- shotBlocked:s=>Math.max(Math.abs(s.x),Math.abs(s.z))>=200||cover.some(b=>s.y<=b.h&&Math.abs(s.x-b.x)<b.w&&Math.abs(s.z-b.z)<b.l),
+ banks,surface,roll:k=>tilt(k,true),pitch:k=>tilt(k,false),danceY:()=>0,danceTiles:()=>[],presentation,raycast,
+ shotBlocked:s=>Math.max(Math.abs(s.x),Math.abs(s.z))>=200||s.y<surface(s.x,s.z).y||cover.some(b=>s.y<=b.h&&Math.abs(s.x-b.x)<b.w&&Math.abs(s.z-b.z)<b.l),
  faces:()=>faces,mesh:({quad})=>{for(const f of faces)quad(...f.points.map(p=>[p.x,p.y,p.z]),f.color)}}
 }
 let previousLeader=-1,leaderTime=-10,leaderClock=-10;
@@ -3593,7 +3717,7 @@ function raceSkill(k,a,p,dt,off){
  k.rain=wet;
  if(k.railT!=null)for(const m of W.scars||[])if(W.time<m.until&&Math.abs(k.q+k.railT-m.q)<.65&&Math.abs(k.lane-m.lane)<2.7&&!k.shield&&!giantTime(k))k.v*=Math.exp(-dt*.74)
 }
-const courtTips=['Climb ramps and match landing rings','Ice slows unprotected wheels','Orange circles boost your engine','Petal circles repair armor','Avoid the blue undertow','Violet rings launch your kart'];
+const courtTips=['Climb ramps and match landing rings','Take the high passes to avoid slow ice','Orange rings boost you past the furnaces','Pink rings restore armor','Cross the wharves to avoid slow currents','Launch from the inner ring toward the ramps'];
 function objectiveText(k){
  const side=teamOf(k),scores='Sun '+W.teams[0]+' • Moon '+W.teams[1];
  switch(W.rule){
@@ -10844,19 +10968,123 @@ function chassisWake(a,local,px,py,pz,h,pitch,roll,yaw,low,quiet=false){
    }
  }
 }
+// Shared by the playable venue and the rotating selection model.
+function districtArt(site,id){
+ const ink=siteInk[id],snow='#e7fbff',brass='#ffb441',iron='#302f55';
+ const rod=(a,b,r,c)=>coachRod(a,b,r,c,6);
+ const pearl=(x,y,z,r,c)=>orb(x,y,z,r,r,r,c,7,4);
+ for(const [i,b] of site.cover.entries()){
+   const {x,z,w,l}=b,y=b.h+.12;
+   if(id===1){
+     for(let j=-2;j<=2;j++){
+       const X=x+j*(w>l?w*.34:1.9),Z=z+j*(l>=w?l*.34:1.9),h=(j?7:16)+4*cos(i+j);
+       block(X,y+h*.5,Z,2.6,h*.5,2.6,j%2?'#627de8':'#42bddf',.77);
+       block(X,y+h+2,Z,2.05,2,2.05,j%2?ink:snow,.02);
+       block(X-.8,y+h*.5,Z-2.28,.26,h*.39,.2,snow,.2)
+     }
+   }else if(id===2){
+     for(const d of [-1,1]){
+       const X=x+(w>l?d*w*.54:0),Z=z+(w<=l?d*l*.54:0),H=i%3===0?19:10;
+       block(X,y+H/2,Z,3,H/2,3,iron,.74);
+       for(const u of [.2,.67,.94])block(X,y+H*u,Z,3.15,.6,3.15,u===.67?'#ff5323':brass);
+       block(X,y+H+.2,Z,2.3,.5,2.3,'#fff489');
+       for(const a of [-1,1])rod([X+a*2.5,y,Z-3],[X+a*2.5,y+H*.63,Z-3],.48,'#e96029')
+     }
+   }else if(id===3){
+     const H=w>25?19:9;
+     for(let j=0;j<5;j++){
+       const a=j*TAU/5+i,X=x+sin(a)*H*.62,Z=z+cos(a)*H*.62;
+       rod([x,y,z],[X,y+H,Z],1.3,'#7b4260');
+       orb(X,y+H,Z,H*.54,H*.46,H*.54,j%2?'#ff779f':'#ffc3db',8,5);
+       pearl(X,y+H+H*.37,Z,H*.17,'#fff2cd');
+       pearl(X,y+H*.5,Z,1.3,'#ffca59')
+     }
+     orb(x,y+H*1.3,z,H*.66,H*.43,H*.66,'#fff0f2',9,5)
+   }else if(id===4){
+     const roof=['#ff6658','#22bbb8','#f3a444','#5561bc'][i%4];
+     block(x,y+2.7,z,w+1,2.7,l+1,roof,.55);
+     block(x,y+5.5,z,w*.55,.35,l*.55,brass);
+     for(let j=-1;j<=1;j++)block(x+w*j*.61,y-1,z+l+.6,w*.15,.32,1.15,j?roof:snow);
+     if(i%3===0){
+       block(x,y+12,z,4,7,4,snow,.68);block(x,y+15,z,3.4,1.7,3.4,roof);
+       block(x,y+19,z,4,.6,4,iron);block(x,y+21.6,z,2.6,2,2.6,'#fff7ab');
+       block(x,y+25,z,4,1.5,4,roof,.08)
+     }else{
+       rod([x,y+4,z],[x,y+16,z],.38,brass);
+       quad([x,y+16,z],[x+6,y+14,z],[x+3,y+13,z],[x,y+12,z],ink)
+     }
+   }else{
+     block(x,y+3,z,4,3,4,iron,.56);
+     for(const d of [-1,1]){
+       rod([x,y+4,z],[x+d*9,y+4,z],.55,snow);
+       block(x+d*8,y+4,z,3.4,4,.6,'#5266ce');
+       for(let n=-1;n<=1;n++)block(x+d*8,y+4+3*n,z,3.6,.17,.76,ink)
+     }
+     pearl(x,y+7,z,3.2,i%2?brass:ink)
+   }
+ }
+}
+function districtMotion(model,id,t){
+ const ink=siteInk[id],light='#fff4c3',dark='#2f2955';
+ const rod=(a,b,r,c)=>coachRod(a,b,r,c,5);
+ const prop=model('districtMotion'+id,()=>{
+   if(id===1){
+     // Aurora kite with two swept wings and a forked tail.
+     orb(0,0,0,2,1.65,6,'#46cddf',9,5);
+     for(const d of [-1,1]){
+       quad([0,1,4],[d*6,2,1],[d*14,1,-6],[0,0,-3],ink);
+       quad([0,0,-3],[d*14,1,-6],[d*5,-1,-6],[0,0,-5],'#9479ff');
+       rod([0,0,-4],[d*3,1,-12],.34,light);
+       orb(d*1.1,.7,3.6,.59,.59,.59,dark,6,4)
+     }
+   }else if(id===2){
+     for(let i=0;i<14;i++){
+       const p=(j,r)=>[r*cos(j*TAU/14),r*sin(j*TAU/14),0];
+       rod(p(i,9),p(i+1,9),1.5,'#f4862e');rod(p(i,9),p(i,12),1.15,light);
+       if(!(i%2))rod([0,0,0],p(i,9),.86,'#ff5735')
+     }
+     orb(0,0,0,4,4,2,light,10,5)
+   }else if(id===3){
+     orb(0,0,0,1.3,1.45,3,'#703761',8,5);
+     for(const d of [-1,1]){
+       orb(d*4,1,1,4.1,1.1,3.3,ink,8,4);orb(d*3,1,-2,2.8,.9,2.2,'#a977ff',8,4);
+       orb(d*4,2,1,1.8,.36,1.65,light,7,4);rod([0,0,2],[d,2,4],.18,dark)
+     }
+   }else if(id===4){
+     // Floating lantern schooner.
+     block(0,-1,0,3,1.4,8,'#ae503a',1.26);block(0,.55,0,3.9,.28,10,light);
+     for(const d of [-1,1]){
+       rod([0,0,d*4],[0,14,d*4],.33,dark);
+       quad([-5,3,d*4],[5,3,d*4],[3,12,d*4],[-3,12,d*4],d>0?ink:'#ff8051');
+       rod([-5,3,d*4],[5,3,d*4],.21,light);
+       orb(0,-3,d*5,1.3,1,1.3,ink,8,4)
+     }
+   }else{
+     orb(0,0,0,7,7,7,'#a374ff',16,9);
+     for(let i=0;i<32;i++){
+       const p=(a,r)=>[r*cos(a*TAU/32),0,r*sin(a*TAU/32)];
+       quad(p(i,9),p(i,13),p(i+1,13),p(i+1,9),i%4?ink:light);
+       if(i%4===0)orb(...p(i,16),1,1,1,light,6,4)
+     }
+   }
+ });
+ const count=id===3?12:4;
+ for(let i=0;i<count;i++){
+   if(adaptiveLow&&i>=4)break;
+   const a=i*TAU/count+t*[0,.16,0,.26,.085,.13][id],r=id===3?68+34*(i%3):id===4?182:111;
+   if(id===2){
+     const p=arenaDeck.cover[i*3];
+     place(model('gearPylon',()=>{
+       for(const d of [-1,1])rod([d*2,0,0],[0,34,0],.68,'#973943');
+       for(let j=0;j<6;j++)rod([-1.8,5*j,0],[1.8,5*j+4,0],.4,'#ffaa42')
+     }),p.x,p.h,p.z);
+     place(prop,p.x,p.h+34,p.z,i%2?0:Math.PI/2,0,t*(i%2?-.63:.63))
+   }else place(prop,r*sin(a),[0,49,0,37,46,54][id]+(id===3?8:4)*sin(i+t*1.7),r*cos(a),a+Math.PI/2,.13*sin(a*3),id===5?.52+.17*sin(t+i):.32*sin(t*(id===3?5:1.2)+i))
+ }
+}
 function leagueScene(model,k,t){
  if(W.bowl){
-  if(W.site)place(model('landmarks'+W.site,()=>{
-   const ink=siteInk[W.site];
-   for(const b of arenaDeck.cover){
-    const {x,z,h}=b;
-    if(W.site===1)for(let j=-1;j<=1;j++)block(x+j*b.w*.51,h+3,z,3,3+j+2,3,j?'#d1fdff':ink,.06);
-    if(W.site===2)for(let j of [-1,1]){block(x+j*3,h+4,z,2,4,2,'#582935',.8);block(x+j*3,h+8,z,2,.6,2,ink)}
-    if(W.site===3){block(x,h+4,z,.85,4,.85,'#734433');for(let j=0;j<5;j++)orb(x+3*sin(j*1.26),h+8+j%2,z+3*cos(j*1.26),4,3,4,j%2?ink:'#ffe0ea',7,4)}
-    if(W.site===4)for(let j=-1;j<=1;j++)block(x+j*b.w*.56,h+.24,z,1.2,.24,b.l,ink);
-    if(W.site===5){orb(x,h+4,z,4,4,4,ink,9,5);orb(x,h+4,z,7,.35,7,'#ffe68d',12,3)}
-   }
-  }));
+  if(W.site){place(model('landmarks'+W.site,()=>districtArt(arenaDeck,W.site)));districtMotion(model,W.site,t)}
   const marker=(p,y,r,c)=>place(model('halo'+r+c,()=>{
    for(let i=0;i<40;i++){const a=i*TAU/40,v=(u,d)=>[sin(u)*d,0,cos(u)*d];quad(v(a,r),v(a+.14,r),v(a+.14,r-1.4),v(a,r-1.4),c)}
   }),p.x,y+.16,p.z,t*.3);
@@ -11929,6 +12157,13 @@ const salon=(()=>{
  }
  function court(id,t,ink){
   const site=festCourts[id]??=courtyard(id),f=.0215;
+  if(id){
+    place(asset('districtMini'+id,()=>{
+      site.mesh({quad});districtArt(site,id)
+    },f));
+    for(let j=0;j<4;j++){const a=t+j*pi/2,x=4.04*Math.tanh(2.2*sin(a)),z=4.04*Math.tanh(2.2*cos(a));smallCar(j,x,.05,z,a+pi/2,.24)}
+    return
+  }
   place(asset('court',()=>{
    drum(0,-.47,0,5.65,.45,ink,navy,56);
    for(let j=1;j<6;j++)rim(j,.01,.019,j%2?ink:chrome);
@@ -12919,6 +13154,7 @@ if(type==='island'){ctx.fillStyle='#183558';ctx.fillRect(-5,-2,10,2);ctx.fillSty
    const p=path[0];ctx.fillStyle='#ffffff';ctx.fillRect(mx+p.x*sc-2,my+p.z*sc-2,4,4)
  }
  if(W.bowl){
+ if(W.site){ctx.fillStyle='#688cc4';for(const b of arenaDeck.banks)ctx.fillRect(mx+(b.x-b.w)*sc,my+(b.z-b.l)*sc,2*b.w*sc,2*b.l*sc);ctx.fillStyle='#fff2ad';for(const p of arenaDeck.zones){ctx.beginPath();ctx.arc(mx+p.x*sc,my+p.z*sc,2.3,0,TAU);ctx.fill()}}
  for(const v of arenaDeck.cover||[]){ctx.fillStyle=siteInk[W.site];ctx.fillRect(mx+(v.x-v.w)*sc,my+(v.z-v.l)*sc,2*v.w*sc,2*v.l*sc)}
  const pin=(p,label,c)=>{ctx.fillStyle=c;ctx.font='bold 12px system-ui';ctx.textAlign='center';ctx.fillText(label,mx+p.x*sc,my+p.z*sc+4)};
  if(W.rule===3)flagHomes.forEach((p,i)=>{pin(p,i?'M':'S',i?'#69efff':'#ffd874');if(W.flags[i]>=0)pin(W.k[W.flags[i]],'⚑','#fff')});
@@ -13010,7 +13246,7 @@ function circuitCard(id){
    const previewDeck=courtyard(venueChoice);el.querySelector('canvas').setAttribute('aria-label',grounds[venueChoice]+' map');
    c.clearRect(0,0,220,120);c.save();c.translate(110,60);c.scale(.56/previewDeck.scale,.56/previewDeck.scale);
    c.fillStyle='#14233d';c.fillRect(-94*previewDeck.scale,-94*previewDeck.scale,188*previewDeck.scale,188*previewDeck.scale);
-   if(venueChoice){c.fillStyle=siteInk[venueChoice];for(const p of previewDeck.cover)c.fillRect(p.x-p.w,p.z-p.l,p.w*2,p.l*2);c.fillStyle='#fff';for(const p of previewDeck.zones){c.beginPath();c.arc(p.x,p.z,14,0,TAU);c.fill()}}
+   if(venueChoice){c.fillStyle='#6388ad';for(const b of previewDeck.banks)c.fillRect(b.x-b.w,b.z-b.l,b.w*2,b.l*2);c.fillStyle=siteInk[venueChoice];for(const p of previewDeck.cover)c.fillRect(p.x-p.w,p.z-p.l,p.w*2,p.l*2);c.fillStyle='#fff';for(const p of previewDeck.zones){c.beginPath();c.arc(p.x,p.z,14,0,TAU);c.fill()}}
    for(const t of previewDeck.towers){c.fillStyle=t.color;c.fillRect(t.x-previewDeck.half,t.z-previewDeck.half,2*previewDeck.half,2*previewDeck.half);c.strokeStyle='#f6e8cb';c.lineWidth=2;c.strokeRect(t.x-previewDeck.half,t.z-previewDeck.half,2*previewDeck.half,2*previewDeck.half);c.fillStyle='#edb658';c.fillRect(t.x-23*previewDeck.scale,t.z-23*previewDeck.scale,46*previewDeck.scale,7*previewDeck.scale);}
    c.strokeStyle='#ffe89a';c.lineWidth=2;c.setLineDash([4,3]);for(const p of previewDeck.pads){c.beginPath();c.moveTo(p.x,p.z);c.lineTo(p.x+p.dx*50*previewDeck.scale,p.z+p.dz*50*previewDeck.scale);c.stroke()}c.restore();return;
  }
@@ -13666,7 +13902,7 @@ function gpHostInvite(){
  $('gpInvite').hidden=false;$('gpLink').hidden=true;
  $('gpRoomNumber').textContent=room.toUpperCase();
  $('gpCopy').textContent='Copy invite link';
- $('gpLink').value=location.origin+location.pathname+'?v=smooth-48&room='+room+'&event='+(mode===3?'battle':'race')
+ $('gpLink').value=location.origin+location.pathname+'?v=worlds-49&room='+room+'&event='+(mode===3?'battle':'race')
 }
 $('gpCopy').onclick=async()=>{
  const field=$('gpLink');
@@ -15443,14 +15679,22 @@ function festVenue(t){
   festOval(g,400,234,315,137,'#0c153d',ink,4);
   festOval(g,400,213,315,137,'#102856',ink,4);
   for(let i=0;i<8;i++)festOval(g,400,213,38*i,16.5*i,null,ink+'55',1.5);
+  if(id){
+    for(const b of site.banks)festBox(g,P,b.x,0,b.z,b.w,2*b.h,b.l,'#465db7',ink,'#203565');
+    for(const p of site.zones){const [x,y]=P(p.x,0,p.z);festOval(g,x,y,15,7,ink,'#fff9bd',2)}
+  }
   let blocks=id?site.cover:site.towers;
   for(let b of blocks){
    let x=b.x*1.04,z=b.z*1.04;
    for(let j=0;j<(id?1:2);j++)festBox(g,P,x,j*25,z,id?b.w:47,id?b.h*2.5:14,id?b.l:40,'#4258b3',b.color||ink,'#172868')
   }
+  if(id){
+    for(const f of site.presentation(t,calm()))festPath(g,f.points.map(p=>P(p.x*1.04,p.y*2.5,p.z*1.04)),f.color)
+  }else{
   const glow='hsl('+(t*90%360)+' 100% 63%)';
   for(let i=0;i<7;i++)festPath(g,[[400,86],P(141*sin(t+i),0,141*cos(t+i))],i%2?glow:ink,3);
   festDisc(g,400,85,41,t);
+  }
   for(let j=0;j<4;j++){
    let b=j*TAU/4+t,[x,y]=P(167*sin(b),0,167*cos(b));
    festKart(g,j,x,y-26,69);
