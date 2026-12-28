@@ -462,6 +462,40 @@ assert.equal(layouts.size,5)
  assert(render(()=>true,stop,ui)&&!exits);
  assert(!render(()=>false,stop,ui)&&exits===1&&notice.includes('WebGL'));
 }
+// Verify actual ramp launches and touchdown in the fixed-step simulation.
+new Function('assert',simulation+`
+for(let site=0;site<6;site++){
+ begin(0,true,1,site);W.time=1;
+ const t=arenaDeck.towers[0],k=W.k[0];W.k=[k];
+ const ramps=site?arenaDeck.banks.flatMap(b=>['x','z'].flatMap(axis=>[-1,1].map(dir=>{
+   const p={x:b.x,z:b.z,y:b.h,axis,dir};
+   p[axis]-=dir*((axis==='x'?b.w:b.l)-b.run);return p
+ }))):[{x:t.x+54,z:t.z-40.5,y:14,dir:1,axis:'x'},{x:t.x-54,z:t.z+54,y:28,dir:-1,axis:'x'},{x:-54,z:0,y:2.4,dir:1,axis:'x'}];
+ for(const p of ramps){
+   let prior=0;
+   for(const v of [10,24,40]){
+     Object.assign(k,{x:p.x,z:p.z,air:0,battleLaunch:false,battleLanded:false,v,vy:0,battlePad:0,h:p.axis==='x'?p.dir*Math.PI/2:p.dir>0?0:Math.PI});
+     k[p.axis]-=p.dir*1.45;
+     k.battleY=arenaDeck.surface(k.x,k.z,p.y+.1).y;
+     let peak=p.y,frames=0;
+     for(let i=0;i<150;i++){
+       const prev={...k};k[p.axis]+=p.dir*v/60;rampFlight(k,1/60,prev);
+       if(k.air){frames++;peak=Math.max(peak,k.battleY)}
+       else if(frames||i>14)break
+     }
+     if(v===10){assert(!frames,'slow launch');continue}
+     assert(frames>12&&k.battleLanded&&!k.air&&peak>p.y+prior,'crest '+site+JSON.stringify(p));
+     prior=peak-p.y
+   }
+ }
+}
+`)(assert);
+new Function('assert',simulation+`
+let stats=[];for(let id=0;id<6;id++){begin(0,true,1,id);W.time=1;let k=W.k[0],b=arenaDeck.banks?.[0],x=id?b.x-b.w+b.run-3:-57;W.k=[k];Object.assign(k,{bot:false,v:37,h:Math.PI/2,x,z:id?b.z:0,battleY:id?b.h:2.4});k.battleY=arenaDeck.surface(k.x,k.z,k.battleY+.1).y;let air=0,taken=false,launch=0,land=0;for(let i=0;i<110;i++){let was=k.air;step(1/60,[{g:1}]);if(k.air&&!was)launch++;if(!k.air&&was)land++;if(k.air)air++;if(k.cache)taken=true;if(land)break}stats.push([id,launch,land,air,taken])}for(const [site,up,down,frames,taken] of stats){
+ assert(up===1&&down===1&&frames>20,'jump cycle '+site);
+ assert(!site||taken,'missed raised pickup '+site)
+}
+`)(assert);
 if(process.argv.includes('--steering')){
  console.log('Manual steering checks passed');
  return;
