@@ -550,6 +550,24 @@ const flyer=Object.assign(W.k[0],arenaDeck.zones[0]);
 arenaDeck.update(flyer,1/60,flyer);assert(flyer.air);
 for(let i=0;i<60;i++)arenaDeck.update(flyer,1/60,flyer);
 assert(flyer.battleY>10);
+// A stationary vehicle must be allowed to land and drive off the pad.
+for(let i=0;i<240;i++){flyer.battleLaunch=false;arenaDeck.update(flyer,1/60,flyer);assert(!flyer.battleLaunch)}
+assert(!flyer.air);
+flyer.x+=17;arenaDeck.update(flyer,1/60,flyer);flyer.x-=17;arenaDeck.update(flyer,1/60,flyer);
+assert(flyer.battleLaunch);
+begin(0,true,1,1);W.time=1;
+const shooter=Object.assign(W.k[4],{x:0,z:-36.81,h:0});
+collectArm(shooter,24);deployTech(shooter,24);moveArms(1/60);
+assert.equal(W.barriers[0],10);assert.equal(W.shots[0].life,0);
+W.time=12;
+const stale=Object.assign(W.k[1],{x:0,z:-34});
+arenaDeck.resolve(stale,{...stale});
+assert(Math.abs(stale.z+34)>=2.8);
+begin(0,true,1,3);W.time=6.4;
+Object.assign(W.k[0],{x:0,z:-74});
+for(let i=0;i<240;i++){W.time+=1/60;syncLocks();arenaDeck.setLocks();assert(!arenaDeck.locks.some(b=>b.gate===0))}
+W.k[0].x=20;W.time+=.5;syncLocks();arenaDeck.setLocks();assert(arenaDeck.locks.some(b=>b.gate===0));
+
 `)(assert);
 
 if(process.argv.includes('--steering')){
