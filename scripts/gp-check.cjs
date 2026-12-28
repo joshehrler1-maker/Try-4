@@ -514,6 +514,44 @@ for(let id=1;id<=5;id++){
  assert(counts[0]===100&&counts[1]===site.banks.length*5&&counts[2]===5*(4+site.cover.length))
 }
 `)(assert);
+
+// Stadium clock, sweep collision, occupancy, and host state.
+new Function('assert',simulation+`
+begin(0,true,1,1);
+W.time=1;
+const a={x:0,y:2,z:-44},b={x:0,y:2,z:-25};
+assert.equal(arenaCameraHit(a,b).gate,0);
+W.shots=[{owner:0,i:5,effect:0,speed:120,life:2,age:0,x:0,y:1.12,z:-36,h:0,floor:0}];
+moveArms(.033);
+assert.equal(wireState(W).barriers[0],10);
+assert(!arenaCameraHit(a,b));
+W.time=10;
+Object.assign(W.k[0],{x:0,z:-34,battleY:0});syncLocks();
+assert(!arenaCameraHit(a,b));
+W.k[0].x=20;W.time=11;syncLocks();
+assert.equal(arenaCameraHit(a,b).gate,0);
+begin(0,true,1,2);W.time=6;
+const kart=Object.assign(W.k[0],{x:-90,z:0,v:30,shield:0});
+arenaDeck.update(kart,1/60,kart);assert(!kart.air);
+W.time=8;arenaDeck.update(kart,1/60,kart);assert(kart.air&&kart.v<30);
+begin(0,true,1,3);W.time=3;arenaDeck.setLocks();assert(!arenaDeck.locks.length);
+W.time=9;arenaDeck.setLocks();assert.equal(arenaDeck.locks.length,2);
+begin(0,true,1,4);
+for(const time of [0,7.4,8,9,10,11]){
+ W.time=time;
+ for(const x of [-82,-77,-68])for(const z of [0,2,7]){
+   const h=arenaDeck.surface(x,z).y,hit=arenaDeck.raycast({x,y:12,z},{x,y:-1,z});
+   if(h>0)assert(hit&&Math.abs(hit.y-h)<.001);
+   else assert(!hit)
+ }
+}
+begin(0,true,1,5);W.time=1;
+const flyer=Object.assign(W.k[0],arenaDeck.zones[0]);
+arenaDeck.update(flyer,1/60,flyer);assert(flyer.air);
+for(let i=0;i<60;i++)arenaDeck.update(flyer,1/60,flyer);
+assert(flyer.battleY>10);
+`)(assert);
+
 if(process.argv.includes('--steering')){
  console.log('Manual steering checks passed');
  return;
