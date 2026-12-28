@@ -547,7 +547,7 @@ void main(){
  }
  float speck=noise(uv*36.),grain=noise(uv*123.+speck*2.);
  float ridges=0.,rough=finish.y,metal=.03,trans=0.;
- vec3 base=color,glow=spark*mask*.69;
+ vec3 base=color,glow=spark*mask*.49;
  if(id<.5||abs(id-5.)<.5||abs(id-9.)<.5){
    // Brushed metal, recessed panel cuts, gilding, oxidized edges.
    vec2 v=vec2(length(uv-vec2(0.,.06))*64.,uv.y*93.);
@@ -603,7 +603,7 @@ void main(){
  vec3 lit=base*(.42+.63*k+.135*N.y+.18*max(0.,dot(N,V)))*occlusion;
  lit+=mix(vec3(1.),base,metal)*gloss*(.71-.41*rough)+metal*sky*base*.52;
  lit+=trans*base*max(0.,-nd)*(.4+rim)+rim*(spark*.23+.13);
- lit+=glow+spark*exp(-eyes*46.)*faceLight.w*(.72+action.x);
+ lit+=glow+spark*exp(-eyes*76.)*faceLight.w*(.41+.58*action.x);
  lit+=spark*action.x*.13*max(0.,-N.z);
  gl_FragColor=vec4(mix(max(lit,vec3(.01)),haze,clamp(.55*mist+.08*smoothstep(.14,.56,P.y),0.,1.)),1.);
 }`;
@@ -647,7 +647,7 @@ function draw(gl,main,cam,bounds,id,lod,a,rig,time,age,aim,point,emotion,terrain
    for(let i=0;i<4;i++)gl.vertexAttribPointer(i,3,gl.FLOAT,false,48,i*12);
    gl.uniform4fv(loc['joints[0]'],shape.pose);
    gl.uniform4fv(loc.rotation,quat(0,yaw,0));gl.uniform3fv(loc.offset,sub(origin,[cam.x,cam.y,cam.z]));
-   gl.uniform4f(loc.view,cam.cs,cam.sn,cam.co,cam.si);gl.uniform4f(loc.lens,1/bounds.tx,.405/bounds.up,a.size,cam.roll);
+   gl.uniform4f(loc.view,cam.cs,cam.sn,cam.co,cam.si);const projection=shape.projection||(shape.projection=new Float32Array(4));projection[0]=1/bounds.tx;projection[1]=.81/bounds.up;projection[2]=a.size;projection[3]=cam.roll;gl.uniform4fv(loc.lens,projection);
    gl.uniform3fv(loc.spark,palette[id][4]);gl.uniform3f(loc.haze,.63,.74,.93);
    const drive=ease(age/.22)*ease((1.19-age)/.67),now=quiet?0:time%120;
    gl.uniform4f(loc.finish,lod,[.22,.71,.16,.21,.87,.25,.44,.93,.15,.27,.55,.39][id],id,now);
