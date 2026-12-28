@@ -577,44 +577,69 @@ if(process.argv.includes('--steering')){
 
 new Function('assert',simulation+`
 
-// Each race loop throws three times across leader changes. Test the geometry
-// independently of WebGL, and lock impacts to a lane rather than tracking dodges.
-for(let id=0;id<12;id++){
- begin(id,false,2);W.time=1;
+// Give each shot a different leader. Exercise standard and mirrored courses.
+for(let bonus=0;bonus<2;bonus++)for(let id=0;id<12;id++){
+ begin(id,false,2,0,0,bonus);W.time=1;
+
+
+
  const {first,end}=loopStage;
  assert(end-first>=90);
  let pieces=0;
  const check=(...a)=>{assert(a.flat().every(v=>typeof v==='string'||Number.isFinite(v)));pieces++};
  GPScenery.geometry('guardian-'+id,{block:check,orb:check,quad:check});assert(pieces>15);
- const pose=(k,q,lane)=>Object.assign(k,{q:Math.floor(q),railT:q%1,lane,assist:1,v:MAX,immune:0});
+ const pose=(k,q,lane)=>{const p=loopMark(q,lane);Object.assign(k,{q:Math.floor(q),x:p.x,z:p.z,h:p.h,railT:null,lane,v:MAX,immune:0})};
  for(let lap=0;lap<3;lap++){
-   for(let n=0;n<3;n++){
-     const leader=W.k[n],q=lap*N+first+[5,36,67][n];
-     pose(leader,q,1);
-     guardLoop();
-     const s=W.volley;
-     assert(s&&s.count===n+1&&s.slot===n&&s.lap===lap&&s.q>q&&s.q<lap*N+end);
+   pose(W.k[0],lap*N+first+6,0);guardLoop();assert(!W.volley||W.volley.lap<lap);
+   let n=0;
+   for(let i=end;i<N-1&&n<3;i++){
+     const leader=W.k[n],q=lap*N+i;
+     const run=pursuitMetres(i),site=pursuitSite(run,id,W.time);
+     assert(site.lift>site.size*.5||roadRoom(site,site.size*.6),'clearance '+id);
+     pose(leader,q,1);W.time=10+lap*100+run/MAX;guardLoop();
+     const s=W.volley;if(!s||s.result)continue;
+     assert(s.count===n+1&&s.slot===n&&s.lap===lap&&s.q>q&&s.q<(lap+1)*N);
      assert(Object.values(loopMark(s.q,s.lane)).every(Number.isFinite));
-     W.time+=1.3;
-     pose(leader,s.q+.05,n===0?-5:1);leader.shield=n===1?2:0;
+     W.time+=s.flight+.001;pose(leader,s.q,n===0?-5:1);leader.shield=n===1?2:0;
      guardLoop();assert.equal(W.volley.result,['Dodged','Blocked','Hit'][n]);
      assert.equal(leader.shield,0);assert.equal(leader.v,n===2?MAX*.78:MAX);
-     assert.equal(giantTime(leader),n===2?3:0);
-     if(n===2){
-       const start=W.time;
-       W.time=start+2.99;assert(giantTime(leader)>0);
-       W.time=start+3;assert.equal(giantTime(leader),0)
-     }
-     guardLoop();assert.equal(W.volley.count,n+1);
+     assert(Math.abs(giantTime(leader)-(n===2?3:0))<1e-6);
+     if(n===2){const start=W.time;W.time=start+2.99;assert(giantTime(leader)>0);W.time=start+3;assert.equal(giantTime(leader),0)}
+     i=Math.floor(s.q)-lap*N;n++
    }
+   assert.equal(n,3,'three shots '+id+' lap '+lap);
  }
- begin(id,false,0);W.trial=true;pose(W.k[0],loopStage.first+6,0);guardLoop();assert(!W.volley)
+ begin(id,false,0);W.trial=true;pose(W.k[0],loopStage.end+12,0);guardLoop();assert(!W.volley)
 }
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
 // A repeat hit extends the clock, never stacks the slowdown.
 begin(6,false,1);W.time=4;
 {
- const a=W.k[0],p=path[loopStage.first+8];
- Object.assign(a,{q:loopStage.first+8,railT:0,lane:0,bot:false,v:MAX,h:p.h,...offset(p,0)});
+ const a=W.k[0],q=loopStage.end+5,p=path[q];
+ Object.assign(a,{q,railT:null,lane:0,bot:false,v:MAX,h:p.h,...offset(p,0)});
+
  for(let i=0;i<2;i++){
   W.time=4+i;W.volley={slot:0,lap:0,count:i+1,time:W.time-1,flight:1,lane:0,q:a.q};a.immune=0;
   guardLoop();assert.equal(W.volley.result,'Hit');assert.equal(a.v,MAX*.78);assert.equal(giantTime(a),3)
@@ -790,15 +815,23 @@ for(let c=0;c<8;c++)for(const id of classicArms)for(const shield of [0,5]){
  Object.assign(b,{q:a.q,x:a.x,z:a.z,h:a.h});
  step(1/60,[{},{}]);assert(dist(a,b)>2.79,'overlapping karts');
 }
-// Reversing off the loop cancels the warning while preserving the throw count.
+// Reversing out of a chase warning cancels it without rerolling the attack.
 begin(0,false,1);W.time=1;
 {
  const a=W.k[0];
- Object.assign(a,{q:loopStage.first+6,railT:.5,lane:0,v:MAX});
- guardLoop();assert(W.volley&&!W.volley.result);
- Object.assign(a,{q:loopStage.first-1,railT:null});
+ for(let q=loopStage.end;q<N-1&&!W.volley;q++){Object.assign(a,{q,...offset(path[q],0),v:MAX});guardLoop()}
+ assert(W.volley&&!W.volley.result);
+ Object.assign(a,{q:loopStage.end-1,railT:null});
  guardLoop();assert.equal(W.volley.result,'Miss');assert.equal(W.volley.count,1)
 }
+
+
+
+
+
+
+
+
 // Check both edges of every ordinary road join, including banked tunnels.
 for(let id=0;id<12;id++){
  begin(id,false,1);
@@ -1220,22 +1253,41 @@ for(let id=0;id<12;id++){
  }
  W.time=2;Object.assign(k,{...offset(p,0),q:i,v:MAX,h:p.h,railT:0,lane:0,assist:1,bot:false}); W.k=W.k.slice(0,2);W.k[1].bot=false;
  let checks=[];
- for(let t=0;t<1200&&k.q<loopStage.end;t++){
-    step(1/60,[{g:1},{}]);
-    if(W.volley&&[0,12,32,64].includes(Math.round((W.time-W.volley.time)*60))){
-      drawSentinel(k,model,W.time);
-      const age=W.time-W.volley.time;
-      if(age<.335){
-        const grip=giantPose(id,loopStage,age,W.volley.bearing).socket;
-        assert(launch.every((n,i)=>Math.abs(n-grip[i])<.00001))
-      }
-    }
-    if(W.volley?.impact===W.time)drawSentinel(k,model,W.time);
-    if(W.volley?.result&&W.volley.count>checks.length)checks.push(W.volley.result)
+ for(let t=0;t<1200&&k.q<loopStage.end;t++)step(1/60,[{g:1},{}]);
+ assert(!k.fall&&!W.volley);
+ strideAssets(model,id,H,sentinels[id][1]);
+ for(let j=loopStage.end;j<N-1&&checks.length<3;j++){
+   Object.assign(k,{q:j,...offset(path[j],0),railT:null,v:MAX,immune:0});W.time=20+pursuitMetres(j)/MAX;guardLoop();
+   const s=W.volley;if(!s||s.result)continue;
+   for(const age of [0,.24,.54,.91]){
+     W.time=s.time+age;drawSentinel(k,model,W.time);
+     if(age<=.54){
+       const grip=chaseRig(id,pursuitFrame(),age,s.bearing,W.time).socket;
+       assert(launch.every((n,i)=>Math.abs(n-grip[i])<.00001))
+     }
+   }
+   W.time=s.time+s.flight+.001;const mark=loopMark(s.q,s.lane);
+   Object.assign(k,{q:Math.floor(s.q),x:mark.x,z:mark.z});guardLoop();drawSentinel(k,model,W.time);
+   checks.push(W.volley.result);j=k.q
  }
- assert(!k.fall&&checks.join()==='Hit,Hit,Hit');
+ assert(checks.join()==='Hit,Hit,Hit','impacts '+id+' '+checks);
 }
-assert.equal(casts,144);assert.equal(tails,648);assert.equal(bursts,792);assert.equal(pieces,2568)
+assert.equal(casts,144);assert.equal(tails,324);assert.equal(bursts,792);assert.equal(pieces,2244)
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
 
  `)(assert)
 }
@@ -1414,7 +1466,7 @@ return peak;
 // Motor Club regression coverage
 new Function('assert',simulation+`
 for(let id=0;id<12;id++){
- begin(id,false,1);W.practice=true;W.k.length=1;W.time=1;const a=W.k[0];Object.assign(a,{q:loopStage.first+8,lane:0,railT:0,v:100});guardLoop();assert(W.volley);
+ begin(id,false,1);W.practice=true;W.k.length=1;W.time=1;const a=W.k[0];for(let q=loopStage.end;q<N-1&&!W.volley;q++){Object.assign(a,{q,...offset(path[q],0),v:100});guardLoop()}assert(W.volley);
  for(let n=1;n<=3;n++){W.volley={slot:0,time:W.time-1,flight:1,count:n,lap:0,q:a.q,lane:5};guardLoop();assert.equal(W.volley.result,'Dodged')}assert(a.cleanLoop&&a.boost);
 }
 begin(0,false,1);W.time=-.3;let a=W.k[0];a.bot=false;step(.3,[{g:1}]);step(.016,[{g:1}]);assert(a.perfect);
