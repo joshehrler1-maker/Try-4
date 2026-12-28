@@ -4,7 +4,7 @@ const {chromium}=require('playwright'),{PeerServer}=require('peer'),http=require
  const signal=PeerServer({alive_timeout:60000,port:9020,path:'/'}),browser=await chromium.launch({channel:'chrome',args:['--enable-unsafe-swiftshader','--use-angle=swiftshader','--disable-background-timer-throttling','--disable-renderer-backgrounding']}),errors=[];
  try{
  const context=await browser.newContext({viewport:{width:844,height:390},hasTouch:true,isMobile:true,deviceScaleFactor:1}),p=await context.newPage();p.on('pageerror',e=>{errors.push(e.message);console.error(e.message)});p.on('console',m=>{if(m.text().startsWith('GIANT_VIEW='))console.log(m.text());if(m.type()==='error'||m.type()==='warning')console.log(m.text().slice(0,220))});await p.goto('http://localhost:9021/pawtopia-grand-prix.html');await p.waitForFunction(()=>ready&&bg.naturalWidth);
- const guardianCheck=await p.evaluate(()=>{
+ const guardianCheck=await p.evaluate(async()=>{
    const canvas=document.createElement('canvas');canvas.width=256;canvas.height=256;
    const gl=canvas.getContext('webgl',{antialias:false});if(!gl)throw Error('Guardian WebGL unavailable');
    gl.viewport(0,0,256,256);for(let i=0;i<3;i++)gl.enableVertexAttribArray(i);gl.enable(gl.DEPTH_TEST);
@@ -13,7 +13,9 @@ const {chromium}=require('playwright'),{PeerServer}=require('peer'),http=require
    const paint=proof.getContext('2d');paint.fillStyle='#273149';paint.fillRect(0,0,800,600);
    const cam={x:0,y:.57,z:-1.46,cs:1,sn:0,co:1,si:0,roll:0},bounds={tx:.67,up:.81*.67};
    try{
-    for(let id=0;id<12;id++)for(let tier=0;tier<5;tier++){
+    for(let id=0;id<12;id++){
+     if(!await GuardianWorkshop.preload(id))throw Error('Missing body '+id);
+     for(let tier=0;tier<5;tier++){
      gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT);
      const a={size:1,x:0,z:0,y:.5,weight:1,phase:1.3,lift:0},rig={yaw:.23};
      const m=GuardianWorkshop.draw(gl,null,cam,bounds,id,tier,a,rig,3,.54,.12,0,0,()=>0,false);
@@ -23,11 +25,11 @@ const {chromium}=require('playwright'),{PeerServer}=require('peer'),http=require
        const lens=m.projection;
        if(!lens||Math.abs(lens[0]-lens[1])>.00001)throw Error('Guardian projection aspect mismatch')
      }
-     if(gl.getError()||m.count>300000||lit<500||!rig.socket.every(Number.isFinite))throw Error('guardian draw '+[id,tier,lit]);
+     if((tier>0&&!m.imported)||gl.getError()||m.count>300000||lit<500||!rig.socket.every(Number.isFinite))throw Error('guardian draw '+[id,tier,lit]);
      counts.push([id,tier,m.count/3,lit]);
      if(tier===3)paint.drawImage(canvas,(id%4)*200,Math.floor(id/4)*200,200,200)
     }
-   }finally{GuardianWorkshop.reset();gl.getExtension('WEBGL_lose_context')?.loseContext()}
+   }}finally{GuardianWorkshop.reset();gl.getExtension('WEBGL_lose_context')?.loseContext()}
    console.log('GIANT_VIEW='+proof.toDataURL('image/jpeg',.79).split(',')[1]);return counts
  });
  console.log('GUARDIAN_MESH_CHECK='+JSON.stringify(guardianCheck));

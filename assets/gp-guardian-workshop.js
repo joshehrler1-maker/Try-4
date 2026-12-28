@@ -22,7 +22,58 @@ const wings=[0,3,5,8,9],ground=[1,4,5,6,7,10],right=[0,1,3,5,7],form=[
  [.171,.13,.108,.27],[.134,.114,.093,.30],[.195,.14,.117,.28],[.142,.117,.10,.275],
  [.21,.154,.096,.32],[.15,.114,.088,.26],[.19,.13,.097,.286],[.172,.137,.096,.28],
  [.255,.115,.075,.205],[.14,.128,.097,.14],[.179,.127,.096,.298],[.188,.136,.11,.32]];
+// GLB 2.0 bodies use the same bind space and joint order as the accessory rig.
+const bodies=new Map(),pending=new Map();
+function decodeBody(bytes,id){
+ const header=new DataView(bytes),u=i=>header.getUint32(i,true),start=28+u(12);
+ if(u(0)!==0x46546c67||u(4)!==2||u(8)!==bytes.byteLength||u(16)!==0x4e4f534a||u(start-4)!==0x004e4942)throw Error('Guardian GLB header');
+ const doc=JSON.parse(new TextDecoder().decode(new Uint8Array(bytes,20,u(12))));
+ if(doc.extras.revision!==69||doc.extras.id!==id)throw Error('Guardian GLB revision');
+ const prim=doc.meshes[0].primitives[0],read=(i,Type)=>{
+   const v=doc.bufferViews[doc.accessors[i].bufferView];
+   return new Type(bytes,start+v.byteOffset,v.byteLength/Type.BYTES_PER_ELEMENT)
+ };
+ const at=prim.attributes,p=read(at.POSITION,Float32Array),n=read(at.NORMAL,Float32Array),c=read(at.COLOR_0,Uint8Array),j=read(at.JOINTS_0,Uint8Array),w=read(at.WEIGHTS_0,Uint8Array);
+ const data=new Float32Array(p.length*4),indices=read(prim.indices,Uint16Array);
+ if(p.length!==n.length||!indices.every(i=>i<p.length/3)||!p.every(Number.isFinite)||!n.every(Number.isFinite))throw Error('Guardian mesh');
+ for(let i=0;i<p.length/3;i++){
+   const k=i*12;
+   for(let d=0;d<3;d++){data[k+d]=p[i*3+d];data[k+d+3]=n[i*3+d];data[k+d+6]=c[i*4+d]/255}
+   data[k+9]=j[i*4];data[k+10]=j[i*4+1];data[k+11]=w[i*4+1]/255
+ }
+ return {data,indices,names:doc.skins[0].joints.map(i=>doc.nodes[i].name)}
+}
+function preload(id){
+ if(bodies.has(id))return Promise.resolve(true);
+ if(pending.has(id))return pending.get(id);
+ const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),6500);
+ const job=fetch('assets/guardians/body-'+id+'.glb?v=69',{signal:controller.signal})
+   .then(r=>{if(!r.ok)throw Error('HTTP '+r.status);return r.arrayBuffer()})
+   .then(b=>{
+     bodies.set(id,decodeBody(b,id));
+     if(bodies.size>3)bodies.delete([...bodies.keys()].find(key=>key!==previous&&key!==id));
+     return true
+   }).catch(e=>{console.warn('Using local guardian geometry',id,e.message);return false})
+   .finally(()=>{clearTimeout(timer);pending.delete(id)});
+ pending.set(id,job);return job
+}
+function bodyTier(body,lod){
+ if(lod>1)return body;
+ if(body.medium)return body.medium;
+ const map=new Map(),remap=[],data=[],idx=[];
+ for(let k=0;k<body.data.length;k+=12){
+   const v=body.data,key=Math.round(v[k]*49)*10000+Math.round(v[k+1]*49)*100+Math.round(v[k+2]*49);
+   if(!map.has(key)){map.set(key,data.length/12);for(let j=0;j<12;j++)data.push(v[k+j])}
+   remap.push(map.get(key))
+ }
+ for(let i=0;i<body.indices.length;i+=3){
+   const a=remap[body.indices[i]],b=remap[body.indices[i+1]],c=remap[body.indices[i+2]];
+   if(a!==b&&b!==c&&a!==c)idx.push(a,b,c)
+ }
+ return body.medium={data:new Float32Array(data),indices:new Uint16Array(idx)}
+}
 function sculpt(id,lod){
+ const body=lod>0&&bodies.get(id);
  const data=[],indices=[],joints=[],C=palette[id],fine=lod>=2,mid=lod>0,N=[5,8,13,19,26][lod]+(lod===4&&[0,4,6,9,10,11].includes(id)?3:0),M=[3,5,8,12,17][lod]+(lod===4&&[0,4,6,9,10,11].includes(id)?2:0);
  const [width,depth,R,Y]=form[id],drone=id===9,manta=id===8,side=right.includes(id)?1:-1;
  const bone=(name,parent,p)=>{joints.push({name,parent,p});return joints.length-1};
@@ -65,6 +116,7 @@ function sculpt(id,lod){
  }
  const torso=.14;
  // Continuous chest, waist and back, with a weighted transition into the pelvis.
+ if(!body){
  if(!manta&&!drone){
    const rings=[[-.169,.51,.47],[-.129,.67,.72],[-.082,.59,.72],[-.036,.64,.8],[.035,.79,.92],[.10,.98,1.11],[.145,1.02,1.05],[.18,.88,.85],[.213,.47,.62],[.241,.32,.48]];
    const profile=(a,u)=>{
@@ -88,13 +140,18 @@ function sculpt(id,lod){
    oval(spine,[0,.069,0],[width,torso,depth],1);
    oval(spine,[0,.013,.051],[width*.9,torso,.095],0)
  }
+ }
  if(!manta&&!drone){
+ if(!body){
    limb(spine,[0,.159,0],[0,Y,0],R*.84,R*.79,1,N,head);
+ }
    ring(root,[0,-.119,0],width*.66,.013,2,true);
  }
  const crown=bone('crest',head,[0,Y+.04,0]);
  if(!drone&&!manta){
+ if(!body){
    oval(head,[0,Y,-.013],[R,R*1.08,R*.95],id===0||id===5?0:1);
+ }
    // The stag has a high nasal bridge, split upper lip and a mane of swept ice.
    if(id===6)both(s=>{
      sweep(head,[s*.036,Y+.052,-.069],[s*.023,Y-.004,-.124],[s*.012,Y-.024,-.153],.021,.018,1);
@@ -117,6 +174,10 @@ function sculpt(id,lod){
      }
      const x=s*R*.405,z=-R*.92-.017;
      const brow=bone('brow'+s,head,[x,Y+.025,z]);
+     if(mid){
+       for(const top of [-1,1])sweep(brow,[x-.029,Y+.008,z-.012],[x,Y+.011+top*.032,z-.024],[x+.029,Y+.01,z-.012],.004,.004,0);
+       if(id===0)ring(head,[x,Y+.01,z-.006],.038,.005,2);
+     }
      oval(head,[x,Y+.012,z],[R*.333,R*.252,.016],0);
      oval(eyes,[x,Y+.01,z-.013],[R*.241,.014,.011],4);
      if(mid){
@@ -182,6 +243,7 @@ function sculpt(id,lod){
      const shoulder=[s*width*.93,.138,0],elbow=[s*(width+.084),-.018,-.022],palm=[s*(width+.11),-.14,-.162];
      const arm=bone('arm'+s,spine,shoulder),fore=bone('fore'+s,arm,elbow),hand=bone('hand'+s,fore,palm);
      const thick=[2,4,6,10,11].includes(id)?1.13:.87;
+ if(!body){
      dot(arm,shoulder,.084*thick,1);
      limb(arm,shoulder,elbow,.072*thick,.047*thick,1,N,fore);
      oval(arm,add(mul(add(shoulder,elbow),.5),[0,0,-.022]),[.071*thick,.087,.067*thick],1);
@@ -195,11 +257,14 @@ function sculpt(id,lod){
      }
      dot(fore,elbow,.053*thick,0);
      limb(fore,elbow,palm,.069*thick,.036*thick,1,N);
+ }
      for(let j=0;j<3;j++){
        let p=add(elbow,mul(sub(palm,elbow),.36+.19*j));
        limb(fore,p,add(p,[s*.003,-.018,-.02]),.066*thick-j*.007,.062*thick-j*.007,j===1?0:2,N)
      }
+ if(!body){
      oval(hand,palm,[.051,.049,.04],1);
+ }
      const grip=bone('digits'+s,hand,add(palm,[0,0,-.019])),index=bone('index'+s,hand,palm);
      const thumb=bone('thumb'+s,hand,add(palm,[-s*.036,0,0]));
      const pad=add(palm,[-s*.064,-.017,-.039]);
@@ -207,7 +272,10 @@ function sculpt(id,lod){
      sweep(thumb,pad,add(pad,[s*.006,-.019,-.014]),add(pad,[s*.028,-.027,-.023]),.013,.011,2);
      for(let j=-2;j<2;j++){
        const base=add(palm,[(j+.5)*.021,.004-.005*Math.abs(j),-.014]),tip=add(base,[j*.006,-.03,-.053+.004*Math.abs(j)]),b=j===(s===1?-2:1)?index:grip;
-       limb(b,base,tip,.012,.009,1);dot(b,tip,.009,1);blade(b,tip,add(tip,[-.006*j,-.023,-.013]),.009,id===10?1:2)
+       const start=data.length;
+       limb(b,base,tip,.012,.009,1);dot(b,tip,.009,1);blade(b,tip,add(tip,[-.006*j,-.023,-.013]),.009,id===10?1:2);
+       // Fractional joint tag controls distal finger flexion without extra uniforms.
+       for(let k=start;k<data.length;k+=12)data[k+9]+=(j+3)/8
      }
      oval(arm,add(shoulder,[s*.014,.043,0]),[.092*thick,.057,.096],id===1?1:0);
      for(let j=0;j<(mid?7:4);j++){
@@ -222,6 +290,7 @@ function sculpt(id,lod){
        const z=legs===3?(j-1)*.101:0,x=legs===3?.19:.092,key=s+':'+j;
        const hip=[s*.069,-.115,z],knee=[s*x,-.277,z-.038],ankle=[s*x,-.442,z];
        const thigh=bone('thigh'+key,root,hip),shin=bone('shin'+key,thigh,knee),foot=bone('foot'+key,shin,ankle),r=id===5?.033:id===6?.045:.062;
+ if(!body){
        limb(thigh,hip,knee,r*1.24,r,1,N);dot(shin,knee,r*1.06,2);limb(shin,knee,ankle,r*.94,r*.62,0,N,foot);
        if(mid){
          sweep(thigh,add(hip,[s*r*.53,0,0]),[s*(x+r),-.21,z-.034],knee,r*.55,r*.77,1);
@@ -229,6 +298,7 @@ function sculpt(id,lod){
        }
        dot(foot,ankle,r*.72,2);
        oval(foot,add(ankle,[0,-.024,-.024]),[r,.037,.086],0);
+ }
        if(id===6)both(d=>oval(foot,add(ankle,[d*.021,-.034,-.079]),[.021,.028,.049],2,9,6));
        else for(let i=-1;i<=1;i++)blade(foot,add(ankle,[i*r*.56,-.029,-.074]),add(ankle,[i*r*.66,-.046,-.13]),r*.29,2)
      }
@@ -268,7 +338,10 @@ function sculpt(id,lod){
      const b=bone('tail'+i+':'+j,parent,p),r=fox?.06:.039*(1-u*.78);
      limb(b,p,q,r,j===count-1?.002:r*.88,j===count-1?3:fox?5:1,N);
      dot(b,p,r,fox?5:1);
-     if(kraken&&mid)for(let n=0;n<(lod===1?2:4);n++)dot(b,add(add(p,mul(sub(q,p),n/4)),[0,0,-r]),.0065,4);
+     if(kraken&&mid)for(let n=0;n<(lod===1?2:4);n++){
+       const rim=add(add(p,mul(sub(q,p),n/4)),[0,0,-r]);
+       oval(b,rim,[.009,.01,.005],3,7,4);oval(b,add(rim,[0,0,-.004]),[.006,.006,.002],0,6,3)
+     }
      p=q;parent=b
    }
  }
@@ -279,7 +352,9 @@ function sculpt(id,lod){
  }
  // Layered flight membranes, mantle, fitted greaves and individual insignia.
  if(!drone&&!manta){
+ if(!body){
    oval(root,[0,-.102,0],[width*.73,.091,.098],1);
+ }
    
    for(let j=-3;j<=3;j++){
      const f=j/3,z=-.1+.037*f*f;
@@ -488,14 +563,41 @@ function sculpt(id,lod){
      for(let i=0;i<10;i++)sweep(jaw,[s*.006,Y-.03,-.123],[s*.048,Y-.051,-.159],[s*(.056+.004*i),Y-.095+.006*i,-.117],.011,.007,5)
    }
  });
+ if(mid)both(s=>{
+   if(id===0){
+     const wing=joints.findIndex(b=>b.name==='wing'+s);
+     for(let row=0;row<3;row++)for(let i=0;i<9;i++){
+       const f=i/9,p=[s*(.126+.197*f+.04*row),.17+.209*f-.065*row,.052+.023*row];
+       sweep(wing,p,add(p,[s*.089,-.028,-.032]),add(p,[s*(.109+.041*f),-.14+.201*f,.03]),.024,.008,(i+row)%3?1:2)
+     }
+   }
+   if(id===9)for(let i=0;i<2;i++){
+     const a=[s*.067,.104,.025],b=[s*(i?.304:.24),i?.006:.247,i?-.071:.008],c=add(a,mul(sub(b,a),.48));
+     limb(spine,a,c,.024,.024,0);limb(spine,c,b,.013,.013,3);dot(spine,c,.024,2)
+   }
+   if(id===7)for(let i=0;i<11;i++){
+     const p=[s*(.023+.011*i),.139+.021*cos(i),-.104+.004*i];
+     sweep(spine,p,add(p,[s*.016,-.062,-.031]),add(p,[s*.023,-.09+.023*sin(i*4),-.031]),.01,.008,i%3?2:5)
+   }
+   if(id===10||id===1||id===6)for(let i=0;i<14;i++){
+     const p=[s*(.019+.004*i),Y-.048+.011*sin(i),-.115+.002*i];
+     sweep(jaw,p,add(p,[s*.017,-.055,-.039]),add(p,[s*.026,-(id===10?.14:.058)+.024*sin(i*7),-.023]),.008,.006,i%4?5:3)
+   }
+ });
  if(drone){
    oval(spine,[0,.103,-.107],[.083,.087,.074],0);
    ring(spine,[0,.103,-.159],.063,.011,2);
    oval(eyes,[0,.103,-.179],[.047,.045,.017],4);
    dot(eyes,[0,.103,-.191],.024,0)
  }
+ if(body){
+   if(!joints.every((j,i)=>body.names[i]===j.name))throw Error('Guardian skeleton mismatch');
+   const skin=bodyTier(body,lod),base=data.length/12;
+   for(const x of skin.data)data.push(x);
+   for(const i of skin.indices)indices.push(base+i)
+ }
  if(joints.length>56||data.length/12>65535)throw Error('Guardian mesh capacity '+id);
- return {data:new Float32Array(data),indices:new Uint16Array(indices),joints,side}
+ return {data:new Float32Array(data),indices:new Uint16Array(indices),joints,side,imported:!!body}
 }
 const quat=(x,y,z)=>{const a=cos(x/2),b=sin(x/2),c=cos(y/2),d=sin(y/2),e=cos(z/2),f=sin(z/2);return [b*c*e-a*d*f,a*d*e+b*c*f,a*c*f-b*d*e,a*c*e+b*d*f]};
 const product=([x,y,z,w],[a,b,c,d])=>[x*d+w*a+y*c-z*b,y*d+w*b+z*a-x*c,z*d+w*c+x*b-y*a,w*d-x*a-y*b-z*c];
@@ -526,9 +628,10 @@ function stance(joints,i,a,yaw,terrain,amount,step){
  const q=align(A,upper),knee=align(B,sub(mul(dir,len),upper));
  const slope=Math.atan2(terrain(goal.x+sa*5,goal.z+ca*5)-terrain(goal.x-sa*5,goal.z-ca*5),10);
  thigh.goal=product(inv(base.q),q);
- shin.goal=product(inv(q),knee);foot.goal=product(inv(knee),quat(-slope,goal.face-yaw,0));
+ shin.goal=product(inv(q),knee);const swing=(a.phase-step),roll=Math.sign(swing)*.19*ease((Math.abs(swing)-.19)/.65);
+ foot.goal=product(inv(knee),quat(-slope+roll,goal.face-yaw,0));
  const stretch=mul(dir,.5*Math.max(0,Math.min(.064,hypot(...delta)-len)));
- shin.shift=rotate(inv(q),stretch);foot.shift=rotate(inv(knee),stretch);
+ shin.shift=rotate(inv(q),stretch);foot.shift=rotate(inv(knee),add(stretch,[0,Math.abs(roll)*.064,0]));
  thigh.mix=shin.mix=foot.mix=amount
 }
 function animate(shape,id,a,yaw,time,age,aim,pointing,emotion,terrain,quiet){
@@ -685,7 +788,7 @@ function uploadSkin(gl,id){
  try{
    if(!skin)skin=gl.createTexture();
    gl.bindTexture(gl.TEXTURE_2D,skin);
-   gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,256,256,0,gl.RGBA,gl.UNSIGNED_BYTE,relief(id));
+   gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,512,512,0,gl.RGBA,gl.UNSIGNED_BYTE,relief(id,512));
    gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,gl.LINEAR_MIPMAP_LINEAR);
    gl.generateMipmap(gl.TEXTURE_2D)
  }finally{gl.activeTexture(gl.TEXTURE0)}
@@ -698,6 +801,7 @@ uniform vec4 lens;
 uniform mediump vec2 action;
 varying mediump vec3 color,normal,ray,object;
 varying mediump float mist;
+varying mediump vec3 posed;
 varying mediump vec3 bindNormal;
 varying mediump vec4 frame;
 uniform mediump vec4 life;
@@ -707,7 +811,13 @@ void main(){
  bindNormal=n;
  frame=mix(joints[a],joints[b]*mix(-1.,1.,step(0.,dot(joints[a],joints[b]))),j.z);
  frame=vec4(rotation.w*frame.xyz+frame.w*rotation.xyz+cross(rotation.xyz,frame.xyz),rotation.w*frame.w-dot(rotation.xyz,frame.xyz));
- vec3 q=mix(turn(joints[a],p)+joints[a+1].xyz,turn(joints[b],p)+joints[b+1].xyz,j.z);
+ vec3 bindPoint=p;
+ float digit=fract(j.x)*8.;
+ if(digit>.5){
+   float bend=(.18+.084*digit+.09*sin(action.y*2.+digit))*(1.-life.w*2.)*smoothstep(.193,.232,-p.z);
+   bindPoint.yz=vec2(-.163,-.199)+mat2(cos(bend),-sin(bend),sin(bend),cos(bend))*(p.yz-vec2(-.163,-.199));
+ }
+ vec3 q=mix(turn(joints[a],bindPoint)+joints[a+1].xyz,turn(joints[b],bindPoint)+joints[b+1].xyz,j.z);
  float bicep=smoothstep(.15,.22,abs(p.x))*(1.-smoothstep(.28,.36,abs(p.x)))*(1.-smoothstep(.025,.12,abs(p.y-.068)));
  q+=turn(joints[a],n)*bicep*action.x*.008;
  float chest=(1.-smoothstep(.08,.18,abs(p.x)))*(1.-smoothstep(.06,.14,abs(p.y-.08)));
@@ -715,11 +825,12 @@ void main(){
  float pad=smoothstep(.135,.2,abs(p.x))*(1.-smoothstep(.034,.082,abs(p.y-.18)));
  q.y+=life.y*pad*.008;
  float toe=smoothstep(.065,.114,-p.z)*(1.-smoothstep(-.49,-.454,p.y));
- q.y+=toe*life.z*.009;
+ q.y+=toe*max(0.,life.z)*.003;
  float loose=smoothstep(.09,.19,p.z)*(1.-smoothstep(-.19,.15,p.y));
  q.x+=loose*.014*sin(action.y*3.8+p.y*14.);
  q.y+=loose*.009*cos(action.y*3.3+p.z*17.);
- vec3 d=offset+turn(rotation,q)*lens.z;
+ posed=turn(rotation,q);
+ vec3 d=offset+posed*lens.z;
  float h=d.x*view.y+d.z*view.x,z=h*view.z+d.y*view.w;
  vec2 v=vec2(d.x*view.x-d.z*view.y,d.y*view.z-h*view.w);
  float r=cos(lens.w),s=sin(lens.w);
@@ -735,6 +846,20 @@ varying vec4 frame;
 uniform vec4 life;
 uniform sampler2D reliefMap;
 uniform vec3 spark,haze,sun;
+varying vec3 posed;
+uniform sampler2D skyProbe;
+uniform float useProbe;
+uniform vec4 blockers[4];
+uniform vec3 palmLight;
+float contactShade(vec4 blocker,vec3 light){
+ vec3 v=blocker.xyz-posed;
+ float along=dot(v,light);
+ return smoothstep(.014,.084,along)*(1.-smoothstep(blocker.w*.52,blocker.w+.44*max(0.,along)+.002,length(v-along*light)));
+}
+vec3 sampleSky(vec3 r){
+ vec2 coord=vec2(.5+atan(r.x,r.z+.0001)*.159155,.5-asin(clamp(r.y,-1.,1.))*.31831);
+ return texture2D(skyProbe,coord).rgb;
+}
 uniform vec4 finish,faceLight;
 uniform vec2 action;
 float hash(vec2 p){
@@ -754,7 +879,7 @@ void main(){
  float mask=1.-smoothstep(.012,.11,distance(color,spark));
  if(finish.x<.5){
    float k=max(0.,dot(N,L));
-   vec3 lit=color*(.52+.55*k+.13*N.y)+spark*(mask*.57+pow(1.-max(0.,dot(N,V)),3.)*.17);
+   vec3 lit=color*(.52+.55*k+.13*N.y)+spark*(mask*.57+pow(1.-clamp(dot(N,V),0.,1.),3.)*.17);
    gl_FragColor=vec4(mix(lit,haze,.53*mist),1.);return;
  }
  // Blend in bind space, then rotate the detail with the skinned surface.
@@ -827,13 +952,34 @@ void main(){
  }
  N=normalize(N+distFade*skinMask*(slope*(.35+.64*rough)+vec3(.16,-.09,.14)*ridges));
  float nd=dot(N,L),k=max(0.,nd),rim=pow(1.-clamp(dot(V,N),0.,1.),3.);
- float gloss=pow(max(0.,dot(N,normalize(V+L))),mix(96.,8.,rough));
+ float shade=max(max(contactShade(blockers[0],L),contactShade(blockers[1],L)),max(contactShade(blockers[2],L),contactShade(blockers[3],L)));
+ float key=1.-.56*shade;
+ vec3 H=normalize(V+L);
+ float NoH=clamp(dot(N,H),0.,1.),VoH=clamp(dot(V,H),0.,1.),NoV=clamp(dot(V,N),.055,1.);
+ float a2=max(.006,pow(rough,4.)),f=NoH*NoH*(a2-1.)+1.;
+ float distribution=a2/(3.14159*f*f+.00008);
+ float remap=(rough+1.)*(rough+1.)*.125;
+ float geometry=.25/((NoV*(1.-remap)+remap)*(k*(1.-remap)+remap));
+ vec3 F0=mix(vec3(.048),base,metal);
+ vec3 specular=F0+(1.-F0)*pow(1.-VoH,5.);
+ float gloss=min(2.8,distribution*geometry*k)*key;
  vec3 reflectDir=reflect(-V,N);
  vec3 sky=mix(vec3(.11,.066,.07),haze,smoothstep(-.13,.29,reflectDir.y));
+ if(useProbe>.5){
+   vec3 env=sampleSky(reflectDir);
+   sky=mix(sky,env,.89-.69*rough);
+   if(abs(id-3.)<.5||abs(id-6.)<.5){
+     vec3 through=refract(-V,N,.74);
+     base=mix(base,sampleSky(through)*(.59+base*.48),trans*.32);
+   }
+ }
  float eyes=eyeZone;
  float occlusion=.83+.17*smoothstep(-.65,.4,N.y);
- vec3 lit=base*(.42+.63*k+.135*N.y+.18*max(0.,dot(N,V)))*occlusion;
- lit+=mix(vec3(1.),base,metal)*gloss*(.71-.41*rough)+metal*sky*base*.52;
+ vec3 lit=base*(.42+.68*k*key+.135*N.y+.16*NoV)*occlusion*(1.-.31*metal);
+ lit+=specular*gloss+sky*mix(F0,vec3(1.),rim)*(.94-.44*rough);
+ vec3 toPalm=palmLight-posed;
+ float nearHand=1./(1.+dot(toPalm,toPalm)*72.);
+ lit+=spark*nearHand*action.x*(.34+.66*max(0.,dot(N,normalize(toPalm))));
  lit+=trans*base*max(0.,-nd)*(.4+rim)+rim*(spark*.23+.13);
  lit+=glow+spark*exp(-eyes*76.)*faceLight.w*(.41+.58*action.x);
  float pulse=abs(length(vec2(P.x,P.y-.1))-life.w);
@@ -841,8 +987,12 @@ void main(){
  float catchlight=pow(max(0.,dot(N,normalize(V+vec3(-.35,.56,-.2)))),48.);
  lit+=vec3(.75,.88,1.)*catchlight*(1.-smoothstep(.009,.022,eyes));
  lit+=sky*(.055+.31*rim)*(1.-rough);
- float vapor=smoothstep(.17,.45,P.y)*smoothstep(.08,.61,mist);
- lit=mix(lit,haze,vapor*.39*smoothstep(.26,.77,noise(uv*5.+vec2(.14*t,0.))));
+ float vapor=smoothstep(.11,.21,P.y)*(1.-smoothstep(.22,.35,P.y))*(.42+.58*mist);
+ if(abs(id-1.)<.5||abs(id-6.)<.5||abs(id-10.)<.5){
+   float sheen=pow(1.-abs(clamp(dot(N,V),-1.,1.)),2.)*(.66+.34*grain);
+   lit+=base*sheen*max(.12,dot(-N,L))*.5;
+ }
+ lit=mix(lit,haze,vapor*.52*smoothstep(.26,.77,noise(posed.xy*vec2(5.,21.)+vec2(.16*t,0.))));
  gl_FragColor=vec4(mix(max(lit,vec3(.01)),haze,clamp(.55*mist+.08*smoothstep(.14,.56,P.y),0.,1.)),1.);
 }`;
 let device=null,shader=null,previous,cache=new Map(),loc={};
@@ -858,7 +1008,7 @@ function bind(gl){
  }
  ;['p','n','c','j'].forEach((k,i)=>gl.bindAttribLocation(pr,i,k));gl.linkProgram(pr);
  if(!gl.getProgramParameter(pr,gl.LINK_STATUS))throw Error(gl.getProgramInfoLog(pr));
- for(const k of ['joints[0]','rotation','offset','view','lens','spark','haze','finish','faceLight','sun','action','life','reliefMap'])loc[k]=gl.getUniformLocation(pr,k);
+ for(const k of ['joints[0]','rotation','offset','view','lens','spark','haze','finish','faceLight','sun','action','life','reliefMap','useProbe','skyProbe','palmLight','blockers[0]'])loc[k]=gl.getUniformLocation(pr,k);
  shader=pr
 }
 function prepare(gl,id,lod){
@@ -866,6 +1016,9 @@ function prepare(gl,id,lod){
  if(previous!==id){
    for(const m of cache.values()){gl.deleteBuffer(m.v);gl.deleteBuffer(m.i)}
    cache.clear();uploadSkin(gl,id);previous=id
+ }
+ if(lod>0&&cache.has(lod)&&!cache.get(lod).imported&&bodies.has(id)){
+   const m=cache.get(lod);gl.deleteBuffer(m.v);gl.deleteBuffer(m.i);cache.delete(lod)
  }
  if(!cache.has(lod)){
    const m=sculpt(id,lod);
@@ -884,20 +1037,31 @@ function draw(gl,main,cam,bounds,id,lod,a,rig,time,age,aim,point,emotion,terrain
    gl.enableVertexAttribArray(3);
    for(let i=0;i<4;i++)gl.vertexAttribPointer(i,3,gl.FLOAT,false,48,i*12);
    gl.uniform4fv(loc['joints[0]'],shape.pose);
-   gl.uniform4fv(loc.rotation,quat(0,yaw,0));gl.uniform3fv(loc.offset,sub(origin,[cam.x,cam.y,cam.z]));
+   const rot=quat(0,yaw,0),oc=shape.shadows||(shape.shadows=new Float32Array(16));
+   const anchors=shape.anchors||(shape.anchors=['head','arm-1','arm1','spine'].map(n=>shape.joints.find(j=>j.name===n)));
+   for(let i=0;i<4;i++){
+     const j=anchors[i]||shape.joints[1];
+     const p=i===0?[0,form[id][3],-.013]:i===3?[0,.085,0]:anchors[i]?j.p:[(i===1?-1:1)*.126,.104,0];
+     oc.set(rotate(rot,local(j,p)),i*4);oc[i*4+3]=i===0?form[id][2]*.87:i===3?.104:.068
+   }
+   gl.uniform4fv(loc['blockers[0]'],oc);gl.uniform3fv(loc.palmLight,mul(sub(rig.socket,origin),1/a.size));
+   gl.uniform4fv(loc.rotation,rot);gl.uniform3fv(loc.offset,sub(origin,[cam.x,cam.y,cam.z]));
    gl.uniform4f(loc.view,cam.cs,cam.sn,cam.co,cam.si);const projection=shape.projection||(shape.projection=new Float32Array(4));projection[0]=1/bounds.tx;projection[1]=.81/bounds.up;projection[2]=a.size;projection[3]=cam.roll;gl.uniform4fv(loc.lens,projection);
    gl.uniform3fv(loc.spark,palette[id][4]);gl.uniform3fv(loc.haze,a.haze||[.63,.74,.93]);
    const drive=ease(age/.22)*ease((1.19-age)/.67),now=quiet?0:time%120;
    gl.uniform4f(loc.finish,lod,[.22,.71,.16,.21,.87,.25,.44,.93,.15,.27,.55,.39][id],id,now);
    gl.uniform2f(loc.action,drive,now);
    gl.uniform4f(loc.life,sin(now*(1.52+id*.091)),sin((a.phase||0)*2-.7)*(a.weight||0)-drive,quiet?0:sin((a.phase||0)*2)*(a.weight||0),.46*ease(age/.54));
-   gl.activeTexture(gl.TEXTURE3);gl.bindTexture(gl.TEXTURE_2D,skin);gl.uniform1i(loc.reliefMap,3);gl.activeTexture(gl.TEXTURE0);
+   gl.activeTexture(gl.TEXTURE3);gl.bindTexture(gl.TEXTURE_2D,skin);gl.uniform1i(loc.reliefMap,3);
+   gl.activeTexture(gl.TEXTURE0);
+   gl.uniform1f(loc.useProbe,cam.probe?1:0);gl.uniform1i(loc.skyProbe,cam.probe?0:3);
+   if(cam.probe)gl.bindTexture(gl.TEXTURE_2D,cam.probe);
    const [, ,R,Y]=form[id];
    gl.uniform4f(loc.faceLight,id===8?.087:id===9?0:R*.405,id===8?.177:id===9?.103:Y+.01,id===9?-.21:-R*.92-.028,1.24);
    const az=id*2.4+time*.014;
    gl.uniform3f(loc.sun,cos(az),[.48,.86,1.3,.61,.36,1.5,.69,.55,.76,.38,.97,.43][id]+.1*sin(time*.014),sin(az));
    gl.drawElements(gl.TRIANGLES,shape.count,gl.UNSIGNED_SHORT,0)
- }finally{gl.disableVertexAttribArray(3);gl.useProgram(main)}
+ }finally{gl.activeTexture(gl.TEXTURE0);if(cam.probe)gl.bindTexture(gl.TEXTURE_2D,cam.restore);gl.disableVertexAttribArray(3);gl.useProgram(main)}
  return shape
 }
 // Project the same animated joints used by the renderer onto the driving surface.
@@ -915,5 +1079,5 @@ function silhouette(id,a,yaw,t,age,terrain){
  }
  return points
 }
-return {version:66,silhouette,guardianPCM,sculpt,animate,draw,prepare,reset}
+return {form,palette,preload,version:69,silhouette,guardianPCM,sculpt,animate,draw,prepare,reset}
 })();

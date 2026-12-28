@@ -5347,6 +5347,7 @@ function createSkyPass(gl){
  gl.bindBuffer(gl.ARRAY_BUFFER,buf);gl.bufferData(gl.ARRAY_BUFFER,new Float32Array([-1,-1,3,-1,-1,3]),gl.STATIC_DRAW);
  return (cam,w,h,restore)=>{
  if(!environment())return false;
+ cam.probe=tex;
  gl.useProgram(prog);gl.activeTexture(gl.TEXTURE3);gl.bindTexture(gl.TEXTURE_2D,tex);
  if(last!==baked){gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,gl.RGBA,gl.UNSIGNED_BYTE,globe);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,gl.LINEAR);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_T,gl.CLAMP_TO_EDGE);last=baked}
  gl.uniform1i(loc.globe,3);gl.uniform2f(loc.lens,w/(2*cam.F),h/(2*cam.F));let freeze=still.matches,r=freeze?0:cam.roll;gl.uniform2f(loc.roll,cos(r),sin(r));gl.uniform4f(loc.cam,freeze?1:cam.cs,freeze?0:cam.sn,freeze?0:cam.si,freeze?1:cam.co);
@@ -10159,6 +10160,7 @@ function drawSentinel(k,model,t){
      lastLook.aim+=(aim-lastLook.aim)*(1-Math.exp(-9*(t-lastLook.t)));
      lastLook.t=t;run.lookLag=lastLook.aim-aim;run.haze=guardianFog[id]
    }
+   fxCamera.restore=texture;
    shape=GuardianWorkshop.draw(gl,program,fxCamera,frustum,id,lod,stage.site,rig,t,age,aim,gesture?.weight||0,t?reaction:0,height,!t);
    guardianScaleFX(model,id,stage.site,rig,t,age,lod);
    gl.uniform3fv(u.elementTint,giantColors[id]);
@@ -15023,7 +15025,7 @@ async function gridAssets(id,update=()=>{},site=venueChoice){
  if(id===12)images.push(teamArt,stadiumAudienceArt,stadiumMaterialsArt);
  for(const i of (id===12?armTypes:items.map((_,i)=>i)))images.push(itemIcon(i));
  const jobs=[...images.map(decodeAsset),loadDrivers(),window.gpWarmMotors?.()];
- if(id!==12)jobs.push(loadGiant(id));
+ if(id!==12)jobs.push(loadGiant(id),typeof GuardianWorkshop!=='undefined'&&GuardianWorkshop.preload?.(id));
  else if(wantMusic)jobs.push(bufferArenaMusic(site));
  let complete=0;
  await Promise.allSettled(jobs.map(job=>Promise.resolve(job).finally(()=>update(++complete/jobs.length))))
