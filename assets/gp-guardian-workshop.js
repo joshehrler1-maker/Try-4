@@ -124,7 +124,7 @@ function sculpt(id,lod){
    for(let j=0;j<5;j++){
      const q=[s*(.12+.042*j),Y+.059+.005*j*j,.022*j];
      limb(head,p,q,.024-j*.004,.02-j*.004,2);
-     if(id===6)blade(head,p,[p[0]+s*.033,p[1]+.077+.019*sin(j),p[2]-.018],.014,3);p=q
+     if(id===6){blade(head,p,[p[0]+s*.033,p[1]+.088+.019*sin(j),p[2]-.018],.016,3);if(j>1)blade(head,p,[p[0]+s*.066,p[1]+.061,p[2]+.04],.012,2)}p=q
    }
  });
  if(manta)both(s=>{dot(head,[s*.087,.177,-.116],.019,4);for(let j=0;j<6;j++)blade(spine,[s*.03,.113-.029*j,-.122],[s*.2,.176-.03*j,-.061],.011,2)});
@@ -134,7 +134,7 @@ function sculpt(id,lod){
      const arm=bone('arm'+s,spine,shoulder),fore=bone('fore'+s,arm,elbow),hand=bone('hand'+s,fore,palm);
      const thick=[2,4,6,10,11].includes(id)?1.13:.87;
      dot(arm,shoulder,.084*thick,1);
-     limb(arm,shoulder,elbow,.072*thick,.047*thick,1,N);
+     limb(arm,shoulder,elbow,.072*thick,.047*thick,1,N,fore);
      oval(arm,add(mul(add(shoulder,elbow),.5),[0,0,-.022]),[.071*thick,.087,.067*thick],1);
      dot(fore,elbow,.053*thick,0);
      limb(fore,elbow,palm,.069*thick,.036*thick,1,N);
@@ -161,7 +161,8 @@ function sculpt(id,lod){
        const z=legs===3?(j-1)*.101:0,x=legs===3?.19:.092,key=s+':'+j;
        const hip=[s*.069,-.115,z],knee=[s*x,-.277,z-.038],ankle=[s*x,-.442,z];
        const thigh=bone('thigh'+key,root,hip),shin=bone('shin'+key,thigh,knee),foot=bone('foot'+key,shin,ankle),r=id===5?.033:id===6?.045:.062;
-       limb(thigh,hip,knee,r*1.24,r,1,N);dot(shin,knee,r*1.06,2);limb(shin,knee,ankle,r*.94,r*.62,0,N);
+       limb(thigh,hip,knee,r*1.24,r,1,N);dot(shin,knee,r*1.06,2);limb(shin,knee,ankle,r*.94,r*.62,0,N,foot);
+       dot(foot,ankle,r*.72,2);
        oval(foot,add(ankle,[0,-.024,-.024]),[r,.037,.086],0);
        for(let i=-1;i<=1;i++)blade(foot,add(ankle,[i*r*.56,-.029,-.074]),add(ankle,[i*r*.66,-.046,-.13]),r*.29,2)
      }
@@ -222,7 +223,7 @@ function sculpt(id,lod){
    dot(root,[0,-.121,-.121],.034,2);dot(root,[0,-.121,-.14],.018,4);
    if(id===10||id===11||id===6)for(let j=-3;j<=3;j++){
      const f=j/3;limb(spine,[f*.153,.183,.067],[f*.233,-.364+.064*f*f,.17],.037,.046,id===10?0:5);
-     if(id===10)limb(spine,[.149*f,.157,-.118],[.149*f-.105,-.09,-.126],.009,.012,0)
+     if(id===10)limb(spine,[.049*f+.103,.175,-.136],[-.098+.04*f,-.119,-.121],.015,.013,j===3||j===-3?2:0)
    }
    both(s=>{
      const arm=joints.findIndex(j=>j.name==='arm'+s);
@@ -239,7 +240,7 @@ function sculpt(id,lod){
      }
      if([1,4,5,6,7,10,11].includes(id)){
        const b=joints.findIndex(j=>j.name==='shin'+s+':0'),p=joints[b].p;
-       limb(b,add(p,[0,0,-.017]),add(p,[0,-.149,.032]),.052,.038,2,N);
+       limb(b,add(p,[0,0,-.017]),add(p,[0,-.149,.032]),.052,.038,2,N,b+1);
        blade(b,add(p,[0,0,-.068]),add(p,[0,-.164,-.012]),.024,0);
        dot(b,add(p,[0,-.011,-.087]),.012,4)
      }
@@ -260,8 +261,8 @@ function sculpt(id,lod){
  });
  if(id===1)for(let j=0;j<9;j++){
    const b=joints.findIndex(k=>k.name==='tail'+j+':2'),p=joints[b].p,f=(j-4)/4;
-   const q=[sin(f*1.43)*.5,.47-.33*Math.abs(f),.235];
-   limb(b,p,q,.084,.016,5,N);blade(b,q,add(q,[.024,.09,.016]),.029,3)
+   const q=[sin(f*1.43)*.48,.396-.23*Math.abs(f),.235];
+   limb(b,p,q,.084,.016,5,N);blade(b,q,add(q,[.024,.08,.016]),.029,3)
  }
  if(id===7){
    limb(crown,[0,Y-.025,0],[0,Y+.104,0],.072,.116,1,N);
@@ -272,6 +273,13 @@ function sculpt(id,lod){
     const p=[s*(j?.33:.257),j?.015:.25,j?-.035:.044];ring(spine,add(p,[0,.015,0]),.119,.009,2,true);
     for(let n=-3;n<=3;n++)dot(spine,add(p,[.122*sin(n*.4),0,-.14*cos(n*.4)]),.009,4)
  }});
+ if([4,6,7,10,11].includes(id))both(s=>{
+   for(let j=0;j<(fine?14:7);j++){
+     const f=j/(fine?14:7),p=[s*(.057+.036*cos(f*3)),Y+.056-.099*f,-.014+.062*f];
+     blade(head,p,[s*(.124+.086*f),Y-.048-.095*f,.048+.1*f],.026,id===10?5:id===4?0:id===6?3:1);
+     if(id===4||id===11)blade(head,p,[s*(.12+.09*f),Y+.112-.087*f,.09+.1*f],.011,j%3?5:4)
+   }
+ });
  if(joints.length>56||data.length/12>65535)throw Error('Guardian mesh capacity '+id);
  return {data:new Float32Array(data),indices:new Uint16Array(indices),joints,side}
 }
