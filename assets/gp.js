@@ -5672,6 +5672,7 @@ function init(){
  }
 }
 function initDevice(){
+ if(typeof GuardianWorkshop!=="undefined")GuardianWorkshop.reset();
  stadiumArtUploaded=stadiumMaterialsUploaded=false;stadiumBeamBuffer=null;comicBuffer=null;materialVenue=0;
  painted=false;
  gl=canvas.getContext('webgl',{antialias:!gpLite&&(!gpAppleTouch||detail>=2),alpha:true,powerPreference:'high-performance'});if(!gl)gl=canvas.getContext('webgl',{antialias:false,alpha:true});if(!gl)throw Error('WebGL unavailable');
@@ -9988,17 +9989,17 @@ function strideAssets(model,id,H,ink){
  });
  return {gauntlet,finger,mote,mantle}
 }
-function strideDraw(model,id,a,rig,age,t,low){
+function strideDraw(model,id,a,rig,age,t,low,sculpted){
  const H=a.size,ink=sentinels[id][1],{gauntlet,finger,mote,mantle}=strideAssets(model,id,H,ink);
  const h=rig.yaw,x=a.x,z=a.z,y=height(x,z)+a.y,f=sin(a.phase),beat=t?a.phase:0;
  const pos=(u,v,d)=>[x+H*(u*cos(h)+d*sin(h)),y+v*H,z+H*(d*cos(h)-u*sin(h))];
- for(const side of [-1,1]){
+ if(!sculpted)for(const side of [-1,1]){
    const wing=id===0||id===3||id===8,tail=id===2||id===7;
    const flex=wing?.49*sin(t*[3.2,0,0,4.2,0,0,0,0,2.6][id]):tail?.34*sin(beat+side):.068*f;
    const offset=id===9||id===5?.364:tail?.23:.206;
    place(mantle,...pos(side*offset,tail?-.13:wing?.085:.109,.013),h,side*.13*f,side*(flex+(side<0?Math.PI:0))+(id===9||id===5?t*side:0),tail&&side<0?Math.PI:0)
  }
- if(age<1.44&&id!==8&&id!==9){
+ if(!sculpted&&age<1.44&&id!==8&&id!==9){
    place(gauntlet,...rig.socket,h,rig.up+rig.bend);
    if(!low)for(let j=0;j<5;j++){
      const roll=j*TAU/5,reach=H*.037,u=reach*cos(roll),v=reach*sin(roll);
@@ -10012,6 +10013,10 @@ function strideDraw(model,id,a,rig,age,t,low){
    const p=pos(.095*sin(j*9+beat),-.35+.29*r,.06+.24*r);
    place(mote,...p,h+t*.28,r*2,beat*.14)
  }
+ if(id===2||id===8){
+   const spray=model('tide'+id,()=>{for(let j=0;j<22;j++){const q=j*2.4;orb(39*cos(q),8*sin(q*6),36*sin(q),2,7,2,j%2?ink:'#e5ffff',6,4)}});
+   for(let j=0;j<3;j++){const r=(t*1.4+j/3)%1;place(spray,x+55*r*sin(h),height(x,z)+46*r*(1-r),z+55*r*cos(h),r+h)}
+ }
  if(!a.fly&&a.lift<5){
    for(let j=0;j<3;j++){
      const q=Math.floor(a.phase/Math.PI)-j;
@@ -10023,7 +10028,17 @@ function strideDraw(model,id,a,rig,age,t,low){
      const dx=(q%2?1:-1)*H*.103,px=b.x+(c.x-b.x)*u+dx*cos(c.face),pz=b.z+(c.z-b.z)*u-dx*sin(c.face),py=height(px,pz)-6;
      const mark=model('stepMark'+id,()=>{orb(0,.25,0,H*.059,1.2,H*.092,'#392741',10,4);for(let n=-1;n<=1;n++)orb(n*H*.035,.43,-H*.091,5,1.2,7,ink,7,3)});
      place(mark,px,py,pz,c.face);
-     if(!j){const r=(a.phase/Math.PI)%1;place(mote,px,py+H*.108*4*r*(1-r),pz,c.face+r,r*.4)}
+     if(!j){const r=(a.phase/Math.PI)%1;place(mote,px,py+H*.108*4*r*(1-r),pz,c.face+r,r*.4);
+       const debris=model('break'+id,()=>{for(let n=0;n<12;n++){const l=n*2.4;block(27*cos(l),3*sin(l*4),29*sin(l),1.7,4+(n%3)*2,1.9,n%3?'#6b4938':ink,.48)}});
+       place(debris,px,py+24*4*r*(1-r),pz,c.face+r*.24,r*2);
+       const crack=model('fissure'+id,()=>{for(let n=0;n<9;n++){
+         const l=TAU*n/9;let a=[0,.48,0];for(let j=1;j<=4;j++){
+           const b=[j*13*cos(l)+sin(n*j)*4,.65,j*13*sin(l)+cos(n*j)*4],v=[-sin(l),0,cos(l)];
+           quad(a,b,b.map((x,i)=>x+v[i]),a.map((x,i)=>x+v[i]),id===4?ink:'#291b2d');a=b
+         }
+       }});
+       place(crack,px,py+.12,pz,c.face)
+     }
    }
  }
 }
@@ -10035,11 +10050,23 @@ function drawSentinel(k,model,t){
  const y=stage.site.y+height(x,z);
  // Cull the whole aura only when it is off camera. A throw can still cross the view.
  if(!casting&&(!shot||W.time-shot.impact>1.12)&&frustum&&outside(x,y,z,H*1.05))return;
- const art=giants.get(id),bearing=shot?.bearing??face;
+ const sculpted=typeof GuardianWorkshop!=='undefined'&&!!frustum;
+ const art=sculpted||giants.get(id),bearing=shot?.bearing??face;
  const rig=run?chaseRig(id,run,age,bearing,W.time):giantPose(id,stage,age,bearing);
  const gesture=run?null:challenge(stage,id,t);
  if(gesture)Object.assign(rig,gesture);
- if(art){
+ let shape;
+ if(sculpted){
+   const lod=adaptiveLow||!detail||dist(k,stage.site)>1050?0:gpSmall||dist(k,stage.site)>745?1:2;
+   const leader=loopLeader().leader||k;
+   const reaction=shot?.result?(shot.result==='Hit'?1:-1)*ease01((W.time-shot.impact)/.19)*ease01((shot.impact+1.54-W.time)/.76):0;
+   const aim=lim(wrap(angle(leader,stage.site)-rig.yaw),-.56,.56);
+   shape=GuardianWorkshop.draw(gl,program,fxCamera,frustum,id,lod,stage.site,rig,t,age,aim,gesture?.weight||0,t?reaction:0,height,!t);
+   gl.uniform3fv(u.elementTint,giantColors[id]);
+   gl.uniform2f(u.titan,t,1);gl.enable(gl.BLEND);gl.blendFuncSeparate(gl.SRC_ALPHA,gl.ONE,gl.ONE,gl.ONE_MINUS_SRC_ALPHA);gl.depthMask(false);
+   place(model('aura'+id,()=>titanAura(id,H)),x,y,z,rig.yaw);
+   gl.depthMask(true);gl.disable(gl.BLEND);gl.uniform2f(u.titan,0,0)
+ }else if(art){
    gl.activeTexture(gl.TEXTURE0);
    if(!titanMap||!gl.isTexture(titanMap)){titanMap=gl.createTexture();titanSource=null}
    gl.bindTexture(gl.TEXTURE_2D,titanMap);
@@ -10073,7 +10100,7 @@ function drawSentinel(k,model,t){
    const kind='guardian-'+id;
    place(model(kind,()=>GPScenery.geometry(kind,{block,orb,quad})),x,y,z,rig.yaw,rig.lean||0)
  }
- if(run&&art&&run.weight>.04)strideDraw(model,id,run,rig,age,t,adaptiveLow||!detail);
+ if(run&&art&&run.weight>.04)strideDraw(model,id,run,rig,age,t,adaptiveLow||!detail,sculpted);
  if(!shot||age<0||shot.result==='Miss')return;
  const mark=loopMark(shot.q,shot.lane);
  const tx=mark.x-sin(mark.h)*sin(mark.pitch)*1.6,ty=mark.y+cos(mark.pitch)*1.6,tz=mark.z-cos(mark.h)*sin(mark.pitch)*1.6;
@@ -10084,13 +10111,14 @@ function drawSentinel(k,model,t){
  }
  // Both sides of the release evaluate the very same skeleton and timestamp.
  const release=shot.run!=null?.54:.335;
- if(art&&id===10&&age<release)return;
+ if(!sculpted&&art&&id===10&&age<release)return;
  const u0=lim((age-release)/(shot.flight-release),0,1);
  let origin=rig;
  if(age>release){
    if(shot.run!=null&&loopStage.run){
      const start=pursuitSite(shot.run+shot.speed*release,id,shot.time+release);
-     start.face=bearing;origin=chaseRig(id,start,release,bearing,shot.time+release)
+     start.face=bearing;origin=chaseRig(id,start,release,bearing,shot.time+release);
+     if(sculpted)origin.socket=GuardianWorkshop.animate(shape,id,start,origin.yaw,t?shot.time+release:0,release,0,0,0,height,!t)
    }else origin=giantPose(id,stage,release,bearing)
  }
  const [ox,oy,oz]=origin.socket;
@@ -12479,7 +12507,13 @@ const speed=lim(k.v/MAX,0,1),subdued=calm()||!!photo,intro=subdued?0:lim((-W.tim
    if(runner&&!subdued)gl.uniform4f(u.stride,0,0,0,0)
  }
  function model(key,fn){if(!models.has(key))models.set(key,make(fn));return models.get(key)}
- if(!W.bowl&&loopStage?.site&&W.time<0&&!models.has("pursuit"+W.id+"-grip"))strideAssets(model,W.id,loopStage.site.size,sentinels[W.id][1]);
+ if(!W.bowl&&loopStage?.site&&W.time<0&&!models.has("pursuit"+W.id+"-grip")){
+   if(typeof GuardianWorkshop!=='undefined'){
+     GuardianWorkshop.prepare(gl,W.id,0);
+     if(detail&&!adaptiveLow){GuardianWorkshop.prepare(gl,W.id,1);if(!gpSmall)GuardianWorkshop.prepare(gl,W.id,2)}
+   }
+   strideAssets(model,W.id,loopStage.site.size,sentinels[W.id][1])
+ }
  if(W.bowl&&W.time<0&&!models.has('gear-28'))for(const id of armTypes)model('gear-'+id,()=>armMesh(id));
  leagueScene(model,k,subdued?0:W.time);
  function visible(a){let dx=a.x-k.x,dz=a.z-k.z;return (photo||intro||gridView||Math.abs(pitch)>.6||dx*sn+dz*cs> -5)&&dx*dx+dz*dz<170*170}
@@ -15724,7 +15758,7 @@ const pitMixer=(()=>{
  }
  function prepareCue(key){
   if(!ac||buffers.has(key))return;
-  try{const data=pitSounds.pcm(key);if(!data)return;
+  try{const match=/^beast-(call|air|foot)(\d+)$/.exec(key);const data=match&&typeof GuardianWorkshop!=="undefined"?GuardianWorkshop.guardianPCM(+match[2],match[1]):pitSounds.pcm(key);if(!data)return;
   const b=ac.createBuffer(1,data.length,24000);b.copyToChannel(data,0);buffers.set(key,b)}catch(err){console.warn('Skipped sound effect',key,err)}
  }
  // Build the opening cues first. Spread the rest across small menu tasks.
@@ -15787,8 +15821,28 @@ const pitMixer=(()=>{
  }
  function state(v){if(!ac)return;version++;stop();if(v&&enabled&&!document.hidden)ac.resume().catch(()=>{});else if(!v)sleep()}
  document.addEventListener('visibilitychange',()=>state(active&&!paused));window.addEventListener('pagehide',()=>state(false));
+ let titanAudio={};
+ function titanTick(k){
+   if(W.bowl||W.trial||!loopStage?.run||W.time<0||W.done)return;
+   if(titanAudio.path!==path||W.time<titanAudio.time)titanAudio={path,time:W.time,at:-4};
+   const f=titanAudio;f.time=W.time;
+   const a=pursuitFrame();
+   if(!a){f.step=null;return}
+   const range=dist(k,a),pan=lim(sin(angle(k,a)-k.h)*1.12,-1,1),volume=lim((1330-range)/810,0,1);
+   const step=Math.floor(a.phase/Math.PI),s=W.volley;
+   if(s&&s.time!==f.call&&W.time-s.time<.24){
+     f.call=s.time;cue('beast-call'+W.id,.32*volume,pan)
+   }
+   if(f.step!=null&&step!==f.step&&W.time-f.at>.31&&volume>0&&a.weight>.5){
+     const air=a.fly||a.lift>25;
+     cue((air?'beast-air':'beast-foot')+W.id,volume*(air?.17:.27),pan);
+     f.at=W.time
+   }
+   f.step=step
+ }
  function tick(){if(paused||!active||!W||!enabled||!ac||ac.state!=='running'||document.hidden)return;
- let k=W.k[me];if(track!==path){track=path;last=0;lap=0;count=null;flags={}}
+ let k=W.k[me];if(track!==path){track=path;last=0;lap=0;count=null;flags={};if(!W.bowl)for(const sound of ["foot","air","call"])prepareCue("beast-"+sound+W.id)}
+ if(k&&typeof GuardianWorkshop!=="undefined")titanTick(k);
  let n=startSignal(W.time);if(n!==null&&count!==n&&W.time<.4)cue(n?'tick':'go');count=n;
  let l=Math.max(0,Math.floor(k.q/N));if(!W.bowl&&l>lap&&l<3)cue('lap');lap=l;
  let on=!!k.assist&&!k.air&&!k.fall&&k.end==null,base=98+.44*k.v+22*(1-cos(poseRoad(k).pitch)*cos(bankOf(k)));
