@@ -23,7 +23,7 @@ const wings=[0,3,5,8,9],ground=[1,4,5,6,7,10],right=[0,1,3,5,7],form=[
  [.21,.154,.096,.32],[.15,.114,.088,.26],[.19,.13,.097,.286],[.172,.137,.096,.28],
  [.255,.115,.075,.205],[.14,.128,.097,.14],[.179,.127,.096,.298],[.188,.136,.11,.32]];
 function sculpt(id,lod){
- const data=[],indices=[],joints=[],C=palette[id],fine=lod===2,mid=lod>0,N=[6,9,13][lod],M=[4,6,8][lod];
+ const data=[],indices=[],joints=[],C=palette[id],fine=lod>=2,mid=lod>0,N=[5,8,13,19,26][lod]+(lod===4&&[0,4,6,9,10,11].includes(id)?3:0),M=[3,5,8,12,17][lod]+(lod===4&&[0,4,6,9,10,11].includes(id)?2:0);
  const [width,depth,R,Y]=form[id],drone=id===9,manta=id===8,side=right.includes(id)?1:-1;
  const bone=(name,parent,p)=>{joints.push({name,parent,p});return joints.length-1};
  const root=bone('hips',-1,[0,-.137,0]),spine=bone('spine',root,[0,-.07,0]),head=bone('head',spine,[0,Y-.074,0]),jaw=bone('jaw',head,[0,Y-R*.27,-R*.6]),eyes=bone('eyes',head,[0,Y,-R]);
@@ -38,7 +38,7 @@ function sculpt(id,lod){
  function oval(b,p,r,c,n=N,m=M){
    surface(n,m,(a,t)=>{let f=sin(t*PI),v=[cos(a)*f,cos(t*PI),sin(a)*f];return [v.map((x,i)=>p[i]+x*r[i]),unit(v.map((x,i)=>x/r[i]))]},c,b)
  }
- function limb(b,p,q,w,d,c,n=mid?7:5,other=b){
+ function limb(b,p,q,w,d,c,n=[4,6,8,11,14][lod],other=b){
    const axis=sub(q,p),axisN=unit(axis),u=unit(cross(axisN,Math.abs(axisN[1])>.95?[1,0,0]:[0,1,0])),v=cross(axisN,u);
    surface(n,other===b?1:4,(a,t)=>{
      const radial=add(mul(u,cos(a)),mul(v,sin(a)));
@@ -46,21 +46,40 @@ function sculpt(id,lod){
    },c,b,0,other,t=>ease(t))
  }
  function ring(b,p,r,t,c,flat=false){
-   surface(N*2,mid?5:3,(a,f)=>{const g=f*T,v=[cos(a)*cos(g),sin(a)*cos(g),sin(g)],o=[r*cos(a),r*sin(a),0];
+   surface(N*2,[3,4,5,8,11][lod],(a,f)=>{const g=f*T,v=[cos(a)*cos(g),sin(a)*cos(g),sin(g)],o=[r*cos(a),r*sin(a),0];
      if(flat){v.push(v.splice(1,1)[0]);o.push(o.splice(1,1)[0])}return [add(p,add(o,mul(v,t))),v]},c,b)
  }
- const dot=(b,p,r,c)=>oval(b,p,[r,r,r],c,mid?7:5,4);
- const blade=(b,p,q,w,c)=>limb(b,p,q,w,.0006,c,mid?6:4);
+ const dot=(b,p,r,c)=>oval(b,p,[r,r,r],c,[4,5,7,11,15][lod],[3,4,5,7,9][lod]);
+ const blade=(b,p,q,w,c)=>limb(b,p,q,w,.0006,c,[4,5,6,8,10][lod]);
  const both=fn=>{fn(-1);fn(1)};
- const torso=manta||drone?.14:.205;
- oval(root,[0,-.111,0],[width*.66,.101,depth*.76],0);
- oval(spine,[0,.069,0],[width,torso,depth],1);
- oval(spine,[0,.013,.051],[width*.9,torso,.095],0);
+ const torso=.14;
+ // Continuous chest, waist and back, with a weighted transition into the pelvis.
+ if(!manta&&!drone){
+   const rings=[[-.169,.51,.47],[-.129,.67,.72],[-.082,.59,.72],[-.036,.64,.8],[.035,.79,.92],[.10,.98,1.11],[.145,1.02,1.05],[.18,.88,.85],[.213,.47,.62],[.241,.32,.48]];
+   const profile=(a,u)=>{
+     const j=Math.min(rings.length-2,Math.floor(u*(rings.length-1))),t=u*(rings.length-1)-j;
+     const [y,w,d]=rings[j].map((v,k)=>v+(rings[j+1][k]-v)*t);
+     const x=width*w*cos(a),front=Math.max(0,-sin(a)),midline=Math.exp(-Math.abs(x)*115);
+     const pec=.031*Math.exp(-((y-.119)**2)/.0026)*(.8-.55*midline);
+     const core=.009*(.64+.36*cos(y*143))*Math.exp(-((y+.012)**2)/.006)*(1-midline);
+     return [x,y,depth*d*sin(a)-front*(pec+core)+.016*(1-front)]
+   };
+   surface(N*2,M*2,(a,t)=>{
+     const p=profile(a,t),u=sub(profile(a+.007,t),profile(a-.007,t)),v=sub(profile(a,sat(t+.003)),profile(a,sat(t-.003)));
+     return [p,unit(cross(v,u))]
+   },1,root,0,spine,t=>ease((t-.07)/.37));
+   both(s=>{
+     limb(spine,[s*width*.86,.16,.012],[s*.034,Y-.041,.018],.052,.04,1,N,head);
+     limb(spine,[s*width*.8,.126,.049],[s*.066,-.065,.053],.068,.044,1,N,root);
+   })
+ }else{
+   oval(root,[0,-.082,0],[width*.59,.106,depth*.7],0);
+   oval(spine,[0,.069,0],[width,torso,depth],1);
+   oval(spine,[0,.013,.051],[width*.9,torso,.095],0)
+ }
  if(!manta&&!drone){
    limb(spine,[0,.159,0],[0,Y,0],R*.84,R*.79,1,N,head);
    ring(root,[0,-.119,0],width*.66,.013,2,true);
-   for(let j=0;j<3;j++)both(s=>oval(spine,[s*width*.225,.032-.043*j,-depth*.85],[width*.24,.031,.025],id===4?0:1,7,4));
-   both(s=>oval(spine,[s*width*.413,.124,-depth*.61],[width*.56,.083,depth*.56],1));
  }
  const crown=bone('crest',head,[0,Y+.04,0]);
  if(!drone&&!manta){
@@ -182,7 +201,7 @@ function sculpt(id,lod){
      }else{
        const p=[s*.102,.14,.069],q=[s*.339,manta?.18:.399,.076],b=bone('wing'+s,spine,p),d=bone('tip'+s,b,q);
        limb(b,p,q,.045,.022,2,N);
-       const count=mid?14:9;
+       const count=[8,12,16,22,31][lod];
        for(let j=0;j<count;j++){
          const f=j/(count-1),base=add(p,mul(sub(q,p),f)),tip=[s*(.196+.348*f),manta?-.105+.197*f:id===3?-.18+.45*f:-.135+.582*f*f,.195+.067*sin(f*PI)];
          limb(b,base,tip,.041,.002,j%4===0?2:j%3?5:1,mid?7:4,d);
@@ -202,11 +221,11 @@ function sculpt(id,lod){
      const b=bone('tail'+i+':'+j,parent,p),r=fox?.06:.039*(1-u*.78);
      limb(b,p,q,r,j===count-1?.002:r*.88,j===count-1?3:fox?5:1,N);
      dot(b,p,r,fox?5:1);
-     if(kraken&&mid)for(let n=0;n<4;n++)dot(b,add(add(p,mul(sub(q,p),n/4)),[0,0,-r]),.0065,4);
+     if(kraken&&mid)for(let n=0;n<(lod===1?2:4);n++)dot(b,add(add(p,mul(sub(q,p),n/4)),[0,0,-r]),.0065,4);
      p=q;parent=b
    }
  }
- if(mid)for(let j=0;j<(fine?102:44);j++){
+ if(mid)for(let j=0;j<[0,28,64,110,174][lod];j++){
    const a=j*2.4,v=(j*.38197)%1,r=Math.sqrt(1-v*v),p=[width*.98*cos(a)*r,.071+.171*v,depth*sin(a)*r];
    if(id===4||id===11)limb(spine,p,add(p,[.016*sin(j),-.041,.006]),.005,.001,4,5);
    else if(!manta&&!drone)blade(spine,p,add(p,[.013*cos(a),-.042,.026*sin(a)]),.013,j%5?1:2)
@@ -214,7 +233,7 @@ function sculpt(id,lod){
  // Layered flight membranes, mantle, fitted greaves and individual insignia.
  if(!drone&&!manta){
    oval(root,[0,-.102,0],[width*.73,.091,.098],1);
-   oval(spine,[0,-.025,0],[width*.65,.124,.094],1);
+   
    for(let j=-3;j<=3;j++){
      const f=j/3,z=-.1+.037*f*f;
      limb(root,[f*width*.62,-.12,z],[f*width*.81,-.224+.045*Math.abs(f),z-.018],.027,.015,j%2?0:2);
@@ -230,7 +249,7 @@ function sculpt(id,lod){
      for(let j=0;j<3;j++){
        const p=[s*(width+.024+j*.019),.18-.025*j,-.019];
        oval(arm,p,[.075,.028,.097],j%2?2:0,9,4);
-       for(let i=-2;i<=2;i++)dot(arm,add(p,[i*.021,.002,-.097+.005*i*i]),.006,j===1?0:2)
+       for(let i=-2;i<=2;i+=lod===0?2:1)dot(arm,add(p,[i*.021,.002,-.097+.005*i*i]),.006,j===1?0:2)
      }
      if(id===4||id===11||id===6){
        for(let j=0;j<8;j++){
@@ -248,7 +267,7 @@ function sculpt(id,lod){
  }
  if([0,3,5,8].includes(id))both(s=>{
    const b=joints.findIndex(j=>j.name==='wing'+s),d=b+1;
-   surface(mid?18:10,mid?9:5,(a,f)=>{
+   surface(N*2,M+2,(a,f)=>{
      const u=a/T,bottom=manta?-.125:id===3?-.19:-.154,peak=manta?.159:.398;
      const x=(.094+.23*u)*(1-f)+(.159+.345*u)*f;
      const y=(.12+(peak-.12)*u)*(1-f)+(bottom+(manta?.205:.434)*u*u+.022*sin(18*u))*f;
@@ -280,6 +299,110 @@ function sculpt(id,lod){
      if(id===4||id===11)blade(head,p,[s*(.12+.09*f),Y+.112-.087*f,.09+.1*f],.011,j%3?5:4)
    }
  });
+ // Sculpt details in bind space, with the same parent bones as the underlying anatomy.
+ if(!drone&&!manta&&mid)both(s=>{
+   const x=s*R*.405,z=-R*.92-.016;
+   oval(head,[s*.55*R,Y-.021,z+.019],[R*.38,.028,.025],1);
+   const brow=joints.findIndex(j=>j.name==='brow'+s);
+   for(let i=0;i<6;i++){
+     const t=i/6;
+     limb(brow,[x+s*(t-.5)*.053,Y+.021+.008*sin(t*PI),z-.012],[x+s*(t-.33)*.053,Y+.023+.008*sin((t+.17)*PI),z-.012],.004,.004,0,5);
+   }
+   if(id===1||id===6||id===3)for(let i=0;i<5;i++){
+     const p=[s*.021,Y-.024-i*.004,-.14];
+     blade(head,p,[s*(.121+.017*i),Y-.006-i*.017,-.161+i*.007],.0019,3)
+   }
+   if(id!==0&&id!==2){
+     const d=[1,3,6].includes(id)?.145:.12;
+     for(let j=0;j<3;j++){
+       const p=[s*(.005+.008*j),Y-.042,-d];
+       blade(head,p,add(p,[0,-.008-.003*j,-.003]),.004,3)
+     }
+     limb(jaw,[0,Y-.061,-d-.002],[s*.036,Y-.056,-d+.006],.005,.003,0)
+   }
+   const hand=joints.findIndex(j=>j.name==='hand'+s),palm=joints[hand].p;
+   for(let i=-2;i<3;i++){
+     const p=add(palm,[i*.017,.027-.004*Math.abs(i),-.011]);
+     dot(hand,p,.011,1);
+     limb(hand,p,add(p,[-i*.009,.005,.048]),.005,.002,id===0||id===5?2:1,5)
+   }
+ });
+ if(mid&&(id===0||id===5))both(s=>{
+   const b=joints.findIndex(j=>j.name==='wing'+s);
+   for(let i=0;i<20;i++){
+     const a=i*T/20;limb(b,[s*.267+.055*cos(a),.23+.055*sin(a),.025],[s*.267+.075*cos(a),.23+.075*sin(a),.025],.007,.006,2,5)
+   }
+ });
+ if(id===9)both(s=>{
+   for(let j=0;j<2;j++){
+     const p=[s*(j?.33:.257),j?.015:.25,j?-.035:.044];
+     for(let i=0;i<9;i++){
+       const f=i/9,q=add(mul(p,f),[0,.12*(1-f),-.062+.012*sin(i)]);
+       limb(spine,q,add(mul(p,f+1/9),[0,.12*(1-f-1/9),-.062+.012*sin(i+1)]),.006,.006,i%3?2:4,6)
+     }
+     for(let i=0;i<8;i++){const a=i*T/8;dot(spine,add(p,[.125*sin(a),.029,.125*cos(a)]),.011,2)}
+   }
+   for(let i=0;i<5;i++){
+     const p=[s*.083,.13-.035*i,-.101];
+     limb(spine,p,add(p,[s*.042,.023,.043]),.018,.012,i%2?2:0,N);
+   }
+ });
+ if(id===8)both(s=>{
+   const b=joints.findIndex(j=>j.name==='wing'+s);
+   for(let i=0;i<11;i++){
+     const p=[s*(.11+.027*i),.126-.013*i,.047];
+     blade(b,p,add(p,[s*.134,.069,.046]),.007,i%3?2:4)
+   }
+ });
+ if(id===2&&mid)both(s=>{
+   const b=joints.findIndex(j=>j.name==='arm'+s);
+   for(let i=0;i<(fine?27:10);i++){
+     const a=i*2.4,p=[s*(width+.03+.07*cos(a)),.201+.023*sin(i*3),.067*sin(a)];
+     limb(b,p,add(p,[.004,.023,-.003]),.011,.008,i%2?2:3,5);
+     dot(b,add(p,[.004,.023,-.003]),.005,0)
+   }
+ });
+ if(id===7&&mid)both(s=>{
+   for(let i=0;i<19;i++){
+     const p=[s*(.071+.007*i),.258-.003*i,.012+.044*cos(i*2.4)];
+     blade(spine,p,add(p,[.018*sin(i),-.09-.095*(.5+.5*cos(i*3)),.016]),.012,i%3?5:2)
+   }
+ });
+ if(id===1||id===6||id===3||id===10||id===7||id===11||id===4){
+   const count=[14,35,76,145,280][lod];
+   for(let i=0;i<count;i++){
+     const a=i*2.39996,u=(i+.5)/count,r=Math.sqrt(1-u*u),dir=[cos(a)*r,u,sin(a)*r];
+     const p=[R*dir[0],Y+.96*R*dir[1],-.013+R*.87*dir[2]];
+     if(p[2]<-.058&&p[1]<Y+.043)continue;
+     const len=.035+.047*(.5+.5*sin(i*53));
+     blade(head,p,add(p,[dir[0]*len,-.013+.02*u,len]),.013,id===10?5:id===6?3:id===4?0:i%4?1:5)
+   }
+ }
+ if(fine&&(id===1||id===6||id===3))both(s=>{
+   const arm=joints.findIndex(j=>j.name==='arm'+s);
+   for(let i=0;i<(lod>2?100:50);i++){
+     const a=i*2.4,t=(i*.618)%1,p=[s*(width+.059*cos(a)+t*.077),.129-.135*t,.064*sin(a)-.012];
+     blade(arm,p,add(p,[s*(.02+.018*cos(a)),-.068,.026*sin(a)]),.01,i%4?1:3)
+   }
+ });
+  if(manta||drone)both(s=>{
+   const b=manta?joints.findIndex(j=>j.name==='wing'+s):spine;
+   const pieces=(manta?[4,9,17,19,22]:[2,5,18,20,23])[lod];for(let i=0;i<pieces;i++){
+     const u=(i+.5)/pieces;
+     if(manta){
+       const p=[s*(.109+.266*u),.144-.055*u,.052];
+       surface(N,M,(a,f)=>{
+         const w=.017*sin(PI*f),q=[p[0]+s*(.097*f+w*cos(a)),p[1]-.211*f*(1-.54*u)+.063*u,p[2]-.038*sin(f*PI)+w*sin(a)];
+         return [q,unit([cos(a),.47,sin(a)])]
+       },i%3?1:2,b,0,b+1,t=>t);
+       if(lod>1)dot(b,p,.006,4)
+     }else{
+       const a=T*u;
+       const p=[s*.257+.103*cos(a),.252,.044+.103*sin(a)];
+       oval(spine,p,[.013,.026,.013],i%3?0:2,Math.ceil(N*.72),Math.ceil(M*.72))
+     }
+   }
+ });
  if(joints.length>56||data.length/12>65535)throw Error('Guardian mesh capacity '+id);
  return {data:new Float32Array(data),indices:new Uint16Array(indices),joints,side}
 }
@@ -299,18 +422,18 @@ function animate(shape,id,a,yaw,time,age,aim,pointing,emotion,terrain,quiet){
  for(let i=0;i<joints.length;i++){
    const j=joints[i],n=j.name,s=n.includes('-')?-1:1,cast=s===side,walk=s*g*stride;
    let x=0,y=0,z=0,dx=0,dy=0,dz=0;
-   if(n==='hips'){y=.084*g*weight;z=bank;dy=-.021*wind-.012*snap;dx=.012*sway*stride}
+   if(n==='hips'){y=.084*g*weight+side*(.17*wind-.14*snap);z=bank;dy=-.021*wind-.012*snap-.014*stride*Math.pow(Math.max(0,cos(phase*2)),5);dx=.012*sway*stride}
    else if(n==='spine'){x=-.083*weight-.17*snap+.12*wind+.02*breath;y=side*(.37*wind-.32*snap)-.14*g*weight;z=-side*.1*wind;dy=.006*breath}
    else if(n==='head'){y=aim*.78+.052*sin(time*1.1)-side*(.33*wind-.31*snap);x=-.16+.19*roar+.04*breath+.07*weight;z=-bank*.6}
    else if(n==='eyes'){dx=-aim*.016;dz=.036*blink;dy=.002*breath}
-   else if(n==='jaw'){x=.044+.41*roar+.038*breath;dy=-.006*roar;dx=.006*Math.max(0,emotion)}
+   else if(n==='jaw'){x=.044+.41*roar+.038*breath;dy=-.006*roar;dx=.009*Math.max(0,emotion);z=emotion*.094}
    else if(n.startsWith('brow')){z=s*(.12+.31*roar);dy=.008*emotion*s-.006*wind}
    else if(n==='crest'){z=.036*sin(time*2)+.07*g*weight;x=.026*breath}
    else if(n==='wheel')z=time*(id===0?.54:1.4);
    else if(n.startsWith('arm')){
      x=.33*walk*(cast?free:1)+.02*breath;
      if(cast)x+=wind*(id===10?2.37:1.94)+snap*.89+pointing*.82;
-     z=s*(.035+.17*wind+.07*roar);y=s*.092*walk
+     z=s*(.035+.17*wind+.07*roar);y=s*.092*walk+(cast?.17*s*wind:0)
    }else if(n.startsWith('fore')){x=.15+Math.max(0,-walk)*.39;if(cast)x+=.69*wind-.17*snap-.16*pointing}
    else if(n.startsWith('hand')){x=cast?.29*wind-.3*snap:0;y=-s*.17}
    else if(n.startsWith('digits')||n.startsWith('index')){
@@ -329,8 +452,9 @@ function animate(shape,id,a,yaw,time,age,aim,pointing,emotion,terrain,quiet){
        const shin=joints[j.parent],ankle=local(shin,j.p),pt=world(ankle);
        const target=(terrain(pt[0],pt[2])-terrain(a.x,a.z)-7)/H+.06-a.y/H;
        const plant=(1-h)*(1-air);
+       x+=plant*Math.atan2(terrain(pt[0]+sa*6,pt[2]+ca*6)-terrain(pt[0]-sa*6,pt[2]-ca*6),12);
        const correction=rotate([-shin.q[0],-shin.q[1],-shin.q[2],shin.q[3]],[0,Math.max(-.072,Math.min(.072,target-ankle[1]))*plant,0]);
-       dx=correction[0];dy=correction[1];dz=correction[2]
+       dx=correction[0];dy=correction[1];dz=correction[2]+.053*f*plant
      }
    }else if(n.startsWith('rotor'))y=s*time*9;
    else if(n.startsWith('wing')){z=s*(.37*sin(time*(id===3?4.5:id===5?6:2.9))+.19*wind);y=-s*.13*breath}
@@ -375,12 +499,18 @@ attribute vec3 p,n,c,j;
 uniform vec4 joints[112],rotation,view;
 uniform vec3 offset;
 uniform vec4 lens;
+uniform mediump vec2 action;
 varying mediump vec3 color,normal,ray,object;
 varying mediump float mist;
 vec3 turn(vec4 q,vec3 v){return v+2.*cross(q.xyz,cross(q.xyz,v)+q.w*v);}
 void main(){
  int a=int(j.x)*2,b=int(j.y)*2;
  vec3 q=mix(turn(joints[a],p)+joints[a+1].xyz,turn(joints[b],p)+joints[b+1].xyz,j.z);
+ float bicep=smoothstep(.15,.22,abs(p.x))*(1.-smoothstep(.28,.36,abs(p.x)))*(1.-smoothstep(.025,.12,abs(p.y-.068)));
+ q+=turn(joints[a],n)*bicep*action.x*.008;
+ float loose=smoothstep(.09,.19,p.z)*(1.-smoothstep(-.19,.15,p.y));
+ q.x+=loose*.014*sin(action.y*3.8+p.y*14.);
+ q.y+=loose*.009*cos(action.y*3.3+p.z*17.);
  vec3 d=offset+turn(rotation,q)*lens.z;
  float h=d.x*view.y+d.z*view.x,z=h*view.z+d.y*view.w;
  vec2 v=vec2(d.x*view.x-d.z*view.y,d.y*view.z-h*view.w);
@@ -392,17 +522,90 @@ void main(){
 const fs=`precision mediump float;
 varying vec3 color,normal,ray,object;
 varying float mist;
-uniform vec3 spark,haze;
-uniform vec2 finish;
+uniform vec3 spark,haze,sun;
+uniform vec4 finish,faceLight;
+uniform vec2 action;
+float hash(vec2 p){
+ vec3 f=fract(vec3(p.xyx)*vec3(.1031,.11369,.13787));
+ f+=dot(f,f.yzx+19.19);
+ return fract((f.x+f.y)*f.z);
+}
+float noise(vec2 p){
+ vec2 k=floor(p),u=fract(p);u=u*u*(3.-2.*u);
+ return mix(mix(hash(k),hash(k+vec2(1.,0.)),u.x),mix(hash(k+vec2(0.,1.)),hash(k+vec2(1.,1.)),u.x),u.y);
+}
 void main(){
- vec3 N=normalize(normal),V=normalize(ray),L=normalize(vec3(-.52,.76,-.42));
- float k=max(0.,dot(N,L)),rim=pow(1.-clamp(dot(V,N),0.,1.),3.);
- float glint=pow(max(0.,dot(N,normalize(V+L))),finish.x);
- float f=sin(object.x*431.+sin(object.y*96.))*sin(object.z*357.+object.y*174.);
- float fire=1.-smoothstep(.01,.095,distance(color,spark));
- vec3 albedo=color*(.55+.59*k+.11*N.y+finish.y*f);
- vec3 lit=albedo+glint*(.18+.007*finish.x)+rim*(spark*.24+.08)+fire*spark*.59;
- gl_FragColor=vec4(mix(lit,haze,.45*mist),1.);
+ vec3 N=normalize(normal),V=normalize(ray),L=normalize(sun);
+ vec3 P=object;
+ vec2 uv=P.xy+P.z*vec2(.42,.28);
+ float id=finish.z,t=finish.w,distFade=1.-mist;
+ float mask=1.-smoothstep(.012,.11,distance(color,spark));
+ if(finish.x<.5){
+   float k=max(0.,dot(N,L));
+   vec3 lit=color*(.52+.55*k+.13*N.y)+spark*(mask*.57+pow(1.-max(0.,dot(N,V)),3.)*.17);
+   gl_FragColor=vec4(mix(lit,haze,.53*mist),1.);return;
+ }
+ float speck=noise(uv*36.),grain=noise(uv*123.+speck*2.);
+ float ridges=0.,rough=finish.y,metal=.03,trans=0.;
+ vec3 base=color,glow=spark*mask*.69;
+ if(id<.5||abs(id-5.)<.5||abs(id-9.)<.5){
+   // Brushed metal, recessed panel cuts, gilding, oxidized edges.
+   vec2 v=vec2(length(uv-vec2(0.,.06))*64.,uv.y*93.);
+   float line=abs(fract(v.x)-.5);
+   float engrave=1.-smoothstep(.02,.11,line);
+   metal=.88;rough=.21+.18*speck;
+   base*=.78+.24*grain+.12*sin(v.y*5.)-.22*engrave;
+   base+=id<.5?vec3(.03,.125,.093)*smoothstep(.65,.94,speck):vec3(0.);
+   if(id>8.5)glow+=spark*engrave*.55*(.5+.5*sin(15.*uv.y+t*4.));
+   if(abs(id-5.)<.5)base+=.07*cos(uv.y*29.+vec3(0.,2.,4.)+dot(V,N)*7.);
+   ridges=engrave-.5;
+ }else if(abs(id-4.)<.5||abs(id-11.)<.5){
+   vec2 cell=uv*12.+grain*.26;
+   float veins=abs(noise(cell)+.23*noise(cell*3.)-.61);
+   float cracks=1.-smoothstep(.006,.036,veins);
+   if(id<5.){
+     base*=.55+.43*speck;
+     glow+=vec3(1.45,.31,.021)*(cracks+.21*exp(-veins*12.))*(.88+.12*sin(t*3.+uv.y*21.));
+     ridges=grain-cracks;
+   }else{
+     float nebula=noise(uv*9.+vec2(t*.13,grain*.55));
+     base*=.55+.82*nebula;
+     glow+=vec3(.62,.28,.92)*cracks*nebula+.87*step(.957,grain)+.19*nebula*nebula;
+     ridges=.3*grain;
+   }
+ }else if(abs(id-2.)<.5||abs(id-8.)<.5){
+   float ripple=sin(uv.y*85.+noise(uv*14.+vec2(0.,t*.36))*9.);
+   rough=.13;ridges=.5*ripple+speck-.5;base*=.83+.26*grain;
+   if(id>7.)glow+=spark*(1.-smoothstep(.0,.037,abs(noise(uv*15.+vec2(.0,t*.25))-.54)))*(.48+.42*sin(5.*t));
+ }else if(abs(id-7.)<.5){
+   float groove=noise(vec2(uv.x*118.+speck*3.,uv.y*11.));
+   ridges=groove-.45;base*=.53+.64*groove+.19*grain;
+   base+=vec3(.077,.17,.011)*smoothstep(.34,.72,speck+N.y*.22);
+ }else if(abs(id-3.)<.5||abs(id-6.)<.5&&color.b>color.r+.19){
+   rough=.17;trans=.58;metal=.24;
+   ridges=hash(floor(uv*39.))-.5;
+   base+=.11*cos(vec3(0.,2.,4.)+dot(N,V)*13.+ridges*3.);
+   glow+=spark*pow(grain,7.)*.37;
+ }else{
+   float strand=noise(vec2(uv.x*267.+speck*6.,uv.y*28.));
+   float fur=id<2.||id<7.||color.b>.65?1.:.14;
+   base*=.92+fur*(strand-.41)*.34;
+   trans=.23;ridges=fur*(strand-.5);
+   if(abs(id-10.)<.5&&color.r>color.b+.22){metal=step(.7,color.r)*.46;trans=.37;}
+ }
+ N=normalize(N+distFade*(vec3(.21,-.09,.16)*ridges+.075*(grain-.5)));
+ float nd=dot(N,L),k=max(0.,nd),rim=pow(1.-clamp(dot(V,N),0.,1.),3.);
+ float gloss=pow(max(0.,dot(N,normalize(V+L))),mix(96.,8.,rough));
+ vec3 reflectDir=reflect(-V,N);
+ vec3 sky=mix(vec3(.11,.066,.07),haze,smoothstep(-.13,.29,reflectDir.y));
+ float eyes=length(vec3(abs(P.x)-faceLight.x,P.y-faceLight.y,P.z-faceLight.z));
+ float occlusion=.83+.17*smoothstep(-.65,.4,N.y);
+ vec3 lit=base*(.42+.63*k+.135*N.y+.18*max(0.,dot(N,V)))*occlusion;
+ lit+=mix(vec3(1.),base,metal)*gloss*(.71-.41*rough)+metal*sky*base*.52;
+ lit+=trans*base*max(0.,-nd)*(.4+rim)+rim*(spark*.23+.13);
+ lit+=glow+spark*exp(-eyes*46.)*faceLight.w*(.72+action.x);
+ lit+=spark*action.x*.13*max(0.,-N.z);
+ gl_FragColor=vec4(mix(max(lit,vec3(.01)),haze,clamp(.55*mist+.08*smoothstep(.14,.56,P.y),0.,1.)),1.);
 }`;
 let device=null,shader=null,previous,cache=new Map(),loc={};
 function reset(){device=shader=previous=null;cache.clear()}
@@ -417,7 +620,7 @@ function bind(gl){
  }
  ;['p','n','c','j'].forEach((k,i)=>gl.bindAttribLocation(pr,i,k));gl.linkProgram(pr);
  if(!gl.getProgramParameter(pr,gl.LINK_STATUS))throw Error(gl.getProgramInfoLog(pr));
- for(const k of ['joints[0]','rotation','offset','view','lens','spark','haze','finish'])loc[k]=gl.getUniformLocation(pr,k);
+ for(const k of ['joints[0]','rotation','offset','view','lens','spark','haze','finish','faceLight','sun','action'])loc[k]=gl.getUniformLocation(pr,k);
  shader=pr
 }
 function prepare(gl,id,lod){
@@ -446,10 +649,31 @@ function draw(gl,main,cam,bounds,id,lod,a,rig,time,age,aim,point,emotion,terrain
    gl.uniform4fv(loc.rotation,quat(0,yaw,0));gl.uniform3fv(loc.offset,sub(origin,[cam.x,cam.y,cam.z]));
    gl.uniform4f(loc.view,cam.cs,cam.sn,cam.co,cam.si);gl.uniform4f(loc.lens,1/bounds.tx,.405/bounds.up,a.size,cam.roll);
    gl.uniform3fv(loc.spark,palette[id][4]);gl.uniform3f(loc.haze,.63,.74,.93);
-   gl.uniform2f(loc.finish,[0,5,9,10].includes(id)?54:21,lod===2?.057:.018);
+   const drive=ease(age/.22)*ease((1.19-age)/.67),now=quiet?0:time%120;
+   gl.uniform4f(loc.finish,lod,[.22,.71,.16,.21,.87,.25,.44,.93,.15,.27,.55,.39][id],id,now);
+   gl.uniform2f(loc.action,drive,now);
+   const [, ,R,Y]=form[id];
+   gl.uniform4f(loc.faceLight,id===8?.087:id===9?0:R*.405,id===8?.177:id===9?.103:Y+.01,id===9?-.21:-R*.92-.028,1.24);
+   const az=id*2.4+time*.014;
+   gl.uniform3f(loc.sun,cos(az),[.48,.86,1.3,.61,.36,1.5,.69,.55,.76,.38,.97,.43][id],sin(az));
    gl.drawElements(gl.TRIANGLES,shape.count,gl.UNSIGNED_SHORT,0)
  }finally{gl.disableVertexAttribArray(3);gl.useProgram(main)}
  return shape
 }
-return {guardianPCM,sculpt,animate,draw,prepare,reset}
+// Project the same animated joints used by the renderer onto the driving surface.
+function silhouette(id,a,yaw,t,age,terrain){
+ let m=cache.get(0);
+ if(!m||previous!==id)return null;
+ animate(m,id,a,yaw,t,age,0,0,0,terrain,!t);
+ const points=[],ca=cos(yaw),sa=sin(yaw);
+ for(const n of ['hand-1','hand1','foot-1:0','foot1:0']){
+   let j=m.joints.find(j=>j.name===n);
+   const s=n.includes('-')?-1:1;
+   if(!j)j=m.joints.find(j=>j.name==='tip'+s||j.name==='rotor'+s+':0')||m.joints[0];
+   const [x,y,z]=local(j,j.p);
+   points.push((ca*x+sa*z)*a.size,(ca*z-sa*x)*a.size)
+ }
+ return points
+}
+return {version:66,silhouette,guardianPCM,sculpt,animate,draw,prepare,reset}
 })();
