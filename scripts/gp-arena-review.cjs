@@ -45,6 +45,24 @@ const {chromium}=require('playwright'),{PeerServer}=require('peer'),http=require
  await host.evaluate(()=>{const c=[...clients.keys()][0];settings={id:0,bowl:false,site:0,rule:0,level:1};launch();if(!gridLoad)throw Error('Missing grid load');c.close()});
  await guest.waitForFunction(()=>active&&!W.bowl&&up!==window.loadingLink&&up?.open&&me===1&&!reclaiming&&!W.k[1].bot).catch(async e=>{await joinDiagnostic('LOAD_REJOIN');throw e});
  await host.waitForFunction(()=>clients.size===1&&!W.k[1].bot);
+ // Run on the actual 3D renderer and receive a chase through the normal PeerJS channel.
+ await host.evaluate(async()=>{
+   await loadGiant(W.id);if(!giants.has(W.id))throw Error('guardian artwork');
+   const k=W.k[0];W.time=12;
+   for(let q=loopStage.end;q<N-1&&!W.volley;q++){
+     Object.assign(k,{q,...offset(path[q],0),h:path[q].h,v:100,railT:null,air:0,cutT:null});
+     guardLoop()
+   }
+   if(!W.volley||W.volley.slot!==0)throw Error('missing chase');
+   paused=true;
+   for(const age of [.21,.54,.73]){
+     W.time=W.volley.time+age;draw();
+     if(fxCamera.flat||$('gp-depth').hidden||$('gp-depth').getContext('webgl').getError())throw Error('3D chase render')
+   }
+   all(wireState(W))
+ });
+ await guest.waitForFunction(()=>W.volley?.run>0&&W.volley.slot===0&&pursuitFrame()?.size>0);
+ await host.evaluate(()=>{paused=false});
  await host.evaluate(()=>{W.done=true;finish();});await guest.waitForFunction(()=>!active);await host.evaluate(()=>{mode=3;configure();settings={id:0,bowl:true,site:0,rule:0,level:1};launch();});await Promise.all(pages.map(q=>q.waitForFunction(()=>active&&W.bowl,{},{timeout:65000}))).catch(async e=>{console.log('TRANSITION_DIAGNOSTIC',await Promise.all(pages.map(q=>q.evaluate(()=>({active,bowl:W.bowl,id:W.id,connected,time:W.time,rejected:$('play').dataset.rejectedFrames,status:$('status').textContent})))));throw e;});
  await host.evaluate(()=>{W.time=2;Object.assign(W.k[0],{x:0,z:0,battleY:2.4});Object.assign(W.k[1],{x:0,z:0,battleY:28});W.k[0].item=6;fire(W.k[0]);if(W.k[1].stun)throw Error('cross-floor hit');W.k[1].battleY=2.4;W.k[0].item=6;fire(W.k[0]);});await guest.waitForFunction(()=>W.fx?.some(e=>e[2]==='hit'&&e[4]===1));
  await guest.keyboard.down('ArrowUp');await host.waitForFunction(()=>inputs[1]?.g===1);await guest.keyboard.up('ArrowUp');await host.waitForFunction(()=>inputs[1]?.g===0);
@@ -54,6 +72,6 @@ const {chromium}=require('playwright'),{PeerServer}=require('peer'),http=require
  await host.evaluate(()=>$('gpQuick').click());await host.waitForFunction(()=>peer&&!pending&&!guest);await guest.evaluate(()=>$('gpQuick').click());await guest.waitForFunction(()=>connected&&me===1).catch(async e=>{await joinDiagnostic('JOIN_DIAGNOSTIC');throw e;});
  await host.evaluate(()=>{settings={id:0,bowl:false,site:0,rule:0,level:1};launch();});await guest.waitForFunction(()=>active);
  await guest.evaluate(()=>{window.reviewOldLink=up;up.close();});await guest.waitForFunction(()=>active&&connected&&!reclaiming&&up&&up!==window.reviewOldLink&&up.open&&!W.k[1].bot,{},{timeout:65000}).catch(async e=>{console.log('QUICK_ERRORS='+JSON.stringify(errors));console.log('QUICK_RECONNECT_DIAGNOSTIC='+JSON.stringify(await Promise.all(pages.map(q=>q.evaluate(()=>({active,connected,reclaiming,peer:!!peer,up:!!up,open:up?.open,bot:W.k[1]?.bot,clients:clients.size,grid:!!grid[1],status:$('status').textContent,rejected:$('play').dataset.rejectedFrames,trace:$('play').dataset.networkTrace}))))));throw e;});
- assert.deepEqual(errors,[]);console.log('ARENA_REVIEW_JSON='+JSON.stringify({itemViews:10,wallReview,roofRoutes,touch:controls,performance:performanceReport,multiplayer:{clients:2,loadReconnect:true,raceToBattle:true,heightSeparatedHits:true,input:true,reconnected:true,quickMatchReconnected:true},errors}));
+ assert.deepEqual(errors,[]);console.log('ARENA_REVIEW_JSON='+JSON.stringify({itemViews:10,wallReview,roofRoutes,touch:controls,performance:performanceReport,multiplayer:{clients:2,guardianChase:true,loadReconnect:true,raceToBattle:true,heightSeparatedHits:true,input:true,reconnected:true,quickMatchReconnected:true},errors}));
  }finally{await browser.close();server.close();signal.close?.();}process.exit(0);
 })().catch(e=>{console.error(e);process.exit(1)});
