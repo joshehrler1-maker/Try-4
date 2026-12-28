@@ -4,6 +4,26 @@ const {chromium}=require('playwright'),{PeerServer}=require('peer'),http=require
  const signal=PeerServer({alive_timeout:60000,port:9020,path:'/'}),browser=await chromium.launch({channel:'chrome',args:['--enable-unsafe-swiftshader','--use-angle=swiftshader','--disable-background-timer-throttling','--disable-renderer-backgrounding']}),errors=[];
  try{
  const context=await browser.newContext({viewport:{width:844,height:390},hasTouch:true,isMobile:true,deviceScaleFactor:1}),p=await context.newPage();p.on('pageerror',e=>{errors.push(e.message);console.error(e.message)});p.on('console',m=>{if(m.type()==='error'||m.type()==='warning')console.log(m.text().slice(0,220))});await p.goto('http://localhost:9021/pawtopia-grand-prix.html');await p.waitForFunction(()=>ready&&bg.naturalWidth);
+ const guardianCheck=await p.evaluate(()=>{
+   const canvas=document.createElement('canvas');canvas.width=256;canvas.height=256;
+   const gl=canvas.getContext('webgl',{antialias:false});if(!gl)throw Error('Guardian WebGL unavailable');
+   gl.viewport(0,0,256,256);for(let i=0;i<3;i++)gl.enableVertexAttribArray(i);gl.enable(gl.DEPTH_TEST);
+   const pixels=new Uint8Array(256*256*4),counts=[];
+   const cam={x:0,y:.57,z:-1.46,cs:1,sn:0,co:1,si:0,roll:0},bounds={tx:.53,up:.405*.53};
+   try{
+    for(let id=0;id<12;id++)for(let tier=0;tier<3;tier++){
+     gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT);
+     const a={size:1,x:0,z:0,y:.5,weight:1,phase:1.3,lift:0},rig={yaw:.23};
+     const m=GuardianWorkshop.draw(gl,null,cam,bounds,id,tier,a,rig,3,.54,.12,0,0,()=>0,false);
+     gl.readPixels(0,0,256,256,gl.RGBA,gl.UNSIGNED_BYTE,pixels);
+     let lit=0;for(let j=3;j<pixels.length;j+=4)if(pixels[j])lit++;
+     if(gl.getError()||lit<500||!rig.socket.every(Number.isFinite))throw Error('guardian draw '+[id,tier,lit]);
+     counts.push([id,tier,m.count/3,lit])
+    }
+   }finally{GuardianWorkshop.reset();gl.getExtension('WEBGL_lose_context')?.loseContext()}
+   return counts
+ });
+ console.log('GUARDIAN_MESH_CHECK='+JSON.stringify(guardianCheck));
  await p.evaluate(async()=>{await Promise.all([stadiumAudienceArt,stadiumMaterialsArt,teamArt].map(img=>{loadStadiumArt();return img.decode()}));mode=1;configure();settings={id:0,bowl:true,site:0,rule:0,level:1};grid=[{d:0,c:0}];me=0;await launch();if(!W)throw Error($('status').textContent);W.time=10;active=false;const k=W.k[0];Object.assign(k,{x:0,z:0,h:0,v:0,battleY:0});draw();await panorama.decode();draw();});
  const badges=await p.evaluate(()=>{
    if(!teamArt.naturalWidth||teamArt.naturalWidth!==teamArt.naturalHeight)throw Error('missing team sheet');
