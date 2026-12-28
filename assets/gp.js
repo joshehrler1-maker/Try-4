@@ -5682,7 +5682,7 @@ function initDevice(){
  for(let [type,src] of [[gl.VERTEX_SHADER,`
  attribute vec3 pos,norm,col;uniform vec3 eye,origin;uniform vec4 rot,cam;uniform vec2 lens;uniform float roll;uniform vec2 horizon;
  varying mediump vec3 facade;varying mediump vec3 shade;varying mediump float depth;varying mediump vec3 tex;
- uniform vec2 localYaw,titan;uniform vec4 upperJoint,lowerJoint,stride,giantShadow;uniform vec2 sweep;uniform vec3 elementTint;
+ uniform vec2 localYaw,titan;uniform vec4 upperJoint,lowerJoint,stride,giantShadow,castArms,castFeet,castGlow,castInk;uniform vec2 sweep;uniform vec3 elementTint;
  uniform vec4 casters[4];
  uniform mediump vec3 spill;
  uniform vec4 cabin;
@@ -5804,7 +5804,7 @@ void main(){
      point.x+=17.*sin(a*2.+phase)+11.*sin(f*6.+phase);
      point.z+=15.*cos(phase+a*1.3);
    }else{
-     point.xy*=1.+.054*sin(a*2.+phase);
+     point.xy*=1.+.054*sin(a*2.+phase);if(col.b< -9.15)point.x+=27.*sin(.44*a+phase);
    }
    normal=vec3(0.,0.,-1.);
  }
@@ -6013,7 +6013,7 @@ void main(){
    float f=fract(norm.z*2.31+titan.x*.28);
    float wave=.5+.5*sin(titan.x*3.+norm.z*2.31);
    float power=col.b< -10.5?.21+.84*pow(wave,5.):col.b< -9.5?sin(f*3.14159):.23+.12*wave;
-   shade=power*elementTint;
+   shade=(col.b< -9.15&&col.b> -9.5)?power*.39*mix(elementTint,vec3(1.),.64):power*elementTint;
  }else if(col.b< -7.5){
    shade=vec3(col.b< -8.3?.59:1.,titan.y,0.);
  }else if(titan.y>.5){
@@ -6023,7 +6023,12 @@ void main(){
  }
  if(giantShadow.z>0.&&col.b< -4.5&&col.b> -7.5){
    vec2 delta=(pos.xz-giantShadow.xy)/vec2(96.,155.);
-   shade*=1.-giantShadow.z*(1.-smoothstep(.09,1.,dot(delta,delta)))*(1.-.001*giantShadow.w);
+   float cover=1.-smoothstep(.09,1.,dot(delta,delta));
+   vec2 local=pos.xz-giantShadow.xy;
+   float arm=min(length(local-castArms.xy),length(local-castArms.zw));
+   float foot=min(length(local-castFeet.xy),length(local-castFeet.zw));
+   cover=max(cover,max(.84*(1.-smoothstep(17.,49.,arm)),.68*(1.-smoothstep(13.,38.,foot))));
+   shade*=1.-giantShadow.z*cover*(1.-.001*giantShadow.w);
  }
  if(col.b< -12.5){shade=norm;tex=col;if(col.b< -15.5)mirrorRay=reflect(-sight,n);}
  if(col.b== -18.){
@@ -6032,6 +6037,11 @@ void main(){
    float spec=pow(max(dot(reflect(-sight,n),sun),0.),16.);
    vec3 lit=neon.rgb*(.75+.4*abs(n.y))+.22*edge;
    shade=mix(enamel,lit,neon.a*(col.x<.5?.44:.92))+vec3(.68,.81,1.)*(spec+.12*abs(n.x));
+ }
+ if(castGlow.w>0.&&arenaMode<.5&&((col.b< -4.5&&col.b> -7.5)||motion.x>0.)){
+   vec3 delta=castGlow.xyz-(p+eye);
+   float lightFalloff=max(0.,1.-dot(delta,delta)*.00019);
+   shade+=castInk.rgb*castGlow.w*lightFalloff*lightFalloff*(.5+.5*abs(n.y));
  }
  popGlow=vec3(0.);
  if(arenaMode>.5&&depth<145.&&col.b>=-18.){
@@ -6333,7 +6343,7 @@ void main(){
  gl_FragColor=vec4(mix(c.rgb+popGlow,haze,.45*smoothstep(80.,400.,depth)),1.);
 }`;
  let s=gl.createShader(type);gl.shaderSource(s,src);gl.compileShader(s);if(!gl.getShaderParameter(s,gl.COMPILE_STATUS))throw Error(gl.getShaderInfoLog(s));gl.attachShader(program,s);gl.deleteShader(s)}
- ['pos','norm','col'].forEach((k,i)=>gl.bindAttribLocation(program,i,k));gl.linkProgram(program);if(!gl.getProgramParameter(program,gl.LINK_STATUS))throw Error('shader link: '+gl.getProgramInfoLog(program));gl.useProgram(program);for(let k of ['bridgeRise','residue','supporter','wingFlex','sweep','stride','giantShadow','upperJoint','lowerJoint','elementTint','titan','eye','origin','rot','cam','lens','roll','localYaw','horizon','airlight','haze','motion','axles','driver','ride','contactFrame','climate','rigging','controls','bodyTilt','acting','mood','keyLight','gradeColor','reflectionPower','casters[0]','spill','cabin','tirePair','tireLoss','staticArena','coachTint','workshop','neon','stadiumPulse','arenaMode','popLight[0]','popTint[0]','floorMirror','danceBeat','danceMix','kartAura','exhaustHeat'])u[k]=gl.getUniformLocation(program,k);gl.uniform1f(u.bridgeRise,1);
+ ['pos','norm','col'].forEach((k,i)=>gl.bindAttribLocation(program,i,k));gl.linkProgram(program);if(!gl.getProgramParameter(program,gl.LINK_STATUS))throw Error('shader link: '+gl.getProgramInfoLog(program));gl.useProgram(program);for(let k of ['bridgeRise','residue','supporter','wingFlex','sweep','stride','castFeet','castArms','castGlow','castInk','giantShadow','upperJoint','lowerJoint','elementTint','titan','eye','origin','rot','cam','lens','roll','localYaw','horizon','airlight','haze','motion','axles','driver','ride','contactFrame','climate','rigging','controls','bodyTilt','acting','mood','keyLight','gradeColor','reflectionPower','casters[0]','spill','cabin','tirePair','tireLoss','staticArena','coachTint','workshop','neon','stadiumPulse','arenaMode','popLight[0]','popTint[0]','floorMirror','danceBeat','danceMix','kartAura','exhaustHeat'])u[k]=gl.getUniformLocation(program,k);gl.uniform1f(u.bridgeRise,1);
  gl.uniform1i(gl.getUniformLocation(program,'panoramaMap'),3);
  gl.uniform3f(u.keyLight,-.45,.85,-.3);gl.uniform3f(u.gradeColor,1,1,1);
  floorTextures=['raceFloor','cutFloor','groundFloor'].map((name,i)=>{
@@ -9808,6 +9818,10 @@ function titanAura(id,H){
    for(const [u,v] of [[-1,-1],[1,-1],[1,1],[-1,-1],[1,1],[-1,1]])
      mesh.push(x*H,y*H,z*H,u*w*H,v*h*H,j,u,v,tag)
  }
+ for(let j=0;j<22;j++){
+   const side=j%2?1:-1;
+   mote(side*(.18+.25*seed(j)),.12+.072*seed(j+9),-.03+.183*sin(j*2),.19,.029+.05*seed(j+4),j,-9.25)
+ }
  for(let j=0;j<48;j++){
    const a=j*TAU/48,r=.455+.04*seed(j);
    mote(cos(a)*r,sin(a)*.47,.135+.055*sin(3*a),.115,.115,j,-9)
@@ -10042,6 +10056,48 @@ function strideDraw(model,id,a,rig,age,t,low,sculpted){
    }
  }
 }
+function guardianScaleFX(model,id,a,rig,t,age,lod){
+ if(!t||lod<1)return;
+ const H=a.size,h=rig.yaw,base=height(a.x,a.z)+a.y;
+ const at=(x,y,z)=>[a.x+H*(cos(h)*x+sin(h)*z),base+y*H,a.z+H*(cos(h)*z-sin(h)*x)];
+ const f=age<2.4?ease01(age/2.4):0;
+ if(f>0&&id!==9&&id!==11){
+   const birds=model('flight-fan',()=>{
+     for(let j=0;j<11;j++){
+       const x=sin(j*8)*32,y=sin(j*3)*12,z=cos(j*4)*17;
+       for(const side of [-1,1])quad([x,y,z-1.6],[x+side*2.9,y+1,z],[x+side*6,y+1.3,z+1],[x,y,z+1.7],'#26243b')
+     }
+   });
+   for(const s of [-1,1])place(birds,...at(s*(.24+.65*f),.2+.37*f,-.08-f*.25),h,.16*sin(t*9+s),.27*s*sin(t*8))
+ }
+ const phase=a.phase||0;
+ if(a.weight>.1&&!a.fly&&a.lift<6){
+   const r=(phase/Math.PI)%1,py=height(a.x,a.z)-5;
+   const dust=model('ground-roll'+id,()=>{
+     for(let j=0;j<21;j++){
+       const b=TAU*j/21;
+       orb(24*cos(b),3*sin(j*3),24*sin(b),7,4,6,id===6?'#bfdaf2':id===4?'#8a594e':'#957863',6,3)
+     }
+   });
+   const band=Math.min(5,Math.floor(6*r)),radius=23+band*11;
+   const wave=model('pressure'+id+'/'+band,()=>{
+     for(let j=0;j<32;j++){
+       const e=(n,r)=>[cos(n*TAU/32)*r,0,sin(n*TAU/32)*r];
+       quad(e(j,radius),e(j,radius+2),e(j+1,radius+2),e(j+1,radius),sentinels[id][1])
+     }
+   });
+   if(lod>1){
+     const debris=model('rubble'+id,()=>{
+       for(let j=0;j<13;j++)block(46*sin(j*2.4),9*cos(j),31*cos(j*2.4),2.1,2.6,1.9,j%4?'#53403a':sentinels[id][1],.46)
+     });
+     place(debris,a.x,py+97*r*(1-r),a.z,h+r*1.9,r*.52)
+   }
+   const side=Math.floor(phase/Math.PI)%2?1:-1;
+   const px=a.x+cos(h)*H*.096*side,pz=a.z-sin(h)*H*.096*side;
+   place(wave,px,py+6*sin(Math.PI*r)-8*r,pz,h);
+   place(dust,px,py+12*sin(Math.PI*r)-9*r,pz,h+r*.8)
+ }
+}
 function drawSentinel(k,model,t){
  const run=pursuitFrame(),stage=run?{site:run}:loopStage;
  if(!stage||W.bowl||!stage.site)return;
@@ -10057,11 +10113,13 @@ function drawSentinel(k,model,t){
  if(gesture)Object.assign(rig,gesture);
  let shape;
  if(sculpted){
-   const lod=adaptiveLow||!detail||dist(k,stage.site)>1050?0:gpSmall||dist(k,stage.site)>745?1:2;
+   const range=dist(fxCamera,stage.site);
+   const lod=range>1010||adaptiveLow||!detail?0:gpSmall||range>775?1:photo&&range<630?4:detail===2&&range<610?3:2;
    const leader=loopLeader().leader||k;
    const reaction=shot?.result?(shot.result==='Hit'?1:-1)*ease01((W.time-shot.impact)/.19)*ease01((shot.impact+1.54-W.time)/.76):0;
    const aim=lim(wrap(angle(leader,stage.site)-rig.yaw),-.56,.56);
    shape=GuardianWorkshop.draw(gl,program,fxCamera,frustum,id,lod,stage.site,rig,t,age,aim,gesture?.weight||0,t?reaction:0,height,!t);
+   guardianScaleFX(model,id,stage.site,rig,t,age,lod);
    gl.uniform3fv(u.elementTint,giantColors[id]);
    gl.uniform2f(u.titan,t,1);gl.enable(gl.BLEND);gl.blendFuncSeparate(gl.SRC_ALPHA,gl.ONE,gl.ONE,gl.ONE_MINUS_SRC_ALPHA);gl.depthMask(false);
    place(model('aura'+id,()=>titanAura(id,H)),x,y,z,rig.yaw);
@@ -12456,8 +12514,19 @@ const speed=lim(k.v/MAX,0,1),subdued=calm()||!!photo,intro=subdued?0:lim((-W.tim
  const shadowData=new Float32Array(16);
  if(runner){
    const a=angle(k,runner),d=dist(k,runner),length=Math.min(d,runner.size*1.47);
+   const s=W.volley,age=s&&s.result!=='Miss'?W.time-s.time:99;
+   const body=chaseRig(W.id,runner,age,s?.bearing??runner.face,W.time);
+   const joints=typeof GuardianWorkshop!=='undefined'&&!adaptiveLow&&detail?GuardianWorkshop.silhouette?.(W.id,runner,body.yaw,subdued?0:W.time,age,height):null;
+   gl.uniform4f(u.castArms,joints?.[0]||0,joints?.[1]||0,joints?.[2]||0,joints?.[3]||0);
+   gl.uniform4f(u.castFeet,joints?.[4]||0,joints?.[5]||0,joints?.[6]||0,joints?.[7]||0);
    gl.uniform4f(u.giantShadow,runner.x-sin(a)*length,runner.z-cos(a)*length,runner.weight*.33,runner.lift)
  }else gl.uniform4f(u.giantShadow,0,0,0,0);
+ const pulse=W.volley;
+ if(runner&&pulse&&pulse.result!=='Miss'&&W.time-pulse.time<pulse.flight+.66){
+   const p=loopMark(pulse.q,pulse.lane),left=pulse.flight-W.time+pulse.time;
+   gl.uniform4f(u.castGlow,p.x,p.y+3+Math.max(0,left)*48,p.z,(subdued?.12:.5)*ease01(1-Math.abs(left)/.66));
+   gl.uniform4f(u.castInk,...giantColors[W.id],1)
+ }else gl.uniform4f(u.castGlow,0,0,0,0);
  if(detail&& !W.bowl){
    const close=lots.filter(o=>dist(o,k)<118).sort((a,b)=>dist(a,k)-dist(b,k));
    for(let i=0;i<Math.min(close.length,4);i++){
@@ -12526,7 +12595,7 @@ const speed=lim(k.v/MAX,0,1),subdued=calm()||!!photo,intro=subdued?0:lim((-W.tim
  if(!W.bowl&&loopStage?.site&&W.time<0&&!models.has("pursuit"+W.id+"-grip")){
    if(typeof GuardianWorkshop!=='undefined'){
      GuardianWorkshop.prepare(gl,W.id,0);
-     if(detail&&!adaptiveLow){GuardianWorkshop.prepare(gl,W.id,1);if(!gpSmall)GuardianWorkshop.prepare(gl,W.id,2)}
+     if(detail&&!adaptiveLow){GuardianWorkshop.prepare(gl,W.id,1);if(!gpSmall){GuardianWorkshop.prepare(gl,W.id,2);if(detail===2)GuardianWorkshop.prepare(gl,W.id,3)}}
    }
    strideAssets(model,W.id,loopStage.site.size,sentinels[W.id][1])
  }
