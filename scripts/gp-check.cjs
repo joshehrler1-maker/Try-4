@@ -379,6 +379,36 @@ check(changed>10,'no interpolation');return {shots:old.shots.length,changed,rece
  assert(!adaptiveLow&&scale===1,'rendering quality recovers');
  `)(assert)
 }
+// Exercise the five themed arenas and keep the original Skydeck implementation.
+new Function('assert',simulation+`
+assert(courtyard(0)===GPBattleDecks,'Skydeck stays on the original deck');
+for(let site=1;site<=5;site++){
+ begin(0,true,1,site);W.time=1;
+ const deck=arenaDeck;
+ for(const p of [...boxes,...flagHomes,...W.k,...deck.zones]){
+   assert(!deck.cover.some(b=>Math.abs(p.x-b.x)<b.w+(p.r||2)&&Math.abs(p.z-b.z)<b.l+(p.r||2)),'occupied station '+site);
+   assert(deck.surface(p.x,p.z).y===(p.y||0),'floor height '+site)
+ }
+ for(const b of deck.banks){
+   assert(!deck.cover.some(c=>Math.abs(c.x-b.x)<b.w+c.w&&Math.abs(c.z-b.z)<b.l+c.l),'blocked ramp');
+   for(const axis of ['x','z']){
+     const r=axis==='x'?b.w:b.l,k={...W.k[0],x:b.x,z:b.z,air:0,battlePad:0};
+     k[axis]-=r;
+     for(let i=1;i<=2*r;i++){
+       const prev={x:k.x,z:k.z};k[axis]++;
+       deck.update(k,1/60,prev);
+       assert(Math.abs(k.battleY-b.h*Math.min(1,i/b.run,(2*r-i)/b.run))<1e-6,'ramp mismatch '+site)
+     }
+   }
+   assert(deck.raycast({x:b.x-b.w-1,z:b.z,y:1},{x:b.x+b.w+1,z:b.z,y:1}),'low shot');
+   assert(!deck.raycast({x:b.x-b.w-1,z:b.z,y:20},{x:b.x+b.w+1,z:b.z,y:20}),'high shot')
+ }
+ const p=deck.zones[0],k={...W.k[0],x:p.x,z:p.z,hp:55,v:30};
+ deck.update(k,1/60,p);
+ assert([false,k.v<30,k.boost>0,k.hp>55,k.v<30,k.air===3][site],'zone '+site);
+ assert(deck.presentation(1,false).every(f=>f.points.every(p=>Number.isFinite(p.x+p.y+p.z))));
+}
+`)(assert);
 if(process.argv.includes('--steering')){
  console.log('Manual steering checks passed');
  return;
