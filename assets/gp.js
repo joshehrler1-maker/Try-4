@@ -10189,6 +10189,29 @@ function guardianScaleFX(model,id,a,rig,t,age,lod){
  if(!t||lod<1)return;
  const H=a.size,h=rig.yaw,base=height(a.x,a.z)+a.y;
  const at=(x,y,z)=>[a.x+H*(cos(h)*x+sin(h)*z),base+y*H,a.z+H*(cos(h)*z-sin(h)*x)];
+ if(lod>=2&&rig.lip&&id===6&&rig.exhale>.04){
+   const frost=model('condensation',()=>{
+     for(let j=0;j<17;j++)orb(sin(2.4*j)*4,cos(j*1.7)*2.4,-j*.78,.45+(j%3)*.36,.55,.88,'#dcf7ff',5,3)
+   });
+   place(frost,rig.lip[0]-sin(h)*rig.exhale*16,rig.lip[1]+rig.exhale*3,rig.lip[2]-cos(h)*rig.exhale*16,h,.11,rig.exhale*.26)
+ }
+ if(lod>=2&&id===2&&rig.lip){
+   const drop=model('brine',()=>orb(0,0,0,.68,1.8,.68,'#89e2d4',6,4));
+   for(let j=0;j<5;j++){
+     const u=(t*.92+j*.213)%1;
+     place(drop,rig.lip[0]+cos(h)*6*(j-2),rig.lip[1]-u*u*H*.41,rig.lip[2]-sin(h)*6*(j-2))
+   }
+ }
+ if(lod>=2&&[1,5,7,11].includes(id)&&a.weight>.12){
+   const flake=model('guardian-fall'+id,()=>{for(let j=0;j<14;j++){
+     const color=id===7?(j%2?'#7aa341':'#c5ad46'):id===1?'#ffc6dd':sentinels[id][1];
+     orb(16*sin(j*3.7),12*cos(j*4.1),14*cos(j*7.4),1.12,.35,1.84,color,6,3)
+   }});
+   for(const side of [-1,1]){
+     const u=(t*(id===11?.31:.66)+(side<0?.5:0))%1;
+     place(flake,...at(side*(.19+.098*u),.17+(id===11?.22:-.52)*u*u,.04+.24*u),h+u,u*2.7,side*u*3)
+   }
+ }
  const f=age<2.4?ease01(age/2.4):0;
  if(f>0&&id!==9&&id!==11){
    const birds=model('flight-fan',()=>{
@@ -10284,6 +10307,34 @@ function guardianScaleFX(model,id,a,rig,t,age,lod){
    place(dust,px,height(px,pz)-7+12*sin(Math.PI*r)-9*r,pz,h+r*.8)
  }
 }
+// Course-local impressions survive subsequent laps without touching race physics.
+const stepHistory=new WeakMap();
+function trackGuardianSteps(model,runner,k){
+ if(!loopStage?.run||W.bowl||W.trial)return;
+ let log=stepHistory.get(path);
+ if(!log||log.time>W.time){log={time:W.time,last:-1,prints:new Map()};stepHistory.set(path,log)}
+ log.time=W.time;
+ if(runner?.contact){
+   const count=Math.floor(runner.phase/Math.PI);
+   if(count<log.last)log.last=-1;
+   for(let n=log.last+1;n<=count;n++){
+     const foot=runner.contact(n*Math.PI,(n%2?-1:1)*(W.id===5?.19:.092),0);
+     if(!foot.leap&&n>0)log.prints.set(n,foot)
+   }
+   log.last=count
+ }
+ if(!detail||adaptiveLow||!log.prints.size)return;
+ const H=loopStage.site.size;
+ const imprint=model('stored-print-'+W.id,()=>{
+   const snow=W.id===6;
+   orb(0,0,0,H*.049,.55,H*.084,snow?'#8eabc3':'#473832',10,4);
+   for(let n=-1;n<=1;n++)orb(H*.03*n,.16,-.077*H,.014*H,.5,.022*H,snow?'#c7dfea':'#503e32',6,3)
+ });
+ for(const [n,p] of log.prints){
+   if(runner&&Math.abs(runner.phase/Math.PI-n)<2||dist(k,p)>810)continue;
+   place(imprint,p.x,height(p.x,p.z)-6.66,p.z,p.face)
+ }
+}
 function drawSentinel(k,model,t){
  const run=pursuitFrame(),stage=run?{site:run}:loopStage;
  if(!stage||W.bowl||!stage.site)return;
@@ -10302,8 +10353,11 @@ function drawSentinel(k,model,t){
    const range=dist(fxCamera,stage.site);
    const lod=selectGuardianTier(id,range);
    const leader=loopLeader().leader||k;
+   const streak=leader.evadeLap===Math.floor(leader.q/N)?leader.evades||0:0;
+   const temper=lim(.19*Math.floor(leader.q/N)+streak*.19,0,.91);
+   const interest=ease01((1060-dist(leader,stage.site))/740);
    const reaction=shot?.result?(shot.result==='Hit'?1:-1)*ease01((W.time-shot.impact)/.19)*ease01((shot.impact+1.54-W.time)/.76):0;
-   const lead=lim((leader.v||0)*.23,0,38);
+   const lead=lim((leader.v||0)*(.19+.126*temper),0,46);
    const ahead={x:leader.x+lead*sin(leader.h),z:leader.z+lead*cos(leader.h)};
    const aim=lim(wrap(angle(ahead,stage.site)-rig.yaw),-.56,.56);
    if(run){
@@ -10313,7 +10367,8 @@ function drawSentinel(k,model,t){
      lastLook.t=t;run.lookLag=lastLook.aim-aim;run.haze=guardianFog[id]
    }
    fxCamera.restore=texture;fxCamera.shopAtlas=shopTex;
-   shape=GuardianWorkshop.draw(gl,program,fxCamera,frustum,id,lod,stage.site,rig,t,age,aim,gesture?.weight||0,t?reaction:0,height,!t);
+   const livePose={...stage.site,interest,temper};
+   shape=GuardianWorkshop.draw(gl,program,fxCamera,frustum,id,lod,livePose,rig,t,age,aim,gesture?.weight||0,t?reaction:0,height,!t);
    rangeFX=lod>0;
    guardianScaleFX(model,id,stage.site,rig,t,age,lod);
    gl.uniform3fv(u.elementTint,giantColors[id]);
@@ -12850,7 +12905,9 @@ const speed=lim(k.v/MAX,0,1),subdued=calm()||!!photo,intro=subdued?0:lim((-W.tim
  if(leanArena)gl.uniform1f(u.staticArena,0);
  if(W.bowl){gl.activeTexture(gl.TEXTURE4);gl.bindTexture(gl.TEXTURE_2D,shopTex);gl.activeTexture(gl.TEXTURE0)}
  if(W.bowl&&!W.site)floorReflections(k,model,leanArena);
- if(W.bowl)stadiumCrowd(model);drawSentinel(k,model,subdued?0:W.time);if(!leanArena)parade(k,model,subdued?0:Math.max(0,W.time));circuitShow(k,model);
+ if(W.bowl)stadiumCrowd(model);
+ if(!W.bowl&&!replay&&!photo)trackGuardianSteps(model,runner,k);
+ drawSentinel(k,model,subdued?0:W.time);if(!leanArena)parade(k,model,subdued?0:Math.max(0,W.time));circuitShow(k,model);
  if(!leanArena)GPScenery.animated(venueScene,still.matches||$('subtle').checked?0:Math.max(0,W.time),height,(kind,x,y,z,h,roll)=>{
    if(Math.hypot(k.x-x,k.z-z)<330&&!outside(x,y,z,95))place(model('landmark-'+kind,()=>GPScenery.geometry(kind,{block,orb,quad})),x,y,z,h,0,roll);
  });
@@ -16150,7 +16207,7 @@ const pitMixer=(()=>{
  }
  function prepareCue(key){
   if(!ac||buffers.has(key))return;
-  try{const match=/^beast-(call|air|foot)(\d+)$/.exec(key);const data=match&&typeof GuardianWorkshop!=="undefined"?GuardianWorkshop.guardianPCM(+match[2],match[1]):pitSounds.pcm(key);if(!data)return;
+  try{const match=/^beast-(call|air|foot|breath|joint)(\d+)$/.exec(key);const data=match&&typeof GuardianWorkshop!=="undefined"?GuardianWorkshop.guardianPCM(+match[2],match[1]):pitSounds.pcm(key);if(!data)return;
   const b=ac.createBuffer(1,data.length,24000);b.copyToChannel(data,0);buffers.set(key,b)}catch(err){console.warn('Skipped sound effect',key,err)}
  }
  // Build the opening cues first. Spread the rest across small menu tasks.
@@ -16219,9 +16276,19 @@ const pitMixer=(()=>{
    if(titanAudio.path!==path||W.time<titanAudio.time)titanAudio={path,time:W.time,at:-4};
    const f=titanAudio;f.time=W.time;
    const a=pursuitFrame();
-   if(!a){f.step=null;return}
+   if(!a){f.step=null;f.cycle=null;return}
    const range=dist(k,a),pan=lim(sin(angle(k,a)-k.h)*1.12,-1,1),volume=lim((1330-range)/810,0,1);
    const step=Math.floor(a.phase/Math.PI),s=W.volley;
+   const lung=GuardianWorkshop.breathPhase?.(W.id,W.time)??W.time;
+   const cycle=Math.floor((lung-Math.PI/2)/TAU);
+   if(volume>.03&&f.cycle!=null&&cycle>f.cycle&&(!s||W.time-s.time>1.2)){
+     cue('beast-breath'+W.id,.21*volume*volume,pan)
+   }
+   f.cycle=cycle;
+   if(f.step!=null&&step!==f.step&&step%2===1&&range<760&&a.weight>.45&&W.time-(f.jointAt??-2)>.73){
+     cue('beast-joint'+W.id,.14*volume,pan);
+     f.jointAt=W.time
+   }
    if(s&&s.time!==f.call&&W.time-s.time<.24){
      f.call=s.time;cue('beast-call'+W.id,.32*volume,pan)
    }
@@ -16239,7 +16306,7 @@ const pitMixer=(()=>{
    f.step=step
  }
  function tick(){if(paused||!active||!W||!enabled||!ac||ac.state!=='running'||document.hidden)return;
- let k=W.k[me];if(track!==path){track=path;last=0;lap=0;count=null;flags={};if(!W.bowl)for(const sound of ["foot","air","call"])prepareCue("beast-"+sound+W.id)}
+ let k=W.k[me];if(track!==path){track=path;last=0;lap=0;count=null;flags={};if(!W.bowl)for(const sound of ["foot","air","call","breath","joint"])prepareCue("beast-"+sound+W.id)}
  if(k&&typeof GuardianWorkshop!=="undefined")titanTick(k);
  let n=startSignal(W.time);if(n!==null&&count!==n&&W.time<.4)cue(n?'tick':'go');count=n;
  let l=Math.max(0,Math.floor(k.q/N));if(!W.bowl&&l>lap&&l<3)cue('lap');lap=l;

@@ -2,6 +2,20 @@
 'use strict';
 const fs=require('node:fs');
 const rig=require('../assets/gp-guardian-workshop.js');
+const motionBank=[
+[["Gear Throw","cast","cog",2.65],["Wing Gust","wing","gust",3.65],["Talon Strike","dive","claws",3.1],["Mechanical Tornado","storm","cyclone",4.2]],
+[["Fireball","cast","flame",2.65],["Tail Sweep","tail","ribbon",3.65],["Petal Whirlwind","spin","petals",3.65],["Nine-Tail Firestorm","storm","fox",4.2]],
+[["Tentacle Slam","lash","arm",3.1],["Water Cannon","breath","jet",3.65],["Boulder Throw","lift","stone",2.65],["Tidal Wave","surge","surf",4.2]],
+[["Sonic Scream","breath","sonic",3.65],["Crystal Barrage","wing","shards",3.65],["Diving Strike","dive","fangs",3.1],["Shattering Shockwave","storm","prism",4.2]],
+[["Molten Boulder","lift","magma",2.65],["Flaming Fist","punch","fist",3.1],["Lava Eruption","slam","lava",3.65],["Volcanic Meteor Storm","storm","meteor",4.2]],
+[["Solar Beam","focus","sun",2.65],["Wing Blast","wing","flare",3.65],["Burning Disc","cast","disc",2.65],["Solar Explosion","storm","eclipse",4.2]],
+[["Ice Spear","cast","spear",2.65],["Antler Strike","charge","antler",3.1],["Freezing Breath","breath","frost",3.65],["Avalanche","surge","snow",4.2]],
+[["Root Eruption","slam","roots",3.65],["Spore Cloud","breath","pollen",3.65],["Mushroom Barrage","cast","caps",2.65],["Forest Awakening","surge","forest",4.2]],
+[["Lightning Strike","focus","bolt",2.65],["Electric Wave","wing","current",3.65],["Diving Swoop","dive","swoop",3.1],["Thunderstorm","storm","thunder",4.2]],
+[["Laser Sweep","spin","laser",3.65],["Rocket Barrage","focus","rockets",2.65],["Magnetic Pulse","surge","magnet",3.65],["Orbital Laser","storm","orbital",4.2]],
+[["Lightning Spear","cast","javelin",2.65],["Thunderclap","clap","clap",3.65],["Chain Lightning","punch","chain",3.1],["Wrath of the Heavens","storm","wrath",4.2]],
+[["Meteor Throw","lift","comet",2.65],["Gravity Pulse","focus","gravity",2.65],["Cosmic Beam","punch","cosmos",3.1],["Meteor Shower","storm","rain",4.2]]
+];
 function buildGuardian(G,id){
  const name=['Clockwork Owl','Sakura Fox','Reef Kraken','Prism Bat','Furnace Titan','Sun Scarab','Glacier Stag','Spore Monarch','Storm Manta','Neon Drone','Zeus','Nova Comet'][id];
  const m=G.sculpt(id,3,false),base=G.bodies.get(id),D=Array.from(m.data),I=[],J=m.joints,C=G.palette[id];
@@ -195,12 +209,13 @@ function buildGuardian(G,id){
    added++
  }
  if(D.length/12>65535||I.length>300000)throw Error('capacity '+id+' '+D.length/12+' '+I.length);
- return {name,m,D,I,J,skinStart,detailStart,skinIndex,detailIndex,added}
+ const close=G.closeDetails({data:new Float32Array(D),indices:new Uint16Array(I),detailStart,joints:J},id);
+ return {name,m,D:close.data,I:close.indices,J,skinStart,detailStart,skinIndex,detailIndex,added}
 }
 
 function pack(G,model,id){
  const {name,m,D,I,J,skinStart,detailStart,skinIndex,detailIndex}=model,N=D.length/12;
- const root={asset:{version:'2.0',generator:'Pawtopia Grand Prix • Guardian Studio'.replace('•','-')},scene:0,scenes:[{name,nodes:[0,J.length]}],nodes:[],skins:[],meshes:[],materials:[],animations:[],bufferViews:[],accessors:[],buffers:[],extras:{id,revision:75,skinStart,detailStart,skinIndex,detailIndex,releaseSeconds:.54}};
+ const root={asset:{version:'2.0',generator:'Pawtopia Grand Prix • Guardian Studio'.replace('•','-')},scene:0,scenes:[{name,nodes:[0,J.length]}],nodes:[],skins:[],meshes:[],materials:[],animations:[],bufferViews:[],accessors:[],buffers:[],extras:{id,revision:75,heroDetails:79,skinStart,detailStart,skinIndex,detailIndex,releaseSeconds:.54}};
  const chunks=[];let len=0;
  function accessor(a,type,size,info={},target=0){
    const view={buffer:0,byteOffset:len,byteLength:a.byteLength};if(target)view.target=target;
@@ -253,11 +268,11 @@ function pack(G,model,id){
  root.nodes.push({mesh:0,skin:0,name});
  root.skins.push({name:name+' skeleton',skeleton:0,joints:J.map((_,i)=>i),inverseBindMatrices:accessor(invBind,'MAT4',16)});
  // Convert the game's bind-space skin transforms back into local TRS curves.
- function clip(label,frames,seconds,action){
+ function clip(label,frames,seconds,action,attack=null){
    const track=J.map(()=>({translation:[],rotation:[]})),time=new Float32Array(frames+1);
    for(let i=0;i<=frames;i++){
      const t=seconds*i/frames;time[i]=t;
-     const a={x:0,y:123,z:0,size:260,phase:action?1.3:t/seconds*Math.PI*2,weight:action?.43:1,lift:0};
+     const a={attack,x:0,y:123,z:0,size:260,phase:action?1.3:t/seconds*Math.PI*2,weight:action?.43:1,lift:0};
      G.animate(m,id,a,0,action?t:id===9?i/frames*Math.PI*4/9:t,action?t:99,0,0,0,()=>0,false);
      J.forEach((j,k)=>{
        const parent=J[j.parent],p=G.local(j,j.p);
@@ -275,7 +290,7 @@ function pack(G,model,id){
        data.rotation.push(...rot);data.translation.push(...trans)
      })
    }
-   const input=accessor(time,'SCALAR',1,{min:[0],max:[time[frames]]}),clip={name:label,channels:[],samplers:[]};
+   const input=accessor(time,'SCALAR',1,{min:[0],max:[time[frames]]}),clip={name:label,channels:[],samplers:[],extras:{attack}};
    track.forEach((item,node)=>{for(const path of ['translation','rotation']){
      const a=item[path],rot=path==='rotation',size=rot?4:3;
      if(a.every((x,i)=>Math.abs(x-(rot?[0,0,0,1]:root.nodes[node].translation)[i%size])<.000001))continue;
@@ -286,6 +301,7 @@ function pack(G,model,id){
    root.animations.push(clip)
  }
  clip('Pursuit',40,1.6,false);clip('Cast',50,1.5,true);
+ for(const [label,style] of motionBank[id])clip(label,60,1.8,true,style);
  root.buffers=[{byteLength:len}];let json=JSON.stringify(root);while(json.length%4)json+=' ';
  const bytes=new Uint8Array(28+json.length+len);
  new Uint32Array(bytes.buffer,0,5).set([0x46546c67,2,bytes.length,json.length,0x4e4f534a]);
@@ -315,7 +331,7 @@ function audit(G,id,buf){
  }
  for(const clip of doc.animations){
    const channels=clip.channels.map(c=>({...c.target,values:read(clip.samplers[c.sampler].output)}));
-   const time=read(clip.samplers[0].input),action=clip.name==='Cast';
+   const time=read(clip.samplers[0].input),action=clip.name!=='Pursuit';
    for(let frame=0;frame<time.length;frame++){
      const second=time[frame],loc=doc.nodes.map(n=>({rotation:[0,0,0,1],translation:n.translation}));
      for(const c of channels){
@@ -325,7 +341,7 @@ function audit(G,id,buf){
        loc[c.node][c.path]=v
      }
      if(!action)continue;
-     G.animate(original,id,{x:0,y:123,z:0,size:260,phase:1.3,weight:.43,lift:0},0,second,second,0,0,0,()=>0,false);
+     G.animate(original,id,{attack:clip.extras?.attack,x:0,y:123,z:0,size:260,phase:1.3,weight:.43,lift:0},0,second,second,0,0,0,()=>0,false);
      original.joints.forEach((j,i)=>{
        const q=loc[i],parent=loc[j.parent];q.p=parent?G.rotate(parent.q,q.translation).map((v,d)=>v+parent.p[d]):q.translation;q.q=parent?G.product(parent.q,q.rotation):q.rotation;
        const expected=G.local(j,j.p);

@@ -9,6 +9,9 @@ const {chromium}=require('playwright'),{PeerServer}=require('peer'),http=require
  studio.on('pageerror',e=>errors.push(e.message));
  await studio.goto('http://localhost:9021/guardian-studio.html');
  await studio.waitForFunction(()=>ready&&document.querySelector('#status').textContent==='');
+ await studio.click('[data-mode="React"]');
+ await studio.waitForFunction(()=>mode==='React'&&clock>.15&&ready);
+ assert(await studio.evaluate(()=>gl.getError()===0));
  await studio.click('[data-mode="Chase"]');
  await studio.waitForFunction(()=>ready&&clock>.33);
  await studio.locator('#tempo').fill('50');

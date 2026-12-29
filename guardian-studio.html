@@ -25,7 +25,7 @@ footer{color:#aebad0;font-size:13px;padding-top:10px;border-top:1px solid #24304
 input{accent-color:var(--tone);max-width:115px;vertical-align:middle}
 #status{position:absolute;bottom:16px;left:50%;transform:translateX(-50%);background:#0a1324dc;padding:6px 14px;border-radius:8px;text-align:center}
 #status:empty{display:none}
-@media(max-width:700px){header{gap:8px;font-size:10px}canvas{height:54dvh}.label{top:10px;left:14px}button,select,.save{padding:9px;font-size:14px}.tools{gap:9px}#change{order:-1;width:100%}select{flex:1}footer{gap:7px}.tabs{flex-wrap:nowrap}}
+@media(max-width:700px){header{gap:8px;font-size:10px}canvas{height:54dvh}.label{top:10px;left:14px}button,select,.save{padding:9px;font-size:14px}.tools{gap:9px}#change{order:-1;width:100%}select{flex:1}footer{gap:7px}.tabs{flex-wrap:wrap}}
 </style>
 <main>
 <header><span>Pawtopia Grand Prix &nbsp; / &nbsp; Guardian Studio</span><a href="pawtopia-grand-prix.html">Race a track ↗</a></header>
@@ -36,12 +36,12 @@ input{accent-color:var(--tone);max-width:115px;vertical-align:middle}
 </section>
 <div class="tools">
 <div id="change"><button id="prev" aria-label="Previous guardian">‹</button><select aria-label="Guardian"></select><button id="next" aria-label="Next guardian">›</button></div>
-<div class="tabs"><button data-mode="Idle">Idle</button><button data-mode="Chase">Chase</button><button data-mode="Throw">Attack</button><button id="play">Pause</button></div>
-<a class="save" download>Save GLB ↓</a>
+<div class="tabs"><button data-mode="Idle">Idle</button><button data-mode="Chase">Chase</button><button data-mode="Throw">Attack</button><button data-mode="React">React</button><button id="play">Pause</button></div>
+<a class="save" download title="Mesh, rig and six animation clips">Save GLB ↓</a>
 </div>
-<div id="moves" class="tabs" style="flex-wrap:wrap;justify-content:center;padding:6px 0"></div><footer><label>Speed <input id="tempo" type="range" min="20" max="120" value="100" step="5"> <output id="rate">1×</output></label><label>Zoom <input type="range" id="zoom" min="70" max="310" value="100"></label><button id="reset">Reset view</button></footer>
+<div id="moves" class="tabs" style="flex-wrap:wrap;justify-content:center;padding:6px 0"></div><footer><label>Speed <input id="tempo" type="range" min="20" max="120" value="100" step="5"> <output id="rate">1×</output></label><label>Zoom <input type="range" id="zoom" min="70" max="440" value="100"></label><button id="reset">Reset view</button></footer>
 </main>
-<script src="assets/gp-guardian-workshop.js?v=78"></script>
+<script src="assets/gp-guardian-workshop.js?v=79"></script>
 <script>
 'use strict';
 const names=['Clockwork Owl','Sakura Fox','Reef Kraken','Prism Bat','Furnace Titan','Sun Scarab','Glacier Stag','Spore Monarch','Storm Manta','Neon Drone','Zeus','Nova Comet'];
@@ -75,7 +75,7 @@ async function choose(i){
  const request=++version;
  ready=false;id=(i+names.length)%names.length;select.value=id;reset();clock=0;showMoves();
  $('h1').textContent=names[id];$('#number').textContent=String(id+1).padStart(2,'0')+' / 12';
- $('.save').href='assets/guardians/rig-'+id+'.glb?v=75';$('.save').download=names[id].replaceAll(' ','-')+'.glb';
+ $('.save').href='assets/guardians/rig-'+id+'.glb?v=79';$('.save').download=names[id].replaceAll(' ','-')+'.glb';
  document.body.style.setProperty('--tone','rgb('+G.palette[id][4].map(x=>Math.round(x*150+105)).join(',')+')');
  $('#meta').textContent='';
  if(!gl){notice.textContent='WebGL is unavailable. You can still save the model.';return}
@@ -86,7 +86,7 @@ async function choose(i){
    gl.enable(gl.DEPTH_TEST);for(let j=0;j<3;j++)gl.enableVertexAttribArray(j);
    const mesh=G.prepare(gl,id,3);
    notice.textContent=mesh.complete?'':'Showing simplified model · Full asset unavailable';
-   $('#meta').textContent=mesh.joints.length+' joints · '+(mesh.count/3).toLocaleString('en-US')+' triangles';
+   $('#meta').textContent=mesh.joints.length+' joints · '+(mesh.count/3).toLocaleString('en-US')+' triangles · 6 clips';
    ready=true
  }catch(e){notice.textContent='Preview unavailable. You can still save the model.';console.error(e)}
 }
@@ -101,10 +101,12 @@ function render(t){
  const zoom=+$('#zoom').value/100,near=Math.min(1,w/h),tangent=.355/near/zoom;
  const size=140,travel=mode==='Chase',phase=travel?clock*[2.5,5.3,2.18,4.6,2.15,6.1,5.48,2.37,2.4,3.1,4.48,1.73][id]:0;
  const age=mode==='Throw'?clock%2.45:99;
- const site={variant:Math.floor(clock/2.45),bank:travel?.55*Math.sin(clock*1.2):0,attack:mode==="Throw"?guardianMoves[id][move][1]:null,x:0,y:63,z:0,size,phase,weight:travel?Math.min(1,clock*2):0,lift:0};
+ const react=mode==='React',cycle=clock%6;
+ const response=react?(cycle<3?-1:1)*Math.sin(Math.PI*(cycle%3)/3)**2:0;
+ const site={interest:react?.83:0,temper:react&&cycle<3?.78:0,variant:Math.floor(clock/2.45),bank:travel?.55*Math.sin(clock*1.2):0,attack:mode==="Throw"?guardianMoves[id][move][1]:null,x:0,y:63,z:0,size,phase,weight:travel?Math.min(1,clock*2):0,lift:0};
  const cam={x:0,y:63+pan*size+(.19+(w<680?.09:0))*tangent*270,z:-270,cs:1,sn:0,co:1,si:0,roll:0};
  gl.viewport(0,0,w,h);gl.clear(gl.DEPTH_BUFFER_BIT|gl.COLOR_BUFFER_BIT);
- try{G.draw(gl,null,cam,{tx:tangent*w/h,up:tangent*.81},id,3,site,{yaw},clock,age,.33*Math.sin(clock*.85),0,0,()=>0,false)}
+ try{G.draw(gl,null,cam,{tx:tangent*w/h,up:tangent*.81},id,3,site,{yaw},clock,age,.33*Math.sin(clock*.85),0,response,()=>0,false)}
  catch(e){ready=false;notice.textContent='Could not display this pose';console.error(e)}
 }
 let drag=null;

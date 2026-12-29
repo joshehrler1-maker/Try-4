@@ -141,7 +141,7 @@ function decodeBody(bytes,id){
    if(!reduced.every(i=>i>=skinStart&&i<detailStart))throw Error('Guardian body range');
    for(let i=0;i<reduced.length;i++)reduced[i]-=skinStart;
    return {data:data.subarray(skinStart*12,detailStart*12),indices:reduced,names,
-     full:{data,indices,joints,detailStart,detailIndex}}
+     full:{data,indices,joints,detailStart,detailIndex,enhanced:doc.extras.heroDetails===79}}
  }
  finishBody(data,indices,id);
  return {data,indices,names:doc.skins[0].joints.map(i=>doc.nodes[i].name)}
@@ -155,7 +155,7 @@ function preload(id){
    if(!response.ok)throw Error('HTTP '+response.status);
    return decodeBody(await response.arrayBuffer(),id)
  };
- const job=load('assets/guardians/rig-'+id+'.glb?v=75')
+ const job=load('assets/guardians/rig-'+id+'.glb?v=79')
    .catch(err=>{
      if(controller.signal.aborted)throw err;
      console.warn('Guardian using base skin',id,err.message);
@@ -236,10 +236,78 @@ function closeSkin(body,room){
  data.set(d);data.set(points,d.length);
  return {data,indices:new Uint16Array(tri)}
 }
+// Add close-range features to the existing indexed skin without changing its skeleton.
+// This pass runs once per GPU mesh and never edits the downloaded bind pose.
+function closeDetails(src,id){
+ const {joints}=src,[width,depth,R,Y]=form[id],C=palette[id],extra=[],faces=[];
+ const start=src.data.length/12;
+ function ell(name,center,radius,color,material,digit=0,N=7,M=4,tilt=0){
+   const bone=joints.findIndex(j=>j.name===name);
+   if(bone<0)return;
+   const base=start+extra.length/12,ct=cos(tilt),st=sin(tilt);
+   for(let y=0;y<=M;y++)for(let x=0;x<N;x++){
+     const a=T*x/N,b=PI*y/M,u=sin(b)*cos(a),v=cos(b),w=sin(b)*sin(a);
+     const X=u*radius[0],V=v*radius[1],Z=w*radius[2];
+     const normal=unit([u/radius[0],v/radius[1],w/radius[2]]);
+     extra.push(center[0]+X,center[1]+ct*V-st*Z,center[2]+st*V+ct*Z,
+       normal[0],ct*normal[1]-st*normal[2],st*normal[1]+ct*normal[2],...color,bone+digit/8,bone+material/16,0);
+     if(y<M){
+       const i=base+y*N+x,k=base+y*N+(x+1)%N;
+       if(y)faces.push(i,k,i+N);
+       if(y<M-1)faces.push(k,k+N,i+N)
+     }
+   }
+ }
+ for(const s of [-1,1]){
+   const hand=joints.find(j=>j.name==='hand'+s);
+   if(hand)for(let j=-2;j<2;j++){
+     const which=(j===(s===1?-2:1)?'index':'digits')+s;
+     const knuckle=add(hand.p,[(j+.5)*.021,.004-.005*Math.abs(j),-.014]);
+     const tip=add(knuckle,[j*.006,-.03,-.053+.004*Math.abs(j)]);
+     ell(which,add(knuckle,[j*.002,.007,-.012]),[.010,.007,.011],C[1],1,j+3,6,3);
+     ell(which,add(tip,[0,.006,-.005]),[.0068,.0034,.010],id===10?[.72,.48,.38]:C[2],id===10?1:2,j+3,6,3,-.43)
+   }
+   const eye=id===8?[s*.087,.177,-.133]:[s*R*.405,Y+.01,-R*.92-.043];
+   if(id!==9)ell(id===8?'head':'eyes',eye,[.012,.011,.005],C[4],7,0,12,5);
+   if(id===1||id===6||id===10){
+     const d=id===10?.12:.145;
+     ell('jaw',[s*.012,Y-.059,-d+.001],[.015,.005,.008],[.47,.095,.085],1);
+     ell('head',[s*.014,Y-.041,-d],[.005,.003,.004],C[0],1)
+   }
+   if(id===0||id===5)for(let k=0;k<5;k++)
+     ell('wing'+s,[s*(.138+.042*k),.186+.043*k,.057],[.009,.012,.009],C[2],2);
+   if(id===9)for(let k=0;k<8;k++){
+     const a=T*k/8;
+     ell('rotor'+s+':0',[s*.257+.086*cos(a),.25,.044+.086*sin(a)],[.011,.012,.011],C[k%2?2:4],k%2?2:6)
+   }
+   if(id===2)for(let k=0;k<5;k++)ell('head',[s*(.086+.005*k),Y+.01*k,-.055],[.006,.008,.006],C[3],3);
+   if(id===4||id===7||id===11)for(let k=0;k<5;k++)
+     ell('arm'+s,[s*(width+.009+.013*k),.218-.004*k,-.014],[.015,.019+.012*sin(k*2),.021],C[k%3===0?2:1],k%3===0?2:1);
+   if(id===3||id===8)for(let k=0;k<4;k++)
+     ell('wing'+s,[s*(.119+k*.044),.15+k*(id===3?.045:.006),.04],[.014,.021,.013],C[5],5)
+ }
+ if([1,3,6,10].includes(id))ell('jaw',[0,Y-.056,id===1||id===6?-.145:-.12],[.017,.004,.008],[.64,.174,.172],1);
+ if(start+extra.length/12>65535)throw Error('Close detail capacity '+id);
+ const data=new Float32Array(src.data.length+extra.length),indices=new Uint16Array(src.indices.length+faces.length);
+ data.set(src.data);data.set(extra,src.data.length);indices.set(src.indices);indices.set(faces,src.indices.length);
+ // Shape the clavicle, deltoid, knee and paired back muscles on the continuous skin.
+ const bell=x=>Math.exp(-x*x),strength=[.38,.64,.78,.48,.98,.32,.7,.91,.28,0,1,.8][id];
+ for(let i=0;i<src.detailStart*12;i+=12){
+   const x=Math.abs(data[i]),y=data[i+1],z=data[i+2],part=Math.floor(data[i+9]);
+   if(y>.207||y<-.412||x>width+.18||!strength||part>1&&part<9)continue;
+   const shoulder=bell((x-width)/.072)*bell((y-.139)/.064);
+   const collar=bell((y-.122-.17*x)/.013)*bell((x-.082)/.073)*ease(-z/depth);
+   const back=bell((x-.067)/.047)*bell((y-.052)/.117)*ease(z/depth);
+   const knee=bell((y+.282)/.029)*bell((x-.091)/.046)*ease(-z/.064);
+   const delta=strength*(.006*shoulder+.0045*collar+.006*back+.005*knee);
+   for(let d=0;d<3;d++)data[i+d]+=delta*data[i+d+3]
+ }
+ return {data,indices,joints}
+}
 function sculpt(id,lod,refine=true){
  const body=bodies.get(id);
  if(body?.full&&lod>=2){
-   const {data,indices,joints}=body.full;
+   const {data,indices,joints}=body.full.enhanced?body.full:closeDetails(body.full,id);
    // Pose state belongs to this draw cache, independent of the immutable bind pose.
    return {data,indices,joints:joints.map(({name,parent,p})=>({name,parent,p})),side:right.includes(id)?1:-1,imported:true,complete:true}
  }
@@ -879,6 +947,7 @@ const gait=[
  [.91,.027,.25,1.43,0,0,0,.19],         // thunder
  [.42,.012,.09,.71,0,0,0,.025]          // cosmic
 ];
+function breathPhase(id,t){return t*gait[id][3]+.18*sin(t*.69+id)+id*.49}
 function blinkAt(id,t){
  if(id===8||id===9)return 0;
  // One blink per irregular interval, sometimes a second smaller one.
@@ -929,7 +998,7 @@ function animate(shape,id,a,yaw,time,age,aim,pointing,emotion,terrain,quiet){
  const limit=(v,r)=>Math.max(-r,Math.min(r,v)),idle=quiet?0:1,turn=limit(a.bank||0,1)*weight*idle;
  const variant=sin((a.variant||0)*2.39+id*.83),beat=stroke(id,time);
  const rest=idle*(1-lock)*(.64*sin(time*.93+id)+.36*sin(time*1.49+id*.61));
- const breath=idle*sin(time*rate+.18*sin(time*.69+id)+id*.49),roar=Math.max(wind,Math.abs(emotion)),blink=blinkAt(id,time);shape.breath=breath;
+ const breath=idle*sin(breathPhase(id,time)),roar=Math.max(wind,Math.abs(emotion)),blink=blinkAt(id,time);shape.breath=breath;
  shape.blink=quiet||id===8||id===9?0:Math.max(blink,.34*wind,.27*Math.abs(emotion));
  const ca=cos(yaw),sa=sin(yaw),world=([x,y,z])=>[a.x+H*(ca*x+sa*z),terrain(a.x,a.z)+a.y+H*y,a.z+H*(ca*z-sa*x)];
  const bank=quiet?0:Math.sin(time*1.4)*weight*(id===8?.22:id===9?.127:.024);
@@ -946,6 +1015,15 @@ function animate(shape,id,a,yaw,time,age,aim,pointing,emotion,terrain,quiet){
  const load=wind-.68*snap,brace=sin(phase-.47)*stride;
  const impact=stride*Math.max(0,cos(2*phase-.31))**6;
  const settle=stride*sin(2*phase-.65)*Math.max(0,cos(phase*2-1.1))**2;
+ // The same clock drives the chest, the exhale and the secondary motion.
+ const interest=idle*(1-lock)*(a.interest||0),temper=idle*(1-lock)*(a.temper||0);
+ const windowTime=(time+id*1.317)%9.8;
+ const stretch=ease((windowTime-3.1)/.82)*ease((5.57-windowTime)/1.16)*idle*(1-lock)*(1-interest)*(1-pointing)*(1-weight*.84);
+ const glance=.12*sin(time*2.3+id)*stretch;
+ const offset=Math.max(0,age-1.23);
+ const triumph=Math.max(0,emotion)*sin(offset*7.6+id*.83);
+ const flinch=miss*sin(offset*11.2)*Math.exp(-offset*.78);
+ shape.blink=Math.max(shape.blink,quiet?0:.22*wind+.13*temper+.14*miss);
  for(let i=0;i<joints.length;i++){
    const j=joints[i],n=j.name,s=n.includes('-')?-1:1,cast=s===side,walk=s*g*stride;
    let x=0,y=0,z=0,dx=0,dy=0,dz=0;
@@ -1053,6 +1131,20 @@ function animate(shape,id,a,yaw,time,age,aim,pointing,emotion,terrain,quiet){
 
      if(id===1)z+=.118*sin(time*(1.16+branch*.052)-lag)*idle
    }
+   if(n==='head'){
+     x+=.12*stretch-.15*interest-.058*temper+.108*triumph;
+     y+=glance+.107*flinch;z+=.065*interest*sin(time*1.27+id);
+     if(id===2){x=limit(x,.27);y=limit(y,.46)}
+   }else if(n==='spine'){
+     x+=.09*stretch-.072*interest+.058*triumph-.049*flinch;
+     y+=.061*stretch*cos(id+time)
+   }else if(n.startsWith('brow')){
+     z+=s*(.156*temper+.091*interest-.062*triumph);dy+=.003*stretch
+   }else if(n==='jaw'){
+     x+=.082*temper+.18*stretch+.075*triumph;dx+=.003*flinch
+   }else if(n.startsWith('arm')){
+     z+=s*(.27*stretch+.125*triumph);x+=.19*stretch+.127*flinch
+   }else if(n.startsWith('wing'))z+=s*(.23*stretch+.19*triumph);
    if(style&&power){
      const two=style==='lift'||style==='slam'||style==='clap';
      if(n==='hips'){dy-=(two?.043:.021)*wind;z+=side*.057*load;dx+=side*.022*load}
@@ -1100,6 +1192,18 @@ function animate(shape,id,a,yaw,time,age,aim,pointing,emotion,terrain,quiet){
      shift=add(mul(shift,1-f),mul(j.shift||[0,0,0],f))
    }
    if(n.startsWith('arm'))q=keepElbowOut(q,sub(joints[i+1].p,j.p),s);
+   if(n.startsWith('fore')&&!j.mix){
+     // Project a curling wrist away from the torso without changing bone length.
+     const spine=joints[1],arm=product(inv(spine.q),parent.q);
+     const elbow=rotate(inv(spine.q),sub(local(parent,j.p),spine.v));
+     const segment=rotate(arm,rotate(q,sub(joints[i+1].p,j.p)));
+     const wrist=add(elbow,segment),radius=form[id][0]+.033;
+     const gap=radius*Math.sqrt(Math.max(0,1-(wrist[2]/(form[id][1]+.051))**2));
+     if(gap>s*wrist[0]&&gap>0&&wrist[1]<.2){
+       const goal=[s*gap-elbow[0],segment[1],segment[2]];
+       q=product(inv(arm),product(align(segment,goal),product(arm,q)))
+     }
+   }
    if(id===2&&n.startsWith('tail'))q=krakenLink(joints,i,beat,time,wind,snap,style,quiet);
    const o=sub(add(j.p,shift),rotate(q,j.p));
    j.q=parent?product(parent.q,q):q;j.v=parent?local(parent,o):o;
@@ -1122,7 +1226,10 @@ function animate(shape,id,a,yaw,time,age,aim,pointing,emotion,terrain,quiet){
 }
 // Short nonverbal creature calls, impact transients and air movement.
 function guardianPCM(id,type){
- const rate=24000,voice=type==='call',gust=type==='air',length=voice?1.56:gust?.82:.68;
+ const rate=24000,voice=type==='call',gust=type==='air',breathing=type==='breath',joint=type==='joint';
+ const length=breathing?Math.min(2.24,PI/gait[id][3]):joint?.46:voice?1.56:gust?.82:.68;
+ const mechanical=id===0||id===9||id===5,water=id===2||id===8,heavy=id===4||id===7||id===10;
+ let band=0,box=0;
  const base=[103,176,46,214,39,91,86,57,66,153,53,43][id];
  const out=new Float32Array(Math.round(rate*length));
  let seed=73+id*2317,phase=0,low=0,rumble=0;
@@ -1136,7 +1243,17 @@ function guardianPCM(id,type){
    const body=sin(phase)+.37*sin(phase*2.017)+.21*sin(phase*3.09);
    const grain=voice?(id===9||id===0?.32*sin(phase*5.02):.65*low+.28*sin(phase*.531)):.82*rumble+low*Math.exp(-t*16);
    const env=voice?ease(u*10)*ease((1-u)*2.1):gust?sin(PI*u)**2:ease(t*170)*Math.exp(-t*8)*ease((1-u)*10);
-   const dry=gust?low-rumble+.44*rumble:body*.48+grain;
+   if(breathing||joint){
+     band+=(.022+.04*u)*(noise-band);box+=.009*(low-box);
+     const envelope=breathing?sin(u*PI)**1.6:ease(t*83)*Math.exp(-5*t)*ease((1-u)*6);
+     const rasp=mechanical?.18*sin(phase*3.1)+.055*sin(phase*6.3):water?.13*sin(phase*.71+3*sin(t*21)):.11*sin(phase*.51);
+     const breath=(band-box)*2.3+(low-band)*(.74+id*.032)+rasp;
+     const click=mechanical?sin(phase*4.8)*Math.exp(-t*17)+.43*sin(phase*2.7):water?low*(1+sin(t*86)):(heavy?.41:.18)*sin(phase*.52)+.6*rumble;
+     const movement=click+low*(.14+.67*Math.max(0,cos(t*(68+id)))**6);
+     out[i]=.76*Math.tanh((breathing?breath:movement)*1.97)*envelope+(i>3384?.12*out[i-3385]*(1-u):0);
+     continue
+   }
+   const dry=gust?low-rumble+.44*rumble:body*.48+grain+(voice?0:(heavy?.34:.14)*sin(t*T*(26+id*.8)));
    out[i]=.72*Math.tanh(dry*1.7)*env+(i>5350?.22*out[i-5351]*(1-u):0)
  }
  return out
@@ -1265,6 +1382,12 @@ function withUpload(gl,unit,fn){
    gl.activeTexture(active)
  }
 }
+function surfaceProgram(id,n){
+ const support='const {sin,cos,PI}=Math,T=PI*2,sat=x=>Math.max(0,Math.min(1,x)),ease=x=>sat(x)**2*(3-2*sat(x));';
+ return [support,materialField,relief,bakeGrain,
+   'const a=bakeGrain('+id+','+n+');postMessage(a,[a.buffer]);',
+   n>=2048?'const b=relief('+id+',1024);postMessage(b,[b.buffer]);':''].join('\n')
+}
 function prepareGrain(gl,id){
  if(grainJob)grainJob.terminate();
  grainJob=null;
@@ -1281,14 +1404,22 @@ function prepareGrain(gl,id){
  const n=Math.min(limit,mobile||ram<4||cores<4?512:ram>=8&&cores>=8?4096:2048);
  let url;
  try{
-   url=URL.createObjectURL(new Blob([bakeGrain.toString(),
-     ';const a=bakeGrain('+id+','+n+');postMessage(a,[a.buffer])'],{type:'text/javascript'}));
+   url=URL.createObjectURL(new Blob([surfaceProgram(id,n)],{type:'text/javascript'}));
    const job=grainJob=new Worker(url);
    job.onerror=()=>{job.terminate();if(grainJob===job)grainJob=null};
    job.onmessage=e=>{
-     job.terminate();
-     if(grainJob!==job||gl!==device||previous!==id||gl.isContextLost())return;
-     grainJob=null;
+     if(grainJob!==job||gl!==device||previous!==id||gl.isContextLost()){job.terminate();return}
+     const packed=job.grainReady;
+     if(packed||n<2048){job.terminate();grainJob=null}
+     if(packed){
+       withUpload(gl,gl.TEXTURE3,()=>{
+         gl.bindTexture(gl.TEXTURE_2D,skin);
+         gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,1024,1024,0,gl.RGBA,gl.UNSIGNED_BYTE,e.data);
+         gl.generateMipmap(gl.TEXTURE_2D)
+       });
+       return
+     }
+     job.grainReady=true;
      withUpload(gl,gl.TEXTURE4,()=>{
        gl.bindTexture(gl.TEXTURE_2D,grainTexture);
        gl.texImage2D(gl.TEXTURE_2D,0,gl.LUMINANCE,n,n,0,gl.LUMINANCE,gl.UNSIGNED_BYTE,e.data);
@@ -1366,6 +1497,9 @@ void main(){
  bindPoint.y+=sole*push*(.004+.006*curl);
  bindPoint.z+=sole*push*.004*curl;
  vec3 q=mix(turn(joints[a],bindPoint)+joints[a+1].xyz,turn(joints[b],bindPoint)+joints[b+1].xyz,j.z);
+ float ripple=sin(p.y*47.+action.y*2.1+p.x*17.);
+ float soft=smoothstep(.028,.102,abs(p.x))*(1.-smoothstep(.133,.224,abs(p.x)))*(1.-smoothstep(.045,.164,abs(p.y-.06)));
+ q+=turn(joints[a],n)*soft*faceRig.z*(.0036*action.x+.0021*life.z*ripple);
  float bicep=smoothstep(.15,.22,abs(p.x))*(1.-smoothstep(.28,.36,abs(p.x)))*(1.-smoothstep(.025,.12,abs(p.y-.068)));
  q+=turn(joints[a],n)*bicep*action.x*.008;
  float chest=(1.-smoothstep(.08,.18,abs(p.x)))*(1.-smoothstep(.06,.14,abs(p.y-.08)));
@@ -1592,6 +1726,41 @@ void main(){
  slope-=N*dot(slope,N);
  float eyeZone=length(vec3(abs(P.x)-faceLight.x,P.y-faceLight.y,P.z-faceLight.z));
  float skinMask=(1.-optic)*(1.-core)*smoothstep(.009,.029,eyeZone)*(1.-mask);
+ // Mix weathering into bind-space recesses. Keep the lens and moving plates clean.
+ float folds=skinMask*fade*clamp(.44-.86*structure+.36*cavity,0.,1.);
+ float moss=noise(P.xz*32.+P.y*13.);
+ float upward=smoothstep(.12,.84,N.y);
+ if(abs(id-0.)<.5||abs(id-9.)<.5){
+   float oil=folds*(.25+.6*alloy);
+   base=mix(base,base*vec3(.34,.45,.49),oil);
+   rough=mix(rough,.13,oil);
+   glow+=spark*trim*edge*.10*(.6+.4*sin(27.*P.y-t*3.));
+ }else if(abs(id-1.)<.5||abs(id-6.)<.5){
+   float hair=.5+.5*sin(460.*P.x+31.*P.z+micro*6.+P.y*57.);
+   base*=1.+(.19*hair-.105)*fibre*fade;
+   if(id>5.)base=mix(base,vec3(.84,.92,.99),upward*folds*smoothstep(.44,.79,moss));
+ }else if(abs(id-2.)<.5){
+   float film=sin(122.*P.x+4.*moss+sin(P.y*31.+t*2.));
+   float drip=smoothstep(.89,1.,film)*smoothstep(.24,.8,sin(34.*P.y+t*3.+18.*P.x));
+   rough=mix(rough,.105,drip*skinMask);
+   base*=1.-.21*drip*skinMask;
+ }else if(abs(id-3.)<.5||abs(id-8.)<.5){
+   float branch=abs(sin(P.x*87.+3.*sin(P.y*41.+P.x*17.)+moss));
+   float vein=(1.-smoothstep(.015,.106,branch))*smoothstep(.12,.28,abs(P.x))*fade;
+   if(id<4.)base*=1.-.37*vein;
+   else glow+=spark*vein*(.21+.75*pow(max(0.,cos(abs(P.x)*24.-t*5.)),6.));
+ }else if(abs(id-4.)<.5){
+   float lava=folds*pow(max(0.,sin(16.*P.y+t*1.7+grain*5.)),3.);
+   glow+=vec3(.58,.11,.018)*lava;
+ }else if(abs(id-5.)<.5||abs(id-11.)<.5){
+   vec3 sheen=.5+.5*cos(vec3(0.,2.1,4.2)+9.*dot(N,V)+moss*2.4);
+   base*=1.+(sheen-.5)*skinMask*(id<6.?.61:.32);
+ }else if(abs(id-7.)<.5){
+   base=mix(base,vec3(.095,.211,.043),folds*upward*smoothstep(.29,.68,moss));
+ }else if(abs(id-10.)<.5){
+   float lines=abs(sin(P.y*81.+P.x*45.+sin(P.x*48.)+2.*moss));
+   base*=mix(vec3(1.),vec3(.68,.78,.91),folds*(1.-smoothstep(.03,.12,lines)));
+ }
  float seam=1.-smoothstep(.025,.10,abs(P.y+.123));
  float patina=(1.-smoothstep(.19,.58,grain))*skinMask;
  rough=clamp(rough+skinMask*((detail.b-.5)*.18+.13*seam),.1,.94);
@@ -1626,7 +1795,7 @@ void main(){
    }
  }
  float eyes=eyeZone;
- float occlusion=.83+.17*smoothstep(-.65,.4,N.y);
+ float occlusion=(.83+.17*smoothstep(-.65,.4,N.y))*(1.-.18*folds);
  vec3 lit=base*(.42+.68*k*key+.135*N.y+.16*NoV)*occlusion*(1.-.31*metal);
  lit+=specular*gloss+sky*mix(F0,vec3(1.),rim)*(.94-.44*rough);
  vec3 toPalm=palmLight-posed;
@@ -1661,6 +1830,21 @@ void main(){
  float catchlight=pow(max(0.,dot(N,normalize(V+vec3(-.35,.56,-.2)))),48.);
  lit+=vec3(.75,.88,1.)*catchlight*(1.-smoothstep(.009,.022,eyes));
  lit+=sky*(.055+.31*rim)*(1.-rough);
+ // Rounded optical shell with a radial iris, light response and a wet rim.
+ if(optic>.5&&finish.x>1.5){
+   vec2 lensXY=vec2(abs(P.x)-faceLight.x,P.y-faceLight.y)/(abs(id-9.)<.5?.024:.011);
+   float rho=length(lensXY);
+   float angle=atan(lensXY.y,lensXY.x+.0001);
+   float radial=.54+.22*sin(angle*34.+rho*9.)+.19*cos(angle*51.-rho*11.);
+   float pupil=.54-.19*clamp(dot(N,L)*.5+.5,0.,1.)+.071*action.x;
+   vec2 axis=abs(id-1.)<.5?vec2(1.64,.72):abs(id-6.)<.5?vec2(.69,1.95):vec2(1.);
+   float aperture=smoothstep(pupil-.046,pupil+.024,length(lensXY*axis));
+   vec3 iris=mix(vec3(.009,.014,.021),mix(spark,base,.38)*(.31+radial),aperture);
+   iris*=1.-.53*smoothstep(.78,1.,rho);
+   iris+=sky*(.115+.32*rim)+vec3(1.,.975,.89)*(.89*catchlight+.62*pow(NoH,90.));
+   lit=mix(lit,iris,1.-smoothstep(.9,1.08,rho));
+   lit+=vec3(.55,.76,.89)*smoothstep(.84,.98,rho)*(1.-smoothstep(.98,1.19,rho))*.19;
+ }
  float vapor=smoothstep(.11,.21,P.y)*(1.-smoothstep(.22,.35,P.y))*(.42+.58*mist);
  if(abs(id-1.)<.5||abs(id-6.)<.5||abs(id-10.)<.5){
    float sheen=pow(1.-abs(clamp(dot(N,V),-1.,1.)),2.)*(.66+.34*grain);
@@ -1712,6 +1896,11 @@ function draw(gl,main,cam,bounds,id,lod,a,rig,time,age,aim,point,emotion,terrain
  const shape=prepare(gl,id,lod),yaw=rig.yaw,origin=[a.x,terrain(a.x,a.z)+a.y,a.z];
  rig.socket=animate(shape,id,a,yaw,time,age,aim,point,emotion,terrain,quiet);
  try{
+   if(lod>=2&&!quiet){
+     const mouth=shape.joints[3],lip=local(mouth,add(mouth.p,[0,-.015,-.082]));
+     rig.lip=add(origin,mul(rotate(quat(0,yaw,0),lip),a.size));
+     rig.exhale=Math.max(0,-cos(breathPhase(id,time)))
+   }
    gl.useProgram(shader);gl.bindBuffer(gl.ARRAY_BUFFER,shape.v);gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER,shape.i);
    gl.enableVertexAttribArray(3);
    for(let i=0;i<4;i++)gl.vertexAttribPointer(i,3,gl.FLOAT,false,48,i*12);
@@ -1739,7 +1928,7 @@ function draw(gl,main,cam,bounds,id,lod,a,rig,time,age,aim,point,emotion,terrain
    if(cam.probe)gl.bindTexture(gl.TEXTURE_2D,cam.probe);
    const [, ,R,Y]=form[id];
    gl.uniform4f(loc.faceRig,Y,shape.blink,id===9||id===8?0:1,quiet?0:1);
-   gl.uniform4f(loc.faceLight,id===8?.087:id===9?0:R*.405,id===8?.177:id===9?.103:Y+.01,id===9?-.21:-R*.92-.028,1.24);
+   gl.uniform4f(loc.faceLight,id===8?.087:id===9?0:R*.405,id===8?.177:id===9?.103:Y+.01,id===9?-.21:id===8?-.133:-R*.92-.028,1.24);
    const az=id*2.4+time*.014;
    gl.uniform3f(loc.sun,cos(az),[.48,.86,1.3,.61,.36,1.5,.69,.55,.76,.38,.97,.43][id]+.1*sin(time*.014),sin(az));
    gl.drawElements(gl.TRIANGLES,shape.count,gl.UNSIGNED_SHORT,0)
@@ -1766,6 +1955,6 @@ function silhouette(id,a,yaw,t,age,terrain){
  }
  return points
 }
-if(typeof module==='object'&&module.exports)module.exports={form,palette,sculpt,animate,bodies,decodeBody,rotate,product,inv,local};
-return {downwash:(id,t)=>gait[id][5]*Math.max(0,-cos(stroke(id,t)))**2,form,palette,preload,version:78,silhouette,guardianPCM,sculpt,animate,draw,prepare,reset}
+if(typeof module==='object'&&module.exports)module.exports={guardianPCM,closeDetails,form,palette,sculpt,animate,bodies,decodeBody,rotate,product,inv,local};
+return {breathPhase,downwash:(id,t)=>gait[id][5]*Math.max(0,-cos(stroke(id,t)))**2,form,palette,preload,version:79,silhouette,guardianPCM,sculpt,animate,draw,prepare,reset}
 })();
