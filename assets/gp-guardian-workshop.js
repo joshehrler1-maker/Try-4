@@ -777,7 +777,9 @@ function sculpt(id,lod){
  if(body){
    if(!joints.every((j,i)=>body.names[i]===j.name))throw Error('Guardian skeleton mismatch');
    const base=data.length/12;
-   const skin=lod>=3?closeSkin(body,64800-base-body.data.length/12):bodyTier(body,lod);
+   // One interior edge adds two triangles. Respect both the index budget
+   // and the 16-bit vertex limit even with the most detailed accessories.
+   const skin=lod>=3?closeSkin(body,Math.min(64800-base-body.data.length/12,Math.floor((299400-indices.length-body.indices.length)/6))):bodyTier(body,lod);
    for(const x of skin.data)data.push(x);
    for(const i of skin.indices)indices.push(base+i)
  }
