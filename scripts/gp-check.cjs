@@ -591,13 +591,14 @@ for(let bonus=0;bonus<2;bonus++)for(let id=0;id<12;id++){
  const pose=(k,q,lane)=>{const p=loopMark(q,lane);Object.assign(k,{q:Math.floor(q),x:p.x,z:p.z,h:p.h,railT:null,lane,v:MAX,immune:0})};
  for(let lap=0;lap<3;lap++){
    pose(W.k[0],lap*N+first+6,0);guardLoop();assert(!W.volley||W.volley.lap<lap);
-   let n=0;
+   let n=0;const selectedMoves=new Set();
    for(let i=end;i<N-1&&n<3;i++){
      const leader=W.k[n],q=lap*N+i;
      const run=pursuitMetres(i),site=pursuitSite(run,id,W.time);
      assert(site.lift>site.size*.5||roadRoom(site,site.size*.6),'clearance '+id);
      pose(leader,q,1);W.time=10+lap*100+run/MAX;guardLoop();
      const s=W.volley;if(!s||s.result)continue;
+     selectedMoves.add(s.move);assert.equal(selectedMoves.size,n+1);assert.equal(s.move===3,lap===2&&n===2);
      assert(s.count===n+1&&s.slot===n&&s.lap===lap&&s.q>q&&s.q<(lap+1)*N);
      assert(Object.values(loopMark(s.q,s.lane)).every(Number.isFinite));
      W.time+=s.flight+.001;pose(leader,s.q,n===0?-5:1);leader.shield=n===1?2:0;

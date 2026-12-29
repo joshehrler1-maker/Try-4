@@ -36,12 +36,12 @@ input{accent-color:var(--tone);max-width:115px;vertical-align:middle}
 </section>
 <div class="tools">
 <div id="change"><button id="prev" aria-label="Previous guardian">‹</button><select aria-label="Guardian"></select><button id="next" aria-label="Next guardian">›</button></div>
-<div class="tabs"><button data-mode="Idle">Idle</button><button data-mode="Chase">Chase</button><button data-mode="Throw">Throw</button><button id="play">Pause</button></div>
+<div class="tabs"><button data-mode="Idle">Idle</button><button data-mode="Chase">Chase</button><button data-mode="Throw">Attack</button><button id="play">Pause</button></div>
 <a class="save" download>Save GLB ↓</a>
 </div>
-<footer><span>Drag to turn · Drag vertically to inspect details</span><label>Zoom <input type="range" id="zoom" min="70" max="310" value="100"></label><button id="reset">Reset view</button></footer>
+<div id="moves" class="tabs" style="flex-wrap:wrap;justify-content:center;padding:6px 0"></div><footer><span>Drag to turn · Drag vertically to inspect details</span><label>Zoom <input type="range" id="zoom" min="70" max="310" value="100"></label><button id="reset">Reset view</button></footer>
 </main>
-<script src="assets/gp-guardian-workshop.js?v=75"></script>
+<script src="assets/gp-guardian-workshop.js?v=76"></script>
 <script>
 'use strict';
 const names=['Clockwork Owl','Sakura Fox','Reef Kraken','Prism Bat','Furnace Titan','Sun Scarab','Glacier Stag','Spore Monarch','Storm Manta','Neon Drone','Zeus','Nova Comet'];
@@ -50,11 +50,30 @@ const gl=canvas.getContext('webgl',{alpha:true,antialias:true});
 let yaw=.27,pan=0,clock=0,previous=0,ready=false,paused=matchMedia('(prefers-reduced-motion: reduce)').matches,mode='Idle',id=4,version=0;
 names.forEach((n,i)=>select.add(new Option(n,i)));
 function reset(){yaw=.27;pan=0;$('#zoom').value=100}
-function motion(m){mode=m;clock=0;document.querySelectorAll('[data-mode]').forEach(el=>el.setAttribute('aria-pressed',el.dataset.mode===m))}
+const guardianMoves=[
+[["Gear Throw","cast","cog",2.65],["Wing Gust","wing","gust",3.65],["Talon Strike","dive","claws",3.1],["Mechanical Tornado","storm","cyclone",4.2]],
+[["Fireball","cast","flame",2.65],["Tail Sweep","tail","ribbon",3.65],["Petal Whirlwind","spin","petals",3.65],["Nine-Tail Firestorm","storm","fox",4.2]],
+[["Tentacle Slam","lash","arm",3.1],["Water Cannon","breath","jet",3.65],["Boulder Throw","lift","stone",2.65],["Tidal Wave","surge","surf",4.2]],
+[["Sonic Scream","breath","sonic",3.65],["Crystal Barrage","wing","shards",3.65],["Diving Strike","dive","fangs",3.1],["Shattering Shockwave","storm","prism",4.2]],
+[["Molten Boulder","lift","magma",2.65],["Flaming Fist","punch","fist",3.1],["Lava Eruption","slam","lava",3.65],["Volcanic Meteor Storm","storm","meteor",4.2]],
+[["Solar Beam","focus","sun",2.65],["Wing Blast","wing","flare",3.65],["Burning Disc","cast","disc",2.65],["Solar Explosion","storm","eclipse",4.2]],
+[["Ice Spear","cast","spear",2.65],["Antler Strike","charge","antler",3.1],["Freezing Breath","breath","frost",3.65],["Avalanche","surge","snow",4.2]],
+[["Root Eruption","slam","roots",3.65],["Spore Cloud","breath","pollen",3.65],["Mushroom Barrage","cast","caps",2.65],["Forest Awakening","surge","forest",4.2]],
+[["Lightning Strike","focus","bolt",2.65],["Electric Wave","wing","current",3.65],["Diving Swoop","dive","swoop",3.1],["Thunderstorm","storm","thunder",4.2]],
+[["Laser Sweep","spin","laser",3.65],["Rocket Barrage","focus","rockets",2.65],["Magnetic Pulse","surge","magnet",3.65],["Orbital Laser","storm","orbital",4.2]],
+[["Lightning Spear","cast","javelin",2.65],["Thunderclap","clap","clap",3.65],["Chain Lightning","punch","chain",3.1],["Wrath of the Heavens","storm","wrath",4.2]],
+[["Meteor Throw","lift","comet",2.65],["Gravity Pulse","focus","gravity",2.65],["Cosmic Beam","punch","cosmos",3.1],["Meteor Shower","storm","rain",4.2]]
+];
+let move=0;
+function showMoves(){
+ const bar=document.querySelector('#moves');bar.replaceChildren();
+ guardianMoves[id].forEach(([name],i)=>{const b=document.createElement('button');b.textContent=(i===3?'★ ':'')+name;b.setAttribute('aria-pressed',mode==='Throw'&&move===i);b.onclick=()=>{move=i;motion('Throw');pause(false)};bar.append(b)})
+}
+function motion(m){mode=m;clock=0;showMoves();document.querySelectorAll('[data-mode]').forEach(el=>el.setAttribute('aria-pressed',el.dataset.mode===m))}
 function pause(p){paused=p;$('#play').textContent=p?'Play':'Pause'}
 async function choose(i){
  const request=++version;
- ready=false;id=(i+names.length)%names.length;select.value=id;reset();clock=0;
+ ready=false;id=(i+names.length)%names.length;select.value=id;reset();clock=0;showMoves();
  $('h1').textContent=names[id];$('#number').textContent=String(id+1).padStart(2,'0')+' / 12';
  $('.save').href='assets/guardians/rig-'+id+'.glb?v=75';$('.save').download=names[id].replaceAll(' ','-')+'.glb';
  document.body.style.setProperty('--tone','rgb('+G.palette[id][4].map(x=>Math.round(x*150+105)).join(',')+')');
@@ -82,7 +101,7 @@ function render(t){
  const zoom=+$('#zoom').value/100,near=Math.min(1,w/h),tangent=.355/near/zoom;
  const size=140,travel=mode==='Chase',phase=travel?clock*3.92:0;
  const age=mode==='Throw'?clock%2.45:99;
- const site={x:0,y:63,z:0,size,phase,weight:travel?1:0,lift:0};
+ const site={attack:mode==="Throw"?guardianMoves[id][move][1]:null,x:0,y:63,z:0,size,phase,weight:travel?1:0,lift:0};
  const cam={x:0,y:63+pan*size+(.19+(w<680?.09:0))*tangent*270,z:-270,cs:1,sn:0,co:1,si:0,roll:0};
  gl.viewport(0,0,w,h);gl.clear(gl.DEPTH_BUFFER_BIT|gl.COLOR_BUFFER_BIT);
  try{G.draw(gl,null,cam,{tx:tangent*w/h,up:tangent*.81},id,3,site,{yaw},clock,age,0,0,0,()=>0,false)}

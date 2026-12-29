@@ -1,3 +1,4 @@
+require('./gp-guardian-attacks.cjs');
 const {chromium}=require('playwright'),{PeerServer}=require('peer'),http=require('http'),fs=require('fs'),path=require('path'),assert=require('assert');
 (async()=>{
  const root=process.cwd(),server=http.createServer((req,res)=>{const name=decodeURIComponent(req.url.split('?')[0]).replace(/^\//,'');const file=path.resolve(root,name);if(!file.startsWith(root+path.sep)||!(name==='pawtopia-grand-prix.html'||name==='guardian-studio.html'||name.startsWith('assets/'))||!fs.existsSync(file)||!fs.statSync(file).isFile()){res.writeHead(404);return res.end();}res.setHeader('Content-Type',name.endsWith('.js')?'application/javascript':name.endsWith('.html')?'text/html':name.endsWith('.mp3')?'audio/mpeg':name.endsWith('.webp')?'image/webp':name.endsWith('.json')?'application/json':name.endsWith('.jpg')?'image/jpeg':name.endsWith('.svg')?'image/svg+xml':'text/plain');res.end(fs.readFileSync(file));}).listen(9021);
@@ -10,11 +11,15 @@ const {chromium}=require('playwright'),{PeerServer}=require('peer'),http=require
  await studio.waitForFunction(()=>ready&&document.querySelector('#status').textContent==='');
  await studio.click('[data-mode="Throw"]');
  await studio.waitForFunction(()=>mode==='Throw'&&clock>.12);
+ assert.equal(await studio.locator('#moves button').count(),4);
+ await studio.locator('#moves button').nth(3).click();
+ await studio.waitForFunction(()=>move===3&&clock>.54&&ready);
  await studio.click('#play');
  assert(await studio.evaluate(()=>paused&&gl.getError()===0));
  await studio.selectOption('select','1');
  await studio.waitForFunction(()=>id===1&&ready&&document.querySelector('#status').textContent==='');
  assert(await studio.evaluate(()=>document.querySelector('.save').href.includes('/rig-1.glb')&&gl.getError()===0));
+ assert.match(await studio.locator('#moves').innerText(),/Nine-Tail Firestorm/i);
  await studio.close();
  const guardianCheck=await p.evaluate(async()=>{
    const canvas=document.createElement('canvas');canvas.width=256;canvas.height=256;
@@ -106,7 +111,9 @@ const {chromium}=require('playwright'),{PeerServer}=require('peer'),http=require
    }
    if(!W.volley||W.volley.slot!==0)throw Error('missing chase');
    paused=true;
-   for(const age of [.21,.54,.73]){
+   const firstMove=W.volley.move;
+   for(const move of [0,1,2,3,firstMove])for(const age of [.21,.54,.73]){
+     W.volley.move=move;
      W.time=W.volley.time+age;draw();
      if(fxCamera.flat||$('gp-depth').hidden||$('gp-depth').getContext('webgl').getError())throw Error('3D chase render')
    }

@@ -872,9 +872,12 @@ function animate(shape,id,a,yaw,time,age,aim,pointing,emotion,terrain,quiet){
  const stride=weight*(1-ease((a.lift||0)/75)),air=ease((a.lift||0)/86);
  const bones=shape.pose||(shape.pose=new Float32Array(112*4));
  let socket,tip;
+ const style=a.attack,lock=style?ease(age/.3)*ease((1.22-age)/.47):0;
+ aim*=1-lock;
  // Cast style: reach, elbow flare, side bend, lag, reaction.
  const [reach,flare,lean,lag,mood]=styles[id];
  const recoil=ease((age-.54)/.17)*ease((1.32-age)/.61),miss=Math.max(0,-emotion);
+ const power=Math.max(wind,snap,lock);
  const load=wind-.68*snap,brace=sin(phase-.47)*stride;
  const impact=stride*Math.max(0,cos(2*phase-.31))**6;
  const settle=stride*sin(2*phase-.65)*Math.max(0,cos(phase*2-1.1))**2;
@@ -890,7 +893,7 @@ function animate(shape,id,a,yaw,time,age,aim,pointing,emotion,terrain,quiet){
    }
    if(n==='hips'){y=.084*g*weight+side*(.17*wind-.14*snap);z=bank+.041*brace;dy=-.021*wind-.012*snap-.014*stride*Math.pow(Math.max(0,cos(phase*2)),5);dx=.017*sway*stride;dy-=.006*impact}
    else if(n==='spine'){x=-.083*weight-.17*snap+.12*wind+.02*breath;y=side*(.37*wind-.32*snap)-.14*g*weight;z=-side*lean*load-.048*brace+mood*miss*.46;dy=.006*breath-.013*recoil;x+=.064*recoil+.11*miss+.035*settle;z-=.023*brace}
-   else if(n==='head'){y=(a.lookLag||0)*.78+aim*.78+.052*sin(time*1.1)-side*(.33*wind-.31*snap);x=-.16+.19*roar+.04*breath+.07*weight;z=-bank*.6+mood*miss+.048*brace;x-=.16*miss+.06*recoil+.028*settle;y+=.13*miss*sin(time*8+id)}
+   else if(n==='head'){y=(a.lookLag||0)*(1-lock)*.78+aim*.78+.052*sin(time*1.1)-side*(.33*wind-.31*snap);x=-.16+.19*roar+.04*breath+.07*weight;z=-bank*.6+mood*miss+.048*brace;x-=.16*miss+.06*recoil+.028*settle;y+=.13*miss*sin(time*8+id)}
    else if(n==='eyes'){dx=-aim*.017-.003*sin(time*2.91+id);dz=(id===9?.004:.019)*shape.blink;dy=.002*breath-.003*wind}
    else if(n==='jaw'){x=.044+.41*roar+.038*breath+.064*roar*sin(time*16);dy=-.006*roar;dx=.009*Math.max(0,emotion);z=emotion*.094}
    else if(n.startsWith('brow')){z=s*(.12+.31*roar);dy=.008*emotion*s-.006*wind-.012*shape.blink}
@@ -930,6 +933,46 @@ function animate(shape,id,a,yaw,time,age,aim,pointing,emotion,terrain,quiet){
      const [u,v]=n.slice(4).split(':').map(Number),f=time*(id===2?2.6:1.86)+u*.69-v*.74;
      z=(id===1?.105:.19)*sin(f);x=.186*cos(f)+.12*wind;y=.11*sin(f*1.31)+.067*brace*sin(v+.6)+.051*recoil
    }
+   if(n.startsWith('arm')||n.startsWith('fore')||n.startsWith('hand')){
+     if(n.startsWith('arm'))j.mix=joints[i+1].mix=joints[i+2].mix=0
+   }
+   if(style&&power){
+     const two=style==='lift'||style==='slam'||style==='clap';
+     if(n==='hips'){dy-=(two?.043:.021)*wind;z+=side*.057*load;dx+=side*.022*load}
+     if(n==='spine'){
+       if(two){y*=1-power;x+=style==='clap'?.11*load:.32*load}
+       if(style==='dive'||style==='charge'){x+=.22*wind-.49*snap;dz-=.052*snap}
+       if(style==='tail'||style==='spin')y+=side*(.69*wind-.96*snap+.22*recoil);
+       if(style==='breath'||style==='focus')x+=.23*wind-.09*snap;
+       if(style==='surge'||style==='storm'){x+=.36*wind-.17*snap;dy+=.037*snap}
+     }
+     if(n==='jaw'&&style==='breath')x+=.49*snap;
+     if(n==='head'&&['breath','charge','focus','storm'].includes(style)){y*=1-power;x+=.17*wind-(style==='charge'?.41:.17)*snap}
+     if(n.startsWith('wing')||n.startsWith('tip')){
+       const flap=style==='wing'||style==='storm'||style==='surge';
+       z+=s*(flap?.74*load:style==='dive'?-.54*snap:.12*wind);y+=s*(flap?.54*snap:.08*load)
+     }
+     if(n.startsWith('tail')){
+       const seg=Number(n.split(':')[1]);
+       if(style==='tail')y+=side*(.42*wind-.6*snap)/(1+.36*seg);
+       if(style==='lash'||style==='lift'||style==='surge')x+=(.62*wind-.52*snap)/(1+.33*seg)
+     }
+     if(n.startsWith('arm')){
+       if(style==='storm'||style==='surge'){x+=.84*snap;z+=s*.81*power}
+       if(style==='punch'&&cast){x+=.46*snap;y-=s*.28*snap}
+       if(two){
+         // Two-link arm in chest space. Keep the elbow outside the rib cage.
+         const fore=joints[i+1],hand=joints[i+2],clap=style==='clap';
+         const target=[s*(clap?.012+.26*wind:.047),clap?.15:.12+.24*wind-(style==='slam'?.17:0)*snap,-.29+.12*wind];
+         const A=sub(fore.p,j.p),B=sub(hand.p,fore.p),U=hypot(...A),V=hypot(...B);
+         const d=sub(target,j.p),axis=unit(d),length=Math.max(.04,Math.min(U+V-.001,hypot(...d)));
+         const h=(U*U-V*V+length*length)/(2*length),pole=unit(cross(axis,[-s,-1,0]));
+         const upper=add(mul(axis,h),mul(pole,s*Math.sqrt(Math.max(0,U*U-h*h))));
+         j.goal=align(A,upper);fore.goal=product(inv(j.goal),align(B,sub(mul(axis,length),upper)));
+         hand.goal=inv(product(j.goal,fore.goal));j.mix=fore.mix=hand.mix=power
+       }
+     }
+   }
    const parent=joints[j.parent];let q=quat(x,y,z),shift=[dx,dy,dz];
    if(j.mix){
      const f=j.mix,sign=q.reduce((d,c,k)=>d+c*j.goal[k],0)<0?-1:1;
@@ -942,6 +985,17 @@ function animate(shape,id,a,yaw,time,age,aim,pointing,emotion,terrain,quiet){
    if(n==='hand'+side){socket=world(local(j,add(j.p,[0,-.023,-.078])));tip=j}
  }
  if(!tip)socket=world(local(joints[1],[0,.105,-.226]));
+ if(style){
+   const part=(name,offset=[0,0,0])=>{const b=joints.find(j=>j.name===name);return b&&world(local(b,add(b.p,offset)))};
+   const both=()=>{const l=part('hand-1',[0,-.023,-.078]),r=part('hand1',[0,-.023,-.078]);return l&&r&&mul(add(l,r),.5)};
+   const end=prefix=>{const list=joints.filter(j=>j.name.startsWith(prefix));return list.length&&part(list[list.length-1].name)};
+   if(['clap','lift','slam'].includes(style))socket=both()||end('tail')||socket;
+   if(['tail','lash'].includes(style))socket=end(style==='tail'?'tail4:':'tail0:')||socket;
+   if(style==='breath')socket=part('jaw',[0,0,-.104])||socket;
+   if(['focus','charge','dive','spin'].includes(style))socket=part('eyes',[0,0,-.094])||socket;
+   if(style==='wing')socket=part('tip'+side,[side*.149,0,0])||socket;
+   if(style==='storm'||style==='surge')socket=part('crest')||part('head',[0,.164,0])||socket
+ }
  return socket
 }
 // Short nonverbal creature calls, impact transients and air movement.
@@ -1574,5 +1628,5 @@ function silhouette(id,a,yaw,t,age,terrain){
  return points
 }
 if(typeof module==='object'&&module.exports)module.exports={form,palette,sculpt,animate,bodies,decodeBody,rotate,product,inv,local};
-return {form,palette,preload,version:75,silhouette,guardianPCM,sculpt,animate,draw,prepare,reset}
+return {form,palette,preload,version:76,silhouette,guardianPCM,sculpt,animate,draw,prepare,reset}
 })();
