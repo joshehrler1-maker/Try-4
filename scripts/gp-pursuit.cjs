@@ -8,6 +8,11 @@ for(let bonus=0;bonus<2;bonus++)for(let id=0;id<12;id++){
  begin(id,false,2,0,0,bonus);
  const city=cityLots(), {end,run}=loopStage;
  const pose=(k,q,lane)=>{const p=loopMark(q,lane);Object.assign(k,{q:Math.floor(q),x:p.x,z:p.z,h:p.h,railT:null,lane,v:MAX,immune:0})};
+ for(let m=0;m<run.length;m+=3){
+   const p=pursuitSite(m,id,2),q=pursuitSite(m+3,id,2);
+   assert(p.lift>=p.size*.5||roadRoom(p,p.size*.6),'road clearance '+[id,m]);
+   assert(dist(p,q)<30,'abrupt pursuit movement '+[id,m])
+ }
  const k=W.k[0];W.time=1;pose(k,end-2,0);assert(!pursuitFrame(),'early');
  let last=-1,before=0,types=new Set(),total=0,seen=new Set();
  for(let i=end;i<3*N;i++){
@@ -48,5 +53,30 @@ for(let bonus=0;bonus<2;bonus++)for(let id=0;id<12;id++){
  W.finish=W.time;W.time+=5;const saved=W.volley;guardLoop();assert(saved===W.volley,'post finish');
 }
 assert(buildings&&art&&marks,'damage variety');
-report({shots,early,buildings,art,marks})
+let passes=0;
+for(let bonus=0;bonus<2;bonus++)for(let id=0;id<12;id++){
+ begin(id,false,2,0,0,bonus);W.time=1;
+ const city=cityLots(),state=ruinState(),[a,b]=W.k;
+ const pose=(k,q,lane)=>{const p=loopMark(q,lane);Object.assign(k,{q:Math.floor(q),x:p.x,z:p.z,h:p.h,railT:null,lane,v:MAX,immune:0})};
+ const end=loopStage.end;
+ for(let i=end;i<N*2;i++){
+   const current=passes%2?b:a;
+   pose(current,i,0); W.time=10+pursuitMetres(i)/MAX;
+   guardLoop();const s=W.volley;if(!s||s.result)continue;
+   assert(s.slot===current.slot,'stale target');
+   updateDemolition(state,city,exhibits);
+   W.time=s.time+s.flight+.001;
+   if(current===a){pose(b,s.q,0);pose(a,s.q-2,0)}
+   else{pose(b,s.q,s.lane);b.shield=1}
+   guardLoop();updateDemolition(state,city,exhibits);
+   assert(W.volley.result===(current===a?'Miss':'Blocked'),'incorrect resolution '+W.volley.result);
+   passes++;if(current===b)break;
+   i=Math.floor(s.q)
+ }
+ assert(state.broken.size===2,'damage missing '+id);
+ W.time+=80;assert(ruinState().broken.size===2,'ruin reset');
+ begin(id,false,2,0,0,bonus);assert(ruinState().broken.size===0,'persisted between races')
+}
+assert(passes===48,'overtake and shield checks');
+report({shots,early,buildings,art,marks,passes})
 `)(require('node:assert/strict'),console.log);

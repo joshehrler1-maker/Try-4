@@ -3514,7 +3514,7 @@ function pursuitRoute(stage,id){
    let best=null,cost=Infinity;
    for(const r of [510,635,790,980,1250])for(const delta of [.56,-.56,.84,-.84,.38,-.38,1.2,-1.2,1.65,-1.65,2.25,-2.25,3.14]){
      const a=p.h+delta*side,o={x:p.x+r*sin(a),z:p.z+r*cos(a)};
-     const score=dist(o,prev)*.42+Math.abs(delta-.56)*350+(r-510)*.6;
+     const score=dist(o,prev)*.91+Math.abs(delta-.56)*350+(r-510)*.6;
      if(score<cost&&roadRoom(o,home.room+78)){best=o;cost=score}
    }
    const o=n===divisions?home:best||{x:prev.x,z:prev.z},d=dist(o,prev);
@@ -3524,6 +3524,15 @@ function pursuitRoute(stage,id){
      if(!roadRoom(a,Math.max(home.room+5,H*.6+12)))leap=Math.max(leap,H*.61+60)
    }
    route.push({...o,m,travel:prev.travel+d,leap,face:n===divisions?home.face:angle(p,o)})
+ }
+ // Share time between neighbouring strides. A cross-road leap needs
+ // more time than a short step, but cannot pull the chase off the leader.
+ const step=length/divisions;
+ for(let pass=0;pass<6;pass++)for(let i=1;i<divisions;i++){
+   const j=pass%2?divisions-i:i,a=route[j-1],b=route[j],c=route[j+1];
+   const left=b.travel-a.travel+62,right=c.travel-b.travel+62;
+   const ideal=a.m+(c.m-a.m)*left/(left+right);
+   b.m=lim(ideal,Math.max(a.m+.36*step,j*step-228),Math.min(c.m-.36*step,j*step+228))
  }
  // Unroll the same cleared circuit so gait phase and foot anchors survive both lap seams.
  const travel=route[divisions].travel;
@@ -3547,14 +3556,19 @@ function footAnchor(route,size,rate,phase,x,z){
  return {face,leap:!!b.leap,x:a.x+(b.x-a.x)*f+size*(cos(face)*x+sin(face)*z),z:a.z+(b.z-a.z)*f+size*(cos(face)*z-sin(face)*x)}
 }
 function pursuitSite(m,id,time){
- const {route,step,length}=loopStage.run,u=lim(m,0,3*length)/step,i=Math.min(route.length-2,Math.floor(u)),a=route[i],b=route[i+1];
+ const {route,step,length}=loopStage.run;
+ let i=lim(Math.floor(m/step),0,route.length-2);
+ while(i>0&&m<route[i].m)i--;
+ while(i<route.length-2&&m>route[i+1].m)i++;
+ const a=route[i],b=route[i+1],u=i+(m-a.m)/(b.m-a.m);
  const f=lim(u-i,0,1),prev=route[Math.max(i-1,0)],next=route[Math.min(i+2,route.length-1)];
  // Preserve the cleared route. Match speed at joins and brake at sharp bends.
  const velocity=(p,r,s)=>{
    const left=r.travel-p.travel,right=s.travel-r.travel;
    if(Math.min(left,right)<.001)return 0;
    const dot=((r.x-p.x)*(s.x-r.x)+(r.z-p.z)*(s.z-r.z))/(left*right);
-   return 2*left*right/(left+right)*ease01((dot+.42)/1.42)
+   const v=left/(r.m-p.m),w=right/(s.m-r.m);
+   return 2*v*w/(v+w)*(b.m-a.m)*ease01((dot+.42)/1.42)
  };
  const span=b.travel-a.travel;
  const t=span>.001?ease01(f)+f*(1-f)*((1-f)*velocity(prev,a,b)-f*velocity(a,b,next))/span:ease01(f);
