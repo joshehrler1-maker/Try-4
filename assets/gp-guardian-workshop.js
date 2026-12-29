@@ -39,23 +39,27 @@ function finishBody(data,indices,id){
    }
    const front=ease(.5-z/depth),back=1-front;
    // Collarbone, breast, sternum, flank, shoulder blade and lumbar groove.
-   const trunk=.015*bell((y-.109+.024*u)/.058)*bell((u-.45)/.39)*front
-      -.007*bell(x/.019)*bell((y-.075)/.098)
+   const trunk=.009*bell((y-.109+.024*u)/.058)*bell((u-.45)/.39)*front
+      -.004*bell(x/.021)*bell((y-.075)/.098)
       +.008*bell((y-.163+.019*u)/.017)*bell((u-.47)/.41)*front
       +.012*back*bell((u-.57)/.31)*bell((y-.105)/.086)
       -.009*bell((y+.049)/.058)*bell((u-.6)/.34)
       +.006*bell((y+.115)/.041)*bell((u-.54)/.38);
-   const shoulder=.010*bell((x-width)/.059)*bell((y-.129)/.062);
+   const shoulder=.013*bell((x-width)/.059)*bell((y-.129)/.062);
    const upper=.008*bell((x-width-.044)/.056)*bell((y-.057)/.049);
    const lower=.007*bell((x-width-.094)/.046)*bell((y+.064)/.044)
        -.004*bell((x-width-.11)/.045)*bell((y+.119)/.024);
    let leg=0;
    if((ground.includes(id)||id===11)&&id!==5){
-     leg=bell((x-.089)/.064)*(.009*bell((y+.201)/.057)*front
-       +.012*bell((y+.333)/.047)*back-.005*bell((y+.4)/.03)
+     leg=bell((x-.089)/.064)*(.013*bell((y+.201)/.066)*front
+       +.016*bell((y+.333)/.054)*back-.005*bell((y+.4)/.03)
        +.005*bell((y+.277)/.024)*front);
    }
-   return (trunk+shoulder+upper+lower+leg)*[.59,.74,.5,.68,1.15,.52,.82,.94,0,0,1.08,1][id]
+   const axilla=.009*bell((y-.072)/.03)*bell((u-.76)/.25)*front;
+   const flank=.008*bell((u-.48)/.26)*bell((y+.017)/.084);
+   const haunch=.009*bell((x-.074)/.061)*bell((y+.14)/.056)*back;
+   const wrist=-.005*bell((x-width-.106)/.043)*bell((y+.102)/.028);
+   return (trunk+shoulder+upper+lower+leg+axilla+flank+haunch+wrist)*[.59,.74,.5,.68,1.15,.52,.82,.94,0,0,1.08,1][id]
  }
  function laplace(){
    delta.fill(0);count.fill(0);
@@ -66,7 +70,7 @@ function finishBody(data,indices,id){
    }
    for(let i=0;i<size;i++)delta[i]/=count[i]||1
  }
- for(const strength of [.54,-.33,.39]){
+ for(const strength of [.54,.41,-.27,.39]){
    laplace();
    for(let i=0,k=0;i<size;i++,k+=12){
      const move=strength*Math.max(-.003,Math.min(.003,delta[i]))+(strength===.54?contours(k):0);
@@ -162,6 +166,45 @@ function bodyTier(body,lod){
    if(a!==b&&b!==c&&a!==c)idx.push(a,b,c)
  }
  return body[tier]={data:new Float32Array(data),indices:new Uint16Array(idx)}
+}
+// Refine shared curved edges with a tangent-plane midpoint. Both adjacent
+// faces split the same edge, including at the boundary of the detail budget.
+function closeSkin(body,room){
+ const d=body.data,faces=body.indices,edges=new Map(),points=[],tri=[];
+ const key=(a,b)=>Math.min(a,b)*65536+Math.max(a,b);
+ const limit=Math.min(room,12000);
+ if(limit<=0)return body;
+ function mid(a,b){
+   const code=key(a,b);
+   if(edges.has(code))return edges.get(code);
+   if(edges.size>=limit)return -1;
+   const i=a*12,j=b*12;
+   if(d[i+9]!==d[j+9]||d[i+10]!==d[j+10])return -1;
+   let dot=0,da=0,db=0;
+   for(let k=0;k<3;k++){
+     dot+=d[i+k+3]*d[j+k+3];
+     da+=(d[j+k]-d[i+k])*d[i+k+3];
+     db+=(d[j+k]-d[i+k])*d[j+k+3]
+   }
+   if(dot>.985||dot<.12)return -1;
+   const index=(d.length+points.length)/12;
+   edges.set(code,index);
+   for(let k=0;k<3;k++)points.push((d[i+k]+d[j+k])*.5+(db*d[j+k+3]-da*d[i+k+3])*.125);
+   for(let k=3;k<6;k++)points.push((d[i+k]+d[j+k])/Math.sqrt(2+2*dot));
+   for(let k=6;k<12;k++)points.push((d[i+k]+d[j+k])*.5);
+   return index
+ }
+ for(let i=0;i<faces.length;i+=3){
+   let a=faces[i],b=faces[i+1],c=faces[i+2],u=mid(a,b),v=mid(b,c),w=mid(c,a);
+   if(u<0&&v<0&&w<0){tri.push(a,b,c);continue}
+   if(u>=0&&v>=0&&w>=0){tri.push(a,u,w,u,b,v,w,v,c,u,v,w);continue}
+   while(u<0||w>=0){[a,b,c]=[b,c,a];[u,v,w]=[v,w,u]}
+   if(v<0)tri.push(a,u,c,u,b,c);
+   else tri.push(a,u,c,u,b,v,u,v,c)
+ }
+ const data=new Float32Array(d.length+points.length);
+ data.set(d);data.set(points,d.length);
+ return {data,indices:new Uint16Array(tri)}
 }
 function sculpt(id,lod){
  const body=bodies.get(id);
@@ -691,9 +734,50 @@ function sculpt(id,lod){
    oval(eyes,[0,.103,-.179],[.047,.045,.017],4);
    dot(eyes,[0,.103,-.191],.024,0)
  }
+ // Fine relief follows the actual skin instead of floating over it.
+ if(mid&&!manta&&!drone){
+   const soft=[1,3,6].includes(id),d=soft?.145:.12;
+   if(id!==0&&id!==2){
+     const start=data.length;
+     oval(jaw,[0,Y-.055,-d+.002],[.026,.006,.008],0,12,5);
+     for(let k=start;k<data.length;k+=12){
+       data[k+6]=.52;data[k+7]=.115;data[k+8]=.14
+     }
+     both(s=>{
+       for(let i=0;i<3;i++){
+         const x=s*(.006+.008*i);
+         limb(jaw,[x,Y-.06,-d-.003],[x,Y-.054-i*.001,-d-.004],.0036,.002,3,6)
+       }
+     })
+   }
+   both(s=>{
+     const x=s*R*.405,z=-R*.92-.017;
+     // Lid margin and a lower tear line.
+     const brow=joints.findIndex(j=>j.name==='brow'+s);
+     sweep(brow,[x-.024,Y+.01,z-.017],[x,Y+.036,z-.028],[x+.024,Y+.01,z-.017],.003,.0035,0,6);
+     sweep(head,[x-.021,Y+.008,z-.016],[x,Y-.01,z-.025],[x+.021,Y+.008,z-.016],.0015,.002,2,5);
+     if(fine&&soft){
+       for(let i=0;i<8;i++){
+         const p=[s*(.05+.004*i),Y-.012-i*.005,-.087+.002*i];
+         sweep(head,p,add(p,[s*.038,.007,-.018]),add(p,[s*.067,-.013-.004*i,.012]),.005,.004,i%3?1:5,4)
+       }
+     }
+   });
+   if(fine&&[4,7,10,11].includes(id)){
+     const start=data.length;
+     for(let i=-16;i<=16;i++){
+       const u=i/16,j=sin(i*41),p=[u*.053,Y-.061+.006*j,-.12+.016*u*u];
+       const end=[u*.076+.004*j,Y-.197+.063*u*u+.014*j,-.169+.014*cos(i*7)];
+       sweep(jaw,p,[u*.061+.014*cos(i),Y-.115,-.174+.009*j],end,
+         .0065,.008,id===10?(i%4?5:3):id===7?2:i%5?0:4,6)
+     }
+     for(let k=start;k<data.length;k+=12)data[k+9]+=.75
+   }
+ }
  if(body){
    if(!joints.every((j,i)=>body.names[i]===j.name))throw Error('Guardian skeleton mismatch');
-   const skin=bodyTier(body,lod),base=data.length/12;
+   const base=data.length/12;
+   const skin=lod>=3?closeSkin(body,64800-base-body.data.length/12):bodyTier(body,lod);
    for(const x of skin.data)data.push(x);
    for(const i of skin.indices)indices.push(base+i)
  }
@@ -739,6 +823,7 @@ function animate(shape,id,a,yaw,time,age,aim,pointing,emotion,terrain,quiet){
  const {joints,side}=shape,H=a.size,weight=a.weight||0,phase=quiet?0:(a.phase||0),g=sin(phase),sway=cos(phase);
  const wind=ease(age/.29)*ease((.54-age)/.25),snap=ease((age-.27)/.27)*ease((1.4-age)/.75),free=1-ease(age/.22)*ease((1.5-age)/.85);
  const breath=sin(time*(1.52+id*.091)),roar=Math.max(wind,Math.abs(emotion)),blink=Math.pow(Math.max(0,cos(time*1.98+id)),220);
+ shape.blink=quiet||id===8||id===9?0:Math.max(blink,Math.pow(Math.max(0,cos(time*1.24+id+.32*sin(time*2.7))),370),.34*wind,.27*Math.abs(emotion));
  const ca=cos(yaw),sa=sin(yaw),world=([x,y,z])=>[a.x+H*(ca*x+sa*z),terrain(a.x,a.z)+a.y+H*y,a.z+H*(ca*z-sa*x)];
  const bank=quiet?0:Math.sin(time*1.4)*weight*(id===8?.22:id===9?.127:.024);
  const stride=weight*(1-ease((a.lift||0)/75)),air=ease((a.lift||0)/86);
@@ -748,6 +833,8 @@ function animate(shape,id,a,yaw,time,age,aim,pointing,emotion,terrain,quiet){
  const [reach,flare,lean,lag,mood]=styles[id];
  const recoil=ease((age-.54)/.17)*ease((1.32-age)/.61),miss=Math.max(0,-emotion);
  const load=wind-.68*snap,brace=sin(phase-.47)*stride;
+ const impact=stride*Math.max(0,cos(2*phase-.31))**6;
+ const settle=stride*sin(2*phase-.65)*Math.max(0,cos(phase*2-1.1))**2;
  for(let i=0;i<joints.length;i++){
    const j=joints[i],n=j.name,s=n.includes('-')?-1:1,cast=s===side,walk=s*g*stride;
    let x=0,y=0,z=0,dx=0,dy=0,dz=0;
@@ -758,23 +845,23 @@ function animate(shape,id,a,yaw,time,age,aim,pointing,emotion,terrain,quiet){
      j.mix=joints[i+1].mix=joints[i+2].mix=0;
      if(mix>0)stance(joints,i,a,yaw,terrain,mix,phase-p)
    }
-   if(n==='hips'){y=.084*g*weight+side*(.17*wind-.14*snap);z=bank+.041*brace;dy=-.021*wind-.012*snap-.014*stride*Math.pow(Math.max(0,cos(phase*2)),5);dx=.012*sway*stride}
-   else if(n==='spine'){x=-.083*weight-.17*snap+.12*wind+.02*breath;y=side*(.37*wind-.32*snap)-.14*g*weight;z=-side*lean*load-.048*brace+mood*miss*.46;dy=.006*breath-.013*recoil;x+=.064*recoil+.11*miss}
-   else if(n==='head'){y=(a.lookLag||0)*.78+aim*.78+.052*sin(time*1.1)-side*(.33*wind-.31*snap);x=-.16+.19*roar+.04*breath+.07*weight;z=-bank*.6+mood*miss+.048*brace;x-=.16*miss+.06*recoil;y+=.13*miss*sin(time*8+id)}
-   else if(n==='eyes'){dx=-aim*.017-.003*sin(time*2.91+id);dz=(id===9?.004:.036)*blink;dy=.002*breath-.003*wind}
-   else if(n==='jaw'){x=.044+.41*roar+.038*breath;dy=-.006*roar;dx=.009*Math.max(0,emotion);z=emotion*.094}
-   else if(n.startsWith('brow')){z=s*(.12+.31*roar);dy=.008*emotion*s-.006*wind-.012*blink}
-   else if(n==='crest'){z=.036*sin(time*2)+.07*g*weight;x=.026*breath+lag*(.27*recoil-.23*wind+.14*brace)}
+   if(n==='hips'){y=.084*g*weight+side*(.17*wind-.14*snap);z=bank+.041*brace;dy=-.021*wind-.012*snap-.014*stride*Math.pow(Math.max(0,cos(phase*2)),5);dx=.017*sway*stride;dy-=.006*impact}
+   else if(n==='spine'){x=-.083*weight-.17*snap+.12*wind+.02*breath;y=side*(.37*wind-.32*snap)-.14*g*weight;z=-side*lean*load-.048*brace+mood*miss*.46;dy=.006*breath-.013*recoil;x+=.064*recoil+.11*miss+.035*settle;z-=.023*brace}
+   else if(n==='head'){y=(a.lookLag||0)*.78+aim*.78+.052*sin(time*1.1)-side*(.33*wind-.31*snap);x=-.16+.19*roar+.04*breath+.07*weight;z=-bank*.6+mood*miss+.048*brace;x-=.16*miss+.06*recoil+.028*settle;y+=.13*miss*sin(time*8+id)}
+   else if(n==='eyes'){dx=-aim*.017-.003*sin(time*2.91+id);dz=(id===9?.004:.019)*shape.blink;dy=.002*breath-.003*wind}
+   else if(n==='jaw'){x=.044+.41*roar+.038*breath+.064*roar*sin(time*16);dy=-.006*roar;dx=.009*Math.max(0,emotion);z=emotion*.094}
+   else if(n.startsWith('brow')){z=s*(.12+.31*roar);dy=.008*emotion*s-.006*wind-.012*shape.blink}
+   else if(n==='crest'){z=.036*sin(time*2)+.07*g*weight;x=.026*breath+lag*(.27*recoil-.23*wind+.14*brace+.058*settle);z+=.028*brace}
    else if(n==='wheel')z=time*(id===0?.54:1.4);
    else if(n.startsWith('arm')){
      x=.33*walk*(cast?free:1)+.02*breath;
      if(cast)x+=wind*reach+snap*(.89+.13*lean)+pointing*.82-.21*recoil;else x+=.37*snap-.28*wind;
      z=s*(.035+flare*wind+.07*roar+lag*recoil);y=s*.092*walk+(cast?.17*s*wind-.23*s*snap:0);if(!cast)z+=s*miss*.42
    }else if(n.startsWith('fore')){x=.15+Math.max(0,-walk)*.39;if(cast)x+=.69*wind-.17*snap-.16*pointing}
-   else if(n.startsWith('hand')){x=cast?.29*wind-.3*snap:0;y=-s*.17}
+   else if(n.startsWith('hand')){x=cast?.29*wind-.3*snap+.105*recoil:.055*walk;y=-s*.17;z=s*.069*settle}
    else if(n.startsWith('thumb')){y=-s*(.19+(cast?.68*wind-.44*snap:0));x=cast?-.41*wind+.23*snap:-.27}
    else if(n.startsWith('digits')||n.startsWith('index')){
-     x=-.27-.09*breath;
+     x=-.27-.09*breath-.077*walk;
      if(cast)x+=-.79*ease(age/.19)*ease((.576-age)/.056)+.49*ease((age-.49)/.05)*ease((.93-age)/.36)+(n.startsWith('index')?.86:-.72)*pointing
    }else if(/^(thigh|shin|foot)/.test(n)){
      const ph=phase+(s<0?PI:0)+Number(n.split(':')[1])*PI;
@@ -794,11 +881,11 @@ function animate(shape,id,a,yaw,time,age,aim,pointing,emotion,terrain,quiet){
        dx=correction[0];dy=correction[1];dz=correction[2]+.053*f*plant
      }
    }else if(n.startsWith('rotor'))y=s*time*9;
-   else if(n.startsWith('wing')){z=s*(.37*sin(time*(id===3?4.5:id===5?6:2.9))+.19*wind);y=-s*.13*breath}
-   else if(n.startsWith('tip')){z=s*(.3*sin(time*(id===3?4.5:id===5?6:2.9)-1.1)+lag*(wind-recoil));x=.18*breath+miss*mood}
+   else if(n.startsWith('wing')){z=s*(.37*sin(time*(id===3?4.5:id===5?6:2.9))+.19*wind);y=-s*.13*breath+.065*settle;x=.047*brace-.045*recoil}
+   else if(n.startsWith('tip')){z=s*(.3*sin(time*(id===3?4.5:id===5?6:2.9)-1.1)+lag*(wind-recoil));x=.18*breath+miss*mood+.081*settle+.094*recoil}
    else if(n.startsWith('tail')){
      const [u,v]=n.slice(4).split(':').map(Number),f=time*(id===2?2.6:1.86)+u*.69-v*.74;
-     z=(id===1?.105:.19)*sin(f);x=.186*cos(f)+.12*wind;y=.11*sin(f*1.31)
+     z=(id===1?.105:.19)*sin(f);x=.186*cos(f)+.12*wind;y=.11*sin(f*1.31)+.067*brace*sin(v+.6)+.051*recoil
    }
    const parent=joints[j.parent];let q=quat(x,y,z),shift=[dx,dy,dz];
    if(j.mix){
@@ -909,6 +996,81 @@ function relief(id,n=256){
  }
  return out
 }
+// Single-channel microstructure, generated away from the render thread.
+// Each texel modulates both pigmentation and roughness. Keep a neutral
+// texture bound while building, or if workers are unavailable.
+function bakeGrain(id,n){
+ const out=new Uint8Array(n*n),mask=n-1;
+ let state=0x1728345+id*1337;
+ const rand=()=>((state=Math.imul(state,1664525)+1013904223|0)>>>0)/4294967296;
+ const tau=Math.PI*2,phase=new Float32Array(n),band=new Float32Array(n);
+ for(let i=0;i<n;i++){
+   phase[i]=Math.sin(i*tau/n);
+   band[i]=rand()-.5
+ }
+ for(let y=0,k=0;y<n;y++){
+   const warp=Math.round(n*(.004*phase[y*7&mask]+.002*phase[y*23&mask]));
+   const scratch=band[y],bend=phase[y*3&mask],line=phase[y*113&mask];
+   for(let x=0;x<n;x++,k++){
+     const a=band[(x+warp)&mask],b=band[(y+(x>>4))&mask],p=rand()-.5;
+     const curl=phase[(x*37+y*19+warp*7)&mask],cross=phase[(x*79-y*31)&mask];
+     let v;
+     switch(id){
+       case 0:v=.61*scratch+.32*p+.12*line-.31*(b<-.47);break;
+       case 1:v=.62*a+.21*curl+.19*p+.11*phase[((x+warp)*121)&mask];break;
+       case 2:v=.29*p+.19*curl+.36*(cross+curl>1.33)-.21*(p<-.45);break;
+       case 3:v=.18*cross+.13*curl+.23*p-.32*(Math.abs(cross+curl)<.053);break;
+       case 4:v=.74*p+.16*curl+.11*cross-.38*(p<-.34&&curl<0);break;
+       case 5:v=.19*line+.16*cross+.32*a+.22*p;break;
+       case 6:v=.53*a+.21*phase[((x+warp)*187+y*9)&mask]+.39*p;break;
+       case 7:v=.38*a+.24*curl+.35*p-.28*(curl<-.83);break;
+       case 8:v=.16*phase[(y*63+x*7+warp)&mask]+.11*cross+.32*p+.17*(curl>.84);break;
+       case 9:v=.22*phase[(x*87+y*87)&mask]*phase[(x*87-y*87)&mask]+.34*scratch+.2*p;break;
+       case 10:v=.61*p+.08*curl-.32*(p<-.42)+.09*a;break;
+       default:v=.49*p+.14*cross+.13*curl+.39*(p>.46&&bend>.21)
+     }
+     out[k]=Math.max(0,Math.min(255,128+v*206))
+   }
+ }
+ return out
+}
+let grainJob=null,grainTexture=null;
+function prepareGrain(gl,id){
+ if(grainJob)grainJob.terminate();
+ grainJob=null;
+ const active=gl.getParameter(gl.ACTIVE_TEXTURE);
+ gl.activeTexture(gl.TEXTURE4);
+ if(!grainTexture)grainTexture=gl.createTexture();
+ gl.bindTexture(gl.TEXTURE_2D,grainTexture);
+ gl.texImage2D(gl.TEXTURE_2D,0,gl.LUMINANCE,1,1,0,gl.LUMINANCE,gl.UNSIGNED_BYTE,new Uint8Array([128,0,0,0]));
+ gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,gl.LINEAR);
+ gl.activeTexture(active);
+ if(typeof Worker==='undefined')return;
+ const nav=window.navigator,cores=nav.hardwareConcurrency||4,ram=nav.deviceMemory||4;
+ const mobile=window.matchMedia?.('(pointer:coarse)').matches;
+ const limit=gl.getParameter(gl.MAX_TEXTURE_SIZE);
+ const n=Math.min(limit,mobile||ram<4||cores<4?512:ram>=8&&cores>=8?4096:2048);
+ let url;
+ try{
+   url=URL.createObjectURL(new Blob([bakeGrain.toString(),
+     ';const a=bakeGrain('+id+','+n+');postMessage(a,[a.buffer])'],{type:'text/javascript'}));
+   const job=grainJob=new Worker(url);
+   job.onerror=()=>{job.terminate();if(grainJob===job)grainJob=null};
+   job.onmessage=e=>{
+     job.terminate();
+     if(grainJob!==job||gl!==device||previous!==id||gl.isContextLost())return;
+     grainJob=null;
+     const old=gl.getParameter(gl.ACTIVE_TEXTURE);
+     gl.activeTexture(gl.TEXTURE4);
+     gl.bindTexture(gl.TEXTURE_2D,grainTexture);
+     gl.texImage2D(gl.TEXTURE_2D,0,gl.LUMINANCE,n,n,0,gl.LUMINANCE,gl.UNSIGNED_BYTE,e.data);
+     gl.generateMipmap(gl.TEXTURE_2D);
+     gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,gl.LINEAR_MIPMAP_LINEAR);
+     gl.activeTexture(old)
+   }
+ }catch(e){console.warn('Using base guardian relief',e.message)}
+ finally{if(url)URL.revokeObjectURL(url)}
+}
 let skin;
 function uploadSkin(gl,id){
  gl.activeTexture(gl.TEXTURE3);
@@ -926,6 +1088,7 @@ uniform vec4 joints[112],rotation,view;
 uniform vec3 offset;
 uniform vec4 lens;
 uniform mediump vec2 action;
+uniform mediump vec4 faceRig;
 varying mediump vec3 color,normal,ray,object;
 varying mediump float mist,finishPart;
 varying mediump vec3 posed;
@@ -941,10 +1104,24 @@ void main(){
  frame=vec4(rotation.w*frame.xyz+frame.w*rotation.xyz+cross(rotation.xyz,frame.xyz),rotation.w*frame.w-dot(rotation.xyz,frame.xyz));
  vec3 bindPoint=p;
  float digit=fract(j.x)*8.;
- if(digit>.5){
+ if(digit>5.5){
+   float tip=smoothstep(.065,.149,faceRig.x-p.y);
+   float lag=action.y*3.7+18.*p.y+7.*p.x;
+   bindPoint.xz+=tip*tip*(vec2(.007*sin(lag)+.009*life.z,.005*cos(lag)+.023*action.x)+vec2(.003*sin(lag*2.),.0))*faceRig.w;
+ }else if(digit>.5){
    float bend=(.18+.084*digit+.09*sin(action.y*2.+digit))*(1.-life.w*2.)*smoothstep(.193,.232,-p.z);
    bindPoint.yz=vec2(-.163,-.199)+mat2(cos(bend),-sin(bend),sin(bend),cos(bend))*(p.yz-vec2(-.163,-.199));
  }
+ if(finishPart>6.5&&faceRig.x>.16){
+   bindPoint.y=mix(bindPoint.y,faceRig.x+.01,.97*faceRig.y);
+ }
+ // Compression on the loaded leg and stretch on the opposite flank.
+ float outsideLeg=smoothstep(.044,.082,abs(p.x))*(1.-smoothstep(.128,.19,abs(p.x)));
+ float thigh=outsideLeg*(1.-smoothstep(.0,.083,abs(p.y+.209)));
+ float ribs=(1.-smoothstep(.09,.18,abs(p.x)))*(1.-smoothstep(.018,.119,abs(p.y-.014)));
+ float hem=(1.-smoothstep(.095,.161,abs(p.x)))*smoothstep(.103,.17,-p.y)*(1.-smoothstep(.20,.23,-p.y))*smoothstep(.063,.12,abs(p.z));
+ bindPoint.z+=hem*faceRig.z*faceRig.w*(.009*life.z+.005*sin(action.y*4.2+p.x*28.));
+ bindPoint+=n*(thigh*.004*max(0.,life.y+life.z*sign(p.x))+ribs*.0022*action.x*sin(131.*p.y+abs(p.x)*22.))*faceRig.z;
  vec3 q=mix(turn(joints[a],bindPoint)+joints[a+1].xyz,turn(joints[b],bindPoint)+joints[b+1].xyz,j.z);
  float bicep=smoothstep(.15,.22,abs(p.x))*(1.-smoothstep(.28,.36,abs(p.x)))*(1.-smoothstep(.025,.12,abs(p.y-.068)));
  q+=turn(joints[a],n)*bicep*action.x*.008;
@@ -972,7 +1149,7 @@ varying float mist,finishPart;
 varying vec3 bindNormal;
 varying vec4 frame;
 uniform vec4 life;
-uniform sampler2D reliefMap;
+uniform sampler2D reliefMap,grainMap;
 uniform vec3 spark,haze,sun;
 varying vec3 posed;
 uniform sampler2D skyProbe;
@@ -1149,7 +1326,10 @@ void main(){
  if(optic>.5){base=color;glow=spark*mask*.29;rough=.11;metal=.02;trans=.08;}
  // Fine material variation follows the same joint frame as the surface.
  float nearDetail=fade*(1.-optic)*(1.-core);
- float structure=detail.b-.5;
+ vec3 tex=P*vec3(1.9,1.45,1.9);
+ float micro=texture2D(grainMap,tex.xy).r*w.z+texture2D(grainMap,tex.zy).r*w.x+texture2D(grainMap,tex.xz).r*w.y-.5;
+ float structure=detail.b-.5+micro*.62;
+ rough+=micro*nearDetail*.19;
  float edge=smoothstep(.57,.84,detail.b);
  float cavity=1.-smoothstep(.12,.44,detail.b);
  float alloy=metal*metal;
@@ -1211,6 +1391,28 @@ void main(){
  lit+=spark*nearHand*action.x*(.34+.66*max(0.,dot(N,normalize(toPalm))));
  lit+=trans*base*max(0.,-nd)*(.4+rim)+rim*(spark*.23+.13);
  lit+=glow+spark*exp(-eyes*89.)*faceLight.w*(.27+.36*action.x)*(1.-optic);
+ // Wet highlights, grazing fibres, warm skin transmission and molten seams.
+ float grazing=pow(1.-NoV,2.);
+ float fuzz=fibre*(.4+.6*grain)*grazing;
+ lit+=base*(fuzz*.43+trans*.19*max(0.,dot(-L,V)))*nearDetail;
+ lit+=wet*nearDetail*(.12*rim*sky+.43*pow(NoH,92.)*key);
+ if(abs(id-10.)<.5){
+   float flesh=(1.-trim)*(1.-fibre)*(1.-optic)*(1.-core);
+   lit+=vec3(.23,.063,.034)*flesh*max(0.,-nd)*grazing;
+ }
+ if(abs(id-4.)<.5){
+   float molten=smoothstep(.19,.66,cavity+.34*patina);
+   lit+=vec3(1.,.22,.018)*molten*nearDetail*(.22+.61*action.x)*(.84+.16*sin(t*4.+P.y*33.));
+ }
+ if(optic>.5)lit+=sky*(.08+.38*rim)+vec3(.76,.87,1.)*pow(NoH,104.);
+ if(abs(id-6.)<.5){
+   float frostLine=smoothstep(.51,.82,grain+.16*micro)*smoothstep(.05,.84,N.y);
+   lit+=nearDetail*frostLine*vec3(.14,.18,.2)*(.44+.56*rim);
+ }
+ if(abs(id-7.)<.5){
+   float spores=smoothstep(.82,.97,grain+.12*micro);
+   lit+=spark*spores*nearDetail*(.16+.12*sin(t*2.+P.x*62.));
+ }
  float pulse=abs(length(vec2(P.x,P.y-.1))-life.w);
  lit+=spark*action.x*(.075+.53*(1.-smoothstep(.012,.083,pulse))*(.28+patina+mask));
  float catchlight=pow(max(0.,dot(N,normalize(V+vec3(-.35,.56,-.2)))),48.);
@@ -1228,7 +1430,7 @@ void main(){
  gl_FragColor=vec4(mix(max(lit,vec3(.01)),haze,clamp(.55*mist+.08*smoothstep(.14,.56,P.y),0.,1.)),1.);
 }`;
 let device=null,shader=null,previous,cache=new Map(),loc={};
-function reset(){skin=null;device=shader=previous=null;cache.clear()}
+function reset(){if(grainJob)grainJob.terminate();grainJob=grainTexture=skin=null;device=shader=previous=null;cache.clear()}
 function bind(gl){
  if(device===gl&&shader)return;
  reset();device=gl;
@@ -1240,14 +1442,14 @@ function bind(gl){
  }
  ;['p','n','c','j'].forEach((k,i)=>gl.bindAttribLocation(pr,i,k));gl.linkProgram(pr);
  if(!gl.getProgramParameter(pr,gl.LINK_STATUS))throw Error(gl.getProgramInfoLog(pr));
- for(const k of ['joints[0]','rotation','offset','view','lens','spark','haze','finish','faceLight','sun','action','life','reliefMap','useProbe','skyProbe','palmLight','blockers[0]'])loc[k]=gl.getUniformLocation(pr,k);
+ for(const k of ['joints[0]','faceRig','rotation','offset','view','lens','spark','haze','finish','faceLight','sun','action','life','reliefMap','grainMap','useProbe','skyProbe','palmLight','blockers[0]'])loc[k]=gl.getUniformLocation(pr,k);
  shader=pr
 }
 function prepare(gl,id,lod){
  bind(gl);
  if(previous!==id){
    for(const m of cache.values()){gl.deleteBuffer(m.v);gl.deleteBuffer(m.i)}
-   cache.clear();uploadSkin(gl,id);previous=id
+   cache.clear();uploadSkin(gl,id);prepareGrain(gl,id);previous=id
  }
  if(cache.has(lod)&&!cache.get(lod).imported&&bodies.has(id)){
    const m=cache.get(lod);gl.deleteBuffer(m.v);gl.deleteBuffer(m.i);cache.delete(lod)
@@ -1284,11 +1486,13 @@ function draw(gl,main,cam,bounds,id,lod,a,rig,time,age,aim,point,emotion,terrain
    gl.uniform4f(loc.finish,lod,[.22,.71,.16,.21,.87,.25,.44,.93,.15,.27,.55,.39][id],id,now);
    gl.uniform2f(loc.action,drive,now);
    gl.uniform4f(loc.life,sin(now*(1.52+id*.091)),sin((a.phase||0)*2-.7)*(a.weight||0)-drive,quiet?0:sin((a.phase||0)*2)*(a.weight||0),.46*ease(age/.54));
+   gl.activeTexture(gl.TEXTURE4);gl.bindTexture(gl.TEXTURE_2D,grainTexture);gl.uniform1i(loc.grainMap,4);
    gl.activeTexture(gl.TEXTURE3);gl.bindTexture(gl.TEXTURE_2D,skin);gl.uniform1i(loc.reliefMap,3);
    gl.activeTexture(gl.TEXTURE0);
    gl.uniform1f(loc.useProbe,cam.probe?1:0);gl.uniform1i(loc.skyProbe,cam.probe?0:3);
    if(cam.probe)gl.bindTexture(gl.TEXTURE_2D,cam.probe);
    const [, ,R,Y]=form[id];
+   gl.uniform4f(loc.faceRig,Y,shape.blink,id===9||id===8?0:1,quiet?0:1);
    gl.uniform4f(loc.faceLight,id===8?.087:id===9?0:R*.405,id===8?.177:id===9?.103:Y+.01,id===9?-.21:-R*.92-.028,1.24);
    const az=id*2.4+time*.014;
    gl.uniform3f(loc.sun,cos(az),[.48,.86,1.3,.61,.36,1.5,.69,.55,.76,.38,.97,.43][id]+.1*sin(time*.014),sin(az));
@@ -1311,5 +1515,5 @@ function silhouette(id,a,yaw,t,age,terrain){
  }
  return points
 }
-return {form,palette,preload,version:71,silhouette,guardianPCM,sculpt,animate,draw,prepare,reset}
+return {form,palette,preload,version:72,silhouette,guardianPCM,sculpt,animate,draw,prepare,reset}
 })();
