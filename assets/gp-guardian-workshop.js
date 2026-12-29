@@ -955,16 +955,21 @@ function stance(joints,i,a,yaw,terrain,amount,step,plant=0){
      face:goal.face+atan2(sin(delta),cos(delta))*plant}
  }
  const dx=(goal.x-a.x)/H,dz=(goal.z-a.z)/H;
- const ankle=[ca*dx-sa*dz,(terrain(goal.x,goal.z)-terrain(a.x,a.z)-7-a.y)/H+.061,ca*dz+sa*dx];
+ // Fit the whole sole, using the planted yaw rather than the moving torso.
+ const toe=H*.071,edge=H*.043,sf=sin(goal.face),cf=cos(goal.face);
+ const sample=(x,z)=>terrain(goal.x+x*cf+z*sf,goal.z+z*cf-x*sf);
+ const front=sample(0,-toe),back=sample(0,toe),left=sample(-edge,0),right=sample(edge,0);
+ const floor=Math.max(sample(0,0),.5*(front+back),.5*(left+right));
+ const ankle=[ca*dx-sa*dz,(floor-terrain(a.x,a.z)-7-a.y)/H+.061,ca*dz+sa*dx];
  const A=sub(shin.p,thigh.p),B=sub(foot.p,shin.p),U=hypot(...A),V=hypot(...B);
  const delta=sub(ankle,P),dir=unit(delta),len=Math.max(.12,Math.min(U+V-.0005,hypot(...delta)));
  const along=(U*U-V*V+len*len)/(2*len),pole=unit(cross([1,0,0],dir));
  const upper=add(mul(dir,along),mul(pole,Math.sqrt(Math.max(0,U*U-along*along))));
  const q=align(A,upper),knee=align(B,sub(mul(dir,len),upper));
- const slope=Math.atan2(terrain(goal.x+sa*5,goal.z+ca*5)-terrain(goal.x-sa*5,goal.z-ca*5),10);
+ const slope=Math.max(-.35,Math.min(.35,atan2(back-front,2*toe)));
  thigh.goal=product(inv(base.q),q);
  shin.goal=product(inv(q),knee);const swing=(a.phase-step),roll=(1-plant)*Math.sign(swing)*.19*ease((Math.abs(swing)-.19)/.65);
- const crossSlope=Math.atan2(terrain(goal.x+ca*5,goal.z-sa*5)-terrain(goal.x-ca*5,goal.z+sa*5),10);
+ const crossSlope=atan2(right-left,2*edge);
  foot.goal=product(inv(knee),quat(-slope+roll,goal.face-yaw,Math.max(-.32,Math.min(.32,crossSlope))));
  const stretch=mul(dir,.5*Math.max(0,Math.min(.064,hypot(...delta)-len)));
  shin.shift=rotate(inv(q),stretch);foot.shift=rotate(inv(knee),add(stretch,[0,Math.abs(roll)*.064,0]));
@@ -1154,6 +1159,9 @@ function animate(shape,id,a,yaw,time,age,aim,pointing,emotion,terrain,quiet){
  // Broad stop gesture. Grounded beasts lower their shoulders while the
  // flyers flare their wings. Keep the wrist and elbow constraints below.
  const guard=(a.guard||0)*idle;
+ const grip=idle*(style==='lift'||style==='cast'?ease((age-.055)/.19)*ease((.62-age)/.086):0);
+ const voice=idle*(a.speech?.[0]||0),hiss=idle*(a.speech?.[1]||0);
+ const dragLoad=idle*(.46*turn+.38*landing+.16*settling);
  const arrive=(a.arrive||0)*idle,feint=(a.feint||0)*idle,finish=(a.lastStand||0)*idle;
  const resolve=idle*Math.max(guard*.63,finish,(a.temper||0)*free,(a.watch||0)*.75);
  const recoilLoad=idle*(landing+.72*(a.touchdown||0));
@@ -1481,6 +1489,21 @@ function animate(shape,id,a,yaw,time,age,aim,pointing,emotion,terrain,quiet){
      x+=s*feint*.38
    }
    if(n.startsWith('wing'))z+=s*(.46*arrive+.32*finish+.14*recoilLoad);
+   if(n==='jaw'&&a.speech){
+     x=limit(x*.29+.61*voice+.095*hiss,.91);
+     dy-=.01*voice;dz-=.005*hiss
+   }
+   if(n==='head')x+=.028*voice;
+   if(n.startsWith('brow'))dy+=.004*voice;
+   if(n.startsWith('thumb')||n.startsWith('digits')||n.startsWith('index')){
+     const thumb=n.startsWith('thumb');
+     if(cast||style==='lift'){
+       x+=(thumb?-.28:-.23)*grip;
+       y+=s*(thumb?-.39:.065)*grip
+     }
+   }
+   if(n.startsWith('tip')){x-=.23*dragLoad;z+=s*.088*dragLoad*sin(beat-.74)}
+   if(n.startsWith('tail')&&id!==2)y+=.17*dragLoad*sin(phase-j.p[2]*11);
    if(n==='spine'){x=limit(x,1.02);y=limit(y,1.18);z=limit(z,.61)}
    if(n.startsWith('fore'))x=Math.max(.024,Math.min(2.23,x));
    if(n.startsWith('shin'))x=Math.max(-2.21,Math.min(0,x));
@@ -1795,7 +1818,7 @@ attribute vec3 p,n,c,j;
 uniform vec4 joints[112],rotation,view;
 uniform vec3 offset;
 uniform vec4 lens;
-uniform mediump vec2 action;
+uniform mediump vec4 action;
 uniform mediump vec4 tissue,finish;
 uniform mediump vec4 faceRig;
 varying mediump vec3 color,normal,ray,object;
@@ -1827,6 +1850,7 @@ void main(){
    bindPoint.xz+=tip*tip*(vec2(.007*sin(lag)+.009*life.z,.005*cos(lag)+.023*action.x)+vec2(.003*sin(lag*2.),.0))*faceRig.w;
  }else if(digit>.5){
    float bend=(.18+.084*digit+.09*sin(action.y*2.+digit))*(1.-life.w*2.)*smoothstep(.193,.232,-p.z);
+   bend+=smoothstep(.17,.231,-p.z)*action.z*(.21+.053*digit);
    bindPoint.yz=vec2(-.163,-.199)+mat2(cos(bend),-sin(bend),sin(bend),cos(bend))*(p.yz-vec2(-.163,-.199));
  }
  if(finishPart>6.5&&faceRig.x>.16){
@@ -1846,7 +1870,10 @@ void main(){
    float upper=smoothstep(.107,.17,abs(p.x))*(1.-smoothstep(.21,.31,abs(p.x)));
    float loadBand=upper*(1.-smoothstep(.015,.082,abs(p.y-.061)));
    float collar=(1.-smoothstep(.019,.081,abs(p.y-.106)))*(1.-smoothstep(.084,.158,abs(p.x)));
-   bindPoint+=n*(loadBand*.0064+collar*.0037)*flex;
+   float flexor=loadBand*(1.-smoothstep(.014,.061,abs(p.z+.028)));
+   float tension=clamp(flex+.37*action.z,0.,1.);
+   bindPoint+=n*((loadBand*.0064+collar*.0037)*flex+.005*flexor*tension);
+   bindPoint.z+=.0036*loadBand*tension*sign(p.z+.02);
    bindPoint.y+=.0045*loadBand*flex;
    bindPoint.z+=.003*collar*flex*sin(63.*p.x);
    float blade=smoothstep(.035,.082,p.z)*(1.-smoothstep(.036,.091,abs(p.y-.096)))*(1.-smoothstep(.018,.069,abs(abs(p.x)-.083)));
@@ -1861,7 +1888,8 @@ void main(){
  float browBand=(1.-smoothstep(.006,.032,abs(p.y-faceRig.x-.053)))*smoothstep(.043,.095,-p.z);
  bindPoint+=n*.0018*browBand*sin(590.*p.y+7.*abs(p.x))*(action.x+abs(tissue.z));
  float lipBand=(1.-smoothstep(.004,.014,abs(p.y-faceRig.x+.054)))*(1.-smoothstep(.012,.042,abs(p.x)))*smoothstep(.084,.115,-p.z);
- bindPoint.y+=lipBand*(.005*tissue.z+.002*life.x);
+ bindPoint.y+=lipBand*(.005*tissue.z+.002*life.x-.006*action.w);
+ bindPoint.z-=lipBand*.004*action.w;
  if(abs(finish.z-1.)<.5&&p.y>.37){
    bindPoint.x+=.024*sign(p.x)*smoothstep(.37,.48,p.y)*pow(max(0.,sin(action.y*3.3+sign(p.x))),9.)*faceRig.w;
  }
@@ -1947,7 +1975,7 @@ vec3 sampleSky(vec3 r){
  return texture2D(skyProbe,coord).rgb;
 }
 uniform vec4 finish,faceLight;
-uniform vec2 action;
+uniform mediump vec4 action;
 float hash(vec2 p){
  vec3 f=fract(vec3(p.xyx)*vec3(.1031,.11369,.13787));
  f+=dot(f,f.yzx+19.19);
@@ -2130,6 +2158,15 @@ void main(){
  slope-=N*dot(slope,N);
  float eyeZone=length(vec3(abs(P.x)-faceLight.x,P.y-faceLight.y,P.z-faceLight.z));
  float skinMask=(1.-optic)*(1.-core)*smoothstep(.009,.029,eyeZone)*(1.-mask);
+ if(finish.x>1.5){
+   // Material grain follows the rig. Fade subpixel features at distance.
+   float surfaceGrain=skinMask*fade;
+   float seamPore=noise(P.xy*213.+P.z*53.);
+   float striation=sin(563.*P.x+67.*P.z+16.*seamPore+P.y*88.);
+   float furrow=smoothstep(.63,.88,seamPore)*(.32+.68*cavity);
+   base*=1.+surfaceGrain*(.074*fibre*striation-.18*furrow+.051*alloy*(grain-.5));
+   rough=clamp(rough+surfaceGrain*(.087*furrow+.041*striation*fibre),.07,1.);
+ }
  // Mix weathering into bind-space recesses. Keep the lens and moving plates clean.
  float folds=skinMask*fade*clamp(.44-.86*structure+.36*cavity,0.,1.);
  float moss=noise(P.xz*32.+P.y*13.);
@@ -2275,11 +2312,15 @@ void main(){
    float rho=length(lensXY);
    float angle=atan(lensXY.y,lensXY.x+.0001);
    float radial=.54+.22*sin(angle*34.+rho*9.)+.19*cos(angle*51.-rho*11.);
-   float pupil=.54-.19*clamp(dot(N,L)*.5+.5,0.,1.)+.071*action.x;
+   float pupil=.54-.19*clamp(dot(N,L)*.5+.5,0.,1.)+.071*action.x-.052*impactMarks.w;
+   lensXY.x+=.016*sin(t*1.84)*sin(t*.73);
    vec2 axis=abs(id-1.)<.5?vec2(1.64,.72):abs(id-6.)<.5?vec2(.69,1.95):vec2(1.);
    float aperture=smoothstep(pupil-.046,pupil+.024,length(lensXY*axis));
    vec3 iris=mix(vec3(.009,.014,.021),mix(spark,base,.38)*(.31+radial),aperture);
    iris*=1.-.53*smoothstep(.78,1.,rho);
+   float tearLine=(1.-smoothstep(.012,.085,abs(rho-.89)))*smoothstep(.22,.76,-lensXY.y);
+   iris+=vec3(.32,.49,.61)*tearLine*(.42+.58*rim);
+   iris+=vec3(.66,.79,.86)*(1.-smoothstep(.016,.085,length(lensXY-vec2(-.32,.24))));
    iris+=sky*(.115+.32*rim)+vec3(1.,.975,.89)*(.89*catchlight+.62*pow(NoH,90.));
    lit=mix(lit,iris,1.-smoothstep(.9,1.08,rho));
    lit+=vec3(.55,.76,.89)*smoothstep(.84,.98,rho)*(1.-smoothstep(.98,1.19,rho))*.19;
@@ -2419,7 +2460,8 @@ function draw(gl,main,cam,bounds,id,lod,a,rig,time,age,aim,point,emotion,terrain
    gl.uniform3fv(loc.spark,palette[id][4]);gl.uniform3fv(loc.haze,a.haze||[.63,.74,.93]);
    const drive=ease(age/.22)*ease((1.19-age)/.67),now=quiet?0:time;
    gl.uniform4f(loc.finish,lod,[.22,.71,.16,.21,.87,.25,.44,.93,.15,.27,.55,.39][id],id,now);
-   gl.uniform2f(loc.action,drive,now);
+   const grasp=!quiet&&(a.attack==='cast'||a.attack==='lift')?ease((age-.06)/.18)*ease((.635-age)/.105):0;
+   gl.uniform4f(loc.action,drive,now,grasp,quiet?0:a.speech?.[0]||0);
    gl.uniform2f(loc.fury,a.rage||0,a.stagger||0);
    const marks=a.dents;
    gl.uniform4f(loc.impactMarks,marks?.[0]||0,marks?.[1]||0,marks?.[2]||0,quiet?0:Math.max(a.guard||0,a.lastStand||0,a.landing||0));

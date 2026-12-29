@@ -160,3 +160,44 @@ for(let id=0;id<12;id++){
 return models.size;
 `)(G,assert);
 console.log('672 guardian motions and 48 attacks passed with '+count+' mesh variants');
+
+// Sample the decoded voice independently of playback and exercise both
+// sides of the hand-to-projectile transition with the actual city mesh.
+const speech=g.slice(g.indexOf('function speechEnvelope('),g.indexOf('function silenceVoice('));
+const carried=g.slice(g.indexOf('function carriedTower('),g.indexOf('function guardianStrike('));
+const city=g.slice(g.indexOf('function house('),g.indexOf('function courseBuffer('));
+const damage=g.slice(g.indexOf('function ruinState('),g.indexOf('function debrisPoint('));
+const roofs=g.slice(g.indexOf('function planRoofClearance('),g.indexOf('function buildPatches('));
+new Function('G','assert',simulation+speech+roofs+city+carried+damage+meshCode+`
+begin(4,false,2);
+const data=new Float32Array(24000);
+for(let i=4500;i<12000;i++)data[i]=.3*Math.sin(i*.07);
+const ac={currentTime:2},lipTrack={...speechEnvelope({sampleRate:24000,getChannelData:()=>data}),start:2};
+let spoken=true,paused=false,enabled=true,dialogue={path};
+assert(speechPose()[0]===0);ac.currentTime=2.35;assert(speechPose()[0]>.5);
+const shape=G.sculpt(4,2),site={x:0,y:175,z:0,phase:.6,size:350,weight:1,attack:'lift'};
+function pose(speech){
+ G.animate(shape,4,{...site,speech},0,2,.54,0,0,0,()=>0,false);
+ return shape.joints.find(j=>j.name==='jaw').q.slice()
+}
+const closed=pose([0,0]),open=pose(speechPose());
+assert(open.some((x,i)=>Math.abs(x-closed[i])>.04));
+paused=true;assert(speechPose()===null);
+const lots=cityLots();planRoofClearance(loopStage.run,lots,4);
+const history={claimed:new Set(),events:new Map(),broken:new Map()};
+let mesh=[],found=0;
+const model=(k,fn)=>{mesh=[];fn();assert(mesh.length&&mesh.every(Number.isFinite),k);return k};
+function place(k,...coords){assert(coords.every(Number.isFinite),k)}
+for(let i=loopStage.end+6;i<N-10;i+=11){
+ const run=pursuitMetres(i),a=pursuitSite(run,4,1);
+ const s=W.volley={run,speed:82,time:i,move:0,lane:0,count:1,lap:0,flight:1.48,q:i+6,serial:1,bearing:angle(path[i],a)};
+ W.time=i+.3;updateDemolition(history,lots,[]);
+ const e=history.events.get(i);if(!e?.lifted)continue;
+ assert(lots.includes(e.p)&&history.broken.has(e.p));
+ for(let age of [.04,.22,.54,.77,1.14,1.46]){
+   carriedTower(model,e,s,[a.x,155,a.z],[e.mark.x,e.mark.y,e.mark.z],age,lim((age-.54)/.94,0,1),false)
+ }
+ found++
+}
+assert(found>0,'missing tower grab');
+`)(G,assert);

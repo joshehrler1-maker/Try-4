@@ -3510,7 +3510,7 @@ function pursuitRoute(stage,id){
  const cycle=path.slice(stage.end).concat(path.slice(0,stage.end+1)).map((p,i)=>({...p,floorMetres:p.floorMetres+(i+stage.end>=N?length:0)}));
  // Plan from the driver's sightline. Score a sequence of positions together
  // so a new bend doesn't make the guardian sprint across the entire road.
- const divisions=Math.max(5,Math.round(length/96)),step=length/divisions;
+ const divisions=Math.max(5,Math.round(length/78)),step=length/divisions;
  let j=0,prior=[{...home,cost:0}];
  const side=id%2?1:-1;
  for(let n=1;n<=divisions;n++){
@@ -3526,7 +3526,7 @@ function pursuitRoute(stage,id){
      for(const r of [475,605,755,925]){
        const o={x:eye.x+r*sin(a),z:eye.z+r*cos(a)};
        if(!roadRoom(o,home.room+21))continue;
-       const score=Math.abs(Math.abs(delta)-.20)*520+Math.abs(r-545)*.39;
+       const score=Math.abs(Math.abs(delta)-.17)*675+Math.abs(r-562)*.44;
        choices.push({...o,face:a,score});
      }
    }
@@ -3597,7 +3597,7 @@ function footAnchor(route,size,rate,phase,x,z){
  while(hi-lo>1){const mid=(hi+lo)>>1;if(route[mid].travel<d)lo=mid;else hi=mid}
  const a=route[lo],b=route[hi],f=lim((d-a.travel)/Math.max(.0001,b.travel-a.travel),0,1);
  const face=a.face+wrap(b.face-a.face)*f;
- return {face,leap:!!b.leap,x:a.x+(b.x-a.x)*f+size*(cos(face)*x+sin(face)*z),z:a.z+(b.z-a.z)*f+size*(cos(face)*z-sin(face)*x)}
+ return {face,leap:!!b.leap||a.roof>4||b.roof>4,x:a.x+(b.x-a.x)*f+size*(cos(face)*x+sin(face)*z),z:a.z+(b.z-a.z)*f+size*(cos(face)*z-sin(face)*x)}
 }
 function pursuitSite(m,id,time){
  const {route,step,length}=loopStage.run;
@@ -3619,7 +3619,8 @@ function pursuitSite(m,id,time){
  const mix=k=>a[k]+(b[k]-a[k])*t;
  const size=loopStage.site.size,travel=mix('travel'),phase=travel/size*cycleRates[id];
  const weight=ease01(m/90),fly=[0,2,3,8,9,11].includes(id);
- const lift=b.leap?b.leap*ease01(Math.min(t/b.rise,(1-t)/b.descent)):0,s=sin(phase);
+ const roof=((a.roof||0)+((b.roof||0)-(a.roof||0))*ease01(f))*weight;
+ const lift=Math.max(roof,b.leap?b.leap*ease01(Math.min(t/b.rise,(1-t)/b.descent)):0),s=sin(phase);
  const landing=!fly&&a.leap?ease01(f/.12)*ease01((.53-f)/.41)*(1-ease01(lift/48)):0;
  const bank=lim((wrap(b.face-prev.face)*(1-f)+wrap(next.face-a.face)*f)*.62,-1,1);
  const beat=fly?.16+[.029,0,.032,.048,0,0,0,0,.026,.009,0,.02][id]*sin(time*[2.82,0,1.18,5.08,0,0,0,0,1.83,3.72,0,1.21][id]+id*.74-.8):(.029+.006*cos(phase+id))*s*s;
@@ -6367,11 +6368,16 @@ void main(){
    tex=vec3(0.,0.,-12.);
    if(titan.y>1.5)shade=col*1.27+elementTint*.19;
  }
- if(giantShadow.z>0.&&((col.b< -4.5&&col.b> -7.5)||stride.y< -1.5)){
+ if(giantShadow.z>0.&&((col.b< -4.5&&col.b> -7.5)||stride.y< -1.5||motion.x>0.)){
    vec2 surfaceXZ=(p+eye).xz;
    vec2 delta=(surfaceXZ-giantShadow.xy)/vec2(96.,155.);
    float cover=1.-smoothstep(.09,1.,dot(delta,delta));
    vec2 local=surfaceXZ-giantShadow.xy;
+   vec2 shadowSpan=guardianField.xy-giantShadow.xy;
+   float bodyAlong=clamp(dot(local,shadowSpan)/max(1.,dot(shadowSpan,shadowSpan)),0.,1.);
+   float axial=length(local-shadowSpan*bodyAlong);
+   float breadth=54.+43.*sin(3.14159*bodyAlong);
+   cover=max(cover,.79*(1.-smoothstep(.26*breadth,breadth,axial)));
    float arm=min(length(local-castArms.xy),length(local-castArms.zw));
    float foot=min(length(local-castFeet.xy),length(local-castFeet.zw));
    cover=max(cover,max(.84*(1.-smoothstep(17.,49.,arm)),.68*(1.-smoothstep(13.,38.,foot))));
@@ -8090,7 +8096,33 @@ function foundation(){
    if(W.bowl)quad(...corners,gardens[W.id][0]);else groundFace(...corners);
  }
 }
+// Precompute vertical clearance for each swept segment once per course.
+// Only touch the display height, never move a race gate or an impact point.
+function planRoofClearance(run,structures,id){
+ if(!run)return;
+ const {route,length,step}=run,count=Math.round(length/step);
+ const radius=id===5?91:63,air=[0,2,3,8,9,11].includes(id);
+ const rise=new Float32Array(count);
+ for(let i=0;i<count;i++){
+   const a=route[i],b=route[i+1];if(b.leap)continue;
+   const dx=b.x-a.x,dz=b.z-a.z,len=dx*dx+dz*dz||1;
+   const cx=(a.x+b.x)*.5,cz=(a.z+b.z)*.5;
+   for(const o of structures){
+     if(Math.abs(o.x-cx)>radius+.5*Math.abs(dx)||Math.abs(o.z-cz)>radius+.5*Math.abs(dz))continue;
+     const t=lim(((o.x-a.x)*dx+(o.z-a.z)*dz)/len,0,1);
+     if((o.x-a.x-dx*t)**2+(o.z-a.z-dz*t)**2>radius*radius)continue;
+     const top=height(o.x,o.z)+(id===9?40:17)+o.t%5*6+19;
+     const up=lim(top-height(a.x+t*dx,a.z+t*dz)-(air?42:0),0,105);
+     for(let j=-1;j<=2;j++){
+       const k=(i+j+count)%count;
+       rise[k]=Math.max(rise[k],up*(j===0||j===1?1:.39))
+     }
+   }
+ }
+ for(let i=0;i<route.length;i++)route[i].roof=rise[i%count]
+}
 function buildPatches(){lots=cityLots();
+ if(!W.bowl&&!W.trial)planRoofClearance(loopStage?.run,lots,W.id);
  patches=[];
  const cells=new Map();
  for(const o of exhibits){
@@ -10476,6 +10508,15 @@ function guardianScaleFX(model,id,a,rig,t,age,lod){
  if(lod>=2){
    const power=age<1.7?ease01(age/.39)*ease01((1.6-age)/.8):0;
    const ink=sentinels[id][1];
+   if(id===2||id===8){
+     const crest=model('wake91/'+id,()=>orb(0,0,0,9.8,1.12,2.3,id===2?'#a0e6ef':'#b6dcfa',8,4));
+     const ring=(t*.53)%1;
+     for(let j=0;j<21;j++){
+       const theta=TAU*j/21,r=H*(.17+.22*ring);
+       const x=a.x+r*sin(theta),z=a.z+r*cos(theta);
+       place(crest,x,height(x,z)-9+4*ring*(1-ring)*(3+5*power),z,theta,0,.12*sin(j+t*3))
+     }
+   }
    if(id===2&&power>.12){
      const splash=model('tidal-spray',()=>orb(0,0,0,.62,1.56,.72,'#b4f4fb',5,3));
      for(let j=0;j<12;j++){
@@ -10691,14 +10732,26 @@ function updateDemolition(history,buildings,art){
        if(score<best){best=score;chosen=o}
      }
    };
-   choose(buildings,true);choose(art,false);
+   // On a molten lift, reserve an intact building facing the two palms.
+   const carry=id===4&&guardianMoves[id][s.move]?.[1]==='lift';
+   if(carry){
+     const site=pursuitSite(s.run+s.speed*.32,id,s.time+.32);
+     const palm={x:site.x-104*sin(s.bearing),z:site.z-104*cos(s.bearing)};
+     for(const o of buildings){
+       if(history.claimed.has(o))continue;
+       const d=dist(palm,o);
+       if(d<270&&d<best){chosen=o;best=d}
+     }
+   }
+   const lifted=!!chosen;
+   if(!lifted){choose(buildings,true);choose(art,false)}
    if(!chosen)return;
    const p=chosen,building=p.t!=null&&!p.kind;
    const H=building?(id===9?40:17)+p.t%5*6:p.kind==='shop'?11:
      p.kind==='hall'||p.kind==='mural'?p.size*.52+(p.kind==='mural'?4:0):Math.max(5,(p.size||2)*6);
    const ground=height(p.x,p.z);
    e={p,building,H,ground,mark,id,seed:s.count+17*s.lap,hit:s.time+s.flight,
-     breakAt:s.time+.54+(s.flight-.54)*.26,source:[p.x,ground+H*.68,p.z],wide:s.flank!=null};
+     lifted,breakAt:lifted?s.time+.025:s.time+.54+(s.flight-.54)*.26,source:[p.x,ground+H*.68,p.z],wide:s.flank!=null};
    history.events.set(key,e);history.claimed.add(p)
  }
  if(W.time>=e.breakAt)history.broken.set(e.p,e)
@@ -10870,7 +10923,7 @@ function guardianWreckage(model,k,t){
      }
    });
    place(heap,p.x,ground-1.25*(1-collapse),p.z,seed);
-   if(!t||dt>3.5)continue;
+   if(!t||dt>3.5||e.lifted)continue;
    if(dt<1.48&&!low&&e.seed%2===0){
      const wave=model('shock85/'+id,()=>orb(0,0,0,1.9,.13,.41,ink,7,4));
      for(let j=0;j<14;j++){
@@ -11065,7 +11118,7 @@ function drawSentinel(k,model,t){
    }
    fxCamera.restore=texture;fxCamera.shopAtlas=shopTex;
    const fake=run&&shot?.result&&shot.count%4!==0&&shot.lap>0&&t?ease01((W.time-shot.impact-.15)/.26)*ease01((shot.impact+.87-W.time)/.44):0;
-   const livePose={...stage.site,interest,temper,taunt:(id+Math.max(0,Math.floor(leader.q/N))*2+Math.max(0,leader.slot||0))%6};
+   const livePose={...stage.site,interest,temper,speech:run&&t&&!replay?pitMixer.speechPose():null,taunt:(id+Math.max(0,Math.floor(leader.q/N))*2+Math.max(0,leader.slot||0))%6};
    shape=GuardianWorkshop.draw(gl,program,fxCamera,frustum,id,lod,livePose,rig,t,age,aim,gesture?.weight||Math.max(fake*.65,run?.challengeTurn||0),t?reaction:0,height,!t);
    rangeFX=lod>0;
    guardianScaleFX(model,id,stage.site,rig,t,age,lod);
@@ -11153,6 +11206,55 @@ function drawSentinel(k,model,t){
  }
 }
 // Projectiles use the rig's world-space release joint. Particle trails have no collision.
+// Use the same city mesh as the standing lot. Its buried foundation
+// is trimmed at ground level before the building leaves the ground.
+function carriedTower(model,e,s,A,B,age,f,low){
+ const {p,H,ground}=e,spin=p.angle;
+ const u=ease01((age-.025)/.335);
+ const root=[p.x,ground+H*.5,p.z];
+ const center=root.map((x,i)=>x+(A[i]-x)*u+(B[i]-A[i])*f);
+ center[1]+=4*u*(1-u)*29+4*f*(1-f)*55;
+ const turn=spin+u*wrap(s.bearing-spin)+f*2.14,pitch=f*2.8,roll=-f*1.68;
+ if(f<.47){
+   const whole=model('tower91/'+p.t,()=>{
+     const start=mesh.length;house(p.t,false);
+     for(let i=start;i<mesh.length;i+=9)mesh[i+1]=Math.max(0,mesh[i+1])-H*.5
+   });
+   place(whole,...center,turn,pitch,roll);
+   if(u>0&&u<1&&!low){
+     const slag=model('slag91',()=>orb(0,0,0,1.12,1.78,1.12,'#ffae54',6,4));
+     for(let j=0;j<12;j++){
+       const v=(j/12+u)%1;
+       place(slag,...A.map((x,i)=>x+(center[i]-x)*v+4*v*(1-v)*(i===1?8:3*sin(j*2+i))),turn)
+     }
+   }
+   return
+ }
+ // Split along floors, preserving the original dimensions and paint.
+ const [wall,roof,trim]=cityColors[4],w=10+p.t%4,l=11+p.t%3;
+ const v=lim((f-.47)/.53,0,1),rows=low?2:4;
+ for(let i=0;i<rows;i++){
+   const slab=model('towerFloor91/'+[p.t,rows,i].join('/'),()=>{
+     const b=H/(2*rows);
+     block(0,0,0,w,b,l,p.t%4===0?roof:wall);
+     block(0,b,0,w+.55,.36,l+.55,i===rows-1?roof:trim);
+     for(let j=-2;j<=2;j++)block(j*w*.35,0,l+.12,w*.12,b*.55,.2,'#ff9940')
+   });
+   const dy=(i+.5-rows*.5)*H/rows,depth=dy*sin(pitch);
+   const spread=4*v*(1-v),phi=i*2.4+s.serial;
+   const x=center[0]+depth*sin(turn)+spread*13*cos(phi);
+   const z=center[2]+depth*cos(turn)+spread*13*sin(phi);
+   const y=center[1]+dy*cos(pitch)+spread*9*sin(phi);
+   if(v<.76)place(slab,x,y,z,turn+v*phi,pitch+v*(i+1),roll);
+   else{
+     const chunk=model('towerBrick91/'+i,()=>block(0,0,0,1.11,.79,.92,i%2?wall:trim,.68));
+     for(let j=-1;j<=1;j++){
+       const a=phi+j*2,r=2+5*(1-v);
+       place(chunk,x+r*cos(a),Math.max(B[1],y+3*j),z+r*sin(a),turn+j,pitch+v*12,roll)
+     }
+   }
+ }
+}
 function guardianStrike(model,id,s,origin,age,t,low){
  const [,pose,fx,radius]=guardianMoves[id][s.move],ink=sentinels[id][1];
  const f=lim((age-.54)/(s.flight-.54),0,1),p=loopMark(s.q,s.lane),A=origin.socket;
@@ -11186,6 +11288,10 @@ function guardianStrike(model,id,s,origin,age,t,low){
  // Split the discharge at release. The branch touches the actual facade
  // precisely when the first piece breaks away.
  const event=typeof guardianRuins!=='undefined'?guardianRuins.get(path)?.events.get(s.time):null;
+ if(event?.lifted){
+   if(age>=.025)carriedTower(model,event,s,A,B,age,f,low||!t);
+   return
+ }
  if(event&&t&&f>0&&f<.36){
    const end=event.source,head=lim(f/.26,0,1),tail=lim((f-.10)/.26,0,1);
    const point=u=>A.map((a,i)=>a+(end[i]-a)*u+(i===1?4*u*(1-u)*[6,17,4,0,22,2,7,1,12,0,32,24][id]:0));
@@ -13758,7 +13864,8 @@ const speed=lim(k.v/MAX,0,1),subdued=calm()||!!photo,intro=subdued?0:lim((-W.tim
  const damage=!W.bowl&&!W.trial&&!replay&&loopStage?.run?ruinState():null;
  if(damage)updateDemolition(damage,lots,exhibits);
  if(runner){
-   const a=angle(k,runner),d=dist(k,runner),length=Math.min(d,runner.size*1.47);
+   // Project one shadow into the world, shared by all viewpoints.
+   const a=runner.face+.18*sin(W.id*1.73),length=runner.size*(1.39+.09*sin(W.id))+.32*runner.lift;
    const s=W.volley,age=s&&s.result!=='Miss'?W.time-s.time:99;
    guardianAction(runner,W.id,s,age);
    const body=chaseRig(W.id,runner,age,s?.bearing??runner.face,W.time);
@@ -13818,6 +13925,7 @@ const speed=lim(k.v/MAX,0,1),subdued=calm()||!!photo,intro=subdued?0:lim((-W.tim
    if(outside(o.x,y+24,o.z,58))continue;
    const simple=!W.bowl&&!photo&&d>(leanRace?93:204);
    const ruin=damage?.broken.get(o);
+   if(ruin?.lifted)continue;
    const elapsed=ruin?lim((W.time-ruin.breakAt)/demolitionStyles[W.id][5],0,1):0;
    // Bearing walls give first, then the floors accelerate into the pile.
    const fall=.13*ease01(elapsed/.29)+.87*elapsed*elapsed;
@@ -13848,7 +13956,8 @@ const speed=lim(k.v/MAX,0,1),subdued=calm()||!!photo,intro=subdued?0:lim((-W.tim
    if(runner&&!subdued&&dist(center,k)<180){
      const cast=W.volley&&!W.volley.result?ease01((W.time-W.volley.time-.27)/.28)*ease01((W.volley.time+1.11-W.time)/.54):0;
      const downwash=typeof GuardianWorkshop!=='undefined'?GuardianWorkshop.downwash?.(W.id,W.time)||0:0;
-     const gust=.116*cast+.115*downwash*runner.weight+.12*runner.weight*Math.pow(Math.max(0,cos(runner.phase*2-dist(center,runner)*.013)),6);
+     const pressure=ease01((620-dist(center,runner))/480)*runner.weight;
+     const gust=pressure*(.13*runner.landing+.06*(runner.lastStand||0))+.116*cast+.115*downwash*runner.weight+.12*runner.weight*Math.pow(Math.max(0,cos(runner.phase*2-dist(center,runner)*.013)),6);
      gl.uniform4f(u.stride,gust,-1,cos(runner.face),-sin(runner.face))
    }
    place(p.m);
@@ -17223,8 +17332,38 @@ const pitMixer=(()=>{
    ['xo/insurrectionist/incoming','xo/insurrectionist/taunt1'],
    ['hw/Singer/Comeonthen','hw/Singer/Youllregretthat']
  ];
- let dialogue,spoken,voiceVolume;
+ let dialogue,spoken,voiceVolume,lipTrack;
+ // Read the decoded samples offline. Playback still goes straight to volume.
+ function speechEnvelope(buffer){
+   const stride=Math.max(1,Math.round(buffer.sampleRate/60)),bands=[];
+   const data=buffer.getChannelData(0);let peak=.001;
+   for(let i=0;i<data.length;i+=stride){
+     let energy=0,edge=0,prev=data[i];
+     for(let j=i;j<Math.min(data.length,i+stride);j++){
+       const v=data[j];energy+=v*v;edge+=(v-prev)**2;prev=v
+     }
+     const rms=Math.sqrt(energy/stride);
+     peak=Math.max(peak,rms);bands.push([rms,Math.sqrt(edge/(energy+.000001))])
+   }
+   let jaw=0;
+   for(const band of bands){
+     const amp=lim((band[0]/peak-.027)*1.85,0,1);
+     const consonant=lim(band[1]*1.6,0,1);
+     const target=Math.sqrt(amp)*(1-.6*consonant);
+     jaw+=(target-jaw)*(target>jaw?.68:.37);
+     band[0]=jaw;band[1]=amp*consonant
+   }
+   return {bands,rate:buffer.sampleRate/stride}
+ }
+ function speechPose(){
+   if(!spoken||!lipTrack||dialogue?.path!==path||paused||!enabled)return null;
+   const {start,bands,rate}=lipTrack,f=Math.max(0,(ac.currentTime-start)*rate+1);
+   const i=Math.floor(f),a=bands[i],b=bands[i+1]||[0,0];
+   if(!a)return null;
+   return [a[0]+(b[0]-a[0])*(f-i),a[1]+(b[1]-a[1])*(f-i)]
+ }
  function silenceVoice(){
+   lipTrack=null;
    if(spoken){spoken.onended=null;spoken.stop();spoken.disconnect();spoken=null}
  }
  function leaderVoice(){
@@ -17251,8 +17390,10 @@ const pitMixer=(()=>{
    voiceVolume.gain.value=Number(volume.value)/100;
    const s=spoken=ac.createBufferSource();
    s.buffer=buffer;s.connect(voiceVolume);
-   s.onended=()=>{s.disconnect();if(spoken===s)spoken=null};
-   s.start()
+   const curve=speechEnvelope(buffer);
+   lipTrack={...curve,start:ac.currentTime};
+   s.onended=()=>{s.disconnect();if(spoken===s){spoken=null;lipTrack=null}};
+   s.start(lipTrack.start)
  }
  let titanAudio={};
  function titanTick(k){
@@ -17423,7 +17564,7 @@ const pitMixer=(()=>{
    g.gain.setValueAtTime(.0001,at);g.gain.linearRampToValueAtTime((rev<0?.034:.071)/n,at+.013);g.gain.exponentialRampToValueAtTime(.0001,at+dur);
    o.connect(g);g.connect(enabled?bus:master);o.start(at);o.stop(at+dur+.01)
   }
- } return {menu,introBeat:()=>introSource?(ac.currentTime-introStart)*2:null,state,primeAudio,raceSound,startGrid,finishEffects,gridIntro,fadeIntro,introLevel,finish:()=>{if(enabled)unlock('finish')},status:()=>({enabled,magneticGain:field?.gain.value||0,effects:effectSources.size,context:ac?.state,loaded:buffers.size,intro:!!introSource})}
+ } return {menu,speechPose,introBeat:()=>introSource?(ac.currentTime-introStart)*2:null,state,primeAudio,raceSound,startGrid,finishEffects,gridIntro,fadeIntro,introLevel,finish:()=>{if(enabled)unlock('finish')},status:()=>({enabled,magneticGain:field?.gain.value||0,effects:effectSources.size,context:ac?.state,loaded:buffers.size,intro:!!introSource})}
 })();
 const cupColors=['#ffdb75','#6cfac5','#daacff'];
 const cups=['Pawprint Cup','Wildlight Cup','Starlight Cup'],meters=courses.map((_,i)=>{let ps=routePoints(i,false);return ps.reduce((v,p,j)=>v+Math.hypot(dist(p,ps[(j+1)%ps.length]),(ps[(j+1)%ps.length].y||0)-(p.lip?0:p.y||0)),0)});
