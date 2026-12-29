@@ -857,23 +857,58 @@ function stance(joints,i,a,yaw,terrain,amount,step){
  const slope=Math.atan2(terrain(goal.x+sa*5,goal.z+ca*5)-terrain(goal.x-sa*5,goal.z-ca*5),10);
  thigh.goal=product(inv(base.q),q);
  shin.goal=product(inv(q),knee);const swing=(a.phase-step),roll=Math.sign(swing)*.19*ease((Math.abs(swing)-.19)/.65);
- foot.goal=product(inv(knee),quat(-slope+roll,goal.face-yaw,0));
+ const crossSlope=Math.atan2(terrain(goal.x+ca*5,goal.z-sa*5)-terrain(goal.x-ca*5,goal.z+sa*5),10);
+ foot.goal=product(inv(knee),quat(-slope+roll,goal.face-yaw,Math.max(-.32,Math.min(.32,crossSlope))));
  const stretch=mul(dir,.5*Math.max(0,Math.min(.064,hypot(...delta)-len)));
  shin.shift=rotate(inv(q),stretch);foot.shift=rotate(inv(knee),add(stretch,[0,Math.abs(roll)*.064,0]));
  thigh.mix=shin.mix=foot.mix=amount
 }
+// Gait parameters in rig space: load, lateral balance, trunk twist, breath frequency,
+// stroke frequency, wing excursion, delay to tip, and forward inclination.
+const gait=[
+ [.62,.018,.09,1.07,2.82,.48,.69,.08], // owl
+ [.73,.022,.21,1.93,0,0,0,.21],         // fox
+ [.78,.034,.18,.83,1.18,.21,.82,.04],   // kraken
+ [.54,.018,.18,2.14,5.08,.62,.98,.16],  // bat
+ [1.36,.041,.19,.76,0,0,0,.105],        // volcanic
+ [.54,.011,.08,1.78,10.4,.24,.42,.12],  // scarab
+ [.87,.018,.13,1.64,0,0,0,.16],         // stag
+ [1.21,.036,.17,.92,0,0,0,.09],         // forest
+ [.49,.017,.12,1.01,1.83,.31,1.42,.04], // manta
+ [.28,.006,.04,1.25,0,0,0,.11],         // drone
+ [.91,.027,.25,1.43,0,0,0,.19],         // thunder
+ [.42,.012,.09,.71,0,0,0,.025]          // cosmic
+];
+function blinkAt(id,t){
+ if(id===8||id===9)return 0;
+ // One blink per irregular interval, sometimes a second smaller one.
+ const k=Math.floor(t/4),seed=sin(k*78.17+id*4.32),u=t-4*k-1.77-1.25*seed;
+ const close=v=>ease(v/.057)*ease((.192-v)/.118);
+ return Math.max(close(u),seed>.62?.78*close(u-.274):0)
+}
+function stroke(id,t){
+ const rate=gait[id][4],p=t*rate+id*.74;
+ return p+.14*sin(.71*t+id)+.09*sin(2*p)
+}
 function animate(shape,id,a,yaw,time,age,aim,pointing,emotion,terrain,quiet){
  const {joints,side}=shape,H=a.size,weight=a.weight||0,phase=quiet?0:(a.phase||0),g=sin(phase),sway=cos(phase);
  const wind=ease(age/.29)*ease((.54-age)/.25),snap=ease((age-.27)/.27)*ease((1.4-age)/.75),free=1-ease(age/.22)*ease((1.5-age)/.85);
- const breath=sin(time*(1.52+id*.091)),roar=Math.max(wind,Math.abs(emotion)),blink=Math.pow(Math.max(0,cos(time*1.98+id)),220);
- shape.blink=quiet||id===8||id===9?0:Math.max(blink,Math.pow(Math.max(0,cos(time*1.24+id+.32*sin(time*2.7))),370),.34*wind,.27*Math.abs(emotion));
+ const style=a.attack,lock=style?ease(age/.3)*ease((1.22-age)/.47):0;
+ aim*=1-lock;
+ const [mass,balance,twist,rate,frequency,amplitude,delay,leanRun]=gait[id];
+ const limit=(v,r)=>Math.max(-r,Math.min(r,v)),idle=quiet?0:1,turn=limit(a.bank||0,1)*weight*idle;
+ const variant=sin((a.variant||0)*2.39+id*.83),beat=stroke(id,time);
+ const rest=idle*(1-lock)*(.64*sin(time*.93+id)+.36*sin(time*1.49+id*.61));
+ const breath=idle*sin(time*rate+.18*sin(time*.69+id)+id*.49),roar=Math.max(wind,Math.abs(emotion)),blink=blinkAt(id,time);shape.breath=breath;
+ shape.blink=quiet||id===8||id===9?0:Math.max(blink,.34*wind,.27*Math.abs(emotion));
  const ca=cos(yaw),sa=sin(yaw),world=([x,y,z])=>[a.x+H*(ca*x+sa*z),terrain(a.x,a.z)+a.y+H*y,a.z+H*(ca*z-sa*x)];
  const bank=quiet?0:Math.sin(time*1.4)*weight*(id===8?.22:id===9?.127:.024);
  const stride=weight*(1-ease((a.lift||0)/75)),air=ease((a.lift||0)/86);
+ const landing=(a.landing||0)*idle;
+ const elapsed=Math.max(0,age-.54),settling=age<1.95?sin(elapsed*12)*Math.exp(-4.6*elapsed)*ease((1.95-age)/.35)*idle:0;
  const bones=shape.pose||(shape.pose=new Float32Array(112*4));
  let socket,tip;
- const style=a.attack,lock=style?ease(age/.3)*ease((1.22-age)/.47):0;
- aim*=1-lock;
+
  // Cast style: reach, elbow flare, side bend, lag, reaction.
  const [reach,flare,lean,lag,mood]=styles[id];
  const recoil=ease((age-.54)/.17)*ease((1.32-age)/.61),miss=Math.max(0,-emotion);
@@ -936,6 +971,57 @@ function animate(shape,id,a,yaw,time,age,aim,pointing,emotion,terrain,quiet){
    if(n.startsWith('arm')||n.startsWith('fore')||n.startsWith('hand')){
      if(n.startsWith('arm'))j.mix=joints[i+1].mix=joints[i+2].mix=0
    }
+   // Torso leads a change of direction. Appendages trail it in their own phase.
+   if(n==='hips'){
+     dx+=balance*stride*cos(phase-.24);dy-=mass*(.015*impact+.017*landing);
+     z+=.064*stride*cos(phase-.18)*mass+.11*turn;
+     y+=.052*stride*sin(phase+.18)+.058*variant*wind;
+     if(id===9){z+=.18*turn;x-=.09*stride;dy+=.006*sin(time*3.72)*idle}
+     if(id===11){dy+=.021*sin(time*1.21)*idle;z+=.034*sin(time*.85)*idle}
+   }else if(n==='spine'){
+     x+=(.083-leanRun)*stride-.075*landing+.04*settling+.032*variant*wind;
+     y+=(.14-twist)*g*stride+.12*turn+.044*rest;
+     z-=.045*stride*cos(phase-.18)*mass+.075*turn;
+     if(id===1||id===6)x+=.077*stride*sin(2*phase-.39);
+     if(id===7)z+=.028*stride*sin(phase*.5+.63);
+     if(id===2||id===8)y+=.089*sin(beat-.33)*idle;
+     if(id===10)y+=.075*side*wind-.084*side*snap
+   }else if(n==='head'){
+     x+=.029*rest-.049*settling+.041*stride*sin(2*phase-.81)*mass;
+     y+=.07*rest+.068*turn+.052*variant*wind;
+     z+=.034*emotion+.032*stride*cos(phase+.18);
+     if(id===0){y+=.145*idle*Math.tanh(4*sin(time*.61))*(1-lock);z-=.11*turn}
+     if(id===6)x+=.091*stride*sin(2*phase-1.04);
+     if(id===9)z-=.22*turn;
+     x=limit(x,.84);y=limit(y,id===0?1.36:.98);z=limit(z,.48)
+   }else if(n==='eyes'){
+     dx-=.0035*idle*sin(time*5.01+id)*cos(time*1.68);dy+=.003*emotion-.002*wind
+   }else if(n==='jaw'){x+=.07*Math.max(0,emotion)+.022*rest}
+   else if(n.startsWith('brow')){z+=s*(.12*miss-.09*Math.max(0,emotion));dy+=s*.003*emotion}
+   else if(n==='crest'){
+     x+=.09*settling+.04*landing+.05*stride*sin(phase*2-1.37);z-=.15*turn;
+     if(id===6)x+=.069*stride*sin(phase*2-1.96)
+   }else if(n.startsWith('arm')){
+     x+=.074*rest+.092*variant*wind+(cast?.048:-.046)*settling;
+     z+=s*(.024*breath+.087*variant*wind+.054*landing)
+   }else if(n.startsWith('fore')){x+=.12*stride*Math.max(0,-s*sin(phase-.69))+.065*wind*variant}
+   else if(n.startsWith('hand')){z+=s*.053*settling;x+=.069*stride*sin(phase-.87)}
+   else if(n.startsWith('digits')||n.startsWith('thumb')||n.startsWith('index')){
+     x+=.051*sin(time*1.56+s+(n.startsWith('thumb')?1:0))*idle+.064*stride*sin(phase-.96);
+     if(style==='lift'||style==='clap')x-=.24*wind
+   }else if(n.startsWith('wing')||n.startsWith('tip')){
+     const tip=n.startsWith('tip'),angle=beat-(tip?delay:0);
+     z=s*(amplitude*(tip?.76:1)*sin(angle)+.17*wind)+turn*(tip?.26:.17);
+     x+=.14*cos(angle)*idle;y+=s*.19*cos(angle-.21)*idle;
+     if(id===8)z+=s*.135*sin(angle-.57)*idle;
+     if(id===3&&tip)y-=s*.19*Math.max(0,cos(angle))*idle
+   }else if(n.startsWith('tail')){
+     const [branch,segment]=n.slice(4).split(':').map(Number),lag=segment*.42+branch*.24;
+     y+=.092*stride*sin(phase-lag)-.129*turn*cos(lag*.41);
+     x+=.045*settling*cos(lag)+.09*landing*sin(lag);
+     if(id===2){x+=.19*sin(beat-lag)*idle;y+=.145*cos(beat*.74-lag)*idle}
+     if(id===1)z+=.118*sin(time*(1.16+branch*.052)-lag)*idle
+   }
    if(style&&power){
      const two=style==='lift'||style==='slam'||style==='clap';
      if(n==='hips'){dy-=(two?.043:.021)*wind;z+=side*.057*load;dx+=side*.022*load}
@@ -973,6 +1059,9 @@ function animate(shape,id,a,yaw,time,age,aim,pointing,emotion,terrain,quiet){
        }
      }
    }
+   if(n.startsWith('fore'))x=Math.max(-.12,Math.min(2.23,x));
+   if(n.startsWith('shin'))x=Math.max(-2.21,Math.min(0,x));
+   if(n.startsWith('hand')){x=limit(x,.98);y=limit(y,.82)}
    const parent=joints[j.parent];let q=quat(x,y,z),shift=[dx,dy,dz];
    if(j.mix){
      const f=j.mix,sign=q.reduce((d,c,k)=>d+c*j.goal[k],0)<0?-1:1;
@@ -1193,6 +1282,7 @@ uniform vec4 joints[112],rotation,view;
 uniform vec3 offset;
 uniform vec4 lens;
 uniform mediump vec2 action;
+uniform mediump vec4 tissue;
 uniform mediump vec4 faceRig;
 varying mediump vec3 color,normal,ray,object;
 varying mediump float mist,finishPart;
@@ -1227,6 +1317,21 @@ void main(){
  float hem=(1.-smoothstep(.095,.161,abs(p.x)))*smoothstep(.103,.17,-p.y)*(1.-smoothstep(.20,.23,-p.y))*smoothstep(.063,.12,abs(p.z));
  bindPoint.z+=hem*faceRig.z*faceRig.w*(.009*life.z+.005*sin(action.y*4.2+p.x*28.));
  bindPoint+=n*(thigh*.004*max(0.,life.y+life.z*sign(p.x))+ribs*.0022*action.x*sin(131.*p.y+abs(p.x)*22.))*faceRig.z;
+ // Deform in bind space so that moving tissue stays attached to its bone.
+ float flank=sign(p.x);
+ float cheek=(1.-smoothstep(.013,.048,abs(p.y-faceRig.x+.033)))*(1.-smoothstep(.04,.106,abs(p.x)))*smoothstep(.045,.091,-p.z);
+ float muzzle=cheek*(1.-smoothstep(.013,.036,abs(p.x)));
+ bindPoint.x+=flank*muzzle*.0027*life.x*faceRig.z;
+ bindPoint.y+=cheek*(.004*tissue.z+.0015*life.x)*faceRig.z;
+ float gut=(1.-smoothstep(.018,.099,abs(p.y+.033)))*(1.-smoothstep(.066,.17,abs(p.x)))*smoothstep(.025,.092,-p.z);
+ bindPoint.z-=gut*(.0052*life.x+.0014*sin(action.y*3.1-.65)*faceRig.w)*faceRig.z;
+ float tendon=smoothstep(.135,.213,abs(p.x))*(1.-smoothstep(.007,.072,abs(p.y+.059)));
+ bindPoint+=n*tendon*.0038*faceRig.z*(action.x+.3*abs(life.y));
+ float push=smoothstep(.21,.96,-cos(tissue.x+1.1)*flank)*tissue.y;
+ float sole=(1.-smoothstep(-.478,-.436,p.y))*smoothstep(.033,.087,-p.z);
+ float curl=.55+.45*sin(abs(p.x)*184.+flank*.76);
+ bindPoint.y+=sole*push*(.004+.006*curl);
+ bindPoint.z+=sole*push*.004*curl;
  vec3 q=mix(turn(joints[a],bindPoint)+joints[a+1].xyz,turn(joints[b],bindPoint)+joints[b+1].xyz,j.z);
  float bicep=smoothstep(.15,.22,abs(p.x))*(1.-smoothstep(.28,.36,abs(p.x)))*(1.-smoothstep(.025,.12,abs(p.y-.068)));
  q+=turn(joints[a],n)*bicep*action.x*.008;
@@ -1237,8 +1342,8 @@ void main(){
  float toe=smoothstep(.065,.114,-p.z)*(1.-smoothstep(-.49,-.454,p.y));
  q.y+=toe*max(0.,life.z)*.003;
  float loose=smoothstep(.09,.19,p.z)*(1.-smoothstep(-.19,.15,p.y));
- q.x+=loose*.014*sin(action.y*3.8+p.y*14.);
- q.y+=loose*.009*cos(action.y*3.3+p.z*17.);
+ q.x+=loose*(.014*sin(action.y*3.8+p.y*14.)-.019*tissue.w)*faceRig.w;
+ q.y+=loose*.009*cos(action.y*3.3+p.z*17.)*faceRig.w;
  posed=turn(rotation,q);
  vec3 d=offset+posed*lens.z;
  float h=d.x*view.y+d.z*view.x,z=h*view.z+d.y*view.w;
@@ -1547,7 +1652,7 @@ function bind(gl){
  }
  ;['p','n','c','j'].forEach((k,i)=>gl.bindAttribLocation(pr,i,k));gl.linkProgram(pr);
  if(!gl.getProgramParameter(pr,gl.LINK_STATUS))throw Error(gl.getProgramInfoLog(pr));
- for(const k of ['joints[0]','faceRig','rotation','offset','view','lens','spark','haze','finish','faceLight','sun','action','life','reliefMap','grainMap','useProbe','skyProbe','palmLight','blockers[0]'])loc[k]=gl.getUniformLocation(pr,k);
+ for(const k of ['joints[0]','tissue','faceRig','rotation','offset','view','lens','spark','haze','finish','faceLight','sun','action','life','reliefMap','grainMap','useProbe','skyProbe','palmLight','blockers[0]'])loc[k]=gl.getUniformLocation(pr,k);
  shader=pr
 }
 function prepare(gl,id,lod){
@@ -1592,7 +1697,8 @@ function draw(gl,main,cam,bounds,id,lod,a,rig,time,age,aim,point,emotion,terrain
    const drive=ease(age/.22)*ease((1.19-age)/.67),now=quiet?0:time;
    gl.uniform4f(loc.finish,lod,[.22,.71,.16,.21,.87,.25,.44,.93,.15,.27,.55,.39][id],id,now);
    gl.uniform2f(loc.action,drive,now);
-   gl.uniform4f(loc.life,sin(now*(1.52+id*.091)),sin((a.phase||0)*2-.7)*(a.weight||0)-drive,quiet?0:sin((a.phase||0)*2)*(a.weight||0),.46*ease(age/.54));
+   gl.uniform4f(loc.tissue,quiet?0:a.phase||0,quiet?0:a.weight||0,quiet?0:emotion,quiet?0:a.bank||0);
+   gl.uniform4f(loc.life,shape.breath,sin((a.phase||0)*2-.7)*(a.weight||0)-drive,quiet?0:sin((a.phase||0)*2)*(a.weight||0),.46*ease(age/.54));
    gl.activeTexture(gl.TEXTURE4);gl.bindTexture(gl.TEXTURE_2D,grainTexture);gl.uniform1i(loc.grainMap,4);
    gl.activeTexture(gl.TEXTURE3);gl.bindTexture(gl.TEXTURE_2D,skin);gl.uniform1i(loc.reliefMap,3);
    gl.activeTexture(gl.TEXTURE0);
@@ -1614,7 +1720,7 @@ function draw(gl,main,cam,bounds,id,lod,a,rig,time,age,aim,point,emotion,terrain
 }
 // Project the same animated joints used by the renderer onto the driving surface.
 function silhouette(id,a,yaw,t,age,terrain){
- let m=cache.get(0);
+ let m=cache.get(0)||cache.get(1)||cache.get(3)||cache.get(2)||cache.get(4);
  if(!m||previous!==id)return null;
  animate(m,id,a,yaw,t,age,0,0,0,terrain,!t);
  const points=[],ca=cos(yaw),sa=sin(yaw);
@@ -1628,5 +1734,5 @@ function silhouette(id,a,yaw,t,age,terrain){
  return points
 }
 if(typeof module==='object'&&module.exports)module.exports={form,palette,sculpt,animate,bodies,decodeBody,rotate,product,inv,local};
-return {form,palette,preload,version:76,silhouette,guardianPCM,sculpt,animate,draw,prepare,reset}
+return {downwash:(id,t)=>gait[id][5]*Math.max(0,-cos(stroke(id,t)))**2,form,palette,preload,version:77,silhouette,guardianPCM,sculpt,animate,draw,prepare,reset}
 })();

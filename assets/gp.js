@@ -3518,9 +3518,9 @@ function pursuitRoute(stage,id){
    }
    const o=best||{x:prev.x,z:prev.z},d=dist(o,prev);
    let leap=0;
-   for(let b=1;b<Math.ceil(d/24);b++){
+   for(let b=1;b<Math.ceil(d/9);b++){
      const f=b/Math.ceil(d/24),a={x:prev.x+(o.x-prev.x)*f,z:prev.z+(o.z-prev.z)*f};
-     if(!roadRoom(a,home.room+5))leap=Math.max(leap,H*.61+60)
+     if(!roadRoom(a,Math.max(home.room+5,H*.6+12)))leap=Math.max(leap,H*.61+60)
    }
    route.push({...o,m,travel:prev.travel+d,leap,face:angle(p,o)})
  }
@@ -3541,12 +3541,25 @@ function footAnchor(route,size,rate,phase,x,z){
 }
 function pursuitSite(m,id,time){
  const {route,step,length}=loopStage.run,u=lim(m,0,length)/step,i=Math.min(route.length-2,Math.floor(u)),a=route[i],b=route[i+1];
- const f=lim(u-i,0,1),t=f*.64+.36*ease01(f),mix=k=>a[k]+(b[k]-a[k])*t;
+ const f=lim(u-i,0,1),prev=route[Math.max(i-1,0)],next=route[Math.min(i+2,route.length-1)];
+ // Preserve the cleared route. Match speed at joins and brake at sharp bends.
+ const velocity=(p,r,s)=>{
+   const left=r.travel-p.travel,right=s.travel-r.travel;
+   if(Math.min(left,right)<.001)return 0;
+   const dot=((r.x-p.x)*(s.x-r.x)+(r.z-p.z)*(s.z-r.z))/(left*right);
+   return 2*left*right/(left+right)*ease01((dot+.42)/1.42)
+ };
+ const span=b.travel-a.travel;
+ const t=span>.001?ease01(f)+f*(1-f)*((1-f)*velocity(prev,a,b)-f*velocity(a,b,next))/span:ease01(f);
+ const mix=k=>a[k]+(b[k]-a[k])*t;
  const size=loopStage.site.size,travel=mix('travel'),phase=travel/size*cycleRates[id];
  const weight=ease01(m/90),fly=[0,2,3,8,9,11].includes(id);
- const lift=b.leap*ease01(Math.min(t,1-t)*(b.travel-a.travel)/80),s=sin(phase),beat=fly?.16+.04*sin(time*2+id):.036*s*s;
- const y=-7*weight+size*(.5+weight*(beat+.006*sin(time*2.6)))+lift;
- return {x:mix('x'),z:mix('z'),y,size,face:a.face+wrap(b.face-a.face)*ease01(f),phase,weight,fly,lift,travel,contact:fly?null:(step,x,z)=>footAnchor(route,size,cycleRates[id],step,x,z)}
+ const lift=b.leap*ease01(Math.min(t,1-t)*span/44),s=sin(phase);
+ const landing=!fly&&a.leap?ease01(f/.12)*ease01((.53-f)/.41):0;
+ const bank=lim((wrap(b.face-prev.face)*(1-f)+wrap(next.face-a.face)*f)*.62,-1,1);
+ const beat=fly?.16+[.029,0,.032,.048,0,0,0,0,.026,.009,0,.02][id]*sin(time*[2.82,0,1.18,5.08,0,0,0,0,1.83,3.72,0,1.21][id]+id*.74-.8):(.029+.006*cos(phase+id))*s*s;
+ const y=-7*weight+size*(.5+weight*(beat+.004*sin(time*2.6)-.014*landing))+lift;
+ return {x:mix('x'),z:mix('z'),y,size,face:a.face+wrap(b.face-a.face)*ease01(f),phase,weight,fly,lift,travel,bank,landing,contact:fly?null:(step,x,z)=>footAnchor(route,size,cycleRates[id],step,x,z)}
 }
 function pursuitLane(k,q){
  const c=loopMark(q,0);
@@ -5730,7 +5743,7 @@ function initDevice(){
  for(let [type,src] of [[gl.VERTEX_SHADER,`
  attribute vec3 pos,norm,col;uniform vec3 eye,origin;uniform vec4 rot,cam;uniform vec2 lens;uniform float roll;uniform vec2 horizon;
  varying mediump vec3 facade;varying mediump vec3 shade;varying mediump float depth;varying mediump vec3 tex;
- uniform vec2 localYaw,titan;uniform float castStretch;uniform vec4 heelPulse,guardianField,upperJoint,lowerJoint,stride,giantShadow,castArms,castFeet,castGlow,castInk;uniform vec2 sweep;uniform vec3 elementTint;
+ uniform vec2 localYaw,titan;uniform float castStretch;uniform vec4 furnaceAir;uniform vec4 heelPulse,guardianField,upperJoint,lowerJoint,stride,giantShadow,castArms,castFeet,castGlow,castInk;uniform vec2 sweep;uniform vec3 elementTint;
  uniform vec4 casters[4];
  uniform mediump vec3 spill;
  uniform vec4 cabin;
@@ -5999,6 +6012,12 @@ void main(){
      float leaf=.5+.5*sin(pos.x*1.3+pos.z*.43+climate.z*9.);
      point.xz+=stride.zw*stride.x*6.+away/max(1.,length(away))*bend*stride.x*(14.+leaf*4.);
      point.y-=bend*stride.x*2.;
+     // Local branch deflection when the passing wrist or wing reaches the canopy.
+     vec2 l=away-castArms.xy,r=away-castArms.zw;
+     vec2 contact=dot(l,l)<dot(r,r)?l:r;
+     float brush=(1.-smoothstep(8.,57.,length(contact)))*guardianField.w;
+     point.xz+=contact/max(1.,length(contact))*brush*17.;
+     point.y-=brush*4.;
    }
    normal.y-=40.;
  }
@@ -6106,6 +6125,8 @@ void main(){
    float spillRadius=length(surfaceXZ-guardianField.xy);
    float bounce=1.-smoothstep(25.,max(26.,guardianField.z),spillRadius);
    shade+=castInk.rgb*guardianField.w*bounce*bounce*(.5+.5*abs(n.y));
+   float reflected=1.-smoothstep(4.,46.,min(arm,foot));
+   shade+=castInk.rgb*reflected*guardianField.w*(.27+.56*clamp(climate.x,0.,1.));
  }
  if(col.b< -12.5){shade=norm;tex=col;if(col.b< -15.5)mirrorRay=reflect(-sight,n);}
  if(col.b== -18.){
@@ -6137,6 +6158,14 @@ void main(){
  }
  if(col.b== -19.){shade=norm;tex=col;}
  if(col.b== -20.){shade=vec3(stadiumPulse.x*stadiumPulse.w);tex=col;}
+ // Refract distant scenery behind the hot plume while keeping the road and vehicles stable.
+ if(furnaceAir.w>0.&&motion.x==0.&&titan.y<.5&&col.b>=0.){
+   vec3 plume=furnaceAir.xyz-eye;
+   float along=dot(plume,p)/max(1.,dot(p,p));
+   vec3 delta=plume-p*clamp(along,0.,1.);
+   float heat=(1.-smoothstep(.08,.42,length(delta)/furnaceAir.w))*smoothstep(.0,.09,1.-along);
+   gl_Position.x+=.0027*gl_Position.w*heat*sin(climate.z*8.+delta.y*.14+delta.z*.048);
+ }
  // Project the mirror image to the glass, preserving depth against other scenery.
  if(floorMirror>.5){
    vec3 wp=p+eye;
@@ -6427,7 +6456,7 @@ void main(){
  gl_FragColor=vec4(mix(c.rgb+popGlow,haze,.45*smoothstep(80.,400.,depth)),1.);
 }`;
  let s=gl.createShader(type);gl.shaderSource(s,src);gl.compileShader(s);if(!gl.getShaderParameter(s,gl.COMPILE_STATUS))throw Error(gl.getShaderInfoLog(s));gl.attachShader(program,s);gl.deleteShader(s)}
- ['pos','norm','col'].forEach((k,i)=>gl.bindAttribLocation(program,i,k));gl.linkProgram(program);if(!gl.getProgramParameter(program,gl.LINK_STATUS))throw Error('shader link: '+gl.getProgramInfoLog(program));gl.useProgram(program);for(let k of ['bridgeRise','residue','supporter','wingFlex','sweep','stride','heelPulse','guardianField','castFeet','castArms','castGlow','castInk','giantShadow','upperJoint','lowerJoint','elementTint','titan','castStretch','eye','origin','rot','cam','lens','roll','localYaw','horizon','airlight','haze','motion','axles','driver','ride','contactFrame','climate','rigging','controls','bodyTilt','acting','mood','keyLight','gradeColor','reflectionPower','casters[0]','spill','cabin','tirePair','tireLoss','staticArena','coachTint','workshop','neon','stadiumPulse','arenaMode','popLight[0]','popTint[0]','floorMirror','danceBeat','danceMix','kartAura','exhaustHeat'])u[k]=gl.getUniformLocation(program,k);gl.uniform1f(u.bridgeRise,1);
+ ['pos','norm','col'].forEach((k,i)=>gl.bindAttribLocation(program,i,k));gl.linkProgram(program);if(!gl.getProgramParameter(program,gl.LINK_STATUS))throw Error('shader link: '+gl.getProgramInfoLog(program));gl.useProgram(program);for(let k of ['bridgeRise','residue','supporter','wingFlex','sweep','stride','heelPulse','guardianField','castFeet','castArms','castGlow','castInk','giantShadow','upperJoint','lowerJoint','elementTint','titan','castStretch','furnaceAir','eye','origin','rot','cam','lens','roll','localYaw','horizon','airlight','haze','motion','axles','driver','ride','contactFrame','climate','rigging','controls','bodyTilt','acting','mood','keyLight','gradeColor','reflectionPower','casters[0]','spill','cabin','tirePair','tireLoss','staticArena','coachTint','workshop','neon','stadiumPulse','arenaMode','popLight[0]','popTint[0]','floorMirror','danceBeat','danceMix','kartAura','exhaustHeat'])u[k]=gl.getUniformLocation(program,k);gl.uniform1f(u.bridgeRise,1);
  gl.uniform1i(gl.getUniformLocation(program,'panoramaMap'),3);
  gl.uniform3f(u.keyLight,-.45,.85,-.3);gl.uniform3f(u.gradeColor,1,1,1);
  floorTextures=['raceFloor','cutFloor','groundFloor'].map((name,i)=>{
@@ -9793,7 +9822,20 @@ function animateKart(a,dt,y,h,pitch,roll,yaw){
 let wheelSpin=[],farModels=[],arenaPitch=[],chaseBoost=0,landed=0,wasFlying=false,arenaEye=null;
 let titanMap=null,titanSource=null;
 const guardianFog=cityColors.map(row=>[1,3,5].map(i=>parseInt(row[3].slice(i,i+2),16)/255));
-let lastLook=null;
+let lastLook=null,guardianTier=null;
+function selectGuardianTier(id,range){
+ if(adaptiveLow||!detail)return 0;
+ if(photo&&range<630)return 4;
+ const old=guardianTier?.path===path&&guardianTier.id===id?guardianTier.lod:-1;
+ const bound=(d,t)=>d+(old<0?0:old>=t?29:-29);
+ const lod=range>bound(1010,1)?0:gpSmall||range>bound(775,2)?1:detail===2&&range<bound(610,3)?3:2;
+ guardianTier={path,id,lod};return lod
+}
+function guardianAction(a,id,s,age){
+ if(a&&s?.move!=null&&age>=0&&age<2){
+   a.attack=guardianMoves[id][s.move][1];a.variant=s.lap*3+s.count
+ }
+}
 // UV landmarks on the original sheets, from shoulder to elbow to grip.
 // The manta and drone aim with their central vortex and reactor.
 const giantRig=[
@@ -10180,6 +10222,16 @@ function guardianScaleFX(model,id,a,rig,t,age,lod){
    });
    place(wave,...at(0,id===9?.103:formHeight[id]-.034,-.14-.31*u),h,0,u*.67)
  }
+ if(id===4&&lod>=2){
+   // Thin shimmering columns of furnace air rise independently from both shoulders.
+   const sparks=model('mantle-embers',()=>{
+     for(let i=0;i<16;i++)orb(13*sin(i*4.7),i*2.4,8*cos(i*2.7),.39,1.15,.41,i%4?'#ff9835':'#fff4b5',5,3)
+   });
+   for(const s of [-1,1]){
+     const u=(t*.65+(s<0?.5:0))%1;
+     place(sparks,...at(s*.155+.024*sin(t*3+s),.158+.13*u,.048),h+t*.34,0,.14*sin(t+s))
+   }
+ }
  const phase=a.phase||0;
  if(a.weight>.1&&!a.fly&&a.lift<6){
    const r=(phase/Math.PI)%1;
@@ -10248,14 +10300,16 @@ function drawSentinel(k,model,t){
  let shape,rangeFX=false;
  if(sculpted){
    const range=dist(fxCamera,stage.site);
-   const lod=range>1010||adaptiveLow||!detail?0:gpSmall||range>775?1:photo&&range<630?4:detail===2&&range<610?3:2;
+   const lod=selectGuardianTier(id,range);
    const leader=loopLeader().leader||k;
    const reaction=shot?.result?(shot.result==='Hit'?1:-1)*ease01((W.time-shot.impact)/.19)*ease01((shot.impact+1.54-W.time)/.76):0;
-   const aim=lim(wrap(angle(leader,stage.site)-rig.yaw),-.56,.56);
+   const lead=lim((leader.v||0)*.23,0,38);
+   const ahead={x:leader.x+lead*sin(leader.h),z:leader.z+lead*cos(leader.h)};
+   const aim=lim(wrap(angle(ahead,stage.site)-rig.yaw),-.56,.56);
    if(run){
      if(!lastLook||lastLook.path!==path||t<=lastLook.t||t-lastLook.t>.4)lastLook={path,t,aim};
-     if(shot?.move!=null&&age>=0&&age<2)run.attack=guardianMoves[id][shot.move][1];
-     lastLook.aim+=(aim-lastLook.aim)*(1-Math.exp(-9*(t-lastLook.t)));
+     guardianAction(run,id,shot,age);
+     lastLook.aim+=(aim-lastLook.aim)*(1-Math.exp(-(id===0?11:id===4||id===7?4:6.8)*(t-lastLook.t)));
      lastLook.t=t;run.lookLag=lastLook.aim-aim;run.haze=guardianFog[id]
    }
    fxCamera.restore=texture;fxCamera.shopAtlas=shopTex;
@@ -10320,7 +10374,7 @@ function drawSentinel(k,model,t){
  if(age>release){
    if(shot.run!=null&&loopStage.run){
      const start=pursuitSite(shot.run+shot.speed*release,id,shot.time+release);
-     if(shot.move!=null)start.attack=guardianMoves[id][shot.move][1];
+     guardianAction(start,id,shot,release);
      start.face=bearing;origin=chaseRig(id,start,release,bearing,shot.time+release);
      if(sculpted)origin.socket=GuardianWorkshop.animate(shape,id,start,origin.yaw,t?shot.time+release:0,release,0,0,0,height,!t)
    }else {origin=giantPose(id,stage,release,bearing);if(sculpted)origin.socket=GuardianWorkshop.animate(shape,id,stage.site,origin.yaw,t?shot.time+release:0,release,0,0,0,height,!t)}
@@ -12674,7 +12728,7 @@ const speed=lim(k.v/MAX,0,1),subdued=calm()||!!photo,intro=subdued?0:lim((-W.tim
  const glideFrame=k.air===2&&!replay&&!subdued?lim(Math.min((19-k.vy)/6,k.airY/12),0,1):0;
  const glideEase=glideFrame*glideFrame*(3-2*glideFrame);
  const extraBack=glideEase*lim(1.8*h/w,1.55,3.4);
- const shake=subdued?0:W.bowl?(k.stun?.016:0)+(k.boost?.0035:0)+comicShake(k):(runner&&!runner.fly&&runner.lift<4?.0046*runner.weight*ease01((880-dist(k,runner))/625)*Math.max(0,cos(runner.phase*2-.21))**10:0)+(approach>0&&approach<19&&!W.trial?.012*Math.max(0,cos(W.time*6))**12:0)+.007*ease01((k.stun||0)/.16)+.002*chaseBoost+(W.volley?.slot===k.slot&&W.volley.result&&W.volley.result!=='Miss'?(W.volley.move===3?.017:.008)*ease01(1-(W.time-W.volley.impact)/.42):0)+.011*ease01(1-(W.time-(k.scrapeAt??-10))/.26),
+ const shake=subdued?0:W.bowl?(k.stun?.016:0)+(k.boost?.0035:0)+comicShake(k):(runner&&!runner.fly&&runner.lift<4?(.0038+(W.id===4||W.id===7?.0024:0)+.006*runner.landing)*runner.weight*ease01((880-dist(k,runner))/625)*Math.max(0,cos(runner.phase*2-.21))**10:0)+(approach>0&&approach<19&&!W.trial?.012*Math.max(0,cos(W.time*6))**12:0)+.007*ease01((k.stun||0)/.16)+.002*chaseBoost+(W.volley?.slot===k.slot&&W.volley.result&&W.volley.result!=='Miss'?(W.volley.move===3?.017:.008)*ease01(1-(W.time-W.volley.impact)/.42):0)+.011*ease01(1-(W.time-(k.scrapeAt??-10))/.26),
    view=(tourBend?angle(k,tourBend.fans[3]):heading)+orbit+shake*sin(W.time*(W.bowl?69:29));
  let sn=sin(view),cs=cos(view),g=grade(k.x,k.z,view),back=photo?photo.distance:7.3+(!subdued&&!W.bowl?.56*speed*speed:0)+extraBack+travel*18+(replay&&!subdued?(cut<.52?2:-1.4):0),F=Math.min(h*.84,w*.93)*(1-spread-.135*chaseView)*(subdued?1:1-.093*speed*speed-.055*chaseBoost),high=(photo?photo.lift:h*(.34-.088*glideEase)*back/F+travel*3.1)-(subdued?0:(W.bowl?landed*sin(landed*21):.094*ease01(landed/.28)*sin(Math.PI*(1-landed/.28))));
  let own=displayPose(k),desired=(k.air?-.105:own.pitch)+g*cos(own.pitch);
@@ -12749,17 +12803,20 @@ const speed=lim(k.v/MAX,0,1),subdued=calm()||!!photo,intro=subdued?0:lim((-W.tim
  else gl.uniform4f(u.stadiumPulse,liftAt(W.id,.5,W.time),0,0,0);
  gl.uniform3f(u.keyLight,cos(az),sunY+.1*sin(day),sin(az));
  gl.uniform3fv(u.gradeColor,[16,8,0].map(n=>(!W.bowl&&weatherOn&&!subdued?.58+.03*cos(W.time*.27+W.id*1.7):.61)+(W.site&&!subdued?.08*ease01((W.time-BATTLE_SECONDS+60)/60):0)+.45*((tint>>n)&255)/255));
+ if(runner&&W.id===4&&!subdued&&!adaptiveLow&&detail)gl.uniform4f(u.furnaceAir,runner.x,height(runner.x,runner.z)+runner.y+runner.size*.34,runner.z,runner.size);
+ else gl.uniform4f(u.furnaceAir,0,0,0,0);
  const shadowData=new Float32Array(16);
  if(runner){
    const a=angle(k,runner),d=dist(k,runner),length=Math.min(d,runner.size*1.47);
    const s=W.volley,age=s&&s.result!=='Miss'?W.time-s.time:99;
+   guardianAction(runner,W.id,s,age);
    const body=chaseRig(W.id,runner,age,s?.bearing??runner.face,W.time);
    const joints=typeof GuardianWorkshop!=='undefined'&&!adaptiveLow&&detail?GuardianWorkshop.silhouette?.(W.id,runner,body.yaw,subdued?0:W.time,age,height):null;
    gl.uniform4f(u.castArms,joints?.[0]||0,joints?.[1]||0,joints?.[2]||0,joints?.[3]||0);
    gl.uniform4f(u.castFeet,joints?.[4]||0,joints?.[5]||0,joints?.[6]||0,joints?.[7]||0);
    const heel=Math.floor(runner.phase/Math.PI),frac=runner.phase/Math.PI-heel;
    const anchor=!subdued&&runner.lift<5&&runner.contact?.(heel*Math.PI,(heel%2?-1:1)*(W.id===5?.19:.092),0);
-   if(anchor&&!anchor.leap)gl.uniform4f(u.heelPulse,anchor.x,anchor.z,frac,runner.weight*(1-ease01((frac-.38)/.62)));
+   if(anchor&&!anchor.leap)gl.uniform4f(u.heelPulse,anchor.x,anchor.z,frac,runner.weight*(W.id===6?1.36:W.id===4||W.id===7?1.19:.83)*(1-ease01((frac-.38)/.62)));
    else gl.uniform4f(u.heelPulse,0,0,0,0);
    gl.uniform4f(u.guardianField,runner.x,runner.z,runner.size*.93,runner.weight*(subdued?.06:.19+.04*sin(W.time*3)));
    gl.uniform4f(u.castInk,...giantColors[W.id],1);
@@ -12816,7 +12873,8 @@ const speed=lim(k.v/MAX,0,1),subdued=calm()||!!photo,intro=subdued?0:lim((-W.tim
    }));
    if(runner&&!subdued&&dist(center,k)<180){
      const cast=W.volley&&!W.volley.result?ease01((W.time-W.volley.time-.27)/.28)*ease01((W.volley.time+1.11-W.time)/.54):0;
-     const gust=.116*cast+.12*runner.weight*Math.pow(Math.max(0,cos(runner.phase*2-dist(center,runner)*.013)),6);
+     const downwash=typeof GuardianWorkshop!=='undefined'?GuardianWorkshop.downwash?.(W.id,W.time)||0:0;
+     const gust=.116*cast+.115*downwash*runner.weight+.12*runner.weight*Math.pow(Math.max(0,cos(runner.phase*2-dist(center,runner)*.013)),6);
      gl.uniform4f(u.stride,gust,-1,cos(runner.face),-sin(runner.face))
    }
    place(p.m);

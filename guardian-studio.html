@@ -39,9 +39,9 @@ input{accent-color:var(--tone);max-width:115px;vertical-align:middle}
 <div class="tabs"><button data-mode="Idle">Idle</button><button data-mode="Chase">Chase</button><button data-mode="Throw">Attack</button><button id="play">Pause</button></div>
 <a class="save" download>Save GLB ↓</a>
 </div>
-<div id="moves" class="tabs" style="flex-wrap:wrap;justify-content:center;padding:6px 0"></div><footer><span>Drag to turn · Drag vertically to inspect details</span><label>Zoom <input type="range" id="zoom" min="70" max="310" value="100"></label><button id="reset">Reset view</button></footer>
+<div id="moves" class="tabs" style="flex-wrap:wrap;justify-content:center;padding:6px 0"></div><footer><label>Speed <input id="tempo" type="range" min="20" max="120" value="100" step="5"> <output id="rate">1×</output></label><label>Zoom <input type="range" id="zoom" min="70" max="310" value="100"></label><button id="reset">Reset view</button></footer>
 </main>
-<script src="assets/gp-guardian-workshop.js?v=76"></script>
+<script src="assets/gp-guardian-workshop.js?v=77"></script>
 <script>
 'use strict';
 const names=['Clockwork Owl','Sakura Fox','Reef Kraken','Prism Bat','Furnace Titan','Sun Scarab','Glacier Stag','Spore Monarch','Storm Manta','Neon Drone','Zeus','Nova Comet'];
@@ -97,14 +97,14 @@ function render(t){
  const ratio=Math.min(devicePixelRatio||1,1.75),w=Math.round(canvas.clientWidth*ratio),h=Math.round(canvas.clientHeight*ratio);
  if(!(w&&h))return;
  if(canvas.width!==w||canvas.height!==h){canvas.width=w;canvas.height=h}
- if(!paused)clock+=dt;
+ if(!paused)clock+=dt*(+$('#tempo').value/100);
  const zoom=+$('#zoom').value/100,near=Math.min(1,w/h),tangent=.355/near/zoom;
- const size=140,travel=mode==='Chase',phase=travel?clock*3.92:0;
+ const size=140,travel=mode==='Chase',phase=travel?clock*[2.5,5.3,2.18,4.6,2.15,6.1,5.48,2.37,2.4,3.1,4.48,1.73][id]:0;
  const age=mode==='Throw'?clock%2.45:99;
- const site={attack:mode==="Throw"?guardianMoves[id][move][1]:null,x:0,y:63,z:0,size,phase,weight:travel?1:0,lift:0};
+ const site={variant:Math.floor(clock/2.45),bank:travel?.55*Math.sin(clock*1.2):0,attack:mode==="Throw"?guardianMoves[id][move][1]:null,x:0,y:63,z:0,size,phase,weight:travel?Math.min(1,clock*2):0,lift:0};
  const cam={x:0,y:63+pan*size+(.19+(w<680?.09:0))*tangent*270,z:-270,cs:1,sn:0,co:1,si:0,roll:0};
  gl.viewport(0,0,w,h);gl.clear(gl.DEPTH_BUFFER_BIT|gl.COLOR_BUFFER_BIT);
- try{G.draw(gl,null,cam,{tx:tangent*w/h,up:tangent*.81},id,3,site,{yaw},clock,age,0,0,0,()=>0,false)}
+ try{G.draw(gl,null,cam,{tx:tangent*w/h,up:tangent*.81},id,3,site,{yaw},clock,age,.33*Math.sin(clock*.85),0,0,()=>0,false)}
  catch(e){ready=false;notice.textContent='Could not display this pose';console.error(e)}
 }
 let drag=null;
@@ -117,6 +117,7 @@ canvas.addEventListener('webglcontextrestored',()=>{G.reset();choose(id)});
 select.onchange=()=>choose(+select.value);$('#prev').onclick=()=>choose(id-1);$('#next').onclick=()=>choose(id+1);
 $('#reset').onclick=reset;$('#play').onclick=()=>pause(!paused);
 document.querySelectorAll('[data-mode]').forEach(b=>b.onclick=()=>{motion(b.dataset.mode);pause(false)});
+$('#tempo').oninput=()=>{$('#rate').textContent=Number($('#tempo').value)/100+'×'};
 motion(mode);pause(paused);choose(id);requestAnimationFrame(render);
 </script>
 </html>

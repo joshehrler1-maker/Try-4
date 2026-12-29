@@ -45,6 +45,33 @@ for(let id=0;id<12;id++){
  }
  }
 }
+
+// Sampling at 30, 60 and 120 Hz must agree at identical instants, including after
+// changing attack type. Test slopes and planted feet with the production route.
+for(let id=0;id<12;id++){
+ begin(id,false,2);
+ const m=G.sculpt(id,2),route=loopStage.run,frames=[];
+ let lastTravel=-1;
+ for(let j=0;j<=180;j++){
+   const site=pursuitSite(route.length*j/180,id,j/60);
+   assert(site.travel>=lastTravel-.001&&Number.isFinite(site.y),'motion reversal '+id);
+   assert(site.lift>site.size*.5||roadRoom(site,site.size*.6),'body clearance '+id);
+   lastTravel=site.travel
+ }
+ for(const hz of [30,60,120]){
+   for(let i=0;i<=hz*2;i++){
+     const time=i/hz,a=pursuitSite(route.length*(.1+.32*time),id,time);
+     a.attack=guardianMoves[id][2][1];a.variant=5;
+     const p=G.animate(m,id,a,a.face,time,time,.23,0,0,height,false);
+     assert(m.pose.every(Number.isFinite)&&p.every(Number.isFinite),'motion '+id);
+     if(i%(hz/30)===0){
+       const f=i*30/hz;
+       if(hz===30)frames.push(m.pose.slice());
+       else assert(m.pose.every((x,k)=>Math.abs(x-frames[f][k])<.0001),'frame drift '+id)
+     }
+   }
+ }
+}
 return models.size;
 `)(G,assert);
 console.log('48 guardian attacks passed with '+count+' mesh variants');

@@ -9,6 +9,11 @@ const {chromium}=require('playwright'),{PeerServer}=require('peer'),http=require
  studio.on('pageerror',e=>errors.push(e.message));
  await studio.goto('http://localhost:9021/guardian-studio.html');
  await studio.waitForFunction(()=>ready&&document.querySelector('#status').textContent==='');
+ await studio.click('[data-mode="Chase"]');
+ await studio.waitForFunction(()=>ready&&clock>.33);
+ await studio.locator('#tempo').fill('50');
+ assert.equal(await studio.locator('#rate').textContent(),'0.5×');
+ await studio.locator('#tempo').fill('100');
  await studio.click('[data-mode="Throw"]');
  await studio.waitForFunction(()=>mode==='Throw'&&clock>.12);
  assert.equal(await studio.locator('#moves button').count(),4);
