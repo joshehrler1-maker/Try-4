@@ -3537,7 +3537,7 @@ function footAnchor(route,size,rate,phase,x,z){
  while(hi-lo>1){const mid=(hi+lo)>>1;if(route[mid].travel<d)lo=mid;else hi=mid}
  const a=route[lo],b=route[hi],f=lim((d-a.travel)/Math.max(.0001,b.travel-a.travel),0,1);
  const face=a.face+wrap(b.face-a.face)*f;
- return {face,x:a.x+(b.x-a.x)*f+size*(cos(face)*x+sin(face)*z),z:a.z+(b.z-a.z)*f+size*(cos(face)*z-sin(face)*x)}
+ return {face,leap:!!b.leap,x:a.x+(b.x-a.x)*f+size*(cos(face)*x+sin(face)*z),z:a.z+(b.z-a.z)*f+size*(cos(face)*z-sin(face)*x)}
 }
 function pursuitSite(m,id,time){
  const {route,step,length}=loopStage.run,u=lim(m,0,length)/step,i=Math.min(route.length-2,Math.floor(u)),a=route[i],b=route[i+1];
@@ -10052,7 +10052,7 @@ function strideAssets(model,id,H,ink){
  });
  return {gauntlet,finger,mote,mantle}
 }
-function strideDraw(model,id,a,rig,age,t,low,sculpted){
+function strideDraw(model,id,a,rig,age,t,low,sculpted,rangeFX){
  const H=a.size,ink=sentinels[id][1],{gauntlet,finger,mote,mantle}=strideAssets(model,id,H,ink);
  const h=rig.yaw,x=a.x,z=a.z,y=height(x,z)+a.y,f=sin(a.phase),beat=t?a.phase:0;
  const pos=(u,v,d)=>[x+H*(u*cos(h)+d*sin(h)),y+v*H,z+H*(d*cos(h)-u*sin(h))];
@@ -10076,6 +10076,8 @@ function strideDraw(model,id,a,rig,age,t,low,sculpted){
    const p=pos(.095*sin(j*9+beat),-.35+.29*r,.06+.24*r);
    place(mote,...p,h+t*.28,r*2,beat*.14)
  }
+ // The sculpted pass owns the splash and impact effects at this range.
+ if(rangeFX)return;
  if(id===2||id===8){
    const spray=model('tide'+id,()=>{for(let j=0;j<22;j++){const q=j*2.4;orb(39*cos(q),8*sin(q*6),36*sin(q),2,7,2,j%2?ink:'#e5ffff',6,4)}});
    for(let j=0;j<3;j++){const r=(t*1.4+j/3)%1;place(spray,x+55*r*sin(h),height(x,z)+46*r*(1-r),z+55*r*cos(h),r+h)}
@@ -10084,11 +10086,9 @@ function strideDraw(model,id,a,rig,age,t,low,sculpted){
    for(let j=0;j<3;j++){
      const q=Math.floor(a.phase/Math.PI)-j;
      if(q<0)break;
-     const run=loopStage.run,{route}=run,d=q*Math.PI*H/[4,6,3,4,4.3,7,5.7,4.9,3,6,4.7,3.5][id];
-     const i=route.findIndex(a=>a.travel>=d);
-     if(i<1||route[i].leap)continue;
-     const b=route[i-1],c=route[i],u=(d-b.travel)/Math.max(.001,c.travel-b.travel);
-     const dx=(q%2?1:-1)*H*.103,px=b.x+(c.x-b.x)*u+dx*cos(c.face),pz=b.z+(c.z-b.z)*u-dx*sin(c.face),py=height(px,pz)-6;
+     const c=a.contact?.(q*Math.PI,(q%2?-1:1)*(id===5?.19:.092),0);
+     if(!c||c.leap)continue;
+     const px=c.x,pz=c.z,py=height(px,pz)-6;
      const mark=model('stepMark'+id,()=>{orb(0,.25,0,H*.059,1.2,H*.092,'#392741',10,4);for(let n=-1;n<=1;n++)orb(n*H*.035,.43,-H*.091,5,1.2,7,ink,7,3)});
      place(mark,px,py,pz,c.face);
      if(!j){const r=(a.phase/Math.PI)%1;place(mote,px,py+H*.108*4*r*(1-r),pz,c.face+r,r*.4);
@@ -10148,7 +10148,8 @@ function guardianScaleFX(model,id,a,rig,t,age,lod){
    const r=(phase/Math.PI)%1;
    const step=Math.floor(phase/Math.PI),side=step%2?-1:1;
    const anchor=a.contact?.(step*Math.PI,side*(id===5?.19:.092),0);
-   const px=anchor?.x??a.x,pz=anchor?.z??a.z,py=height(px,pz)-5;
+   if(!anchor||anchor.leap)return;
+   const px=anchor.x,pz=anchor.z,py=height(px,pz)-5;
    const dust=model('ground-roll'+id,()=>{
      for(let j=0;j<21;j++){
        const b=TAU*j/21;
@@ -10168,7 +10169,7 @@ function guardianScaleFX(model,id,a,rig,t,age,lod){
      });
      place(debris,px,py+97*r*(1-r),pz,h+r*1.9,r*.52)
    }
-   if(anchor&&lod>1){
+   if(lod>1){
      // Leave the prior impression at its world-space foot plant until it sinks.
      const imprint=model('print-bed'+id,()=>{
        for(let j=0;j<22;j++){
@@ -10179,7 +10180,7 @@ function guardianScaleFX(model,id,a,rig,t,age,lod){
      place(imprint,px,py-2.2,pz,anchor.face);
      if(step>0){
        const old=a.contact((step-1)*Math.PI,-side*(id===5?.19:.092),0);
-       place(imprint,old.x,height(old.x,old.z)-7.2-4*ease01(r),old.z,old.face)
+       if(!old.leap)place(imprint,old.x,height(old.x,old.z)-7.2-4*ease01(r),old.z,old.face)
      }
      const cracks=model('heel-print'+id,()=>{
        for(let i=0;i<9;i++){
@@ -10207,7 +10208,7 @@ function drawSentinel(k,model,t){
  const rig=run?chaseRig(id,run,age,bearing,W.time):giantPose(id,stage,age,bearing);
  const gesture=run?null:challenge(stage,id,t);
  if(gesture)Object.assign(rig,gesture);
- let shape;
+ let shape,rangeFX=false;
  if(sculpted){
    const range=dist(fxCamera,stage.site);
    const lod=range>1010||adaptiveLow||!detail?0:gpSmall||range>775?1:photo&&range<630?4:detail===2&&range<610?3:2;
@@ -10219,8 +10220,9 @@ function drawSentinel(k,model,t){
      lastLook.aim+=(aim-lastLook.aim)*(1-Math.exp(-9*(t-lastLook.t)));
      lastLook.t=t;run.lookLag=lastLook.aim-aim;run.haze=guardianFog[id]
    }
-   fxCamera.restore=texture;
+   fxCamera.restore=texture;fxCamera.shopAtlas=shopTex;
    shape=GuardianWorkshop.draw(gl,program,fxCamera,frustum,id,lod,stage.site,rig,t,age,aim,gesture?.weight||0,t?reaction:0,height,!t);
+   rangeFX=lod>0;
    guardianScaleFX(model,id,stage.site,rig,t,age,lod);
    gl.uniform3fv(u.elementTint,giantColors[id]);
    gl.uniform2f(u.titan,t,1);gl.enable(gl.BLEND);gl.blendFuncSeparate(gl.SRC_ALPHA,gl.ONE,gl.ONE,gl.ONE_MINUS_SRC_ALPHA);gl.depthMask(false);
@@ -10260,7 +10262,7 @@ function drawSentinel(k,model,t){
    const kind='guardian-'+id;
    place(model(kind,()=>GPScenery.geometry(kind,{block,orb,quad})),x,y,z,rig.yaw,rig.lean||0)
  }
- if(run&&art&&run.weight>.04)strideDraw(model,id,run,rig,age,t,adaptiveLow||!detail,sculpted);
+ if(run&&art&&run.weight>.04)strideDraw(model,id,run,rig,age,t,adaptiveLow||!detail,sculpted,rangeFX);
  if(!shot||age<0||shot.result==='Miss')return;
  const mark=loopMark(shot.q,shot.lane);
  const tx=mark.x-sin(mark.h)*sin(mark.pitch)*1.6,ty=mark.y+cos(mark.pitch)*1.6,tz=mark.z-cos(mark.h)*sin(mark.pitch)*1.6;
@@ -12626,7 +12628,7 @@ const speed=lim(k.v/MAX,0,1),subdued=calm()||!!photo,intro=subdued?0:lim((-W.tim
    gl.uniform4f(u.castFeet,joints?.[4]||0,joints?.[5]||0,joints?.[6]||0,joints?.[7]||0);
    const heel=Math.floor(runner.phase/Math.PI),frac=runner.phase/Math.PI-heel;
    const anchor=!subdued&&runner.lift<5&&runner.contact?.(heel*Math.PI,(heel%2?-1:1)*(W.id===5?.19:.092),0);
-   if(anchor)gl.uniform4f(u.heelPulse,anchor.x,anchor.z,frac,runner.weight*(1-ease01((frac-.38)/.62)));
+   if(anchor&&!anchor.leap)gl.uniform4f(u.heelPulse,anchor.x,anchor.z,frac,runner.weight*(1-ease01((frac-.38)/.62)));
    else gl.uniform4f(u.heelPulse,0,0,0,0);
    gl.uniform4f(u.guardianField,runner.x,runner.z,runner.size*.93,runner.weight*(subdued?.06:.19+.04*sin(W.time*3)));
    gl.uniform4f(u.castInk,...giantColors[W.id],1);

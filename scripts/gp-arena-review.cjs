@@ -12,13 +12,23 @@ const {chromium}=require('playwright'),{PeerServer}=require('peer'),http=require
    const proof=document.createElement('canvas');proof.width=800;proof.height=600;
    const paint=proof.getContext('2d');paint.fillStyle='#273149';paint.fillRect(0,0,800,600);
    const cam={x:0,y:.57,z:-1.46,cs:1,sn:0,co:1,si:0,roll:0},bounds={tx:.67,up:.81*.67};
+   // The game samples storefronts on unit 4 right after the guardian pass.
+   cam.shopAtlas=gl.createTexture();
+   const checkAtlas=()=>{
+     gl.activeTexture(gl.TEXTURE4);
+     if(gl.getParameter(gl.TEXTURE_BINDING_2D)!==cam.shopAtlas)throw Error('Guardian replaced storefront texture');
+     gl.activeTexture(gl.TEXTURE0)
+   };
+   gl.activeTexture(gl.TEXTURE4);gl.bindTexture(gl.TEXTURE_2D,cam.shopAtlas);gl.activeTexture(gl.TEXTURE0);
    try{
     for(let id=0;id<12;id++){
      if(!await GuardianWorkshop.preload(id))throw Error('Missing body '+id);
+     checkAtlas();GuardianWorkshop.prepare(gl,id,0);checkAtlas();
      for(let tier=0;tier<5;tier++){
      gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT);
      const a={size:1,x:0,z:0,y:.5,weight:1,phase:1.3,lift:0},rig={yaw:.23};
      const m=GuardianWorkshop.draw(gl,null,cam,bounds,id,tier,a,rig,3,.54,.12,0,0,()=>0,false);
+     checkAtlas();
      gl.readPixels(0,0,256,256,gl.RGBA,gl.UNSIGNED_BYTE,pixels);
      let lit=0;for(let j=3;j<pixels.length;j+=4)if(pixels[j])lit++;
      if(id===0&&tier===2){
@@ -29,7 +39,7 @@ const {chromium}=require('playwright'),{PeerServer}=require('peer'),http=require
      counts.push([id,tier,m.count/3,lit]);
      if(tier===3)paint.drawImage(canvas,39,31,180,180,(id%4)*200,Math.floor(id/4)*200,200,200)
     }
-   }}finally{GuardianWorkshop.reset();gl.getExtension('WEBGL_lose_context')?.loseContext()}
+   }}finally{gl.deleteTexture(cam.shopAtlas);GuardianWorkshop.reset();gl.getExtension('WEBGL_lose_context')?.loseContext()}
    console.log('GIANT_VIEW='+proof.toDataURL('image/jpeg',.79).split(',')[1]);return counts
  });
  console.log('GUARDIAN_MESH_CHECK='+JSON.stringify(guardianCheck));

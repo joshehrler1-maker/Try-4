@@ -1037,16 +1037,26 @@ function bakeGrain(id,n){
  return out
 }
 let grainJob=null,grainTexture=null;
+// The sky and shop atlas share units 3 and 4 with the guardian. A worker
+// can finish during another scene, so save the binding at upload time.
+function withUpload(gl,unit,fn){
+ const active=gl.getParameter(gl.ACTIVE_TEXTURE);
+ gl.activeTexture(unit);
+ const saved=gl.getParameter(gl.TEXTURE_BINDING_2D);
+ try{fn()}finally{
+   gl.bindTexture(gl.TEXTURE_2D,saved);
+   gl.activeTexture(active)
+ }
+}
 function prepareGrain(gl,id){
  if(grainJob)grainJob.terminate();
  grainJob=null;
- const active=gl.getParameter(gl.ACTIVE_TEXTURE);
- gl.activeTexture(gl.TEXTURE4);
- if(!grainTexture)grainTexture=gl.createTexture();
- gl.bindTexture(gl.TEXTURE_2D,grainTexture);
- gl.texImage2D(gl.TEXTURE_2D,0,gl.LUMINANCE,1,1,0,gl.LUMINANCE,gl.UNSIGNED_BYTE,new Uint8Array([128,0,0,0]));
- gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,gl.LINEAR);
- gl.activeTexture(active);
+ withUpload(gl,gl.TEXTURE4,()=>{
+   if(!grainTexture)grainTexture=gl.createTexture();
+   gl.bindTexture(gl.TEXTURE_2D,grainTexture);
+   gl.texImage2D(gl.TEXTURE_2D,0,gl.LUMINANCE,1,1,0,gl.LUMINANCE,gl.UNSIGNED_BYTE,new Uint8Array([128,0,0,0]));
+   gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,gl.LINEAR);
+ });
  if(typeof Worker==='undefined')return;
  const nav=window.navigator,cores=nav.hardwareConcurrency||4,ram=nav.deviceMemory||4;
  const mobile=window.matchMedia?.('(pointer:coarse)').matches;
@@ -1062,27 +1072,25 @@ function prepareGrain(gl,id){
      job.terminate();
      if(grainJob!==job||gl!==device||previous!==id||gl.isContextLost())return;
      grainJob=null;
-     const old=gl.getParameter(gl.ACTIVE_TEXTURE);
-     gl.activeTexture(gl.TEXTURE4);
-     gl.bindTexture(gl.TEXTURE_2D,grainTexture);
-     gl.texImage2D(gl.TEXTURE_2D,0,gl.LUMINANCE,n,n,0,gl.LUMINANCE,gl.UNSIGNED_BYTE,e.data);
-     gl.generateMipmap(gl.TEXTURE_2D);
-     gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,gl.LINEAR_MIPMAP_LINEAR);
-     gl.activeTexture(old)
+     withUpload(gl,gl.TEXTURE4,()=>{
+       gl.bindTexture(gl.TEXTURE_2D,grainTexture);
+       gl.texImage2D(gl.TEXTURE_2D,0,gl.LUMINANCE,n,n,0,gl.LUMINANCE,gl.UNSIGNED_BYTE,e.data);
+       gl.generateMipmap(gl.TEXTURE_2D);
+       gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,gl.LINEAR_MIPMAP_LINEAR);
+     })
    }
  }catch(e){console.warn('Using base guardian relief',e.message)}
  finally{if(url)URL.revokeObjectURL(url)}
 }
 let skin;
 function uploadSkin(gl,id){
- gl.activeTexture(gl.TEXTURE3);
- try{
+ withUpload(gl,gl.TEXTURE3,()=>{
    if(!skin)skin=gl.createTexture();
    gl.bindTexture(gl.TEXTURE_2D,skin);
    gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,512,512,0,gl.RGBA,gl.UNSIGNED_BYTE,relief(id,512));
    gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,gl.LINEAR_MIPMAP_LINEAR);
    gl.generateMipmap(gl.TEXTURE_2D)
- }finally{gl.activeTexture(gl.TEXTURE0)}
+ })
 }
 const vs=`precision highp float;
 attribute vec3 p,n,c,j;
@@ -1484,7 +1492,7 @@ function draw(gl,main,cam,bounds,id,lod,a,rig,time,age,aim,point,emotion,terrain
    gl.uniform4fv(loc.rotation,rot);gl.uniform3fv(loc.offset,sub(origin,[cam.x,cam.y,cam.z]));
    gl.uniform4f(loc.view,cam.cs,cam.sn,cam.co,cam.si);const projection=shape.projection||(shape.projection=new Float32Array(4));projection[0]=1/bounds.tx;projection[1]=.81/bounds.up;projection[2]=a.size;projection[3]=cam.roll;gl.uniform4fv(loc.lens,projection);
    gl.uniform3fv(loc.spark,palette[id][4]);gl.uniform3fv(loc.haze,a.haze||[.63,.74,.93]);
-   const drive=ease(age/.22)*ease((1.19-age)/.67),now=quiet?0:time%120;
+   const drive=ease(age/.22)*ease((1.19-age)/.67),now=quiet?0:time;
    gl.uniform4f(loc.finish,lod,[.22,.71,.16,.21,.87,.25,.44,.93,.15,.27,.55,.39][id],id,now);
    gl.uniform2f(loc.action,drive,now);
    gl.uniform4f(loc.life,sin(now*(1.52+id*.091)),sin((a.phase||0)*2-.7)*(a.weight||0)-drive,quiet?0:sin((a.phase||0)*2)*(a.weight||0),.46*ease(age/.54));
@@ -1499,7 +1507,12 @@ function draw(gl,main,cam,bounds,id,lod,a,rig,time,age,aim,point,emotion,terrain
    const az=id*2.4+time*.014;
    gl.uniform3f(loc.sun,cos(az),[.48,.86,1.3,.61,.36,1.5,.69,.55,.76,.38,.97,.43][id]+.1*sin(time*.014),sin(az));
    gl.drawElements(gl.TRIANGLES,shape.count,gl.UNSIGNED_SHORT,0)
- }finally{gl.activeTexture(gl.TEXTURE0);if(cam.probe)gl.bindTexture(gl.TEXTURE_2D,cam.restore);gl.disableVertexAttribArray(3);gl.useProgram(main)}
+ }finally{
+   gl.activeTexture(gl.TEXTURE4);gl.bindTexture(gl.TEXTURE_2D,cam.shopAtlas||null);
+   gl.activeTexture(gl.TEXTURE3);gl.bindTexture(gl.TEXTURE_2D,cam.probe||null);
+   gl.activeTexture(gl.TEXTURE0);if(cam.probe)gl.bindTexture(gl.TEXTURE_2D,cam.restore);
+   gl.disableVertexAttribArray(3);gl.useProgram(main)
+ }
  return shape
 }
 // Project the same animated joints used by the renderer onto the driving surface.
@@ -1517,5 +1530,5 @@ function silhouette(id,a,yaw,t,age,terrain){
  }
  return points
 }
-return {form,palette,preload,version:72,silhouette,guardianPCM,sculpt,animate,draw,prepare,reset}
+return {form,palette,preload,version:74,silhouette,guardianPCM,sculpt,animate,draw,prepare,reset}
 })();
