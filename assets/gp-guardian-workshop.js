@@ -1805,7 +1805,7 @@ varying mediump vec3 bindNormal;
 varying mediump vec4 frame;
 uniform mediump vec4 life;
 uniform mediump vec2 fury;
-uniform mediump vec4 wear;
+uniform mediump vec4 impactMarks;
 vec3 turn(vec4 q,vec3 v){return v+2.*cross(q.xyz,cross(q.xyz,v)+q.w*v);}
 void main(){
  int a=int(j.x)*2,b=int(j.y)*2;
@@ -1842,7 +1842,7 @@ void main(){
  bindPoint+=n*(thigh*.004*max(0.,life.y+life.z*sign(p.x))+ribs*.0022*action.x*sin(131.*p.y+abs(p.x)*22.))*faceRig.z;
  // Model tendon tension, soft folds and opposing shoulder blade glide before skinning.
  if(finish.x>1.5 && faceRig.z>.5 && finishPart<2.5){
-   float flex=clamp(action.x+.26*abs(life.z)+.49*wear.w,0.,1.);
+   float flex=clamp(action.x+.26*abs(life.z)+.49*impactMarks.w,0.,1.);
    float upper=smoothstep(.107,.17,abs(p.x))*(1.-smoothstep(.21,.31,abs(p.x)));
    float loadBand=upper*(1.-smoothstep(.015,.082,abs(p.y-.061)));
    float collar=(1.-smoothstep(.019,.081,abs(p.y-.106)))*(1.-smoothstep(.084,.158,abs(p.x)));
@@ -1929,7 +1929,7 @@ varying vec3 bindNormal;
 varying vec4 frame;
 uniform vec4 life;
 uniform vec2 fury;
-uniform mediump vec4 wear;
+uniform mediump vec4 impactMarks;
 uniform sampler2D reliefMap,grainMap;
 uniform vec3 spark,haze,sun;
 varying vec3 posed;
@@ -2298,17 +2298,17 @@ void main(){
    lit*=1.-.26*fury.y;
  }
  // Anchor wear to the rest mesh so the marks flex with the skin.
- if(dot(wear.xyz,vec3(1.))>0.){
+ if(dot(impactMarks.xyz,vec3(1.))>0.){
    vec3 zone=vec3(length(P.xy-vec2(.018,.064)),
      length(vec2(abs(P.x)-.204,P.y-.052)),length(P.xy-vec2(-.04,.285)));
-   vec3 wound=wear.xyz*(1.-smoothstep(vec3(.01),vec3(.112,.087,.104),zone));
+   vec3 wound=impactMarks.xyz*(1.-smoothstep(vec3(.01),vec3(.112,.087,.104),zone));
    float chip=max(wound.x,max(wound.y,wound.z))*skinMask;
    float fault=abs(broad-.52+.21*(grain-.5)+.047*sin(P.x*162.+P.y*80.));
    float broken=1.-smoothstep(.012,.083,fault);
    lit*=1.-chip*(.23+.64*broken);
    lit+=spark*chip*(1.-smoothstep(.0,.024,fault))*(.5+.31*fury.x);
  }
- lit+=spark*rim*wear.w*.123;
+ lit+=spark*rim*impactMarks.w*.123;
  // Roll bright highlights off gently to retain surface detail.
  vec3 excess=max(lit-.79,vec3(0.));
  lit=min(lit,vec3(.79))+excess/(1.+excess*4.9);
@@ -2327,7 +2327,7 @@ function bind(gl){
  }
  ;['p','n','c','j'].forEach((k,i)=>gl.bindAttribLocation(pr,i,k));gl.linkProgram(pr);
  if(!gl.getProgramParameter(pr,gl.LINK_STATUS))throw Error(gl.getProgramInfoLog(pr));
- for(const k of ['joints[0]','tissue','faceRig','rotation','offset','view','lens','spark','haze','finish','faceLight','fury','wear','sun','action','life','reliefMap','grainMap','useProbe','skyProbe','palmLight','blockers[0]'])loc[k]=gl.getUniformLocation(pr,k);
+ for(const k of ['joints[0]','tissue','faceRig','rotation','offset','view','lens','spark','haze','finish','faceLight','fury','impactMarks','sun','action','life','reliefMap','grainMap','useProbe','skyProbe','palmLight','blockers[0]'])loc[k]=gl.getUniformLocation(pr,k);
  shader=pr
 }
 function prepare(gl,id,lod){
@@ -2422,7 +2422,7 @@ function draw(gl,main,cam,bounds,id,lod,a,rig,time,age,aim,point,emotion,terrain
    gl.uniform2f(loc.action,drive,now);
    gl.uniform2f(loc.fury,a.rage||0,a.stagger||0);
    const marks=a.dents;
-   gl.uniform4f(loc.wear,marks?.[0]||0,marks?.[1]||0,marks?.[2]||0,quiet?0:Math.max(a.guard||0,a.lastStand||0,a.landing||0));
+   gl.uniform4f(loc.impactMarks,marks?.[0]||0,marks?.[1]||0,marks?.[2]||0,quiet?0:Math.max(a.guard||0,a.lastStand||0,a.landing||0));
    gl.uniform4f(loc.tissue,quiet?0:a.phase||0,quiet?0:a.weight||0,quiet?0:emotion,quiet?0:a.bank||0);
    gl.uniform4f(loc.life,shape.breath,sin((a.phase||0)*2-.7)*(a.weight||0)-drive,quiet?0:sin((a.phase||0)*2)*(a.weight||0),.46*ease(age/.54));
    gl.activeTexture(gl.TEXTURE4);gl.bindTexture(gl.TEXTURE_2D,grainTexture);gl.uniform1i(loc.grainMap,4);
