@@ -1151,6 +1151,11 @@ function animate(shape,id,a,yaw,time,age,aim,pointing,emotion,terrain,quiet){
  // A weight-bearing forelimb becomes a throwing arm when the guardian rears.
  const quad=(id===1||id===6)?stride*(1-ease(age/.31)*ease((1.77-age)/.64))*(1-pointing):0;
  const bound=sin(phase*2-.5),gallop=id===6?.73:.48;
+ // Broad stop gesture. Grounded beasts lower their shoulders while the
+ // flyers flare their wings. Keep the wrist and elbow constraints below.
+ const guard=(a.guard||0)*idle;
+ const hold=guard*(.86+.10*sin(time*1.73+id)+.04*breath);
+ const spread=hold*(id===4||id===10?1.12:id===2?.55:.86);
  const bones=shape.pose||(shape.pose=new Float32Array(112*4));
  let socket,tip;
 
@@ -1435,6 +1440,16 @@ function animate(shape,id,a,yaw,time,age,aim,pointing,emotion,terrain,quiet){
    if(n.startsWith('tip'))z+=s*(.12*spring+.056*idle*sin(time*3.8-1.2+s*.15));
    if(n.startsWith('wing')&&id===5)y+=s*(.29*wind+.19*snap);
    if(n==='crest'&&id===7)x+=.062*idle*sin(time*1.85+.8);
+   if(guard){
+     const near=limit((a.guardSide||0)*s*1.6,.62);
+     if(n==='hips')dy-=.019*guard;
+     if(n==='spine'){x-=.16*guard;y-=.21*hold*a.guardSide}
+     if(n==='head'){x+=.105*hold;y+=.14*hold*a.guardSide}
+     if(n.startsWith('arm')){z+=s*spread*(.79+.29*near);x+=hold*(.48+.22*near)}
+     if(n.startsWith('fore'))x+=.31*hold;
+     if(n.startsWith('hand')){x-=.35*hold;y-=s*.28*hold}
+     if(n.startsWith('wing')){z+=s*.35*hold;y-=s*.24*guard}
+   }
    if(n==='spine'){x=limit(x,1.02);y=limit(y,1.18);z=limit(z,.61)}
    if(n.startsWith('fore'))x=Math.max(.024,Math.min(2.23,x));
    if(n.startsWith('shin'))x=Math.max(-2.21,Math.min(0,x));

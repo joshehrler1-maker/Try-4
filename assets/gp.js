@@ -3508,35 +3508,75 @@ function pursuitRoute(stage,id){
  const home=stage.site,H=home.size,start=path[stage.end].floorMetres;
  const length=path[N-1].floorMetres+dist(path[N-1],path[0]),route=[{...home,m:0,travel:0}];
  const cycle=path.slice(stage.end).concat(path.slice(0,stage.end+1)).map((p,i)=>({...p,floorMetres:p.floorMetres+(i+stage.end>=N?length:0)}));
- const divisions=Math.max(5,Math.round(length/142));
- let j=0;
+ // Plan from the driver's sightline. Score a sequence of positions together
+ // so a new bend doesn't make the guardian sprint across the entire road.
+ const divisions=Math.max(5,Math.round(length/96)),step=length/divisions;
+ let j=0,prior=[{...home,cost:0}];
+ const side=id%2?1:-1;
  for(let n=1;n<=divisions;n++){
-   const m=length*n/divisions;
-   while(j<N&&cycle[j].floorMetres<start+m)j++;
-   let ahead=j;while(ahead<N&&cycle[ahead].floorMetres<start+m+205)ahead++;
-   const p={...cycle[j],h:ahead===j?cycle[j].h:angle(cycle[j],cycle[ahead])},prev=route[n-1],side=((id+Math.floor(2.8*m/length))%2?1:-1);
-   let best=null,cost=Infinity;
-   for(const r of [510,635,790,980,1250])for(const delta of [.56,-.56,.84,-.84,.38,-.38,1.2,-1.2,1.65,-1.65,2.25,-2.25,3.14]){
-     const a=p.h+delta*side,o={x:p.x+r*sin(a),z:p.z+r*cos(a)};
-     const score=dist(o,prev)*.91+Math.abs(delta-.56)*350+(r-510)*.6;
-     if(score<cost&&roadRoom(o,home.room+78)){best=o;cost=score}
+   const m=step*n;
+   while(j<N-1&&cycle[j+1].floorMetres<start+m)j++;
+   const p=cycle[j],q=cycle[j+1],u=lim((start+m-p.floorMetres)/Math.max(.01,q.floorMetres-p.floorMetres),0,1);
+   const eye={x:p.x+u*(q.x-p.x),z:p.z+u*(q.z-p.z)};
+   const h=p.h+wrap(q.h-p.h)*u;
+   const choices=[];
+   if(n===divisions)choices.push({...home,score:0});
+   else for(const delta of [.19,-.19,.39,-.39,.54,-.54,.02,.72,-.72,1,-1]){
+     const a=h+delta*side;
+     for(const r of [475,605,755,925]){
+       const o={x:eye.x+r*sin(a),z:eye.z+r*cos(a)};
+       if(!roadRoom(o,home.room+21))continue;
+       const score=Math.abs(Math.abs(delta)-.20)*520+Math.abs(r-545)*.39;
+       choices.push({...o,face:a,score});
+     }
    }
-   const o=n===divisions?home:best||{x:prev.x,z:prev.z},d=dist(o,prev);
-   let leap=0;
-   for(let b=1;b<Math.ceil(d/9);b++){
-     const f=b/Math.ceil(d/9),a={x:prev.x+(o.x-prev.x)*f,z:prev.z+(o.z-prev.z)*f};
-     if(!roadRoom(a,Math.max(home.room+5,H*.6+12)))leap=Math.max(leap,H*.61+60)
+   if(!choices.length)for(const o of prior)choices.push({x:o.x,z:o.z,face:angle(eye,o),score:600});
+   for(const o of choices){
+     let best=Infinity;
+     for(const a of prior){
+       const d=dist(a,o),turn=wrap(o.face-a.face);
+       const cost=a.cost+.49*d+.0014*d*d+turn*turn*35;
+       if(cost<best){o.prev=a;best=cost}
+     }
+     o.cost=best+o.score
    }
-   route.push({...o,m,travel:prev.travel+d,leap,face:n===divisions?home.face:angle(p,o)})
+   prior=choices
+ }
+ let node=prior[0];
+ for(let n=divisions;n>0;n--){
+   const {x,z,face}=node;
+   route[n]={x,z,face,m:n*step};node=node.prev
+ }
+ // Round the approach to each plant without moving a foothold into traffic.
+ {
+   const before=route.slice();
+   for(let n=1;n<divisions;n++){
+     const a=before[n-1],b=before[n],c=before[n+1];
+     const o={...b,x:b.x*.56+.22*(a.x+c.x),z:b.z*.56+.22*(a.z+c.z)};
+     if(roadRoom(o,home.room+20))route[n]=o
+   }
+ }
+ for(let n=1;n<=divisions;n++){
+   const o=route[n],prev=route[n-1],d=dist(o,prev);
+   o.travel=prev.travel+d;o.leap=0;
+   // Rise over the full clear approach, then descend only past the
+   // last occupied stretch. A stride can cross several pieces of road.
+   const samples=Math.ceil(d/9);
+   for(let b=1;b<samples;b++){
+     const f=b/samples,a={x:prev.x+(o.x-prev.x)*f,z:prev.z+(o.z-prev.z)*f};
+     if(roadRoom(a,Math.max(home.room+5,H*.6+12)))continue;
+     o.leap=H*.61+60;
+     o.rise??=f;o.descent=1-f
+   }
  }
  // Share time between neighbouring strides. A cross-road leap needs
  // more time than a short step, but cannot pull the chase off the leader.
- const step=length/divisions;
+
  for(let pass=0;pass<6;pass++)for(let i=1;i<divisions;i++){
    const j=pass%2?divisions-i:i,a=route[j-1],b=route[j],c=route[j+1];
    const left=b.travel-a.travel+62,right=c.travel-b.travel+62;
    const ideal=a.m+(c.m-a.m)*left/(left+right);
-   b.m=lim(ideal,Math.max(a.m+.36*step,j*step-228),Math.min(c.m-.36*step,j*step+228))
+   b.m=lim(ideal,Math.max(a.m+.36*step,j*step-53),Math.min(c.m-.36*step,j*step+53))
  }
  // Unroll the same cleared circuit so gait phase and foot anchors survive both lap seams.
  const travel=route[divisions].travel;
@@ -3579,8 +3619,8 @@ function pursuitSite(m,id,time){
  const mix=k=>a[k]+(b[k]-a[k])*t;
  const size=loopStage.site.size,travel=mix('travel'),phase=travel/size*cycleRates[id];
  const weight=ease01(m/90),fly=[0,2,3,8,9,11].includes(id);
- const lift=b.leap*ease01(Math.min(t,1-t)*span/44),s=sin(phase);
- const landing=!fly&&a.leap?ease01(f/.12)*ease01((.53-f)/.41):0;
+ const lift=b.leap?b.leap*ease01(Math.min(t/b.rise,(1-t)/b.descent)):0,s=sin(phase);
+ const landing=!fly&&a.leap?ease01(f/.12)*ease01((.53-f)/.41)*(1-ease01(lift/48)):0;
  const bank=lim((wrap(b.face-prev.face)*(1-f)+wrap(next.face-a.face)*f)*.62,-1,1);
  const beat=fly?.16+[.029,0,.032,.048,0,0,0,0,.026,.009,0,.02][id]*sin(time*[2.82,0,1.18,5.08,0,0,0,0,1.83,3.72,0,1.21][id]+id*.74-.8):(.029+.006*cos(phase+id))*s*s;
  const y=-7*weight+size*(.5+weight*(beat+.004*sin(time*2.6)-.014*landing))+lift;
@@ -3692,6 +3732,16 @@ function pursuitFrame(){
    site.pace+=(lim(s.speed/MAX,0,1)-site.pace)*ease01(age/.23)*ease01((1-age)/.36)
  }
  const heading=angle(leader,site);
+ // Close the lane visually. Load the stance first, then raise the palms.
+ // Yield to the existing attack, recoil and airborne animations.
+ const distance=dist(leader,site);
+ const facing=ease01((1.12-Math.abs(wrap(heading-leader.h)))/.63);
+ const clear=1-ease01(site.lift/82);
+ const ready=age<0?1:1-ease01(age/.21)*ease01((2.32-age)/.72);
+ site.guard=site.weight*facing*clear*ready*ease01((895-distance)/320)*
+   (1-Math.max(site.stagger||0,site.defeat||0,site.challengeTurn||0));
+ site.guardSide=Math.sin(heading-leader.h);
+ site.leaderSlot=leader.slot;
  site.face+=wrap(heading-site.face)*site.weight*.69;
  if(s?.run!=null&&age>=0&&age<1&&!s.result)site.face+=wrap(s.bearing-site.face)*ease01(age/.32)*ease01((1-age)/.4);
  return site
@@ -5839,7 +5889,7 @@ function tileClocks(n){
 }
 const floorClocks=tileClocks(24),canvasClocks=tileClocks(12);
 const race3D=(()=>{let skyPass=null;
-let texture,uploaded=false,liveryMap,liveryReady=false;let canvas=document.createElement('canvas'),gl,program,u={},buffers=[],road,models=new Map(),lastPath,heading,camPitch=0,time=0,scale=1,avg=16,dead=false,mesh=[],frameCount=0;
+let texture,uploaded=false,liveryMap,liveryReady=false;let canvas=document.createElement('canvas'),gl,program,u={},buffers=[],road,models=new Map(),lastPath,heading,camPitch=0,guardPan=0,guardZoom=0,time=0,scale=1,avg=16,dead=false,mesh=[],frameCount=0;
 canvas.style.cssText='position:absolute;inset:0;width:100%;height:100%;pointer-events:none';canvas.id='gp-depth';cv.before(canvas);cv.style.position='relative';
 let lost=false,compact=gpLite;
 canvas.onwebglcontextlost=e=>{e.preventDefault();lost=dead=true;canvas.hidden=true};
@@ -13454,7 +13504,7 @@ function render(k,w,h){
    gl.activeTexture(gl.TEXTURE5+i);gl.bindTexture(gl.TEXTURE_2D,texture);
    gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,gl.RGBA,gl.UNSIGNED_BYTE,i===2?terrainTile(W.id):floorTile(W.id,!!i));gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_S,gl.REPEAT);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_T,gl.REPEAT);
    filterSurface();gl.generateMipmap(gl.TEXTURE_2D);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,gl.LINEAR_MIPMAP_LINEAR)
- });gl.activeTexture(gl.TEXTURE0);const haze=W.bowl&&W.site?['','#94cfee','#ac6056','#e9a1c5','#73bed8','#4c3888'][W.site]:cityColors[W.bowl?12:W.id][3];gl.uniform3fv(u.haze,[1,3,5].map(i=>parseInt(haze.slice(i,i+2),16)/255));for(let b of buffers)gl.deleteBuffer(b);buffers=[];wakeHistory.length=0;wakeBuffer=gl.createBuffer();buffers.push(wakeBuffer);gl.bindBuffer(gl.ARRAY_BUFFER,wakeBuffer);gl.bufferData(gl.ARRAY_BUFFER,wakeData.byteLength,gl.DYNAMIC_DRAW);comicBuffer=null;stadiumBeamBuffer=null;stadiumMaterialsUploaded=false;models.clear();dance.warmed=false;road=make(build);buildPatches();buildShow();lastPath=path;updateStadiumBoard.event=null;updateStadiumBoard.last=-1;stadiumBoardFrame=-1;wheelSpin=[];farModels=[];arenaPitch=[];arenaEye=null;chaseBoost=landed=0;wasFlying=false;camPitch=0;heading=k.h;let id=W.bowl?8:W.id;sky.style.backgroundPosition=(id%3*50)+'% '+Math.floor(id/3)*100/3+'%';$('play').style.background=colors[id];}
+ });gl.activeTexture(gl.TEXTURE0);const haze=W.bowl&&W.site?['','#94cfee','#ac6056','#e9a1c5','#73bed8','#4c3888'][W.site]:cityColors[W.bowl?12:W.id][3];gl.uniform3fv(u.haze,[1,3,5].map(i=>parseInt(haze.slice(i,i+2),16)/255));for(let b of buffers)gl.deleteBuffer(b);buffers=[];wakeHistory.length=0;wakeBuffer=gl.createBuffer();buffers.push(wakeBuffer);gl.bindBuffer(gl.ARRAY_BUFFER,wakeBuffer);gl.bufferData(gl.ARRAY_BUFFER,wakeData.byteLength,gl.DYNAMIC_DRAW);comicBuffer=null;stadiumBeamBuffer=null;stadiumMaterialsUploaded=false;models.clear();dance.warmed=false;road=make(build);buildPatches();buildShow();lastPath=path;updateStadiumBoard.event=null;updateStadiumBoard.last=-1;stadiumBoardFrame=-1;wheelSpin=[];farModels=[];arenaPitch=[];arenaEye=null;chaseBoost=landed=0;wasFlying=false;camPitch=guardPan=guardZoom=0;heading=k.h;let id=W.bowl?8:W.id;sky.style.backgroundPosition=(id%3*50)+'% '+Math.floor(id/3)*100/3+'%';$('play').style.background=colors[id];}
  tuneResolution(dt);
  const renderQuality=adaptiveLow||detail===0?'performance':'full';if($('play').dataset.renderQuality!==renderQuality)$('play').dataset.renderQuality=renderQuality;
  const targetDpr=Math.max(devicePixelRatio||1,[1,1,1.12,1.25][detail]);
@@ -13478,18 +13528,28 @@ const speed=lim(k.v/MAX,0,1),subdued=calm()||!!photo,intro=subdued?0:lim((-W.tim
  if(wasFlying&&!k.air)landed=.28;wasFlying=!!k.air;landed=Math.max(0,landed-dt);
  // Frame the giant beneath the controls while the chassis stays anchored.
  const approach=loopStage?loopStage.first-trackIndex(k.q)-segment(k).t:99;
- const liftView=approach>0&&approach<17&&!k.air&&!photo&&!replay&&k.cutT==null?
+ const liftView=k.q<loopStage?.first&&approach>0&&approach<17&&!k.air&&!photo&&!replay&&k.cutT==null?
    Math.min(1,(17-approach)/6,approach/3):0;
  const runner=!W.bowl&&!photo&&!replay&&loopStage?.run?pursuitFrame():null;
  const chaseView=runner&&!k.air&&!stunt(segment(k).a)?runner.weight*ease01((1.23-Math.abs(wrap(angle(k,runner)-heading)))/.61):0;
+ // Keep the vanishing point near centre and the kart anchored. Blend
+ // through lead changes without turning the vehicle or changing its input.
+ const focus=chaseView&&k.slot===runner.leaderSlot&&!subdued&&!k.fall&&k.cutT==null?chaseView:0;
+ const offsetAngle=focus?wrap(angle(k,runner)-heading):0;
+ const response=1-Math.exp(-dt*4.7);
+ if(!runner||subdued){guardPan=guardZoom=0}
+ else {
+   guardPan+=(focus*lim(offsetAngle*.19,-.086,.086)-guardPan)*response;
+   guardZoom+=(focus*ease01((650-dist(k,runner))/290)-guardZoom)*response
+ }
  const spread=liftView&&loopStage.site?liftView*lim((720-dist(k,loopStage.site))/1040+.055,0,.285):0;
  // Ramp out of the wider framing before touchdown. Keep photo mode independent.
  const glideFrame=k.air===2&&!replay&&!subdued?lim(Math.min((19-k.vy)/6,k.airY/12),0,1):0;
  const glideEase=glideFrame*glideFrame*(3-2*glideFrame);
  const extraBack=glideEase*lim(1.8*h/w,1.55,3.4);
  const shake=subdued?0:W.bowl?(k.stun?.016:0)+(k.boost?.0035:0)+comicShake(k):(runner&&!runner.fly&&runner.lift<4?(.0038+(W.id===4||W.id===7?.0024:0)+.006*runner.landing)*runner.weight*ease01((880-dist(k,runner))/625)*Math.max(0,cos(runner.phase*2-.21))**10:0)+(approach>0&&approach<19&&!W.trial?.012*Math.max(0,cos(W.time*6))**12:0)+.007*ease01((k.stun||0)/.16)+.002*chaseBoost+(W.volley?.slot===k.slot&&W.volley.result&&W.volley.result!=='Miss'?(W.volley.move===3?.017:.008)*ease01(1-(W.time-W.volley.impact)/.42):0)+.011*ease01(1-(W.time-(k.scrapeAt??-10))/.26),
-   view=(tourBend?angle(k,tourBend.fans[3]):heading)+orbit+shake*sin(W.time*(W.bowl?69:29));
- let sn=sin(view),cs=cos(view),g=grade(k.x,k.z,view),back=photo?photo.distance:7.3+(!subdued&&!W.bowl?.56*speed*speed:0)+extraBack+travel*18+(replay&&!subdued?(cut<.52?2:-1.4):0),F=Math.min(h*.84,w*.93)*(1-spread-.135*chaseView)*(subdued?1:1-.093*speed*speed-.055*chaseBoost),high=(photo?photo.lift:h*(.34-.088*glideEase)*back/F+travel*3.1)-(subdued?0:(W.bowl?landed*sin(landed*21):.094*ease01(landed/.28)*sin(Math.PI*(1-landed/.28))));
+   view=(tourBend?angle(k,tourBend.fans[3]):heading)+orbit+guardPan+shake*sin(W.time*(W.bowl?69:29));
+ let sn=sin(view),cs=cos(view),g=grade(k.x,k.z,view),back=photo?photo.distance:7.3+(!subdued&&!W.bowl?.56*speed*speed:0)+extraBack+travel*18+(replay&&!subdued?(cut<.52?2:-1.4):0),F=Math.min(h*.84,w*.93)*(1-spread-.135*chaseView-.058*guardZoom)*(subdued?1:1-.093*speed*speed-.055*chaseBoost),high=(photo?photo.lift:h*(.34-.088*glideEase)*back/F+travel*3.1)-(subdued?0:(W.bowl?landed*sin(landed*21):.094*ease01(landed/.28)*sin(Math.PI*(1-landed/.28))));
  let own=displayPose(k),desired=(k.air?-.105:own.pitch)+g*cos(own.pitch);
  if(!W.bowl&&k.air){
    // Look down the flight path, then ease toward the landing surface.
@@ -13503,7 +13563,7 @@ const speed=lim(k.v/MAX,0,1),subdued=calm()||!!photo,intro=subdued?0:lim((-W.tim
  }
  if(chaseView){
    const elevation=Math.atan2(runner.y+runner.size*.35+height(runner.x,runner.z)-height(k.x,k.z),Math.max(1,dist(k,runner)));
-   desired+=chaseView*lim(elevation-.43,.052,.168)
+   desired+=chaseView*lim(elevation-.43,.052,.168)+guardZoom*.043
  }
  let photoPitch=-.09;
  if(tourBend){

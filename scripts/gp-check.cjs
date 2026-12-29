@@ -585,6 +585,16 @@ for(let bonus=0;bonus<2;bonus++)for(let id=0;id<12;id++){
 
  const {first,end}=loopStage;
  assert(end-first>=90);
+ // Check the actual world-space pursuit route, including lap seams.
+ let visible=0,sampled=0;
+ for(let j=end;j<N+end;j+=.5){
+   const eye=loopMark(j,0),site=pursuitSite(pursuitMetres(j),id,1);
+   assert(site.lift>site.size*.5||roadRoom(site,site.size*.6),'guardian clearance '+id);
+   if(!openRoad({q:Math.floor(j)}))continue;
+   sampled++;
+   if(Math.abs(wrap(angle(eye,site)-eye.h))<.82)visible++
+ }
+ assert(visible>.8*sampled,'guardian forward coverage '+id+' '+bonus);
  let pieces=0;
  const check=(...a)=>{assert(a.flat().every(v=>typeof v==='string'||Number.isFinite(v)));pieces++};
  GPScenery.geometry('guardian-'+id,{block:check,orb:check,quad:check});assert(pieces>15);
