@@ -2398,7 +2398,11 @@ function tactics(k,q,goal){
 }
 function markLap(k){
  if(W.bowl||k.q<=0||k.q%N||k.q/N<=(k.laps||0))return;
- k.laps=k.q/N;k.split=W.time-(k.lapStart||0);k.lapStart=W.time;
+ k.laps=k.q/N;
+ // Only the first crossing of each intermediate lap belongs to the leader.
+ if(!W.trial&&k.laps<=2&&k.laps>(W.guardianLine?.lap||0))
+   W.guardianLine={lap:k.laps,slot:k.slot,time:W.time};
+ k.split=W.time-(k.lapStart||0);k.lapStart=W.time;
  k.bestLap=Math.min(k.bestLap||Infinity,k.split);
 }
 // Chassis settings shared by the simulation, animation and vehicle selector.
@@ -16920,8 +16924,8 @@ const pitMixer=(()=>{
  try{let v=localStorage.getItem('gp.volume');if(v!==null)volume.value=v}catch{}
  function smooth(param,v,t=.045){param.setTargetAtTime(v,ac.currentTime,t)}
  function levels(){if(ac)smooth(master.gain,!document.hidden&&(enabled||preview||(!active&&wantEffects))?Number(volume.value)/100:0,.012)}
- volume.oninput=()=>{levels();try{localStorage.setItem('gp.volume',volume.value)}catch{}};
- function stop(){for(let s of effectSources){s.stop();effectSources.delete(s)}preview=false;if(ac){locked=false;for(let n of [field,motor,wind.g,tyres.g,crowd.g,rivalGain])smooth(n.gain,0,.01)}levels()}
+ volume.oninput=()=>{levels();if(voiceVolume)voiceVolume.gain.value=Number(volume.value)/100;try{localStorage.setItem('gp.volume',volume.value)}catch{}};
+ function stop(){silenceVoice();for(let s of effectSources){s.stop();effectSources.delete(s)}preview=false;if(ac){locked=false;for(let n of [field,motor,wind.g,tyres.g,crowd.g,rivalGain])smooth(n.gain,0,.01)}levels()}
  function init(){
   try{buildMixer()}catch(err){
    // Discard partially initialized nodes so Start and visibility handlers can run silently.
@@ -17010,6 +17014,52 @@ const pitMixer=(()=>{
  }
  function state(v){if(!ac)return;version++;stop();if(v&&enabled&&!document.hidden)ac.resume().catch(()=>{});else if(!v)sleep()}
  document.addEventListener('visibilitychange',()=>state(active&&!paused));window.addEventListener('pagehide',()=>state(false));
+ // One unmodified recording for each leader crossing, in sentinels order.
+ const lapVoices=[
+   ['hw/British/Gonnagetyou','hw/British/Illgetyou'],
+   ['hw/Classic/Gonnagetyou','hw/Classic/Youllregretthat'],
+   ['hw/Mobster/Gonnagetyou','hw/Mobster/Youllregretthat'],
+   ['xo/fricka/taunt2','xo/fricka/taunt4'],
+   ['xo/carni-lycan/incoming','xo/carni-lycan/taunt2'],
+   ['xo/torus/taunt1','xo/torus/attack'],
+   ['hw/Russian/Comeonthen','hw/Russian/Justyouwait'],
+   ['xo/pyria-skadi/freelance2','xo/pyria-skadi/taunt2'],
+   ['hw/Surfer/Illgetyou','hw/Surfer/Youllregretthat'],
+   ['hw/Robot/Justyouwait','hw/Robot/Illgetyou'],
+   ['xo/insurrectionist/incoming','xo/insurrectionist/taunt1'],
+   ['hw/Singer/Comeonthen','hw/Singer/Youllregretthat']
+ ];
+ let dialogue,spoken,voiceVolume;
+ function silenceVoice(){
+   if(spoken){spoken.onended=null;spoken.stop();spoken.disconnect();spoken=null}
+ }
+ function leaderVoice(){
+   if(dialogue?.path!==path||dialogue?.round!==W.round){
+     silenceVoice();
+     const d=dialogue={path,round:W.round,buffers:[],heard:0};
+     if(!W.bowl&&!W.trial)lapVoices[W.id]?.forEach(async (name,i)=>{
+       try{
+         const response=await fetch('assets/guardian-voices/'+name+'.ogg');
+         if(!response.ok)throw Error(response.status);
+         d.buffers[i]=await ac.decodeAudioData(await response.arrayBuffer())
+       }catch(e){console.warn('Guardian recording unavailable',name,e)}
+     })
+   }
+   const e=W.guardianLine,d=dialogue;
+   if(W.done||W.bowl||W.trial){silenceVoice();return}
+   if(!e||e.lap<=d.heard||W.time<e.time)return;
+   if(W.time-e.time>1){d.heard=e.lap;return}
+   const buffer=d.buffers[e.lap-1];
+   if(!buffer)return;
+   d.heard=e.lap;
+   silenceVoice();
+   if(!voiceVolume){voiceVolume=ac.createGain();voiceVolume.connect(ac.destination)}
+   voiceVolume.gain.value=Number(volume.value)/100;
+   const s=spoken=ac.createBufferSource();
+   s.buffer=buffer;s.connect(voiceVolume);
+   s.onended=()=>{s.disconnect();if(spoken===s)spoken=null};
+   s.start()
+ }
  let titanAudio={};
  function titanTick(k){
    if(W.bowl||W.trial||!loopStage?.run||W.time<0||W.done)return;
@@ -17066,6 +17116,7 @@ const pitMixer=(()=>{
    f.step=step
  }
  function tick(){if(paused||!active||!W||!enabled||!ac||ac.state!=='running'||document.hidden)return;
+ leaderVoice();
  let k=W.k[me];if(track!==path){track=path;last=0;lap=0;count=null;flags={};if(!W.bowl)for(const sound of ["foot","air","call","breath","joint","pulse"])prepareCue("beast-"+sound+W.id)}
  if(k&&typeof GuardianWorkshop!=="undefined")titanTick(k);
  let n=startSignal(W.time);if(n!==null&&count!==n&&W.time<.4)cue(n?'tick':'go');count=n;

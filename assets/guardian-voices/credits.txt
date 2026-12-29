@@ -1,0 +1,61 @@
+Pawtopia Grand Prix | Guardian voice recordings
+https://joshehrler1-maker.github.io/Try-4/
+
+These standalone Ogg Vorbis files are verbatim copies. Their licenses and notices are included alongside the recordings. No warranty is provided.
+
+hw/  Hedgewars, Copyright 2004-2018 Andrey Korotaev and others
+GNU Free Documentation License 1.2. See hw/COPYING, hw/README.md and hw/CREDITS.
+
+xo/  Team Xonotic and contributors
+GNU General Public License version 3 or later. See xo/COPYING and xo/GPL-3.
+https://github.com/xonotic/xonotic/tree/70aa89e8e3a63043e3916c80dcf465936df4b625
+
+Original sources in lap order
+
+Clockwork Owl | British
+https://github.com/hedgewars/hw/blob/078e15ae38d3c05438205c19cd56102ede5a0856/share/hedgewars/Data/Sounds/voices/British/Gonnagetyou.ogg
+https://github.com/hedgewars/hw/blob/078e15ae38d3c05438205c19cd56102ede5a0856/share/hedgewars/Data/Sounds/voices/British/Illgetyou.ogg
+
+Sakura Fox | Classic
+https://github.com/hedgewars/hw/blob/078e15ae38d3c05438205c19cd56102ede5a0856/share/hedgewars/Data/Sounds/voices/Classic/Gonnagetyou.ogg
+https://github.com/hedgewars/hw/blob/078e15ae38d3c05438205c19cd56102ede5a0856/share/hedgewars/Data/Sounds/voices/Classic/Youllregretthat.ogg
+
+Reef Kraken | Mobster
+https://github.com/hedgewars/hw/blob/078e15ae38d3c05438205c19cd56102ede5a0856/share/hedgewars/Data/Sounds/voices/Mobster/Gonnagetyou.ogg
+https://github.com/hedgewars/hw/blob/078e15ae38d3c05438205c19cd56102ede5a0856/share/hedgewars/Data/Sounds/voices/Mobster/Youllregretthat.ogg
+
+Prism Bat | fricka
+https://github.com/xonotic/xonotic-data.pk3dir/blob/2f90f86585f3a37ea6fd2c3a09eef609ee78c175/sound/player/fricka/coms/taunt2.ogg
+https://github.com/xonotic/xonotic-data.pk3dir/blob/2f90f86585f3a37ea6fd2c3a09eef609ee78c175/sound/player/fricka/coms/taunt4.ogg
+
+Furnace Titan | carni-lycan
+https://github.com/xonotic/xonotic-data.pk3dir/blob/2f90f86585f3a37ea6fd2c3a09eef609ee78c175/sound/player/carni-lycan/coms/incoming.ogg
+https://github.com/xonotic/xonotic-data.pk3dir/blob/2f90f86585f3a37ea6fd2c3a09eef609ee78c175/sound/player/carni-lycan/coms/taunt2.ogg
+
+Sun Scarab | torus
+https://github.com/xonotic/xonotic-data.pk3dir/blob/2f90f86585f3a37ea6fd2c3a09eef609ee78c175/sound/player/torus/coms/taunt1.ogg
+https://github.com/xonotic/xonotic-data.pk3dir/blob/2f90f86585f3a37ea6fd2c3a09eef609ee78c175/sound/player/torus/coms/attack.ogg
+
+Glacier Stag | Russian
+https://github.com/hedgewars/hw/blob/078e15ae38d3c05438205c19cd56102ede5a0856/share/hedgewars/Data/Sounds/voices/Russian/Comeonthen.ogg
+https://github.com/hedgewars/hw/blob/078e15ae38d3c05438205c19cd56102ede5a0856/share/hedgewars/Data/Sounds/voices/Russian/Justyouwait.ogg
+
+Spore Monarch | pyria-skadi
+https://github.com/xonotic/xonotic-data.pk3dir/blob/2f90f86585f3a37ea6fd2c3a09eef609ee78c175/sound/player/pyria-skadi/coms/freelance2.ogg
+https://github.com/xonotic/xonotic-data.pk3dir/blob/2f90f86585f3a37ea6fd2c3a09eef609ee78c175/sound/player/pyria-skadi/coms/taunt2.ogg
+
+Storm Manta | Surfer
+https://github.com/hedgewars/hw/blob/078e15ae38d3c05438205c19cd56102ede5a0856/share/hedgewars/Data/Sounds/voices/Surfer/Illgetyou.ogg
+https://github.com/hedgewars/hw/blob/078e15ae38d3c05438205c19cd56102ede5a0856/share/hedgewars/Data/Sounds/voices/Surfer/Youllregretthat.ogg
+
+Neon Drone | Robot
+https://github.com/hedgewars/hw/blob/078e15ae38d3c05438205c19cd56102ede5a0856/share/hedgewars/Data/Sounds/voices/Robot/Justyouwait.ogg
+https://github.com/hedgewars/hw/blob/078e15ae38d3c05438205c19cd56102ede5a0856/share/hedgewars/Data/Sounds/voices/Robot/Illgetyou.ogg
+
+Zeus | insurrectionist
+https://github.com/xonotic/xonotic-data.pk3dir/blob/2f90f86585f3a37ea6fd2c3a09eef609ee78c175/sound/player/insurrectionist/coms/incoming.ogg
+https://github.com/xonotic/xonotic-data.pk3dir/blob/2f90f86585f3a37ea6fd2c3a09eef609ee78c175/sound/player/insurrectionist/coms/taunt1.ogg
+
+Nova Comet | Singer
+https://github.com/hedgewars/hw/blob/078e15ae38d3c05438205c19cd56102ede5a0856/share/hedgewars/Data/Sounds/voices/Singer/Comeonthen.ogg
+https://github.com/hedgewars/hw/blob/078e15ae38d3c05438205c19cd56102ede5a0856/share/hedgewars/Data/Sounds/voices/Singer/Youllregretthat.ogg
