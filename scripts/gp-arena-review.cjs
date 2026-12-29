@@ -9,6 +9,13 @@ const {chromium}=require('playwright'),{PeerServer}=require('peer'),http=require
  studio.on('pageerror',e=>errors.push(e.message));
  await studio.goto('http://localhost:9021/guardian-studio.html');
  await studio.waitForFunction(()=>ready&&document.querySelector('#status').textContent==='');
+ for(const [category,count] of [['Idle',8],['Walk',4],['Turn',6],['Taunt',6],['Recover',4],['Chase',4],['React',8],['Throw',4]]){
+   await studio.click('[data-mode="'+category+'"]');
+   assert.equal(await studio.locator('#takes button').count(),count);
+   await studio.locator('#takes button').last().click();
+   await studio.waitForFunction(()=>clock>.09&&ready);
+   assert(await studio.evaluate(()=>gl.getError()===0))
+ }
  await studio.click('[data-mode="React"]');
  await studio.waitForFunction(()=>mode==='React'&&clock>.15&&ready);
  assert(await studio.evaluate(()=>gl.getError()===0));

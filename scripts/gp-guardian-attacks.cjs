@@ -106,6 +106,56 @@ for(let id=0;id<12;id++){
    assert(pcm.every(x=>Number.isFinite(x)&&Math.abs(x)<=1)&&pcm.some(x=>Math.abs(x)>.04),'creature sound '+kind+' '+id)
  }
 }
+
+// Verify all selections against the actual imported skeleton, including counterparts
+// without arms or legs. Sampled signatures catch buttons that replay the same take.
+let motionCount=0;
+for(let id=0;id<12;id++){
+ const shape=G.sculpt(id,2),seen=new Set();
+ for(const [mode,takes] of Object.entries(G.motionNames)){
+   for(let move=0;move<(mode==='Throw'?4:1);move++)for(let choice=0;choice<takes.length;choice++){
+     let hash=2166136261;
+     for(const t of [.16,.31,.44,.54,.66,.93,1.31,1.65,2.07]){
+       const {site,age,aim,point,response}=G.previewMotion(id,mode,choice,move,guardianMoves[id],t);
+       const socket=G.animate(shape,id,site,.2,t,age,aim,point,response,()=>0,false);
+       assert(socket.every(Number.isFinite)&&shape.pose.every(Number.isFinite),'invalid '+id+' '+mode);
+       for(let j=0;j<shape.joints.length;j++){
+         const b=shape.joints[j];
+         assert(Math.abs(Math.hypot(...b.q)-1)<.0001,'rotation '+id+' '+mode);
+         for(const v of b.q)hash=Math.imul(hash^Math.round(v*2000),16777619)
+       }
+     }
+     assert(!seen.has(hash),'duplicate take '+[id,mode,move,choice]);seen.add(hash);motionCount++
+   }
+ }
+ assert(seen.size===56,'motion count '+id)
+}
+assert(motionCount===672,'motion library');
+{
+const terrain=(x,z)=>.04*x+.027*z;
+for(const id of [1,4,5,6,7,10]){
+ const m=G.sculpt(id,2),feet=m.joints.filter(j=>j.name.startsWith('foot'));
+ const plant=(x,z)=>({x:x*200,z:z*200,face:0});
+ let worst=0,anchor=null;
+ for(let tick=0;tick<=20;tick++){
+   const age=.44+tick*.01,a={size:200,weight:1,phase:2.1+tick*.003,x:(tick-10)*.05,y:93,z:0,attack:guardianMoves[id][0][1],variant:1,plant,contact:(_,x,z)=>plant(x,z)};
+   G.animate(m,id,a,.02,1+age,age,0,0,0,terrain,false);
+   const positions=feet.map(j=>{const [x,y,z]=G.local(j,j.p);return [a.x+200*(x*Math.cos(.02)+z*Math.sin(.02)),200*(z*Math.cos(.02)-x*Math.sin(.02))]});
+   if(!anchor)anchor=positions;
+   positions.forEach(([x,z],i)=>worst=Math.max(worst,Math.hypot(x-anchor[i][0],z-anchor[i][1])))
+ }
+ assert(feet.length===(id===5?6:2)&&worst<.001,'foot plant '+id+' '+worst)
+}
+for(let id=0;id<12;id++){
+ let prev=0;
+ for(let i=0;i<=100;i++){
+   const t=i/100,u=strikeClock(t,id);
+   assert(u>=prev&&u<=1,'reverse motion '+id);
+   if(i===54)assert(Math.abs(u-t)<1e-6,'release shift '+id);
+   prev=u
+ }
+}
+}
 return models.size;
 `)(G,assert);
-console.log('48 guardian attacks passed with '+count+' mesh variants');
+console.log('672 guardian motions and 48 attacks passed with '+count+' mesh variants');

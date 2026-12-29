@@ -3569,6 +3569,18 @@ function openRoad(k){
  const p=path[trackIndex(k.q)];
  return !k.air&&!k.fall&&k.cutT==null&&k.railT==null&&!stunt(p)&&!p.glideZone&&!p.runway&&!p.lip&&p.type!=='jump'&&p.type!=='tunnel'&&!(p.load>.65)
 }
+// In route time, approach the strike at normal speed, brake, hold, and accelerate
+// out of the plant. Position and velocity meet the ordinary chase at both ends.
+function strikeClock(t,id){
+ if(t<=0||t>=1)return t;
+ const hold=t<.54?.44:.64;
+ const before=t<.54,span=before?hold:1-hold;
+ const u=lim((before?t:1-t)/span,0,1);
+ const d=(before?.54:.46)*ease01(u)+span*u*(1-u)*(1-u);
+ const planted=before?d:1-d;
+ const weight=[.38,.86,.31,.29,1,.86,.89,.99,.35,.63,.97,.44][id];
+ return t+weight*(planted-t)
+}
 function pursuitFrame(){
  if(!loopStage?.run||W.trial||W.bowl||W.time<0)return null;
  const {front,leader}=loopLeader(),at=trackIndex(front);if(!leader||!Number.isFinite(front))return null;
@@ -3583,10 +3595,14 @@ function pursuitFrame(){
  let m=pursuitMetres(at);
  const s=W.volley,age=s?W.time-s.time:99;
  if(s?.run!=null&&age>=0&&age<1&&!s.result){
-   const blend=ease01((age-.54)/.46);
-   m+=(s.run+s.speed*age-m)*(1-blend)
+   const blend=ease01((age-.64)/.36);
+   m+=(s.run+s.speed*strikeClock(age,W.id)-m)*(1-blend)
  }
  const site=pursuitSite(m,W.id,W.time);
+ site.pace=lim(Math.abs(leader.v||0)/MAX,0,1);
+ if(s?.run!=null&&age>=0&&age<1&&!s.result){
+   site.pace+=(lim(s.speed/MAX,0,1)-site.pace)*ease01(age/.23)*ease01((1-age)/.36)
+ }
  const heading=angle(leader,site);
  site.face+=wrap(heading-site.face)*site.weight*.69;
  if(s?.run!=null&&age>=0&&age<1&&!s.result)site.face+=wrap(s.bearing-site.face)*ease01(age/.32)*ease01((1-age)/.4);
@@ -9833,7 +9849,19 @@ function selectGuardianTier(id,range){
 }
 function guardianAction(a,id,s,age){
  if(a&&s?.move!=null&&age>=0&&age<2){
-   a.attack=guardianMoves[id][s.move][1];a.variant=s.lap*3+s.count
+   a.attack=guardianMoves[id][s.move][1];a.variant=s.lap*3+s.count;
+   a.ultimate=s.move===3;
+   if(age===.54)a.pace=lim(s.speed/MAX,0,1);
+   if(a.contact&&s.run!=null&&age<1.09){
+     const base=pursuitSite(s.run+s.speed*.54,id,s.time+.54);
+     if(base.lift<1){
+       const face=s.bearing,H=base.size,ca=cos(face),sa=sin(face);
+       a.plant=(x,z)=>{
+         const width=x*1.08,depth=z+Math.sign(x)*.042;
+         return {x:base.x+H*(ca*width+sa*depth),z:base.z+H*(ca*depth-sa*width),face}
+       }
+     }
+   }
  }
 }
 // UV landmarks on the original sheets, from shoulder to elbow to grip.
@@ -10367,7 +10395,7 @@ function drawSentinel(k,model,t){
      lastLook.t=t;run.lookLag=lastLook.aim-aim;run.haze=guardianFog[id]
    }
    fxCamera.restore=texture;fxCamera.shopAtlas=shopTex;
-   const livePose={...stage.site,interest,temper};
+   const livePose={...stage.site,interest,temper,taunt:(id+Math.max(0,Math.floor(leader.q/N))*2+Math.max(0,leader.slot||0))%6};
    shape=GuardianWorkshop.draw(gl,program,fxCamera,frustum,id,lod,livePose,rig,t,age,aim,gesture?.weight||0,t?reaction:0,height,!t);
    rangeFX=lod>0;
    guardianScaleFX(model,id,stage.site,rig,t,age,lod);

@@ -26,6 +26,13 @@ input{accent-color:var(--tone);max-width:115px;vertical-align:middle}
 #status{position:absolute;bottom:16px;left:50%;transform:translateX(-50%);background:#0a1324dc;padding:6px 14px;border-radius:8px;text-align:center}
 #status:empty{display:none}
 @media(max-width:700px){header{gap:8px;font-size:10px}canvas{height:54dvh}.label{top:10px;left:14px}button,select,.save{padding:9px;font-size:14px}.tools{gap:9px}#change{order:-1;width:100%}select{flex:1}footer{gap:7px}.tabs{flex-wrap:wrap}}
+#takes{justify-content:center;gap:6px;flex-wrap:wrap;padding:8px 0 12px}
+#takes button{font-size:14px;padding:8px 12px}
+#takes button[aria-pressed=true]{background:#e1eefb;color:#101828}
+#moves:empty{display:none}
+.exports{display:flex;align-items:center;justify-content:center;gap:12px;flex-wrap:wrap;font-size:13px;color:#c8d7e7;padding:14px 0}
+.exports button{border-color:var(--tone);color:var(--tone)}
+button:disabled{opacity:.5}
 </style>
 <main>
 <header><span>Pawtopia Grand Prix &nbsp; / &nbsp; Guardian Studio</span><a href="pawtopia-grand-prix.html">Race a track ↗</a></header>
@@ -36,12 +43,13 @@ input{accent-color:var(--tone);max-width:115px;vertical-align:middle}
 </section>
 <div class="tools">
 <div id="change"><button id="prev" aria-label="Previous guardian">‹</button><select aria-label="Guardian"></select><button id="next" aria-label="Next guardian">›</button></div>
-<div class="tabs"><button data-mode="Idle">Idle</button><button data-mode="Chase">Chase</button><button data-mode="Throw">Attack</button><button data-mode="React">React</button><button id="play">Pause</button></div>
-<a class="save" download title="Mesh, rig and six animation clips">Save GLB ↓</a>
+<div class="tabs"><button data-mode="Idle">Idle</button><button data-mode="Walk">Walk</button><button data-mode="Chase">Chase</button><button data-mode="Throw">Attack</button><button data-mode="React">React</button><button data-mode="Turn">Turn</button><button data-mode="Taunt">Taunt</button><button data-mode="Recover">Recover</button><button id="play">Pause</button></div>
+<a class="save" download title="Mesh, rig and six animation clips">Base GLB ↓</a>
 </div>
-<div id="moves" class="tabs" style="flex-wrap:wrap;justify-content:center;padding:6px 0"></div><footer><label>Speed <input id="tempo" type="range" min="20" max="120" value="100" step="5"> <output id="rate">1×</output></label><label>Zoom <input type="range" id="zoom" min="70" max="440" value="100"></label><button id="reset">Reset view</button></footer>
+<div id="moves" class="tabs" style="flex-wrap:wrap;justify-content:center;padding:6px 0"></div><div class="tabs" id="takes" role="group" aria-label="Motion variation"></div><footer><label>Speed <input id="tempo" type="range" min="20" max="120" value="100" step="5"> <output id="rate">1×</output></label><label>Zoom <input type="range" id="zoom" min="70" max="440" value="100"></label><button id="reset">Reset view</button></footer>
+<div class="exports"><button id="library" disabled>Save 56 motions (.glb)</button><span id="exportStatus" role="status">Includes the selected giant and its in-place animations.</span></div>
 </main>
-<script src="assets/gp-guardian-workshop.js?v=79"></script>
+<script src="assets/gp-guardian-workshop.js?v=80"></script>
 <script>
 'use strict';
 const names=['Clockwork Owl','Sakura Fox','Reef Kraken','Prism Bat','Furnace Titan','Sun Scarab','Glacier Stag','Spore Monarch','Storm Manta','Neon Drone','Zeus','Nova Comet'];
@@ -64,18 +72,24 @@ const guardianMoves=[
 [["Lightning Spear","cast","javelin",2.65],["Thunderclap","clap","clap",3.65],["Chain Lightning","punch","chain",3.1],["Wrath of the Heavens","storm","wrath",4.2]],
 [["Meteor Throw","lift","comet",2.65],["Gravity Pulse","focus","gravity",2.65],["Cosmic Beam","punch","cosmos",3.1],["Meteor Shower","storm","rain",4.2]]
 ];
-let move=0;
+let move=0,take=0,fadeState={};
 function showMoves(){
  const bar=document.querySelector('#moves');bar.replaceChildren();
+ const takes=$('#takes');takes.replaceChildren();
+ G.motionNames[mode].forEach((name,i)=>{
+   const b=document.createElement('button');b.textContent=name;b.setAttribute('aria-pressed',take===i);
+   b.onclick=()=>{motion(mode,i);pause(false)};takes.append(b)
+ });
+ if(mode!=='Throw')return;
  guardianMoves[id].forEach(([name],i)=>{const b=document.createElement('button');b.textContent=(i===3?'★ ':'')+name;b.setAttribute('aria-pressed',mode==='Throw'&&move===i);b.onclick=()=>{move=i;motion('Throw');pause(false)};bar.append(b)})
 }
-function motion(m){mode=m;clock=0;showMoves();document.querySelectorAll('[data-mode]').forEach(el=>el.setAttribute('aria-pressed',el.dataset.mode===m))}
+function motion(m,i=0){fadeState.from=fadeState.last?.slice();mode=m;take=i;clock=0;showMoves();document.querySelectorAll('[data-mode]').forEach(el=>el.setAttribute('aria-pressed',el.dataset.mode===m))}
 function pause(p){paused=p;$('#play').textContent=p?'Play':'Pause'}
 async function choose(i){
- const request=++version;
- ready=false;id=(i+names.length)%names.length;select.value=id;reset();clock=0;showMoves();
+ $('#library').disabled=true;const request=++version;
+ ready=false;fadeState={};id=(i+names.length)%names.length;select.value=id;reset();clock=0;showMoves();
  $('h1').textContent=names[id];$('#number').textContent=String(id+1).padStart(2,'0')+' / 12';
- $('.save').href='assets/guardians/rig-'+id+'.glb?v=79';$('.save').download=names[id].replaceAll(' ','-')+'.glb';
+ $('.save').href='assets/guardians/rig-'+id+'.glb?v=80';$('.save').download=names[id].replaceAll(' ','-')+'.glb';
  document.body.style.setProperty('--tone','rgb('+G.palette[id][4].map(x=>Math.round(x*150+105)).join(',')+')');
  $('#meta').textContent='';
  if(!gl){notice.textContent='WebGL is unavailable. You can still save the model.';return}
@@ -84,9 +98,9 @@ async function choose(i){
  await G.preload(id);if(request!==version)return;
  try{
    gl.enable(gl.DEPTH_TEST);for(let j=0;j<3;j++)gl.enableVertexAttribArray(j);
-   const mesh=G.prepare(gl,id,3);
+   const mesh=G.prepare(gl,id,3);$('#library').disabled=exporting||!mesh.complete;
    notice.textContent=mesh.complete?'':'Showing simplified model · Full asset unavailable';
-   $('#meta').textContent=mesh.joints.length+' joints · '+(mesh.count/3).toLocaleString('en-US')+' triangles · 6 clips';
+   $('#meta').textContent=mesh.joints.length+' joints · '+(mesh.count/3).toLocaleString('en-US')+' triangles · 56 motions';
    ready=true
  }catch(e){notice.textContent='Preview unavailable. You can still save the model.';console.error(e)}
 }
@@ -99,14 +113,11 @@ function render(t){
  if(canvas.width!==w||canvas.height!==h){canvas.width=w;canvas.height=h}
  if(!paused)clock+=dt*(+$('#tempo').value/100);
  const zoom=+$('#zoom').value/100,near=Math.min(1,w/h),tangent=.355/near/zoom;
- const size=140,travel=mode==='Chase',phase=travel?clock*[2.5,5.3,2.18,4.6,2.15,6.1,5.48,2.37,2.4,3.1,4.48,1.73][id]:0;
- const age=mode==='Throw'?clock%2.45:99;
- const react=mode==='React',cycle=clock%6;
- const response=react?(cycle<3?-1:1)*Math.sin(Math.PI*(cycle%3)/3)**2:0;
- const site={interest:react?.83:0,temper:react&&cycle<3?.78:0,variant:Math.floor(clock/2.45),bank:travel?.55*Math.sin(clock*1.2):0,attack:mode==="Throw"?guardianMoves[id][move][1]:null,x:0,y:63,z:0,size,phase,weight:travel?Math.min(1,clock*2):0,lift:0};
+ const size=140,{site,age,aim,point,response}=G.previewMotion(id,mode,take,move,guardianMoves[id],clock,size);
+ site.transition=fadeState;
  const cam={x:0,y:63+pan*size+(.19+(w<680?.09:0))*tangent*270,z:-270,cs:1,sn:0,co:1,si:0,roll:0};
  gl.viewport(0,0,w,h);gl.clear(gl.DEPTH_BUFFER_BIT|gl.COLOR_BUFFER_BIT);
- try{G.draw(gl,null,cam,{tx:tangent*w/h,up:tangent*.81},id,3,site,{yaw},clock,age,.33*Math.sin(clock*.85),0,response,()=>0,false)}
+ try{G.draw(gl,null,cam,{tx:tangent*w/h,up:tangent*.81},id,3,site,{yaw},clock,age,aim,point,response,()=>0,false)}
  catch(e){ready=false;notice.textContent='Could not display this pose';console.error(e)}
 }
 let drag=null;
@@ -120,6 +131,98 @@ select.onchange=()=>choose(+select.value);$('#prev').onclick=()=>choose(id-1);$(
 $('#reset').onclick=reset;$('#play').onclick=()=>pause(!paused);
 document.querySelectorAll('[data-mode]').forEach(b=>b.onclick=()=>{motion(b.dataset.mode);pause(false)});
 $('#tempo').oninput=()=>{$('#rate').textContent=Number($('#tempo').value)/100+'×'};
+// Studio-only GLB writer. Keep the source mesh, skin, and materials intact.
+// Rebuild local joint curves for each named motion from the same evaluator as the game.
+async function motionGLB(G,id,attacks,source,progress){
+ const header=new DataView(source),jsonSize=header.getUint32(12,true);
+ const doc=JSON.parse(new TextDecoder().decode(new Uint8Array(source,20,jsonSize)));
+ if(doc.extras?.id!==id||doc.extras?.heroDetails!==79)throw Error('Guardian version mismatch');
+ const shape=G.sculpt(id,3),J=shape.joints,nodes=doc.skins[0].joints;
+ if(!shape.complete||J.length!==nodes.length||J.some((j,i)=>doc.nodes[nodes[i]].name!==j.name))throw Error('Skeleton unavailable');
+ // All mesh, skin and custom attributes precede the animation tracks in revision 79.
+ const last=doc.skins[0].inverseBindMatrices;
+ const cutoff=doc.accessors[last].bufferView+1;
+ const baseSize=doc.bufferViews[cutoff].byteOffset;
+ if(doc.meshes[0].primitives.some(p=>p.indices>last||Object.values(p.attributes).some(x=>x>last)))throw Error('Unknown mesh layout');
+ doc.accessors.length=last+1;doc.bufferViews.length=cutoff;doc.animations=[];
+ const chunks=[new Uint8Array(source,28+jsonSize,baseSize)];
+ let size=baseSize;
+ function put(data,width,kind,bounds={}){
+   const bufferView=doc.bufferViews.push({buffer:0,byteOffset:size,byteLength:data.byteLength})-1;
+   chunks.push(new Uint8Array(data.buffer));size+=data.byteLength;
+   return doc.accessors.push({bufferView,componentType:5126,count:data.length/width,type:kind,...bounds})-1
+ }
+ for(const [mode,list] of Object.entries(G.motionNames)){
+   for(let move=0;move<(mode==='Throw'?4:1);move++)for(let take=0;take<list.length;take++){
+     const name=(mode==='Throw'?attacks[move][0]:mode)+' / '+list[take];
+     const frames=90,times=Float32Array.from({length:frames+1},(_,i)=>i===16?.54:i/30);
+     const input=put(times,1,'SCALAR',{min:[0],max:[3]});
+     const clip={name,channels:[],samplers:[],extras:{mode,take,move}};
+     const tracks=J.map(()=>({rotation:new Float32Array(4*times.length),translation:new Float32Array(3*times.length)}));
+     for(let frame=0;frame<=frames;frame++){
+       const t=frame===16?.54:frame/30;
+       const {site,age,aim,point,response}=G.previewMotion(id,mode,take,move,attacks,t);
+       G.animate(shape,id,site,0,t,age,aim,point,response,()=>0,false);
+       for(let i=0;i<J.length;i++){
+         const j=J[i],parent=J[j.parent],p=G.local(j,j.p),track=tracks[i];
+         const q=parent?G.product(G.inv(parent.q),j.q):j.q.slice();
+         const offset=parent?G.rotate(G.inv(parent.q),p.map((v,k)=>v-parent.v[k])).map((v,k)=>v-parent.p[k]):p;
+         // Ease the final fraction of a cycle back into the first local pose.
+         if(frame>77){
+           const u=(frame-77)/13,f=u*u*(3-2*u);
+           const sign=q.reduce((v,x,d)=>v+x*track.rotation[d],0)<0?-1:1;
+           const close=q.map((x,k)=>x*(1-f)+sign*track.rotation[k]*f),len=Math.hypot(...close);
+           for(let k=0;k<4;k++)q[k]=close[k]/len;
+           for(let k=0;k<3;k++)offset[k]+=(track.translation[k]-offset[k])*f
+         }
+         const prev=(frame-1)*4;
+         const flip=frame&&q.reduce((v,x,d)=>v+x*track.rotation[prev+d],0)<0;
+         track.rotation.set(flip?q.map(x=>-x):q,frame*4);track.translation.set(offset,frame*3)
+       }
+     }
+     tracks.forEach((track,i)=>{
+       for(const path of ['translation','rotation']){
+         const data=track[path],rot=path==='rotation',n=rot?4:3;
+         const bind=rot?[0,0,0,1]:doc.nodes[nodes[i]].translation;
+         if(data.every((x,k)=>Math.abs(x-bind[k%n])<.000001))continue;
+         if(!data.every(Number.isFinite))throw Error('Invalid pose');
+         const output=put(data,n,rot?'VEC4':'VEC3');
+         clip.channels.push({sampler:clip.samplers.length,target:{node:nodes[i],path}});
+         clip.samplers.push({input,output,interpolation:'LINEAR'})
+       }
+     });
+     doc.animations.push(clip);
+     await progress(doc.animations.length)
+   }
+ }
+ doc.buffers[0].byteLength=size;doc.asset.generator='Pawtopia Guardian Studio 80';
+ const json=new TextEncoder().encode(JSON.stringify(doc)),padded=(json.length+3)&~3;
+ const out=new Uint8Array(28+padded+size);
+ new Uint32Array(out.buffer,0,5).set([0x46546c67,2,out.length,padded,0x4e4f534a]);
+ out.fill(32,20,20+padded);out.set(json,20);
+ new Uint32Array(out.buffer,20+padded,2).set([size,0x004e4942]);
+ let at=28+padded;for(const chunk of chunks){out.set(chunk,at);at+=chunk.length}
+ return out
+}
+let exporting=false;
+$('#library').onclick=async()=>{
+ if(exporting||!ready)return;
+ const which=id,link=$('.save').href,status=$('#exportStatus');
+ exporting=true;$('#library').disabled=true;
+ try{
+   status.textContent='Preparing '+names[which]+'…';
+   const res=await fetch(link);if(!res.ok)throw Error('Could not load mesh');
+   const bytes=await motionGLB(G,which,guardianMoves[which],await res.arrayBuffer(),count=>{
+     status.textContent=names[which]+' · '+count+' / 56';
+     return new Promise(resolve=>setTimeout(resolve,0))
+   });
+   const a=document.createElement('a');a.download=names[which].replaceAll(' ','-')+'-56-motions.glb';
+   const url=URL.createObjectURL(new Blob([bytes],{type:'model/gltf-binary'}));a.href=url;
+   document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),60000);
+   status.textContent='Prepared '+a.download
+ }catch(e){status.textContent='Export failed. '+e.message}
+ finally{exporting=false;$('#library').disabled=!ready}
+};
 motion(mode);pause(paused);choose(id);requestAnimationFrame(render);
 </script>
 </html>
