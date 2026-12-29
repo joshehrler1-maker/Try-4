@@ -155,7 +155,7 @@ function preload(id){
    if(!response.ok)throw Error('HTTP '+response.status);
    return decodeBody(await response.arrayBuffer(),id)
  };
- const job=load('assets/guardians/rig-'+id+'.glb?v=81')
+ const job=load('assets/guardians/rig-'+id+'.glb?v=82')
    .catch(err=>{
      if(controller.signal.aborted)throw err;
      console.warn('Guardian using base skin',id,err.message);
@@ -299,7 +299,21 @@ function closeDetails(src,id){
    const collar=bell((y-.122-.17*x)/.013)*bell((x-.082)/.073)*ease(-z/depth);
    const back=bell((x-.067)/.047)*bell((y-.052)/.117)*ease(z/depth);
    const knee=bell((y+.282)/.029)*bell((x-.091)/.046)*ease(-z/.064);
-   const delta=strength*(.006*shoulder+.0045*collar+.006*back+.005*knee);
+   // Paired masses separated by a shallow sternum and spinal groove.
+   const front=ease(-z/depth),rear=ease(z/depth);
+   const pec=bell((x-width*.43)/(.37*width))*bell((y-.077+x*.13)/.048);
+   const lower=bell((x-.04)/.029)*bell((y+.033)/.077);
+   const shoulderBlade=bell((x-.077+.19*y)/.043)*bell((y-.109)/.063);
+   const groove=bell(x/.012)*bell((y-.039)/.133);
+   const flank=bell((x-width*.68)/.035)*bell((y+.013)/.074);
+   const chest=[.42,.58,.21,.52,.93,.44,.79,.62,.15,0,1,.82][id];
+   const delta=strength*(.006*shoulder+.0045*collar+.006*back+.005*knee+
+     front*(.009*pec+.004*lower*(.72+.28*cos(155*y))+.0035*flank)*chest+
+     rear*.008*shoulderBlade-.0035*groove*(front+rear));
+   // Redistribute two-bone influences without changing joint or material tags.
+   const weight=data[i+11];
+   if(weight>0&&weight<1&&Math.floor(data[i+10])!==part)
+     data[i+11]=weight+.29*(ease(weight)-weight);
    for(let d=0;d<3;d++)data[i+d]+=delta*data[i+d+3]
  }
  return {data,indices,joints}
@@ -1019,11 +1033,15 @@ function krakenLink(joints,i,beat,time,wind,snap,style,quiet){
  const cast=style==='lash'?(1-strand/7)**3:style==='surge'?.65:style==='lift'?.36:0;
  const sweep=cast*(snap-.43*wind);
  const grip=k===3?cast*.68*wind+.19*curl:0;
- const fan=f*(.38+k*.11)+.084*wave;
+ // Limit lateral travel at the root. Adjacent strands spread progressively.
+ const fan=f*(.45+k*.12)+(.032+.015*k)*wave;
  const direction=[fan,-1+.49*Math.abs(f)+.24*curl+.78*sweep+grip,-.26+.32*wave-.96*sweep+.22*k];
  // Reserve space for suckers, the underside of the jaw and the animated chest.
  const front=[-.279,-.312,-.29,-.253][k];
- const z=Math.max(-.96,Math.min(unit(direction)[2],(front-start[2])/len));
+ // Constrain the whole span against the chest plane, including the midpoint.
+ const midPlane=k===0?front:(front+[-.279,-.312,-.29][k-1])*.5;
+ const z=Math.max(-.985,Math.min(unit(direction)[2],(front-start[2])/len,
+   k===0?1:2*(midPlane-start[2])/len));
  const r=Math.sqrt(1-z*z)/Math.max(.00001,hypot(direction[0],direction[1]));
  const goal=[r*direction[0],r*direction[1],z];
  return product(inv(parent.q),product(chest.q,align(bind,goal)))
@@ -1380,8 +1398,26 @@ function animate(shape,id,a,yaw,time,age,aim,pointing,emotion,terrain,quiet){
        x-=(n.startsWith('thumb')?.29:.42)*grasp;y-=s*.102*grasp
      }
    }
+   // Damped follow-through with phase offsets along the kinetic chain.
+   const elapsed=Math.max(0,age-.54);
+   const spring=idle*Math.exp(-4.8*elapsed)*sin(elapsed*12)*ease(elapsed/.11)*(a.ultimate?1.32:1);
+   const braceDrop=idle*impact*(1-lock);
+   if(n==='hips'){dy-=.004*braceDrop;dx-=side*.009*wind}
+   if(n==='spine'){x+=.092*spring+.026*braceDrop;y-=side*.085*spring}
+   if(n==='head'){x-=.066*spring+.017*braceDrop;z+=.027*flinch}
+   if(n==='jaw')x+=.026*spring+.042*miss;
+   if(n==='eyes'){
+     const focus=idle*(1-shape.blink)*(1-lock);
+     dx+=focus*.0019*Math.tanh(7*sin(time*2.21+id));
+     dy+=focus*.0012*sin(time*3.13+id)
+   }
+   if(n.startsWith('arm')){dx+=s*.005*wind;dz-=.011*(cast?snap:wind);dy+=.006*spring}
+   if(n.startsWith('hand'))x+=.13*spring*(cast?1:.32);
+   if(n.startsWith('tip'))z+=s*(.12*spring+.056*idle*sin(time*3.8-1.2+s*.15));
+   if(n.startsWith('wing')&&id===5)y+=s*(.29*wind+.19*snap);
+   if(n==='crest'&&id===7)x+=.062*idle*sin(time*1.85+.8);
    if(n==='spine'){x=limit(x,1.02);y=limit(y,1.18);z=limit(z,.61)}
-   if(n.startsWith('fore'))x=Math.max(-.12,Math.min(2.23,x));
+   if(n.startsWith('fore'))x=Math.max(.024,Math.min(2.23,x));
    if(n.startsWith('shin'))x=Math.max(-2.21,Math.min(0,x));
    if(n.startsWith('hand')){x=limit(x,.98);y=limit(y,.82)}
    const parent=joints[j.parent];let q=quat(x,y,z),shift=[dx,dy,dz];
@@ -1459,6 +1495,19 @@ function animate(shape,id,a,yaw,time,age,aim,pointing,emotion,terrain,quiet){
 }
 // Short nonverbal creature calls, impact transients and air movement.
 function guardianPCM(id,type){
+ if(type==='pulse'){
+   const out=new Float32Array(14400),base=[74,60,37,69,32,81,49,41,45,93,38,34][id];
+   for(let i=0;i<out.length;i++){
+     const t=i/24000;
+     for(const onset of [0,.164+id*.002]){
+       const u=t-onset;if(u<0)continue;
+       const pitch=base*(onset?1.29:1);
+       out[i]+=(onset?.49:.81)*ease(u*104)*ease((.60-t)*16)*Math.exp(-16*u)*
+         (.8*sin(T*pitch*(u+.009*(1-Math.exp(-36*u))))+.2*sin(T*2*pitch*u))
+     }
+   }
+   return out
+ }
  const rate=24000,voice=type==='call',gust=type==='air',breathing=type==='breath',joint=type==='joint';
  const length=breathing?Math.min(2.24,PI/gait[id][3]):joint?.46:voice?1.56:gust?.82:.68;
  const mechanical=id===0||id===9||id===5,water=id===2||id===8,heavy=id===4||id===7||id===10;
@@ -1487,8 +1536,11 @@ function guardianPCM(id,type){
      continue
    }
    const dry=gust?low-rumble+.44*rumble:body*.48+grain+(voice?0:(heavy?.34:.14)*sin(t*T*(26+id*.8)));
-   out[i]=.72*Math.tanh(dry*1.7)*env+(i>5350?.22*out[i-5351]*(1-u):0)
+   out[i]=.72*Math.tanh(dry*1.7)*env+(i>5350?.18*out[i-5351]*(1-u):0)
  }
+ const echo=2900+id*173;
+ if(voice||type==='foot')for(let i=echo;i<out.length;i++)
+   out[i]=Math.max(-1,Math.min(1,out[i]+.111*(1-i/out.length)*out[i-echo]));
  return out
 }
 // One indexed draw for all rigid and blended joints. Quaternions keep the
@@ -1715,6 +1767,16 @@ void main(){
  float hem=(1.-smoothstep(.095,.161,abs(p.x)))*smoothstep(.103,.17,-p.y)*(1.-smoothstep(.20,.23,-p.y))*smoothstep(.063,.12,abs(p.z));
  bindPoint.z+=hem*faceRig.z*faceRig.w*(.009*life.z+.005*sin(action.y*4.2+p.x*28.));
  bindPoint+=n*(thigh*.004*max(0.,life.y+life.z*sign(p.x))+ribs*.0022*action.x*sin(131.*p.y+abs(p.x)*22.))*faceRig.z;
+ // Model tendon tension, soft folds and opposing shoulder blade glide before skinning.
+ if(finish.x>1.5 && faceRig.z>.5 && finishPart<2.5){
+   float flex=clamp(action.x+.26*abs(life.z),0.,1.);
+   float blade=smoothstep(.035,.082,p.z)*(1.-smoothstep(.036,.091,abs(p.y-.096)))*(1.-smoothstep(.018,.069,abs(abs(p.x)-.083)));
+   float crease=(1.-smoothstep(.006,.031,abs(p.y+.022)))*smoothstep(.195,.255,abs(p.x))*(1.-smoothstep(.04,.093,abs(p.z)));
+   float waistBand=(1.-smoothstep(.015,.079,abs(p.y+.06)))*(1.-smoothstep(.103,.16,abs(p.x)));
+   bindPoint.y+=blade*.014*life.z*sign(p.x);
+   bindPoint+=n*(blade*.005*flex+crease*flex*(.0021*cos(256.*p.y)-.001)
+     +waistBand*.0022*sin(p.y*174.+abs(p.x)*21.)*max(0.,-life.y));
+ }
  // Deform in bind space so that moving tissue stays attached to its bone.
  float flank=sign(p.x);
  float browBand=(1.-smoothstep(.006,.032,abs(p.y-faceRig.x-.053)))*smoothstep(.043,.095,-p.z);
@@ -2026,6 +2088,30 @@ void main(){
  float patina=(1.-smoothstep(.19,.58,grain))*skinMask;
  rough=clamp(rough+skinMask*((detail.b-.5)*.18+.13*seam),.1,.94);
  base*=1.-patina*(.32+.14*seam);
+ if(finish.x>1.5){
+   float dirtBand=(1.-smoothstep(-.47,-.21,P.y+.056*(grain-.5)))*skinMask;
+   base=mix(base,base*vec3(.59,.51,.43),dirtBand*(.44+.49*micro));
+   rough=mix(rough,.83,dirtBand*.6);
+   float wingBand=smoothstep(.13,.32,abs(P.x));
+   if(abs(id-3.)<.5||abs(id-8.)<.5){
+     float ribs=abs(sin(43.*abs(P.x)+P.y*17.+.32*sin(P.z*74.)));
+     float veins=wingBand*(1.-smoothstep(.016,.16,ribs));
+     base*=1.-.29*veins;
+     trans=mix(trans,.72-.49*veins,wingBand);
+     if(id>7.)glow+=spark*veins*(.24+.21*sin(t*6.-abs(P.x)*22.));
+   }
+   if(abs(id-2.)<.5){
+     float beads=smoothstep(.66,.86,noise(vec2(137.*P.x,72.*P.y+t*1.9)+P.z*27.));
+     rough=mix(rough,.1,beads*skinMask);
+     base*=1.-.13*beads*skinMask;
+   }
+   if(abs(id-10.)<.5||abs(id-1.)<.5||abs(id-6.)<.5){
+     float fibreFlow=sin(P.x*491.+P.z*217.+sin(P.y*57.)*2.5);
+     base*=1.+nearDetail*skinMask*(.056*fibreFlow+.12*(micro-.5));
+   }
+   if(abs(id-4.)<.5||abs(id-11.)<.5)
+     glow+=spark*seam*(.22+.14*sin(24.*P.y+2.3*t)+.39*action.x);
+ }
  if(abs(id-6.)<.5&&(trim+ivory)>.5){
    float split=1.-smoothstep(.06,.31,grain);
    base=mix(base,vec3(.78,.95,1.),.29*smoothstep(.14,.81,N.y));
@@ -2035,7 +2121,15 @@ void main(){
  N=normalize(N+distFade*skinMask*(slope*(.28+.46*rough)+vec3(.16,-.09,.14)*ridges));
  float nd=dot(N,L),k=max(0.,nd),rim=pow(1.-clamp(dot(V,N),0.,1.),3.);
  float shade=max(max(contactShade(blockers[0],L),contactShade(blockers[1],L)),max(contactShade(blockers[2],L),contactShade(blockers[3],L)));
- float key=1.-.56*shade;
+ // A second soft occlusion sample on the sky side of the animated body.
+ float skyCover=0.;
+ if(finish.x>1.5){
+   vec3 upLight=normalize(vec3(.13,1.,.09)+N*.28);
+   skyCover=max(max(contactShade(blockers[0],upLight),contactShade(blockers[1],upLight)),
+     max(contactShade(blockers[2],upLight),contactShade(blockers[3],upLight)));
+ }
+ base*=1.-.22*skyCover;
+ float key=1.-.59*shade;
  vec3 H=normalize(V+L);
  float NoH=clamp(dot(N,H),0.,1.),VoH=clamp(dot(V,H),0.,1.),NoV=clamp(dot(V,N),.055,1.);
  float a2=max(.006,pow(rough,4.)),f=NoH*NoH*(a2-1.)+1.;
@@ -2094,6 +2188,9 @@ void main(){
  // Rounded optical shell with a radial iris, light response and a wet rim.
  if(optic>.5&&finish.x>1.5){
    vec2 lensXY=vec2(abs(P.x)-faceLight.x,P.y-faceLight.y)/(abs(id-9.)<.5?.024:.011);
+   // Vergence during a close attack and a small independent iris movement.
+   lensXY.x+=.078*action.x+.029*sin(t*3.7+sign(P.x)*.55);
+   lensXY.y+=.046*life.x;
    float rho=length(lensXY);
    float angle=atan(lensXY.y,lensXY.x+.0001);
    float radial=.54+.22*sin(angle*34.+rho*9.)+.19*cos(angle*51.-rho*11.);
@@ -2260,5 +2357,5 @@ function silhouette(id,a,yaw,t,age,terrain){
  return points
 }
 if(typeof module==='object'&&module.exports)module.exports={previewMotion,motionNames,guardianPCM,closeDetails,form,palette,sculpt,animate,bodies,decodeBody,rotate,product,inv,local};
-return {local,product,inv,rotate,previewMotion,motionNames,breathPhase,downwash:(id,t)=>gait[id][5]*Math.max(0,-cos(stroke(id,t)))**2,form,palette,preload,version:81,silhouette,guardianPCM,sculpt,animate,draw,prepare,reset}
+return {local,product,inv,rotate,previewMotion,motionNames,breathPhase,downwash:(id,t)=>gait[id][5]*Math.max(0,-cos(stroke(id,t)))**2,form,palette,preload,version:82,silhouette,guardianPCM,sculpt,animate,draw,prepare,reset}
 })();

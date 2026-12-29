@@ -215,7 +215,7 @@ function buildGuardian(G,id){
 
 function pack(G,model,id){
  const {name,m,D,I,J,skinStart,detailStart,skinIndex,detailIndex}=model,N=D.length/12;
- const root={asset:{version:'2.0',generator:'Pawtopia Grand Prix • Guardian Studio'.replace('•','-')},scene:0,scenes:[{name,nodes:[0,J.length]}],nodes:[],skins:[],meshes:[],materials:[],animations:[],bufferViews:[],accessors:[],buffers:[],extras:{id,revision:75,heroDetails:79,skinStart,detailStart,skinIndex,detailIndex,releaseSeconds:.54}};
+ const root={asset:{version:'2.0',generator:'Pawtopia Grand Prix • Guardian Studio'.replace('•','-')},scene:0,scenes:[{name,nodes:[0,J.length]}],nodes:[],skins:[],meshes:[],materials:[],animations:[],bufferViews:[],accessors:[],buffers:[],extras:{id,revision:75,heroDetails:79,anatomy:82,skinStart,detailStart,skinIndex,detailIndex,releaseSeconds:.54}};
  const chunks=[];let len=0;
  function accessor(a,type,size,info={},target=0){
    const view={buffer:0,byteOffset:len,byteLength:a.byteLength};if(target)view.target=target;

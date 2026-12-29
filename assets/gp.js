@@ -3629,13 +3629,15 @@ function planMove(k,front,lap,count,last){
  const lane=pursuitLane(k,front),prev=leaderHistory.get(k),dt=W.time-(prev?.time??-1);
  const drift=dt>0&&dt<.4?prev.drift*.76+.24*lim((lane-prev.lane)/dt,-20,20):0;
  const bias=prev?.bias||0;
+ const reversal=prev&&prev.drift*drift<0&&Math.abs(prev.drift)>2;
+ const lead=drift*(reversal ? .065 :.16+.052*lap);
  leaderHistory.set(k,{time:W.time,lane,drift,bias});
  const used=count?last.used:0,options=[0,1,2].filter(i=>!(used&1<<i));
  const pack=W.k.filter(other=>other!==k&&other.end==null&&dist(other,k)<48).length;
  const wide=pack>=2||Math.abs(drift)>3||last?.result==='Dodged'||W.time-k.guardianExit<2;
  const rank=i=>(wide?1:-1)*guardianMoves[W.id][i][3]+.34*((i+lap+W.id)%3)+(k.v>MAX*.9&&i===2?.28:0);
  const move=lap===2&&count===2?3:options.sort((a,b)=>rank(b)-rank(a))[0];
- return {move,used:used|1<<move,lane:lane+lim(drift*(.17+.04*lap)+bias*.48,-1.4,1.4)}
+ return {move,used:used|1<<move,lane:lane+lim(lead+bias*(.38+.11*lap),-1.4,1.4)}
 }
 function radiusFor(id,s){return guardianMoves[id][s.move??0][3]}
 function guardianZones(id,s){
@@ -9848,7 +9850,11 @@ function selectGuardianTier(id,range){
  if(photo&&range<630)return 4;
  const old=guardianTier?.path===path&&guardianTier.id===id?guardianTier.lod:-1;
  const bound=(d,t)=>d+(old<0?0:old>=t?29:-29);
- const lod=range>bound(1010,1)?0:gpSmall||range>bound(775,2)?1:detail===2&&range<bound(610,3)?3:2;
+ const fps=typeof measuredFPS==='number'?measuredFPS:0;
+ const constrained=fps>0&&fps<29;
+ const closePhone=gpSmall&&detail>=2&&fps>=(old>=2?42:53)&&range<bound(345,2);
+ const hero=detail>=2&&!gpSmall&&range<bound(610,3)&&(!fps||fps>=(old>=3?31:40));
+ const lod=range>bound(1010,1)?0:constrained||(gpSmall&&!closePhone)||range>bound(775,2)?1:hero?3:2;
  guardianTier={path,id,lod};return lod
 }
 function guardianAction(a,id,s,age){
@@ -10224,6 +10230,21 @@ function guardianScaleFX(model,id,a,rig,t,age,lod){
  if(lod>=2){
    const power=age<1.7?ease01(age/.39)*ease01((1.6-age)/.8):0;
    const ink=sentinels[id][1];
+   if(id===2&&power>.12){
+     const splash=model('tidal-spray',()=>orb(0,0,0,.62,1.56,.72,'#b4f4fb',5,3));
+     for(let j=0;j<12;j++){
+       const u=(age*1.7+j*.381)%1,b=j*2.4;
+       const p=at((.27+.12*u)*sin(b),0,-.31+.21*cos(b));
+       place(splash,p[0],height(p[0],p[2])-7+H*.43*u*(1-u)*power,p[2],b,u*2-1)
+     }
+   }
+   if(id===1||id===7){
+     const mote=model('canopy-drift/'+id,()=>orb(0,0,0,id===1?1.27:.59,.38,.68,id===1?'#ffb6cd':ink,6,4));
+     for(let j=0;j<10;j++){
+       const u=(t*.24+.37*j)%1;
+       place(mote,...at(.34*sin(j*2.4+t*.84)+u*.19,.32-.66*u,.26*cos(j*2.4)-power*u*.23),t+j,u*6,j+t*3)
+     }
+   }
    if(id===11){
      const moon=model('satellite',()=>{orb(0,0,0,4,3.2,4.2,'#514168',7,5);orb(1,2,1,2,2,1,ink,5,3)});
      for(let i=0;i<7;i++){
@@ -10417,7 +10438,8 @@ function guardianWreckage(model,k,t){
      }
    });
    const fall=dt<0?0:ease01(dt/.82);
-   place(part,p.x,y-(style===2?7:0)*fall,p.z,h,0,-side*fall*(style===2?.08:1.54));
+   const gust=style===0&&t ? .062*sin(2.8*t+p.x*.02)+.21*Math.exp(-3*Math.max(0,dt))*Math.sin(10*Math.max(0,dt)):0;
+   place(part,p.x,y-(style===2?7:0)*fall,p.z,h,0,-side*fall*(style===2?.08:1.54)+gust*(1-fall));
    if(dt<0)continue;
    const crater=model('guardian-pit/'+id,()=>{
      orb(0,.06,0,8,.29,7,'#211b22',18,4);
@@ -16353,7 +16375,7 @@ const pitMixer=(()=>{
  }
  function prepareCue(key){
   if(!ac||buffers.has(key))return;
-  try{const match=/^beast-(call|air|foot|breath|joint)(\d+)$/.exec(key);const data=match&&typeof GuardianWorkshop!=="undefined"?GuardianWorkshop.guardianPCM(+match[2],match[1]):pitSounds.pcm(key);if(!data)return;
+  try{const match=/^beast-(call|air|foot|breath|joint|pulse)(\d+)$/.exec(key);const data=match&&typeof GuardianWorkshop!=="undefined"?GuardianWorkshop.guardianPCM(+match[2],match[1]):pitSounds.pcm(key);if(!data)return;
   const b=ac.createBuffer(1,data.length,24000);b.copyToChannel(data,0);buffers.set(key,b)}catch(err){console.warn('Skipped sound effect',key,err)}
  }
  // Build the opening cues first. Spread the rest across small menu tasks.
@@ -16431,6 +16453,10 @@ const pitMixer=(()=>{
    }
    const range=dist(k,a),pan=lim(sin(angle(k,a)-k.h)*1.12,-1,1),volume=lim((1330-range)/810,0,1);
    const step=Math.floor(a.phase/Math.PI),s=W.volley;
+   if(range<560&&W.time-(f.pulseAt??-3)>(s&&!s.result ? .8 : 1.25)+.046*(W.id%4)){
+     cue('beast-pulse'+W.id,.12*lim((560-range)/310,0,1),pan);
+     f.pulseAt=W.time
+   }
    const lung=GuardianWorkshop.breathPhase?.(W.id,W.time)??W.time;
    const cycle=Math.floor((lung-Math.PI/2)/TAU);
    if(volume>.03&&f.cycle!=null&&cycle>f.cycle&&(!s||W.time-s.time>1.2)){
@@ -16458,7 +16484,7 @@ const pitMixer=(()=>{
    f.step=step
  }
  function tick(){if(paused||!active||!W||!enabled||!ac||ac.state!=='running'||document.hidden)return;
- let k=W.k[me];if(track!==path){track=path;last=0;lap=0;count=null;flags={};if(!W.bowl)for(const sound of ["foot","air","call","breath","joint"])prepareCue("beast-"+sound+W.id)}
+ let k=W.k[me];if(track!==path){track=path;last=0;lap=0;count=null;flags={};if(!W.bowl)for(const sound of ["foot","air","call","breath","joint","pulse"])prepareCue("beast-"+sound+W.id)}
  if(k&&typeof GuardianWorkshop!=="undefined")titanTick(k);
  let n=startSignal(W.time);if(n!==null&&count!==n&&W.time<.4)cue(n?'tick':'go');count=n;
  let l=Math.max(0,Math.floor(k.q/N));if(!W.bowl&&l>lap&&l<3)cue('lap');lap=l;

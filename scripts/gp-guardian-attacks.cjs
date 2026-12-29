@@ -102,7 +102,7 @@ for(let id=0;id<12;id++){
 }
 for(let id=0;id<12;id++){
  assert(G.bodies.get(id).full.enhanced,'updated mesh '+id);
- for(const kind of ['foot','call','air','breath','joint']){
+ for(const kind of ['foot','call','air','breath','joint','pulse']){
    const pcm=G.guardianPCM(id,kind);
    assert(pcm.every(x=>Number.isFinite(x)&&Math.abs(x)<=1)&&pcm.some(x=>Math.abs(x)>.04),'creature sound '+kind+' '+id)
  }
