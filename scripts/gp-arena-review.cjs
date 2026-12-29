@@ -69,7 +69,18 @@ const {chromium}=require('playwright'),{PeerServer}=require('peer'),http=require
      }
      if(!m.imported||(tier>=2&&!m.complete)||gl.getError()||m.count>300000||lit<500||!rig.socket.every(Number.isFinite))throw Error('guardian draw '+[id,tier,lit]);
      counts.push([id,tier,m.count/3,lit]);
-     if(tier===3)paint.drawImage(canvas,39,31,180,180,(id%4)*200,Math.floor(id/4)*200,200,200)
+     if(tier===3){
+       paint.drawImage(canvas,39,31,180,180,(id%4)*200,Math.floor(id/4)*200,200,200);
+       for(const yaw of [-1.57,1.57,Math.PI]){
+         gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT);
+         const turn={yaw};
+         GuardianWorkshop.draw(gl,null,cam,bounds,id,tier,a,turn,3,99,0,0,0,()=>0,false);
+         gl.readPixels(0,0,256,256,gl.RGBA,gl.UNSIGNED_BYTE,pixels);
+         let seen=0;
+         for(let j=3;j<pixels.length;j+=4)if(pixels[j])seen++;
+         if(seen<500||gl.getError()||!turn.socket.every(Number.isFinite))throw Error('guardian angle '+[id,yaw,seen])
+       }
+     }
     }
    }}finally{gl.deleteTexture(cam.shopAtlas);GuardianWorkshop.reset();gl.getExtension('WEBGL_lose_context')?.loseContext()}
    console.log('GIANT_VIEW='+proof.toDataURL('image/jpeg',.79).split(',')[1]);return counts

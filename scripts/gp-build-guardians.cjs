@@ -166,12 +166,12 @@ function buildGuardian(G,id){
    }
  }
 
- if(id===2)for(let i=0;i<8;i++)for(let j=0;j<3;j++){
+ if(id===2)for(let i=0;i<8;i++)for(let j=0;j<4;j++){
    const b=bone('tail'+i+':'+j),p=J[b].p;
    for(let k=0;k<3;k++){
-     const q=j===2?p:J[b+1].p,t=k/3;
-     if(j===2&&k)continue;
-     arc(b,add(lerp(p,q,t),[0,0,-.039*(1-(j+1)*.26)-.004]),.009,.011,.0024,2,2,0,9)
+     const q=j===3?p:J[b+1].p,t=k/3;
+     if(j===3&&k)continue;
+     arc(b,add(lerp(p,q,t),[0,0,-.039*(1-[.26,.52,.655,.78][j])-.004]),.009,.011,.0024,2,2,0,9)
    }
  }
  if(id===11)for(let j=0;j<3;j++)arc(crest,[0,Y+.068,.149],.197+j*.026,.197+j*.026,.003,j===1?4:2,j===1?6:2,.28*j,48);

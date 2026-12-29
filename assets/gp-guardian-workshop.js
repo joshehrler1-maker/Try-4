@@ -155,7 +155,7 @@ function preload(id){
    if(!response.ok)throw Error('HTTP '+response.status);
    return decodeBody(await response.arrayBuffer(),id)
  };
- const job=load('assets/guardians/rig-'+id+'.glb?v=80')
+ const job=load('assets/guardians/rig-'+id+'.glb?v=81')
    .catch(err=>{
      if(controller.signal.aborted)throw err;
      console.warn('Guardian using base skin',id,err.message);
@@ -578,9 +578,9 @@ function sculpt(id,lod,refine=true){
  for(let i=0;i<tails;i++){
    const f=tails===1?0:i/(tails-1)*2-1,fox=id===1,kraken=id===2;
    let p=kraken?[f*.06,.26,-.11]:[f*.11,-.083,.073],parent=kraken?head:root;
-   const count=tails>6?3:5;
+   const count=kraken?4:tails>6?3:5;
    for(let j=0;j<count;j++){
-     const u=(j+1)/count,angle=f*1.43;
+     const u=kraken?[1/3,2/3,.84,1][j]:(j+1)/count,angle=f*1.43;
      const q=fox?[sin(angle)*(.137+.336*u),-.14+u*(.55-.26*Math.abs(f)),.165+.12*u]:kraken?[f*(.067+.298*u),.254-.562*u+.28*u*u*Math.abs(f),-.143-.073*sin(u*PI)]:[f*(.106+.096*u)+.039*sin(u*6),-.08-.39*u,.102+.18*u];
      const b=bone('tail'+i+':'+j,parent,p),r=fox?.06:.039*(1-u*.78);
      limb(b,p,q,r,j===count-1?.002:r*.88,j===count-1?3:fox?5:1,N);
@@ -877,8 +877,27 @@ function sculpt(id,lod,refine=true){
      for(let k=start;k<data.length;k+=12)data[k+9]+=.75
    }
  }
+ if([0,3,5,8,9].includes(id))both(s=>{
+   const wing=joints.findIndex(j=>j.name==='wing'+s),trunk=wing<0?spine:wing;
+   const count=id===3?4:id===0?5:2;
+   for(let i=0;i<count;i++){
+     const f=(i+.5)/count;
+     const p=id===9?[s*.16,.143,.036]:[s*(.102+.237*f),.14+(id===8?.04:.259)*f,.069];
+     const b=bone('fan'+s+':'+i,trunk,p);
+     const tip=id===9?[s*(.205+.065*f),.075,.145]:[s*(.196+.348*f),id===8?-.105+.197*f:id===3?-.18+.45*f:-.135+.582*f*f,.147];
+     if(id===3||id===8)limb(b,p,tip,.011,.004,id===3?3:4,6);
+     else if(id===5||id===9)oval(b,add(p,[s*.017,0,.031]),[.061,.117,.033],2,8,5);
+     else blade(b,p,tip,.03,2)
+   }
+ });
+ if(id===1||id===6)both(s=>{
+   const hand=joints.findIndex(j=>j.name==='hand'+s),p=add(joints[hand].p,[0,-.025,-.026]);
+   const paw=bone('paw'+s,hand,p);
+   oval(paw,p,id===6?[.04,.038,.049]:[.047,.031,.056],id===6?0:1,8,4);
+   for(const d of [-1,1])oval(paw,add(p,[d*.016,-.009,-.036]),[.015,.021,.023],id===6?2:3,5,3)
+ });
  if(body){
-   if(!joints.every((j,i)=>body.names[i]===j.name))throw Error('Guardian skeleton mismatch');
+   if(!joints.every((j,i)=>body.names[i]===j.name||(!body.full&&(j.name.startsWith('fan')||j.name.startsWith('paw')||id===2&&i>=21))))throw Error('Guardian skeleton mismatch');
    const base=data.length/12;
    // One interior edge adds two triangles. Respect both the index budget
    // and the 16-bit vertex limit even with the most detailed accessories.
@@ -993,16 +1012,17 @@ function tailClearance(joints,i,q){
 function krakenLink(joints,i,beat,time,wind,snap,style,quiet){
  const j=joints[i],parent=joints[j.parent],chest=joints[1];
  const [strand,k]=j.name.slice(4).split(':').map(Number),f=strand/3.5-1;
- const end=k<2?joints[i+1].p:[f*.365,-.308+.28*Math.abs(f),-.143];
+ const end=k<3?joints[i+1].p:[f*.365,-.308+.28*Math.abs(f),-.143];
  const bind=sub(end,j.p),len=hypot(...bind);
  const start=rotate(inv(chest.q),sub(local(parent,j.p),chest.v));
  const wave=quiet?0:sin(beat+strand*.56-k*.85),curl=quiet?0:sin(time*2.1+strand*.47-k*.93);
  const cast=style==='lash'?(1-strand/7)**3:style==='surge'?.65:style==='lift'?.36:0;
  const sweep=cast*(snap-.43*wind);
+ const grip=k===3?cast*.68*wind+.19*curl:0;
  const fan=f*(.38+k*.11)+.084*wave;
- const direction=[fan,-1+.49*Math.abs(f)+.24*curl+.78*sweep,-.26+.32*wave-.96*sweep+.22*k];
+ const direction=[fan,-1+.49*Math.abs(f)+.24*curl+.78*sweep+grip,-.26+.32*wave-.96*sweep+.22*k];
  // Reserve space for suckers, the underside of the jaw and the animated chest.
- const front=[-.279,-.312,-.253][k];
+ const front=[-.279,-.312,-.29,-.253][k];
  const z=Math.max(-.96,Math.min(unit(direction)[2],(front-start[2])/len));
  const r=Math.sqrt(1-z*z)/Math.max(.00001,hypot(direction[0],direction[1]));
  const goal=[r*direction[0],r*direction[1],z];
@@ -1110,6 +1130,9 @@ function animate(shape,id,a,yaw,time,age,aim,pointing,emotion,terrain,quiet){
  const support=cos(phase-.13)*stride*(1-.67*braceLoad);
  const heel=stride*Math.max(0,cos(2*phase-.17))**8;
  const lagWave=idle*(stride*sin(phase*2-1.87)*.54+settling*.8+.37*sin(time*2.7+id));
+ // A weight-bearing forelimb becomes a throwing arm when the guardian rears.
+ const quad=(id===1||id===6)?stride*(1-ease(age/.31)*ease((1.77-age)/.64))*(1-pointing):0;
+ const bound=sin(phase*2-.5),gallop=id===6?.73:.48;
  const bones=shape.pose||(shape.pose=new Float32Array(112*4));
  let socket,tip;
 
@@ -1350,6 +1373,13 @@ function animate(shape,id,a,yaw,time,age,aim,pointing,emotion,terrain,quiet){
      y-=bankLoad*.21/(1+k)+.046*lagWave;
      if(id===1){z+=.087*idle*sin(time*(1.41+strand*.037)-k*.8+strand);x=limit(x,.55);y=limit(y,.73)}
    }
+   if(n==='jaw'){x+=.042*sin(time*14+id)*roar+.047*breath;dy-=.003*open}
+   if(n.startsWith('digits')||n.startsWith('index')||n.startsWith('thumb')){
+     if(style==='lift'||style==='cast'&&cast){
+       const grasp=ease(age/.18)*ease((.55-age)/.078);
+       x-=(n.startsWith('thumb')?.29:.42)*grasp;y-=s*.102*grasp
+     }
+   }
    if(n==='spine'){x=limit(x,1.02);y=limit(y,1.18);z=limit(z,.61)}
    if(n.startsWith('fore'))x=Math.max(-.12,Math.min(2.23,x));
    if(n.startsWith('shin'))x=Math.max(-2.21,Math.min(0,x));
@@ -1360,8 +1390,39 @@ function animate(shape,id,a,yaw,time,age,aim,pointing,emotion,terrain,quiet){
      q=unit(add(mul(q,1-f),mul(j.goal,f*sign)));
      shift=add(mul(shift,1-f),mul(j.shift||[0,0,0],f))
    }
+   if(n.startsWith('fan')){
+     const index=Number(n.split(':')[1]),flutter=sin(beat-.32*index);
+     q=quat(.085*flutter+.18*wind,s*(id===5?.74*power:id===9?.36*turn:.079*flutter),s*(id===0?.14*flutter+.21*wind:.058*flutter))
+   }
+   if(quad>0){
+     const blend=(from,to)=>unit(add(mul(from,1-quad),mul(to,quad*(from.reduce((v,x,k)=>v+x*to[k],0)<0?-1:1))));
+     if(n==='hips'){shift[1]-=quad*(.043-.016*bound);shift[2]+=quad*.104}
+     if(n==='spine')q=blend(q,quat(-1.43+.096*bound,.092*sin(phase),.057*cos(phase)));
+     if(n==='head')q=blend(q,quat(1.29-.074*bound,.054*aim,.41*aim));
+     if(n.startsWith('arm')){
+       const fore=joints[i+1],hand=joints[i+2],P=local(parent,j.p);
+       const ph=phase+(s<0?PI:0)+PI+gallop,step=atan2(sin(ph),cos(ph));
+       const lift=ease(Math.max(0,-cos(ph))),plant=1-ease((Math.abs(step)-.39)/.83);
+       const goal=[s*(form[id][0]+.013),-.439+.115*lift,-.181+.129*sin(ph)];
+       if(a.contact&&plant>0){
+         const mark=a.contact(phase-step,goal[0],-.181);
+         const dx=(mark.x-a.x)/H,dz=(mark.z-a.z)/H;
+         const target=[ca*dx-sa*dz,(terrain(mark.x,mark.z)-terrain(a.x,a.z)-7-a.y)/H+.061,ca*dz+sa*dx];
+         for(let k=0;k<3;k++)goal[k]+=(target[k]-goal[k])*plant
+       }
+       const U=sub(fore.p,j.p),V=sub(hand.p,fore.p),u=hypot(...U),v=hypot(...V),d=sub(goal,P),axis=unit(d);
+       const len=Math.max(.09,Math.min(u+v-.001,hypot(...d))),h=(u*u-v*v+len*len)/(2*len);
+       const pole=unit(cross(axis,cross([s*.54,0,1],axis)));
+       const upper=add(mul(axis,h),mul(pole,Math.sqrt(Math.max(0,u*u-h*h))));
+       const first=align(U,upper),second=align(V,sub(mul(axis,len),upper));
+       q=blend(q,product(inv(parent.q),first));
+       fore.gait=product(inv(first),second);hand.gait=inv(second)
+     }
+     if(n.startsWith('fore')||n.startsWith('hand'))q=blend(q,j.gait);
+     if(n.startsWith('paw'))q=blend(q,quat(.19*sin(phase+s),0,0))
+   }
    if(n.startsWith('arm'))q=keepElbowOut(q,sub(joints[i+1].p,j.p),s);
-   if(n.startsWith('fore')&&!(j.mix>=1)){
+   if(n.startsWith('fore')&&quad<.01&&!(j.mix>=1)){
      // Project a curling wrist away from the torso without changing bone length.
      const spine=joints[1],arm=product(inv(spine.q),parent.q);
      const elbow=rotate(inv(spine.q),sub(local(parent,j.p),spine.v));
@@ -1374,6 +1435,7 @@ function animate(shape,id,a,yaw,time,age,aim,pointing,emotion,terrain,quiet){
        q=product(inv(arm),product(align(segment,goal),product(arm,q)))
      }
    }
+   if(id===7&&n.startsWith('tail'))q=product(q,quat(.15*snap,.061*sin(time*2.6+j.p[0]*32),.08*wind));
    if(id===1&&n.startsWith('tail'))q=tailClearance(joints,i,q);
    if(id===2&&n.startsWith('tail'))q=krakenLink(joints,i,beat,time,wind,snap,style,quiet);
    const o=sub(add(j.p,shift),rotate(q,j.p));
@@ -1643,7 +1705,8 @@ void main(){
    bindPoint.yz=vec2(-.163,-.199)+mat2(cos(bend),-sin(bend),sin(bend),cos(bend))*(p.yz-vec2(-.163,-.199));
  }
  if(finishPart>6.5&&faceRig.x>.16){
-   bindPoint.y=mix(bindPoint.y,faceRig.x+.01,.97*faceRig.y);
+   float lid=clamp(faceRig.y*(1.+.12*sign(p.x)*sin(action.y*19.))+.18*action.x,0.,1.);
+   bindPoint.y=mix(bindPoint.y,faceRig.x+.01,.97*lid);
  }
  // Compression on the loaded leg and stretch on the opposite flank.
  float outsideLeg=smoothstep(.044,.082,abs(p.x))*(1.-smoothstep(.128,.19,abs(p.x)));
@@ -1654,6 +1717,13 @@ void main(){
  bindPoint+=n*(thigh*.004*max(0.,life.y+life.z*sign(p.x))+ribs*.0022*action.x*sin(131.*p.y+abs(p.x)*22.))*faceRig.z;
  // Deform in bind space so that moving tissue stays attached to its bone.
  float flank=sign(p.x);
+ float browBand=(1.-smoothstep(.006,.032,abs(p.y-faceRig.x-.053)))*smoothstep(.043,.095,-p.z);
+ bindPoint+=n*.0018*browBand*sin(590.*p.y+7.*abs(p.x))*(action.x+abs(tissue.z));
+ float lipBand=(1.-smoothstep(.004,.014,abs(p.y-faceRig.x+.054)))*(1.-smoothstep(.012,.042,abs(p.x)))*smoothstep(.084,.115,-p.z);
+ bindPoint.y+=lipBand*(.005*tissue.z+.002*life.x);
+ if(abs(finish.z-1.)<.5&&p.y>.37){
+   bindPoint.x+=.024*sign(p.x)*smoothstep(.37,.48,p.y)*pow(max(0.,sin(action.y*3.3+sign(p.x))),9.)*faceRig.w;
+ }
  float cheek=(1.-smoothstep(.013,.048,abs(p.y-faceRig.x+.033)))*(1.-smoothstep(.04,.106,abs(p.x)))*smoothstep(.045,.091,-p.z);
  float muzzle=cheek*(1.-smoothstep(.013,.036,abs(p.x)));
  bindPoint.x+=flank*muzzle*.0027*life.x*faceRig.z;
@@ -1689,7 +1759,7 @@ void main(){
  }
  if(abs(finish.z-2.)<.5&&j.x>=21.){
    float suction=sin(3.3*action.y+31.*p.y+17.*p.x);
-   q+=turn(joints[a],n)*faceRig.w*(.0012*suction+.0016*action.x);
+   q+=turn(joints[a],n)*faceRig.w*(.0016*suction+.0023*action.x);
  }
  float bicep=smoothstep(.15,.22,abs(p.x))*(1.-smoothstep(.28,.36,abs(p.x)))*(1.-smoothstep(.025,.12,abs(p.y-.068)));
  q+=turn(joints[a],n)*bicep*action.x*.008;
@@ -2190,5 +2260,5 @@ function silhouette(id,a,yaw,t,age,terrain){
  return points
 }
 if(typeof module==='object'&&module.exports)module.exports={previewMotion,motionNames,guardianPCM,closeDetails,form,palette,sculpt,animate,bodies,decodeBody,rotate,product,inv,local};
-return {local,product,inv,rotate,previewMotion,motionNames,breathPhase,downwash:(id,t)=>gait[id][5]*Math.max(0,-cos(stroke(id,t)))**2,form,palette,preload,version:80,silhouette,guardianPCM,sculpt,animate,draw,prepare,reset}
+return {local,product,inv,rotate,previewMotion,motionNames,breathPhase,downwash:(id,t)=>gait[id][5]*Math.max(0,-cos(stroke(id,t)))**2,form,palette,preload,version:81,silhouette,guardianPCM,sculpt,animate,draw,prepare,reset}
 })();

@@ -3628,12 +3628,14 @@ const leaderHistory=new WeakMap();
 function planMove(k,front,lap,count,last){
  const lane=pursuitLane(k,front),prev=leaderHistory.get(k),dt=W.time-(prev?.time??-1);
  const drift=dt>0&&dt<.4?prev.drift*.76+.24*lim((lane-prev.lane)/dt,-20,20):0;
- leaderHistory.set(k,{time:W.time,lane,drift});
+ const bias=prev?.bias||0;
+ leaderHistory.set(k,{time:W.time,lane,drift,bias});
  const used=count?last.used:0,options=[0,1,2].filter(i=>!(used&1<<i));
- const wide=Math.abs(drift)>3||last?.result==='Dodged'||W.time-k.guardianExit<2;
+ const pack=W.k.filter(other=>other!==k&&other.end==null&&dist(other,k)<48).length;
+ const wide=pack>=2||Math.abs(drift)>3||last?.result==='Dodged'||W.time-k.guardianExit<2;
  const rank=i=>(wide?1:-1)*guardianMoves[W.id][i][3]+.34*((i+lap+W.id)%3)+(k.v>MAX*.9&&i===2?.28:0);
  const move=lap===2&&count===2?3:options.sort((a,b)=>rank(b)-rank(a))[0];
- return {move,used:used|1<<move,lane:lane+lim(drift*.21,-1.4,1.4)}
+ return {move,used:used|1<<move,lane:lane+lim(drift*(.17+.04*lap)+bias*.48,-1.4,1.4)}
 }
 function radiusFor(id,s){return guardianMoves[id][s.move??0][3]}
 function guardianZones(id,s){
@@ -3668,6 +3670,8 @@ function guardLoop(){
    }
    W.volley={...shot,result,impact:W.time};
    if(result==='Dodged'){
+     const memory=leaderHistory.get(target);
+     if(memory)memory.bias=memory.bias*.48+.52*Math.sign(pursuitLane(target,front)-shot.lane);
      target.evades=shot.count===1?1:target.evadeLap===lap&&target.evades===shot.count-1?shot.count:0;target.evadeLap=lap;
      if(target.evades===3){target.cleanLoop=true;target.rewardAt=W.time;target.boost=Math.max(target.boost,1.4)}
    }
@@ -10217,6 +10221,44 @@ function guardianScaleFX(model,id,a,rig,t,age,lod){
  if(!t||lod<1)return;
  const H=a.size,h=rig.yaw,base=height(a.x,a.z)+a.y;
  const at=(x,y,z)=>[a.x+H*(cos(h)*x+sin(h)*z),base+y*H,a.z+H*(cos(h)*z-sin(h)*x)];
+ if(lod>=2){
+   const power=age<1.7?ease01(age/.39)*ease01((1.6-age)/.8):0;
+   const ink=sentinels[id][1];
+   if(id===11){
+     const moon=model('satellite',()=>{orb(0,0,0,4,3.2,4.2,'#514168',7,5);orb(1,2,1,2,2,1,ink,5,3)});
+     for(let i=0;i<7;i++){
+       const theta=t*(.51+.082*i)+i*2.4,d=.34+.043*(i%3)+power*.081;
+       place(moon,...at(d*cos(theta),.18+.14*sin(theta+.32*i),d*sin(theta)),theta,theta*2)
+     }
+   }
+   if(id===10&&power>.08){
+     const bolt=model('held-thunder',()=>{
+       for(let i=0;i<12;i++){
+         const a=[sin(i*2)*3,i*2,cos(i*4)],b=[sin((i+1)*2)*3,i*2+2,cos((i+1)*4)];
+         quad(a,b,[b[0]+.7,b[1],b[2]],[a[0]+.7,a[1],a[2]],i%3?ink:'#fffbd0')
+       }
+     });
+     for(let j=0;j<3;j++)place(bolt,...rig.socket,t*10+j,t*6+j*2,j+t*2)
+   }
+   if(id===9){
+     const exhaust=model('engine-jet',()=>{for(let i=0;i<5;i++)orb(0,-i*3,0,3-i*.45,4,3-i*.45,i<2?'#fbffff':ink,6,4)});
+     for(const side of [-1,1])place(exhaust,...at(side*.257,.21,.044),h,-.2-.23*power,.05*sin(t*17))
+   }
+   if(id===4&&power>.04){
+     const shard=model('old-crust',()=>block(0,0,0,3.7,4,2.4,'#5f362a',.57));
+     for(let i=0;i<8;i++){
+       const f=lim((age-.18-.045*i)/.84,0,1);
+       if(f>0&&f<1)place(shard,...at((i%2?1:-1)*(.21+.14*f),.18-.69*f*f,-.04+.09*sin(i*6)),h+i*f,i+4*f)
+     }
+   }
+   if(id===7&&a.weight>.1){
+     const root=model('root-crown',()=>{for(let j=0;j<6;j++)block(3*sin(j*.72),2.4*j,0,2.6-j*.29,1.65,1.9,'#564029',.84)});
+     for(let j=0;j<7;j++){
+       const b=t*.8+j*.9,p=at(.24*sin(j*3),0,.15*cos(j*2));
+       place(root,p[0],height(p[0],p[2])-10+3*sin(b),p[2],h+j,.4*sin(b))
+     }
+   }
+ }
  if(lod>=2&&rig.lip&&id===6&&rig.exhale>.04){
    const frost=model('condensation',()=>{
      for(let j=0;j<17;j++)orb(sin(2.4*j)*4,cos(j*1.7)*2.4,-j*.78,.45+(j%3)*.36,.55,.88,'#dcf7ff',5,3)
@@ -10337,6 +10379,61 @@ function guardianScaleFX(model,id,a,rig,t,age,lod){
 }
 // Course-local impressions survive subsequent laps without touching race physics.
 const stepHistory=new WeakMap();
+// Keep visual damage local to this race. Build on the verge, never in a shortcut.
+const guardianRuins=new WeakMap();
+function guardianWreckage(model,k,t){
+ if(W.bowl||W.trial||!loopStage?.run)return;
+ let history=guardianRuins.get(path);
+ if(!history||W.time<history.time){history={time:W.time,events:new Map()};guardianRuins.set(path,history)}
+ history.time=W.time;
+ const shot=W.volley,id=W.id,ink=sentinels[id][1],events=history.events;
+ if(shot&&shot.run!=null){
+   const key=shot.lap*3+shot.count;
+   if(!events.has(key)){
+     const side=shot.lane<0?-1:1;
+     let p=null;
+     for(const edge of [46,67,91,118,-49,-76]){
+       const q=loopMark(shot.q,edge*side);
+       if(roadRoom(q,17)){p=q;break}
+     }
+     events.set(key,{p,hit:null,side,style:(id+shot.count)%3})
+   }
+   if(shot.result&&shot.result!=='Miss')events.get(key).hit=shot.impact
+ }
+ for(const {p,hit,side,style} of events.values()){
+   if(!p||dist(k,p)>720)continue;
+   const y=height(p.x,p.z)-7,h=p.h,dt=hit==null?-1:t?W.time-hit:4;
+   const stone=id===6?'#759fb4':id===4?'#59382e':'#726358',wood='#694331';
+   const part=model('guardian-ruin/'+id+'/'+style,()=>{
+     if(style===0){
+       block(0,6,0,1.2,6,1.3,wood,.65);
+       for(let i=0;i<7;i++)orb(2.7*cos(i*2.4),10+i,2.7*sin(i*2.4),3.5,4.4,3.6,i%3?'#3b6b51':ink,7,4)
+     }else if(style===1){
+       block(0,7,0,2.6,7,2.6,stone,.68);block(0,15,0,3,1,3,ink);
+       block(0,18,0,2,2,2,stone,.08)
+     }else{
+       for(const s of [-1,1])block(0,4,s*8,1,4,1,wood);
+       for(let n=-6;n<=6;n++)block(0,8.4,n*1.5,3,.36,.69,n%2?wood:stone)
+     }
+   });
+   const fall=dt<0?0:ease01(dt/.82);
+   place(part,p.x,y-(style===2?7:0)*fall,p.z,h,0,-side*fall*(style===2?.08:1.54));
+   if(dt<0)continue;
+   const crater=model('guardian-pit/'+id,()=>{
+     orb(0,.06,0,8,.29,7,'#211b22',18,4);
+     for(let n=0;n<17;n++)block(8*cos(n*TAU/17),.48,7*sin(n*TAU/17),1.31,.6+.36*sin(n*4),1.2,n%5?stone:ink,.58)
+   });
+   place(crater,p.x,y,p.z,h);
+   if(adaptiveLow||!detail)continue;
+   const chip=model('guardian-break/'+id,()=>block(0,0,0,.69,.83,.73,stone,.55));
+   for(let j=0;j<9;j++){
+     const u=Math.min(1.6,dt),theta=j*2.4,flight=.53+.047*j;
+     const radius=(6+j*.59)*Math.min(1,u/flight),x=p.x+radius*cos(theta),z=p.z+radius*sin(theta);
+     const arc=u<flight?4*(10+j)*u*(flight-u)/(flight*flight):2*Math.abs(sin((u-flight)*11))*Math.exp(-6*(u-flight));
+     place(chip,x,height(x,z)-6.4+arc,z,h+u*j,3*u,2*u)
+   }
+ }
+}
 function trackGuardianSteps(model,runner,k){
  if(!loopStage?.run||W.bowl||W.trial)return;
  let log=stepHistory.get(path);
@@ -10395,8 +10492,9 @@ function drawSentinel(k,model,t){
      lastLook.t=t;run.lookLag=lastLook.aim-aim;run.haze=guardianFog[id]
    }
    fxCamera.restore=texture;fxCamera.shopAtlas=shopTex;
+   const fake=run&&shot?.result&&shot.count<3&&shot.lap>0&&t?ease01((W.time-shot.impact-.15)/.26)*ease01((shot.impact+.87-W.time)/.44):0;
    const livePose={...stage.site,interest,temper,taunt:(id+Math.max(0,Math.floor(leader.q/N))*2+Math.max(0,leader.slot||0))%6};
-   shape=GuardianWorkshop.draw(gl,program,fxCamera,frustum,id,lod,livePose,rig,t,age,aim,gesture?.weight||0,t?reaction:0,height,!t);
+   shape=GuardianWorkshop.draw(gl,program,fxCamera,frustum,id,lod,livePose,rig,t,age,aim,gesture?.weight||fake*.65,t?reaction:0,height,!t);
    rangeFX=lod>0;
    guardianScaleFX(model,id,stage.site,rig,t,age,lod);
    gl.uniform3fv(u.elementTint,giantColors[id]);
@@ -10535,8 +10633,15 @@ function guardianStrike(model,id,s,origin,age,t,low){
  });
  gl.uniform2f(u.titan,t,2);
  try{
-   const P=arc(f),D=B.map((v,i)=>v-A[i]),yaw=Math.atan2(D[0],D[2]),pitch=Math.atan2(D[1],Math.hypot(D[0],D[2]));
-   place(payload,...P,yaw,pitch,heavy?f*6.4:0);
+   const P=arc(f);
+   if(heavy&&age<.2){
+     // Draw the charge from the ground into the closing grip before the backswing.
+     const grab=ease01(age/.2);
+     P[1]+=((typeof height==="function"?height(A[0],A[2]):0)+3-A[1])*(1-grab);
+   }
+   const D=B.map((v,i)=>v-A[i]),yaw=Math.atan2(D[0],D[2]),pitch=Math.atan2(D[1],Math.hypot(D[0],D[2]));
+   const spin=heavy?f*lim(Math.hypot(...D)/Math.max(.5,s.flight-.54)*.017,3.8,13):0;
+   place(payload,...P,yaw,pitch,spin);
    if(!f)return;
    if(s.flank!=null){
      const end=loopMark(s.q,s.flank),Q=P.map((v,i)=>v+f*([end.x,end.y+1.3,end.z][i]-B[i]));
@@ -12752,6 +12857,17 @@ function leagueScene(model,k,t){
    orb(0,.13,0,2.65,.09,4.4,ink,14,3);
    for(let j=0;j<9;j++)block(1.9*sin(j*2.4),.24,3*cos(j*2.4),.18,.13+(.4+j*.06)*(W.id===6?1:.22),.19,'#fff7dc',.09)
   }),p.x,p.y,p.z,p.h,p.pitch);
+  if(t&&detail&&age<2.9){
+    const stain=model('contact-scar/'+W.id,()=>{
+      for(let i=0;i<13;i++){
+        const a=TAU*i/13,d=2.8+.9*sin(i*8),e=ink;
+        const ice=W.id===6,fire=W.id===4||W.id===1;
+        if(ice||fire||W.id===7)block(d*cos(a),.19,d*sin(a),.18,ice?.82:fire?.21:.58,.18,e,.08);
+        else orb(d*cos(a),.14,d*sin(a),.63,.08,.45,e,6,3)
+      }
+    });
+    place(stain,p.x,p.y-.22*ease01((age-2)/.9),p.z,p.h,p.pitch)
+  }
   if(m.broken&&age<1.3&&t)for(let j=0;j<8;j++){
    const f=age/1.3,d=sin(j*4)*9*f;
    place(model('shard'+W.id,()=>block(0,0,0,.23,.52,.29,ink,.3)),p.x+d*cos(p.h),p.y+18*f*(1-f),p.z-d*sin(p.h),t*5,t*7,j)
@@ -12934,7 +13050,9 @@ const speed=lim(k.v/MAX,0,1),subdued=calm()||!!photo,intro=subdued?0:lim((-W.tim
  if(W.bowl){gl.activeTexture(gl.TEXTURE4);gl.bindTexture(gl.TEXTURE_2D,shopTex);gl.activeTexture(gl.TEXTURE0)}
  if(W.bowl&&!W.site)floorReflections(k,model,leanArena);
  if(W.bowl)stadiumCrowd(model);
- if(!W.bowl&&!replay&&!photo)trackGuardianSteps(model,runner,k);
+ if(!W.bowl&&!replay&&!photo){
+   trackGuardianSteps(model,runner,k);guardianWreckage(model,k,subdued?0:W.time)
+ }
  drawSentinel(k,model,subdued?0:W.time);if(!leanArena)parade(k,model,subdued?0:Math.max(0,W.time));circuitShow(k,model);
  if(!leanArena)GPScenery.animated(venueScene,still.matches||$('subtle').checked?0:Math.max(0,W.time),height,(kind,x,y,z,h,roll)=>{
    if(Math.hypot(k.x-x,k.z-z)<330&&!outside(x,y,z,95))place(model('landmark-'+kind,()=>GPScenery.geometry(kind,{block,orb,quad})),x,y,z,h,0,roll);
@@ -16304,7 +16422,13 @@ const pitMixer=(()=>{
    if(titanAudio.path!==path||W.time<titanAudio.time)titanAudio={path,time:W.time,at:-4};
    const f=titanAudio;f.time=W.time;
    const a=pursuitFrame();
-   if(!a){f.step=null;f.cycle=null;return}
+   if(!a){
+     const site=loopStage.site,d=dist(k,site);
+     if(d<1150&&d>290&&W.time-(f.distant??-3)>1.63){
+       cue('beast-foot'+W.id,.095*lim((1150-d)/640,0,1),lim(sin(angle(k,site)-k.h),-1,1));f.distant=W.time
+     }
+     f.step=null;f.cycle=null;return
+   }
    const range=dist(k,a),pan=lim(sin(angle(k,a)-k.h)*1.12,-1,1),volume=lim((1330-range)/810,0,1);
    const step=Math.floor(a.phase/Math.PI),s=W.volley;
    const lung=GuardianWorkshop.breathPhase?.(W.id,W.time)??W.time;

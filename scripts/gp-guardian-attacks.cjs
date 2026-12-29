@@ -78,7 +78,8 @@ for(let id=0;id<12;id++){
  const m=G.sculpt(id,2),bones=m.joints,chest=bones[1];
  const arms=bones.filter(j=>j.name.startsWith('fore'));
  const tentacles=id===2?bones.filter(j=>j.name.startsWith('tail')):[];
- if(id===2)assert(tentacles.length===24);
+ if(id===2)assert(tentacles.length===32);
+ if(id===1||id===6)assert(bones.filter(j=>j.name.startsWith('paw')).length===2);
  for(const attack of [null,...guardianMoves[id].map(move=>move[1])]){
    for(let t=0;t<132;t++){
      const age=attack?t%44/24:99;
@@ -91,7 +92,7 @@ for(let id=0;id<12;id++){
      }
      for(const link of tentacles){
        if(!link.name.endsWith(':0'))assert(relative(link)[2]<-.235,'Kraken link '+link.name+' '+attack+' '+t);
-       if(link.name.endsWith(':2')){
+       if(link.name.endsWith(':3')){
          const f=Number(link.name[4])/3.5-1;
          assert(relative(link,[f*.365,-.308+.28*Math.abs(f),-.143])[2]<-.23,'Kraken tip '+link.name+' '+attack+' '+t)
        }
