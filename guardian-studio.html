@@ -1,0 +1,103 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Guardian Studio · Pawtopia Grand Prix</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#090f1b;color:#f3f6fa;font:15px/1.45 system-ui,sans-serif;--tone:#ffc990}
+main{width:min(100%,1280px);margin:auto;padding:0 clamp(14px,4vw,54px) 18px}
+header,footer,.tools,.tabs{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
+header{padding:18px 0;font-size:12px;letter-spacing:.13em;text-transform:uppercase;font-weight:700}
+a{color:inherit;text-underline-offset:4px}header a{color:#b5bfd1;letter-spacing:normal;text-transform:none;font-size:14px}
+section{position:relative;overflow:hidden;border:1px solid #ffffff23;border-radius:22px;background:radial-gradient(ellipse at 50% 48%,color-mix(in srgb,var(--tone) 22%,#132038),#101929 60%,#0c1320)}
+canvas{display:block;width:100%;height:clamp(340px,65dvh,820px);touch-action:none;cursor:grab}
+canvas:active{cursor:grabbing}
+.label{position:absolute;top:20px;left:24px;pointer-events:none;text-shadow:0 2px 6px #050a14}
+h1{font-size:clamp(23px,3vw,39px);letter-spacing:-.05em;margin:0}
+small{color:var(--tone);font-weight:700;letter-spacing:.11em;text-transform:uppercase}
+#meta{font-size:13px;color:#d0d9e7}
+button,select,.save{font:inherit;font-weight:600;border:1px solid #ffffff26;color:inherit;background:#182336;border-radius:11px;padding:10px 14px;cursor:pointer;text-decoration:none}
+button:hover,select:hover{background:#293950}button[aria-pressed=true],.save{background:var(--tone);color:#0b1425}
+:focus-visible{outline:3px solid white;outline-offset:3px}
+#change{display:flex;gap:6px;align-items:center}
+.tools{padding:16px 0}.tabs{gap:5px}
+footer{color:#aebad0;font-size:13px;padding-top:10px;border-top:1px solid #243043}
+input{accent-color:var(--tone);max-width:115px;vertical-align:middle}
+#status{position:absolute;bottom:16px;left:50%;transform:translateX(-50%);background:#0a1324dc;padding:6px 14px;border-radius:8px;text-align:center}
+#status:empty{display:none}
+@media(max-width:700px){header{gap:8px;font-size:10px}canvas{height:54dvh}.label{top:10px;left:14px}button,select,.save{padding:9px;font-size:14px}.tools{gap:9px}#change{order:-1;width:100%}select{flex:1}footer{gap:7px}.tabs{flex-wrap:nowrap}}
+</style>
+<main>
+<header><span>Pawtopia Grand Prix &nbsp; / &nbsp; Guardian Studio</span><a href="pawtopia-grand-prix.html">Race a track ↗</a></header>
+<section>
+<canvas aria-label="3D guardian. Drag to rotate or use the left and right arrow keys." tabindex="0"></canvas>
+<div class="label"><small id="number"></small><h1></h1><div id="meta"></div></div>
+<div id="status" role="status"></div>
+</section>
+<div class="tools">
+<div id="change"><button id="prev" aria-label="Previous guardian">‹</button><select aria-label="Guardian"></select><button id="next" aria-label="Next guardian">›</button></div>
+<div class="tabs"><button data-mode="Idle">Idle</button><button data-mode="Chase">Chase</button><button data-mode="Throw">Throw</button><button id="play">Pause</button></div>
+<a class="save" download>Save GLB ↓</a>
+</div>
+<footer><span>Drag to turn · Drag vertically to inspect details</span><label>Zoom <input type="range" id="zoom" min="70" max="310" value="100"></label><button id="reset">Reset view</button></footer>
+</main>
+<script src="assets/gp-guardian-workshop.js?v=75"></script>
+<script>
+'use strict';
+const names=['Clockwork Owl','Sakura Fox','Reef Kraken','Prism Bat','Furnace Titan','Sun Scarab','Glacier Stag','Spore Monarch','Storm Manta','Neon Drone','Zeus','Nova Comet'];
+const $=s=>document.querySelector(s),canvas=$('canvas'),select=$('select'),G=GuardianWorkshop,notice=$('#status');
+const gl=canvas.getContext('webgl',{alpha:true,antialias:true});
+let yaw=.27,pan=0,clock=0,previous=0,ready=false,paused=matchMedia('(prefers-reduced-motion: reduce)').matches,mode='Idle',id=4,version=0;
+names.forEach((n,i)=>select.add(new Option(n,i)));
+function reset(){yaw=.27;pan=0;$('#zoom').value=100}
+function motion(m){mode=m;clock=0;document.querySelectorAll('[data-mode]').forEach(el=>el.setAttribute('aria-pressed',el.dataset.mode===m))}
+function pause(p){paused=p;$('#play').textContent=p?'Play':'Pause'}
+async function choose(i){
+ const request=++version;
+ ready=false;id=(i+names.length)%names.length;select.value=id;reset();clock=0;
+ $('h1').textContent=names[id];$('#number').textContent=String(id+1).padStart(2,'0')+' / 12';
+ $('.save').href='assets/guardians/rig-'+id+'.glb?v=75';$('.save').download=names[id].replaceAll(' ','-')+'.glb';
+ document.body.style.setProperty('--tone','rgb('+G.palette[id][4].map(x=>Math.round(x*150+105)).join(',')+')');
+ $('#meta').textContent='';
+ if(!gl){notice.textContent='WebGL is unavailable. You can still save the model.';return}
+ gl.clearColor(0,0,0,0);gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT);
+ notice.textContent='Loading '+names[id]+'…';
+ await G.preload(id);if(request!==version)return;
+ try{
+   gl.enable(gl.DEPTH_TEST);for(let j=0;j<3;j++)gl.enableVertexAttribArray(j);
+   const mesh=G.prepare(gl,id,3);
+   notice.textContent=mesh.complete?'':'Showing simplified model · Full asset unavailable';
+   $('#meta').textContent=mesh.joints.length+' joints · '+(mesh.count/3).toLocaleString('en-US')+' triangles';
+   ready=true
+ }catch(e){notice.textContent='Preview unavailable. You can still save the model.';console.error(e)}
+}
+function render(t){
+ requestAnimationFrame(render);
+ const dt=Math.max(0,Math.min(.06,(t-previous)/1000));previous=t;
+ if(!ready)return;
+ const ratio=Math.min(devicePixelRatio||1,1.75),w=Math.round(canvas.clientWidth*ratio),h=Math.round(canvas.clientHeight*ratio);
+ if(!(w&&h))return;
+ if(canvas.width!==w||canvas.height!==h){canvas.width=w;canvas.height=h}
+ if(!paused)clock+=dt;
+ const zoom=+$('#zoom').value/100,near=Math.min(1,w/h),tangent=.355/near/zoom;
+ const size=140,travel=mode==='Chase',phase=travel?clock*3.92:0;
+ const age=mode==='Throw'?clock%2.45:99;
+ const site={x:0,y:63,z:0,size,phase,weight:travel?1:0,lift:0};
+ const cam={x:0,y:63+pan*size+(.19+(w<680?.09:0))*tangent*270,z:-270,cs:1,sn:0,co:1,si:0,roll:0};
+ gl.viewport(0,0,w,h);gl.clear(gl.DEPTH_BUFFER_BIT|gl.COLOR_BUFFER_BIT);
+ try{G.draw(gl,null,cam,{tx:tangent*w/h,up:tangent*.81},id,3,site,{yaw},clock,age,0,0,0,()=>0,false)}
+ catch(e){ready=false;notice.textContent='Could not display this pose';console.error(e)}
+}
+let drag=null;
+canvas.onpointerdown=e=>{canvas.setPointerCapture(e.pointerId);drag=[e.clientX,e.clientY,yaw,pan]};
+canvas.onpointermove=e=>{if(drag){yaw=drag[2]-(e.clientX-drag[0])*.012;pan=Math.min(.65,Math.max(-.65,drag[3]+(e.clientY-drag[1])/canvas.clientHeight*1.5))}};
+canvas.onlostpointercapture=()=>drag=null;
+canvas.onkeydown=e=>{if(e.key==='ArrowLeft'||e.key==='ArrowRight'){e.preventDefault();yaw+=e.key==='ArrowLeft'?.15:-.15}};
+canvas.addEventListener('webglcontextlost',e=>{e.preventDefault();ready=false;notice.textContent='Restoring graphics…'});
+canvas.addEventListener('webglcontextrestored',()=>{G.reset();choose(id)});
+select.onchange=()=>choose(+select.value);$('#prev').onclick=()=>choose(id-1);$('#next').onclick=()=>choose(id+1);
+$('#reset').onclick=reset;$('#play').onclick=()=>pause(!paused);
+document.querySelectorAll('[data-mode]').forEach(b=>b.onclick=()=>{motion(b.dataset.mode);pause(false)});
+motion(mode);pause(paused);choose(id);requestAnimationFrame(render);
+</script>
+</html>

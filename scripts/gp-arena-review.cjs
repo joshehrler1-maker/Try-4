@@ -1,9 +1,21 @@
 const {chromium}=require('playwright'),{PeerServer}=require('peer'),http=require('http'),fs=require('fs'),path=require('path'),assert=require('assert');
 (async()=>{
- const root=process.cwd(),server=http.createServer((req,res)=>{const name=decodeURIComponent(req.url.split('?')[0]).replace(/^\//,'');const file=path.resolve(root,name);if(!file.startsWith(root+path.sep)||!(name==='pawtopia-grand-prix.html'||name.startsWith('assets/'))||!fs.existsSync(file)||!fs.statSync(file).isFile()){res.writeHead(404);return res.end();}res.setHeader('Content-Type',name.endsWith('.js')?'application/javascript':name.endsWith('.html')?'text/html':name.endsWith('.mp3')?'audio/mpeg':name.endsWith('.webp')?'image/webp':name.endsWith('.json')?'application/json':name.endsWith('.jpg')?'image/jpeg':name.endsWith('.svg')?'image/svg+xml':'text/plain');res.end(fs.readFileSync(file));}).listen(9021);
+ const root=process.cwd(),server=http.createServer((req,res)=>{const name=decodeURIComponent(req.url.split('?')[0]).replace(/^\//,'');const file=path.resolve(root,name);if(!file.startsWith(root+path.sep)||!(name==='pawtopia-grand-prix.html'||name==='guardian-studio.html'||name.startsWith('assets/'))||!fs.existsSync(file)||!fs.statSync(file).isFile()){res.writeHead(404);return res.end();}res.setHeader('Content-Type',name.endsWith('.js')?'application/javascript':name.endsWith('.html')?'text/html':name.endsWith('.mp3')?'audio/mpeg':name.endsWith('.webp')?'image/webp':name.endsWith('.json')?'application/json':name.endsWith('.jpg')?'image/jpeg':name.endsWith('.svg')?'image/svg+xml':'text/plain');res.end(fs.readFileSync(file));}).listen(9021);
  const signal=PeerServer({alive_timeout:60000,port:9020,path:'/'}),browser=await chromium.launch({channel:'chrome',args:['--enable-unsafe-swiftshader','--use-angle=swiftshader','--disable-background-timer-throttling','--disable-renderer-backgrounding']}),errors=[];
  try{
  const context=await browser.newContext({viewport:{width:844,height:390},hasTouch:true,isMobile:true,deviceScaleFactor:1}),p=await context.newPage();p.on('pageerror',e=>{errors.push(e.message);console.error(e.message)});p.on('console',m=>{if(m.text().startsWith('GIANT_VIEW='))console.log(m.text());if(m.type()==='error'||m.type()==='warning')console.log(m.text().slice(0,220))});await p.goto('http://localhost:9021/pawtopia-grand-prix.html');await p.waitForFunction(()=>ready&&bg.naturalWidth);
+ const studio=await context.newPage();
+ studio.on('pageerror',e=>errors.push(e.message));
+ await studio.goto('http://localhost:9021/guardian-studio.html');
+ await studio.waitForFunction(()=>ready&&document.querySelector('#status').textContent==='');
+ await studio.click('[data-mode="Throw"]');
+ await studio.waitForFunction(()=>mode==='Throw'&&clock>.12);
+ await studio.click('#play');
+ assert(await studio.evaluate(()=>paused&&gl.getError()===0));
+ await studio.selectOption('select','1');
+ await studio.waitForFunction(()=>id===1&&ready&&document.querySelector('#status').textContent==='');
+ assert(await studio.evaluate(()=>document.querySelector('.save').href.includes('/rig-1.glb')&&gl.getError()===0));
+ await studio.close();
  const guardianCheck=await p.evaluate(async()=>{
    const canvas=document.createElement('canvas');canvas.width=256;canvas.height=256;
    const gl=canvas.getContext('webgl',{antialias:false});if(!gl)throw Error('Guardian WebGL unavailable');
@@ -35,7 +47,7 @@ const {chromium}=require('playwright'),{PeerServer}=require('peer'),http=require
        const lens=m.projection;
        if(!lens||Math.abs(lens[0]-lens[1])>.00001)throw Error('Guardian projection aspect mismatch')
      }
-     if(!m.imported||gl.getError()||m.count>300000||lit<500||!rig.socket.every(Number.isFinite))throw Error('guardian draw '+[id,tier,lit]);
+     if(!m.imported||(tier>=2&&!m.complete)||gl.getError()||m.count>300000||lit<500||!rig.socket.every(Number.isFinite))throw Error('guardian draw '+[id,tier,lit]);
      counts.push([id,tier,m.count/3,lit]);
      if(tier===3)paint.drawImage(canvas,39,31,180,180,(id%4)*200,Math.floor(id/4)*200,200,200)
     }

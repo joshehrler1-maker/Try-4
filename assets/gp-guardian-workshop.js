@@ -108,18 +108,40 @@ function decodeBody(bytes,id){
  const header=new DataView(bytes),u=i=>header.getUint32(i,true),start=28+u(12);
  if(u(0)!==0x46546c67||u(4)!==2||u(8)!==bytes.byteLength||u(16)!==0x4e4f534a||u(start-4)!==0x004e4942)throw Error('Guardian GLB header');
  const doc=JSON.parse(new TextDecoder().decode(new Uint8Array(bytes,20,u(12))));
- if(doc.extras.revision!==70||doc.extras.id!==id)throw Error('Guardian GLB revision');
+ if(![70,75].includes(doc.extras.revision)||doc.extras.id!==id)throw Error('Guardian GLB revision');
  const prim=doc.meshes[0].primitives[0],read=(i,Type)=>{
    const v=doc.bufferViews[doc.accessors[i].bufferView];
    return new Type(bytes,start+v.byteOffset,v.byteLength/Type.BYTES_PER_ELEMENT)
  };
  const at=prim.attributes,p=read(at.POSITION,Float32Array),n=read(at.NORMAL,Float32Array),c=read(at.COLOR_0,Uint8Array),j=read(at.JOINTS_0,Uint8Array),w=read(at.WEIGHTS_0,Uint8Array);
- const data=new Float32Array(p.length*4),indices=read(prim.indices,Uint16Array);
+ const full=doc.extras.revision===75,tags=full?read(at._SURFACE,Uint8Array):null;
+ const parts=doc.meshes[0].primitives.map(part=>read(part.indices,Uint16Array));
+ const data=new Float32Array(p.length*4),indices=new Uint16Array(parts.reduce((a,v)=>a+v.length,0));
+ let cursor=0;for(const v of parts){indices.set(v,cursor);cursor+=v.length}
+ const names=doc.skins[0].joints.map(i=>doc.nodes[i].name);
  if(p.length!==n.length||!indices.every(i=>i<p.length/3)||!p.every(Number.isFinite)||!n.every(Number.isFinite))throw Error('Guardian mesh');
  for(let i=0;i<p.length/3;i++){
    const k=i*12;
    for(let d=0;d<3;d++){data[k+d]=p[i*3+d];data[k+d+3]=n[i*3+d];data[k+d+6]=c[i*4+d]/255}
-   data[k+9]=j[i*4];data[k+10]=j[i*4+1];data[k+11]=w[i*4+1]/255
+   if(j[i*4]>=names.length||j[i*4+1]>=names.length||w[i*4]+w[i*4+1]!==255)throw Error('Guardian skin weights');
+   data[k+9]=j[i*4]+(full?tags[i*4]/8:0);data[k+10]=j[i*4+1]+(full?tags[i*4+1]/16:0);data[k+11]=w[i*4+1]/255
+ }
+ if(full){
+   const {skinStart,detailStart,skinIndex,detailIndex}=doc.extras;
+   const joints=doc.skins[0].joints.map((i,k)=>({name:names[k],parent:-1,p:doc.nodes[i].translation.slice()}));
+   for(let i=0;i<joints.length;i++)for(const child of doc.nodes[i].children||[]){
+     if(child<=i||child>=joints.length)throw Error('Guardian hierarchy');
+     joints[child].parent=i;
+     joints[child].p=add(joints[i].p,joints[child].p)
+   }
+   if(joints.length>56||joints.some((j,i)=>i&&j.parent<0||!j.p.every(Number.isFinite))||
+      !(skinStart<detailStart&&detailStart<data.length/12&&skinIndex<detailIndex&&detailIndex<=indices.length)||
+      indices.length>300000||!doc.animations?.some(c=>c.name==='Cast'))throw Error('Guardian rig');
+   const reduced=indices.slice(skinIndex,detailIndex);
+   if(!reduced.every(i=>i>=skinStart&&i<detailStart))throw Error('Guardian body range');
+   for(let i=0;i<reduced.length;i++)reduced[i]-=skinStart;
+   return {data:data.subarray(skinStart*12,detailStart*12),indices:reduced,names,
+     full:{data,indices,joints,detailStart,detailIndex}}
  }
  finishBody(data,indices,id);
  return {data,indices,names:doc.skins[0].joints.map(i=>doc.nodes[i].name)}
@@ -127,11 +149,19 @@ function decodeBody(bytes,id){
 function preload(id){
  if(bodies.has(id))return Promise.resolve(true);
  if(pending.has(id))return pending.get(id);
- const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),6500);
- const job=fetch('assets/guardians/body-'+id+'.glb?v=70',{signal:controller.signal})
-   .then(r=>{if(!r.ok)throw Error('HTTP '+r.status);return r.arrayBuffer()})
-   .then(b=>{
-     bodies.set(id,decodeBody(b,id));
+ const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),16000);
+ const load=async path=>{
+   const response=await fetch(path,{signal:controller.signal});
+   if(!response.ok)throw Error('HTTP '+response.status);
+   return decodeBody(await response.arrayBuffer(),id)
+ };
+ const job=load('assets/guardians/rig-'+id+'.glb?v=75')
+   .catch(err=>{
+     if(controller.signal.aborted)throw err;
+     console.warn('Guardian using base skin',id,err.message);
+     return load('assets/guardians/body-'+id+'.glb?v=70')
+   }).then(body=>{
+     bodies.set(id,body);
      if(bodies.size>3)bodies.delete([...bodies.keys()].find(key=>key!==previous&&key!==id));
      return true
    }).catch(e=>{console.warn('Using local guardian geometry',id,e.message);return false})
@@ -206,8 +236,13 @@ function closeSkin(body,room){
  data.set(d);data.set(points,d.length);
  return {data,indices:new Uint16Array(tri)}
 }
-function sculpt(id,lod){
+function sculpt(id,lod,refine=true){
  const body=bodies.get(id);
+ if(body?.full&&lod>=2){
+   const {data,indices,joints}=body.full;
+   // Pose state belongs to this draw cache, independent of the immutable bind pose.
+   return {data,indices,joints:joints.map(({name,parent,p})=>({name,parent,p})),side:right.includes(id)?1:-1,imported:true,complete:true}
+ }
  const data=[],indices=[],joints=[],C=palette[id],fine=lod>=2,mid=lod>0,N=[7,11,15,19,26][lod]+(lod===4&&[0,4,6,9,10,11].includes(id)?3:0),M=[4,7,9,12,17][lod]+(lod===4&&[0,4,6,9,10,11].includes(id)?2:0);
  const [width,depth,R,Y]=form[id],drone=id===9,manta=id===8,side=right.includes(id)?1:-1;
  const bone=(name,parent,p)=>{joints.push({name,parent,p});return joints.length-1};
@@ -779,9 +814,15 @@ function sculpt(id,lod){
    const base=data.length/12;
    // One interior edge adds two triangles. Respect both the index budget
    // and the 16-bit vertex limit even with the most detailed accessories.
-   const skin=lod>=3?closeSkin(body,Math.min(64800-base-body.data.length/12,Math.floor((299400-indices.length-body.indices.length)/6))):bodyTier(body,lod);
+   const skin=refine&&lod>=3?closeSkin(body,Math.min(64800-base-body.data.length/12,Math.floor((299400-indices.length-body.indices.length)/6))):bodyTier(body,lod);
    for(const x of skin.data)data.push(x);
    for(const i of skin.indices)indices.push(base+i)
+   if(body.full&&lod===1){
+     const {detailStart,detailIndex,data:verts,indices:faces}=body.full;
+     const offset=data.length/12-detailStart;
+     for(let i=detailStart*12;i<verts.length;i++)data.push(verts[i]);
+     for(let i=detailIndex;i<faces.length;i++)indices.push(faces[i]+offset)
+   }
  }
  if(joints.length>56||data.length/12>65535)throw Error('Guardian mesh capacity '+id);
  return {data:new Float32Array(data),indices:new Uint16Array(indices),joints,side,imported:!!body}
@@ -1457,6 +1498,8 @@ function bind(gl){
 }
 function prepare(gl,id,lod){
  bind(gl);
+ // All close tiers share the complete rig. Lighting precision still follows lod.
+ if(lod>=2&&bodies.get(id)?.full)lod=3;
  if(previous!==id){
    for(const m of cache.values()){gl.deleteBuffer(m.v);gl.deleteBuffer(m.i)}
    cache.clear();uploadSkin(gl,id);prepareGrain(gl,id);previous=id
@@ -1530,5 +1573,6 @@ function silhouette(id,a,yaw,t,age,terrain){
  }
  return points
 }
-return {form,palette,preload,version:74,silhouette,guardianPCM,sculpt,animate,draw,prepare,reset}
+if(typeof module==='object'&&module.exports)module.exports={form,palette,sculpt,animate,bodies,decodeBody,rotate,product,inv,local};
+return {form,palette,preload,version:75,silhouette,guardianPCM,sculpt,animate,draw,prepare,reset}
 })();
