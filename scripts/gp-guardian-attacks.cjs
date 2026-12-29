@@ -72,6 +72,33 @@ for(let id=0;id<12;id++){
    }
  }
 }
+
+// Check clearance in chest space even when the whole character turns or banks.
+for(let id=0;id<12;id++){
+ const m=G.sculpt(id,2),bones=m.joints,chest=bones[1];
+ const arms=bones.filter(j=>j.name.startsWith('fore'));
+ const tentacles=id===2?bones.filter(j=>j.name.startsWith('tail')):[];
+ if(id===2)assert(tentacles.length===24);
+ for(const attack of [null,...guardianMoves[id].map(move=>move[1])]){
+   for(let t=0;t<132;t++){
+     const age=attack?t%44/24:99;
+     const site={attack,size:200,x:0,y:100,z:0,bank:Math.sin(t*.3),weight:1,variant:Math.floor(t/44),phase:t*.48,lookLag:.28*Math.cos(t*.27)};
+     G.animate(m,id,site,.3,t*.105,age,.56*Math.sin(t*.16),attack?0:Math.max(0,Math.sin(t*.21)),Math.sin(t*.13),()=>0,false);
+     const relative=(j,p=j.p)=>G.rotate(G.inv(chest.q),G.local(j,p).map((x,i)=>x-chest.v[i]));
+     for(const elbow of arms){
+       const side=elbow.name.includes('-')?-1:1,shoulder=bones[elbow.parent];
+       assert(side*(relative(elbow)[0]-relative(shoulder)[0])>.011,'inward elbow '+id+' '+attack+' '+t)
+     }
+     for(const link of tentacles){
+       if(!link.name.endsWith(':0'))assert(relative(link)[2]<-.235,'Kraken link '+link.name+' '+attack+' '+t);
+       if(link.name.endsWith(':2')){
+         const f=Number(link.name[4])/3.5-1;
+         assert(relative(link,[f*.365,-.308+.28*Math.abs(f),-.143])[2]<-.23,'Kraken tip '+link.name+' '+attack+' '+t)
+       }
+     }
+   }
+ }
+}
 return models.size;
 `)(G,assert);
 console.log('48 guardian attacks passed with '+count+' mesh variants');

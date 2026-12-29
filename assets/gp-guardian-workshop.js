@@ -890,6 +890,36 @@ function stroke(id,t){
  const rate=gait[id][4],p=t*rate+id*.74;
  return p+.14*sin(.71*t+id)+.09*sin(2*p)
 }
+// Keep the elbow on its own side of the rib cage, including during FK/IK blends.
+// Work in shoulder space so a bank or twist cannot reverse the bend direction.
+function keepElbowOut(q,upper,side){
+ const arm=rotate(q,upper),out=arm[0]*side;
+ if(out>=.037)return q;
+ const clearance=.012+.025*Math.exp((out-.037)/.025);
+ const scale=Math.sqrt(Math.max(0,(hypot(...upper)**2-clearance**2)))/Math.max(.00001,hypot(arm[1],arm[2]));
+ const safe=[side*clearance,arm[1]*scale,arm[2]*scale];
+ return product(align(arm,safe),q)
+}
+// The mouth is the attachment point, but the chest defines the clearance plane.
+// Aim each rigid segment in chest space instead of accumulating head and tail Euler angles.
+function krakenLink(joints,i,beat,time,wind,snap,style,quiet){
+ const j=joints[i],parent=joints[j.parent],chest=joints[1];
+ const [strand,k]=j.name.slice(4).split(':').map(Number),f=strand/3.5-1;
+ const end=k<2?joints[i+1].p:[f*.365,-.308+.28*Math.abs(f),-.143];
+ const bind=sub(end,j.p),len=hypot(...bind);
+ const start=rotate(inv(chest.q),sub(local(parent,j.p),chest.v));
+ const wave=quiet?0:sin(beat+strand*.56-k*.85),curl=quiet?0:sin(time*2.1+strand*.47-k*.93);
+ const cast=style==='lash'?(1-strand/7)**3:style==='surge'?.65:style==='lift'?.36:0;
+ const sweep=cast*(snap-.43*wind);
+ const fan=f*(.38+k*.11)+.084*wave;
+ const direction=[fan,-1+.49*Math.abs(f)+.24*curl+.78*sweep,-.26+.32*wave-.96*sweep+.22*k];
+ // Reserve space for suckers, the underside of the jaw and the animated chest.
+ const front=[-.279,-.312,-.253][k];
+ const z=Math.max(-.96,Math.min(unit(direction)[2],(front-start[2])/len));
+ const r=Math.sqrt(1-z*z)/Math.max(.00001,hypot(direction[0],direction[1]));
+ const goal=[r*direction[0],r*direction[1],z];
+ return product(inv(parent.q),product(chest.q,align(bind,goal)))
+}
 function animate(shape,id,a,yaw,time,age,aim,pointing,emotion,terrain,quiet){
  const {joints,side}=shape,H=a.size,weight=a.weight||0,phase=quiet?0:(a.phase||0),g=sin(phase),sway=cos(phase);
  const wind=ease(age/.29)*ease((.54-age)/.25),snap=ease((age-.27)/.27)*ease((1.4-age)/.75),free=1-ease(age/.22)*ease((1.5-age)/.85);
@@ -964,7 +994,7 @@ function animate(shape,id,a,yaw,time,age,aim,pointing,emotion,terrain,quiet){
    }else if(n.startsWith('rotor'))y=s*time*9;
    else if(n.startsWith('wing')){z=s*(.37*sin(time*(id===3?4.5:id===5?6:2.9))+.19*wind);y=-s*.13*breath+.065*settle;x=.047*brace-.045*recoil}
    else if(n.startsWith('tip')){z=s*(.3*sin(time*(id===3?4.5:id===5?6:2.9)-1.1)+lag*(wind-recoil));x=.18*breath+miss*mood+.081*settle+.094*recoil}
-   else if(n.startsWith('tail')){
+   else if(id!==2&&n.startsWith('tail')){
      const [u,v]=n.slice(4).split(':').map(Number),f=time*(id===2?2.6:1.86)+u*.69-v*.74;
      z=(id===1?.105:.19)*sin(f);x=.186*cos(f)+.12*wind;y=.11*sin(f*1.31)+.067*brace*sin(v+.6)+.051*recoil
    }
@@ -990,6 +1020,7 @@ function animate(shape,id,a,yaw,time,age,aim,pointing,emotion,terrain,quiet){
      x+=.029*rest-.049*settling+.041*stride*sin(2*phase-.81)*mass;
      y+=.07*rest+.068*turn+.052*variant*wind;
      z+=.034*emotion+.032*stride*cos(phase+.18);
+     if(id===2){y=.46*Math.tanh(y/.58);x=.27*Math.tanh(x/.31)}
      if(id===0){y+=.145*idle*Math.tanh(4*sin(time*.61))*(1-lock);z-=.11*turn}
      if(id===6)x+=.091*stride*sin(2*phase-1.04);
      if(id===9)z-=.22*turn;
@@ -1015,11 +1046,11 @@ function animate(shape,id,a,yaw,time,age,aim,pointing,emotion,terrain,quiet){
      x+=.14*cos(angle)*idle;y+=s*.19*cos(angle-.21)*idle;
      if(id===8)z+=s*.135*sin(angle-.57)*idle;
      if(id===3&&tip)y-=s*.19*Math.max(0,cos(angle))*idle
-   }else if(n.startsWith('tail')){
+   }else if(id!==2&&n.startsWith('tail')){
      const [branch,segment]=n.slice(4).split(':').map(Number),lag=segment*.42+branch*.24;
      y+=.092*stride*sin(phase-lag)-.129*turn*cos(lag*.41);
      x+=.045*settling*cos(lag)+.09*landing*sin(lag);
-     if(id===2){x+=.19*sin(beat-lag)*idle;y+=.145*cos(beat*.74-lag)*idle}
+
      if(id===1)z+=.118*sin(time*(1.16+branch*.052)-lag)*idle
    }
    if(style&&power){
@@ -1049,11 +1080,11 @@ function animate(shape,id,a,yaw,time,age,aim,pointing,emotion,terrain,quiet){
        if(two){
          // Two-link arm in chest space. Keep the elbow outside the rib cage.
          const fore=joints[i+1],hand=joints[i+2],clap=style==='clap';
-         const target=[s*(clap?.012+.26*wind:.047),clap?.15:.12+.24*wind-(style==='slam'?.17:0)*snap,-.29+.12*wind];
+         const target=[s*(clap?.012+.26*wind:.047),clap?.15:.12+.24*wind-(style==='slam'?.13:0)*snap,-(clap?.221:.244)+.079*wind+(style==='slam'?.056*snap:0)];
          const A=sub(fore.p,j.p),B=sub(hand.p,fore.p),U=hypot(...A),V=hypot(...B);
          const d=sub(target,j.p),axis=unit(d),length=Math.max(.04,Math.min(U+V-.001,hypot(...d)));
-         const h=(U*U-V*V+length*length)/(2*length),pole=unit(cross(axis,[-s,-1,0]));
-         const upper=add(mul(axis,h),mul(pole,s*Math.sqrt(Math.max(0,U*U-h*h))));
+         const h=(U*U-V*V+length*length)/(2*length),pole=unit(cross(axis,cross([s,-.24,.08],axis)));
+         const upper=add(mul(axis,h),mul(pole,Math.sqrt(Math.max(0,U*U-h*h))));
          j.goal=align(A,upper);fore.goal=product(inv(j.goal),align(B,sub(mul(axis,length),upper)));
          hand.goal=inv(product(j.goal,fore.goal));j.mix=fore.mix=hand.mix=power
        }
@@ -1068,6 +1099,8 @@ function animate(shape,id,a,yaw,time,age,aim,pointing,emotion,terrain,quiet){
      q=unit(add(mul(q,1-f),mul(j.goal,f*sign)));
      shift=add(mul(shift,1-f),mul(j.shift||[0,0,0],f))
    }
+   if(n.startsWith('arm'))q=keepElbowOut(q,sub(joints[i+1].p,j.p),s);
+   if(id===2&&n.startsWith('tail'))q=krakenLink(joints,i,beat,time,wind,snap,style,quiet);
    const o=sub(add(j.p,shift),rotate(q,j.p));
    j.q=parent?product(parent.q,q):q;j.v=parent?local(parent,o):o;
    bones.set(j.q,i*8);bones.set(j.v,i*8+4);
@@ -1734,5 +1767,5 @@ function silhouette(id,a,yaw,t,age,terrain){
  return points
 }
 if(typeof module==='object'&&module.exports)module.exports={form,palette,sculpt,animate,bodies,decodeBody,rotate,product,inv,local};
-return {downwash:(id,t)=>gait[id][5]*Math.max(0,-cos(stroke(id,t)))**2,form,palette,preload,version:77,silhouette,guardianPCM,sculpt,animate,draw,prepare,reset}
+return {downwash:(id,t)=>gait[id][5]*Math.max(0,-cos(stroke(id,t)))**2,form,palette,preload,version:78,silhouette,guardianPCM,sculpt,animate,draw,prepare,reset}
 })();
