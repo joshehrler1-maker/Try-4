@@ -3602,6 +3602,75 @@ function strikeClock(t,id){
  const weight=[.38,.86,.31,.29,1,.86,.89,.99,.35,.63,.97,.44][id];
  return t+weight*(planted-t)
 }
+function bossPose(site,s,age,time,leader){
+ const b=W.siege;if(!site||!b)return site;
+ const id=W.id,mode=site.mode=bossMode(s);
+ site.rage=.5*(b.phase-ease01(1-(time-(b.changed??-10))/1.3)*(b.phase>0?1:0));
+ const pulse=(at,d)=>at==null?0:ease01((time-at)/.12)*ease01(1-(time-at)/d);
+ site.challengeTurn=pulse(b.turn,1.4);
+ site.stagger=Math.max(pulse(b.hit,1.05),ease01((b.stun-time)/.68));
+ site.hurtSide=(b.zone===1?1:b.zone===2?-.6:.36)*pulse(b.hit,.78);
+ site.defeat=b.defeat==null?0:ease01((time-b.defeat)/1.03);
+ site.celebrate=s?.result==='Hit'?pulse(s.impact,1.4)*(.65+.35*cos((id+7)*age)):0;
+ site.stumble=site.bank*ease01((Math.abs(site.bank)-.49)/.42)*sin(site.phase)*.8;
+ site.weight*=1-.86*Math.max(site.stagger,site.defeat);
+ // Between attacks, tuck behind the skyline or skim the road, then rise
+ // before the next warning. The route and its collision envelope stay intact.
+ if(s?.result&&s.impact!=null&&!site.stagger&&!site.defeat){
+   const d=time-s.impact,ambush=ease01(d/.48)*ease01((1.08-d)/.48);
+   if(site.fly)site.y-=ambush*site.size*.125;
+   else if((s.serial+id)%3===1)site.y-=ambush*site.size*.043;
+   site.ambush=ambush;
+ }
+ if(site.defeat){
+   site.face+=wrap((s?.bearing??site.face)-site.face)*site.defeat;
+   site.y-=site.size*.064*site.defeat
+ }
+ if(s&&age>=0&&age<2.6&&(!s.interrupted||mode==='Intercept')){
+   const p=ease01(age/.53)*ease01((2.55-age)/.97);
+   const arc=Math.sin(Math.PI*lim((age-.12)/1.44,0,1));
+   const surge=mode==='Stomp'||mode==='Uproot';
+   if(surge&&!site.fly){
+     const hop=site.size*.32*arc;
+     site.y+=hop;site.lift+=hop;
+     site.landing=Math.max(site.landing,ease01((age-1.49)/.12)*ease01((2.06-age)/.45))
+   }else if(site.fly){
+     site.y+=site.size*(mode==='Intercept' ? .25:-.11)*arc
+   }
+   if(mode==='Intercept'){
+     // Clear the leader from above and ease back onto the off-road route.
+     // Finish the arc even if a counter cancels the attack mid-flight.
+     const cross=ease01((age-.32)/.57)*ease01((2.14-age)/.74);
+     const aim=loopMark(s.q,0);
+     const high=ease01(age/.34)*ease01((2.49-age)/.37);
+     const along=(age-1.11)*site.size*.97;
+     site.x+=(aim.x+sin(aim.h)*along-site.x)*cross;
+     site.z+=(aim.z+cos(aim.h)*along-site.z)*cross;
+     const rise=site.size*(site.fly ? .64:.77)*high;
+     site.lift+=rise;site.y+=rise;
+     site.weight*=1-.72*high;
+     if(high>.25)site.contact=null;
+     site.landing=ease01((age-2.31)/.18)*ease01((2.6-age)/.11)
+   }else if(mode==='Grab'||mode==='Sweep'){
+     // A grounded guardian only closes the gap inside safe open space.
+     const reach=loopMark(s.q,s.lane),dx=reach.x-site.x,dz=reach.z-site.z;
+     const d=Math.max(1,Math.hypot(dx,dz)),amount=Math.min(1,Math.max(0,d-site.size*.67)/d)*p;
+     let safe=0;
+     for(let i=1;i<=12;i++){
+       const t=i/12;
+       if(!roadRoom({x:site.x+dx*t,z:site.z+dz*t},site.size*.61+15))break;
+       safe=t
+     }
+     const blend=Math.min(amount,safe*p);
+     site.x+=dx*blend;site.z+=dz*blend;
+     if(site.contact&&blend>0){
+       const original=site.contact;
+       site.contact=(...args)=>{const foot=original(...args);return {...foot,x:foot.x+dx*blend,z:foot.z+dz*blend}}
+     }
+   }
+ }
+ return site
+}
 function pursuitFrame(){
  if(!loopStage?.run||W.trial||W.bowl||W.time<0)return null;
  const {front,leader}=loopLeader(),at=trackIndex(front);if(!leader||!Number.isFinite(front))return null;
@@ -3613,7 +3682,7 @@ function pursuitFrame(){
    const blend=ease01((age-.64)/.36);
    m+=(s.run+s.speed*strikeClock(age,W.id)-m)*(1-blend)
  }
- const site=pursuitSite(m,W.id,W.time);
+ const site=bossPose(pursuitSite(m,W.id,W.time),s,age,W.time,leader);
  site.pace=lim(Math.abs(leader.v||0)/MAX,0,1);
  if(s?.run!=null&&age>=0&&age<1&&!s.result){
    site.pace+=(lim(s.speed/MAX,0,1)-site.pace)*ease01(age/.23)*ease01((1-age)/.36)
@@ -3660,11 +3729,57 @@ function guardianZones(id,s){
  if(s.flank!=null)zones.push([s.flank,1.85]);
  return zones
 }
+// Host-authoritative encounter state travels in the regular race snapshot.
+const rageNames=['Awakening','Aggression','Enraged'];
+const counterItems=[2,3,5,6,9];
+const weakNames=['Core','Arm','Crown'];
+function bossStep(leader,front){
+ if(front<loopStage.end)return;
+ const b=W.siege||(W.siege={phase:0,slot:leader.slot,misses:0,wounds:0,stun:-1,turn:-9,final:false,serial:0});
+ const phase=lim(Math.floor(front/N),0,2);
+ if(phase>b.phase){b.phase=phase;b.changed=W.time}
+ if(b.slot!==leader.slot){b.turn=W.time;b.slot=leader.slot}
+ return b
+}
+function counterWindow(s){
+ return s?.finale ? .68 : s?.move===3 ? .58 : .47
+}
+function counterFire(k,item){
+ const b=W.siege,s=W.volley;
+ if(W.bowl||W.trial||!b||W.finish!=null||!s||s.result||b.stun>W.time||
+    !counterItems.includes(item)||s.reply||k.fall||k.end!=null)return false;
+ const age=W.time-s.time,early=age<=counterWindow(s);
+ if(age<0||age>s.flight-.24||!early&&age>.84)return false;
+ const target=W.k[s.slot];if(!target||dist(k,target)>95)return false;
+ // The illuminated zone depends on the move. Seeker and shock shots
+ // seek the core, triple volleys break the guard, pulses stagger the head.
+ const zone=item===3?s.weak:item===5?1:item===9||item===6?2:0;
+ const weak=zone===s.weak||item===3;
+ const origin=poseRoad(k);
+ s.reply={slot:k.slot,item,zone,weak,x:k.x,y:height(k.x,k.z)+origin.y+1,z:k.z,time:W.time,caught:!early};
+ if(!early)return true;
+ b.wounds+=weak?2:1;b.hit=W.time;b.zone=zone;
+ const stun=b.wounds>=3;
+ if(stun){b.stun=W.time+3.6;b.wounds=0}
+ if(weak||stun){
+   s.result='Miss';s.interrupted=true;s.impact=W.time;
+   k.boost=Math.max(k.boost||0,stun?1.65:1.03);k.rewardAt=W.time;
+   emitFX('block',item,k)
+ }
+ return true
+}
+function bossMode(s){
+ if(!s||s.serial==null)return '';
+ if(s.finale)return 'Final strike';
+ if(s.move===3)return 'Ultimate';
+ return ['Grab','Twin slam','Sweep','Uproot','Stomp','Intercept','Salvage'][(s.serial+W.id*3)%7]
+}
 function guardLoop(){
  if(!loopStage?.run||W.bowl||W.trial||W.k.length<2&&!W.practice)return;
- if(W.finish!=null){if(W.volley&&!W.volley.result)W.volley={...W.volley,result:"Miss",impact:W.time};return}
+ if(W.finish!=null){if(W.siege)W.siege.defeat??=W.time;if(W.volley&&!W.volley.result)W.volley={...W.volley,result:"Miss",impact:W.time};return}
  const {front,leader}=loopLeader(),lap=Math.floor(front/N),at=trackIndex(front),shot=W.volley;
  if(!leader)return;
+ const boss=bossStep(leader,front);
  const plan=planMove(leader,front,lap,shot?.lap===lap?shot.count:0,shot);
  if(shot&&!shot.result){
    const target=W.k[shot.slot],age=W.time-shot.time;
@@ -3686,6 +3801,7 @@ function guardLoop(){
      }
    }
    W.volley={...shot,result,impact:W.time};
+   if(boss)boss.misses=result==='Hit'?0:Math.min(5,boss.misses+1);
    if(result==='Dodged'){
      const memory=leaderHistory.get(target);
      if(memory)memory.bias=memory.bias*.48+.52*Math.sign(pursuitLane(target,front)-shot.lane);
@@ -3698,14 +3814,20 @@ function guardLoop(){
    }
    return
  }
- if(front<loopStage.end||lap>=3||!openRoad(leader)||leader.v<24||lap<(shot?.lap??0))return;
+ if(!boss||lap>=3||boss.final||leader.v<24||lap<(shot?.lap??0))return;
+ const run=pursuitMetres(front),{length,start}=loopStage.run;
+ const remaining=3*length-start-run;
+ const finale=lap===2&&remaining<=Math.max(92,leader.v*1.96);
+ if(!finale&&(!openRoad(leader)||W.time<boss.stun))return;
+ if(finale&&(W.time<boss.stun||remaining<leader.v*.96))return;
  const count=shot?.lap===lap?shot.count:0;
  const delay=((loopStage.run.length-loopStage.run.start)/MAX<10 ? .96:1.72-.19*lap+.27*(1+sin(count*2.4+W.id)))+(shot?.move===3 ? .52:0);
- if(shot&&W.time-shot.impact<delay)return;
- const run=pursuitMetres(front),{length,start}=loopStage.run;
+ const chain=lap>0&&count%4===1&&shot?.result!=='Hit'&&!shot?.interrupted;
+ if(!finale&&shot&&W.time-shot.impact<(chain ? .98:delay))return;
+ if(lap===2&&!finale&&remaining<MAX*3.8)return;
  if(run<72)return;
  // Predict longitudinal acceleration once. Steering never drags the landing marker.
- const flight=W.id===6?1.23:1.48;
+ let flight=finale?lim(remaining/leader.v-.32,1.12,1.72):W.id===6?1.23:1.48;
  const projection={c:leader.c,x:leader.x,z:leader.z,v:leader.v,h:leader.h,boost:leader.boost||0,giantAt:leader.giantAt};
  let speed=0;
  for(let j=0;j<8;j++){
@@ -3714,18 +3836,27 @@ function guardLoop(){
    speed+=(v+projection.v)/16;
    projection.boost=Math.max(0,projection.boost-flight/8)
  }
- const stop=start+run-lap*length+speed*flight;
+ let stop=start+run-lap*length+speed*flight;
+ if(finale){
+   // Telegraph over the final approach, but land on a clear section.
+   let first=N-3;while(first>0&&openRoad({q:first-1}))first--;
+   stop=lim(stop,path[first].floorMetres+1,path[N-3].floorMetres);
+   flight=lim((stop-(start+run-lap*length))/Math.max(1,speed),1.06,2.25);
+   plan.move=3;plan.lane=lim(plan.lane,-4.8,4.8)
+ }
  let i=Math.floor(at);
  while(i<N-1&&path[i+1].floorMetres<stop){
    const p=path[++i];
-   if(stunt(p)||p.glideZone||p.runway||p.lip||p.type==='jump'||p.type==='tunnel')return
+   if(!finale&&(stunt(p)||p.glideZone||p.runway||p.lip||p.type==='jump'||p.type==='tunnel'))return
  }
  if(i>=N-2||path[i].load>.65||path[i+1].load>.65)return;
  const q=lap*N+i+(stop-path[i].floorMetres)/Math.max(.01,path[i+1].floorMetres-path[i].floorMetres);
  const lane=plan.lane,site=pursuitSite(run+speed*.54,W.id,W.time+.54);
  const flank=lane<0?-8:8;
  if((count%4===3||lap>0&&count%4===2)&&Math.abs(lane)<3&&12*Math.min(path[i].width,path[i+1].width)>11)plan.flank=flank;
- W.volley={...plan,lap,count:count+1,slot:leader.slot,lane,q,start:front,time:W.time,flight,run,speed,bearing:angle(loopMark(q,lane),site),elevation:0};
+ if(finale)boss.final=true;
+ const serial=boss.serial++,weak=(plan.move+W.id+lap)%3;
+ W.volley={...plan,weak,serial,finale,chain,lap,count:count+1,slot:leader.slot,lane,q,start:front,time:W.time,flight,run,speed,bearing:angle(loopMark(q,lane),site),elevation:0};
  emitFX('warning',W.id,leader)
 }
 function circuit(id,bowl,site=0,bonus=0){arenaDeck=courtyard(bowl?site:0);arenaCameraBoxes=null;path=routePoints(id,bowl);N=path.length;
@@ -4869,6 +5000,7 @@ function moveRaceShots(dt){
 }
 function fire(k){
  let i=k.item;if(i<0)return;k.item=-1;emitFX('use',i,k);
+ if(counterFire(k,i))return;
  if(i===0||i===8){k.jet=i;k.boost=i===0?1.5:2.6;return}
  if(i===1){k.shield=7;return}if(i===7){k.mag=8;return}
  if(i===6||i===9){for(let a of W.k)if(a!==k&&dist(a,k)<(i===6?18:30)&&(!W.bowl?(!a.fall&&a.end==null&&Math.abs(poseRoad(a).y-poseRoad(k).y)<3.5):(Math.abs((a.battleY||0)-(k.battleY||0))<3&&!arenaCameraHit({x:k.x,y:(k.battleY||0)+.8,z:k.z},{x:a.x,y:(a.battleY||0)+.8,z:a.z})))){hit(a,k.slot,i,k.lastCast);if(i===9&&a.stun>0)a.stun=.97}return}
@@ -9879,7 +10011,7 @@ function guardianAction(a,id,s,age){
    a.ultimate=s.move===3;
    if(age===.54)a.pace=lim(s.speed/MAX,0,1);
    if(a.contact&&s.run!=null&&age<1.09){
-     const base=pursuitSite(s.run+s.speed*.54,id,s.time+.54);
+     const base=bossPose(pursuitSite(s.run+s.speed*.54,id,s.time+.54),s,.54,s.time+.54);
      if(base.lift<1){
        const face=s.bearing,H=base.size,ca=cos(face),sa=sin(face);
        a.plant=(x,z)=>{
@@ -10439,6 +10571,11 @@ function ruinState(){
 }
 function updateDemolition(history,buildings,art){
  const s=W.volley;
+ if(s?.interrupted){
+   const aborted=history.events.get(s.time);
+   if(aborted&&!history.broken.has(aborted.p)){history.claimed.delete(aborted.p);history.events.delete(s.time)}
+   return
+ }
  if(!s||s.run==null||s.move==null||W.bowl||W.trial)return;
  const key=s.time,id=W.id;
  let e=history.events.get(key);
@@ -10450,7 +10587,7 @@ function updateDemolition(history,buildings,art){
        if(history.claimed.has(o))continue;
        const d=dist(o,mark);
        if(d>166||d<12)continue;
-       const penalty=house===((s.count+id)%2===0)?0:79;
+       const penalty=house===(bossMode(s)==='Uproot'||(s.count+id)%2===0)?0:79;
        const score=d+penalty+Math.abs(height(o.x,o.z)-mark.y)*.45-
          (o.kind==='shop'||o.kind==='hall'||o.kind==='mural'?24:0);
        if(score<best){best=score;chosen=o}
@@ -10503,15 +10640,77 @@ function debrisPoint(e,j,now){
  y+=bounce(dt,.38)+bounce(dt-.38,.19)-ease01((dt-1.6)/.64)*2.5;
  return [x,y,z,a+spin*(Math.min(t,flight)+.23*skid),sin(a)*spin*t*(1-ease01(dt/.67)),a+.57*skid]
 }
+// Breakaway street furniture is confined to the struck parcel.
+function parcelFX(model,e,dt,ink,low,animate){
+ const {p,ground,H,building,seed,id}=e,style=(id+seed)%5;
+ const theta=p.angle??p.h??seed,edge=building?13:6;
+ const X=p.x+edge*cos(theta),Z=p.z-edge*sin(theta),Y=height(X,Z);
+ const prop=model('parcel85/'+style,()=>{
+   if(style===0){
+     block(0,4,0,.64,5,.61,'#694337',.6);
+     for(let i=0;i<6;i++){
+       orb(1.8*cos(2.4*i),7+i,1.7*sin(2.4*i),2.5,3.8,2.57,i%2?'#284439':'#477151',8,5);
+       block(cos(i),0,sin(i),.69,.55,.72,'#724533',.45)
+     }
+   }else if(style===1){
+     block(0,5,0,.19,5,.19,'#777588');
+     block(1.3,10,0,1.49,.14,.15,'#9494a6');
+     block(2.58,9.7,0,.68,.26,.44,'#ffe794')
+   }else if(style===2){
+     block(0,4,0,.37,4,.32,'#58536a');
+     block(0,7.5,0,4.35,2.38,.25,'#332951');
+     for(let i=0;i<8;i++)block(i-3.5,7.6,-.32,.38,.57+.97*Math.abs(sin(i)),.09,i%2?'#ee5273':'#ffc978')
+   }else if(style===3){
+     block(0,.9,0,1.18,.73,2.38,'#d85945',.88);
+     block(0,1.8,.14,1,.62,1.31,'#37566f',.68);
+     for(const a of [-1,1])for(const b of [-1,1])orb(a*1.08,.56,b*1.54,.31,.52,.54,'#252535',7,4)
+   }else{
+     block(0,1,0,.52,1,.52,'#a24035');
+     orb(0,2,0,.65,.46,.65,'#fda038',8,4)
+   }
+ });
+ const fall=animate?ease01(dt/.79):Number(dt>=0);
+ const lift=style===3?15*fall*(1-fall):0;
+ const spin=style===3?fall*4.74:style===4?0:fall*1.49;
+ place(prop,X,Y+lift+fall*.35,Z,theta,spin,style===3?fall*3.2:0);
+ if(!animate||dt<0||dt>4.6||low)return;
+ if(dt<1.26&&building){
+   const slab=model('slab85/'+id,()=>{
+     block(0,0,0,8,.43,7,'#726878');
+     for(let j=-3;j<=3;j++)block(2*j,.72,-6.84,.76,.62,.17,j%2?ink:'#dcefff')
+   });
+   for(let n=0;n<4;n++){
+     const f=ease01((dt-.08*n)/.79);
+     place(slab,p.x+n*f,ground+H*(.19+.18*n)*(1-f)+n*.35,p.z,theta,.07*n*f,.09*sin(n)*f)
+   }
+ }
+ const dust=model('plume85/'+style,()=>{
+   for(let i=0;i<6;i++)orb(1.2*cos(i),.68*i,1.5*sin(i),1.25,.91,1.36,i%2?'#928276':'#aa9787',6,4)
+ });
+ for(let i=0;i<5;i++){
+   const u=(dt-.09*i)/3.8;if(u<=0||u>=1)continue;
+   const d=4+u*16;
+   place(dust,p.x+d*cos(i*2.4),ground+u*7-13*ease01((u-.55)/.45),p.z+d*sin(i*2.4),i+u,.16)
+ }
+ if(style===1||style===4||dt<.81){
+   const chip=model('spray85/'+style,()=>block(0,0,0,.1,.31,.082,style===4?'#8adbff':style===1?'#ffcf70':'#b6dcff',.21));
+   for(let i=0;i<12;i++){
+     const u=(dt*(style===4?1.25:2.26)+.083*i)%1;
+     place(chip,X+u*6*sin(i*2.4),Y+1+u*(1-u)*(style===4?26:12),Z+u*6*cos(i*2.4),i,u*5,i*3)
+   }
+ }
+}
 function guardianWreckage(model,k,t){
  if(W.bowl||W.trial||!loopStage?.run)return;
  const history=ruinState(),id=W.id,ink=sentinels[id][1];
  updateDemolition(history,lots,exhibits);
  const low=adaptiveLow||!detail;
- for(const e of history.broken.values()){
+ for(const e of history.events.values()){
    const {p,ground,H,building,breakAt,seed}=e;
    const dt=W.time-breakAt;
-   if(dt<0||dist(k,p)>495)continue;
+   if(dist(k,p)>495)continue;
+   parcelFX(model,e,dt,ink,low,t);
+   if(dt<0)continue;
    const collapse=ease01(dt/demolitionStyles[id][5]);
    const [wall,roof,trim]=cityColors[id],stone=building?wall:trim;
    const heap=model('wreck/'+id+'/'+(building?1:0),()=>{
@@ -10522,6 +10721,14 @@ function guardianWreckage(model,k,t){
    });
    place(heap,p.x,ground-1.25*(1-collapse),p.z,seed);
    if(!t||dt>3.5)continue;
+   if(dt<1.48&&!low&&e.seed%2===0){
+     const wave=model('shock85/'+id,()=>orb(0,0,0,1.9,.13,.41,ink,7,4));
+     for(let j=0;j<14;j++){
+       const angle=j*TAU/14,d=8+dt*38;
+       const x=p.x+cos(angle)*d,z=p.z+sin(angle)*d;
+       place(wave,x,height(x,z)+.32-ease01(dt-.55),z,angle+1.57,0,0)
+     }
+   }
    // Facade sections preserve the source mural / storefront atlas coordinates.
    if(!low&&dt<1.35){
      const shop=p.kind==='shop',poster=p.kind==='mural'||p.kind==='hall';
@@ -10616,6 +10823,49 @@ function trackGuardianSteps(model,runner,k){
    place(imprint,p.x,height(p.x,p.z)-6.66,p.z,p.face)
  }
 }
+function counterVisual(model,run,s,rig,t,ink){
+ const age=W.time-s.time,r=s.reply;
+ const H=run.size,h=rig.yaw,base=height(run.x,run.z)+run.y;
+ const socket=zone=>zone===1?rig.socket:[run.x-H*.15*sin(h),base+H*(zone===2 ? .28:.07),run.z-H*.15*cos(h)];
+ const ring=model('counterRing85',()=>{
+   for(let i=0;i<12;i++)orb(11*cos(i*TAU/12),11*sin(i*TAU/12),0,1.9,1.9,1.9,i%3?'#78fff8':'#fffce0',6,4)
+ });
+ if(!s.result&&age<=counterWindow(s)&&s.weak!=null&&!r)
+   place(ring,...socket(s.weak),h,0,t*3);
+ if(t&&run.rage>.2){
+   const heat=model('rage85/'+W.id,()=>block(0,0,0,2.1,4.3,1.76,ink,.07));
+   const shatter=W.time-(W.siege.changed??-10);
+   for(let j=0;j<6;j++){
+     const angle=h+j*TAU/6+.43*t;
+     const d=H*(.21+.035*sin(j*3+t));
+     place(heat,run.x+d*cos(angle),base+H*(.12+.09*run.rage+.05*sin(t*3+j)),run.z+d*sin(angle),h+t,j,.3*sin(j));
+     if(shatter>0&&shatter<1.15){
+       const scale=1+shatter*.86;
+       place(heat,run.x+scale*d*cos(angle),base+H*(.21-.56*shatter*shatter),run.z+scale*d*sin(angle),h+j,t*3,j+t)
+     }
+   }
+ }
+ if(!r||W.time-r.time>.89)return;
+ const q=lim((W.time-r.time)/.21,0,1);
+ const A=[r.x,r.y,r.z],B=r.caught?rig.socket:socket(r.zone);
+ const point=u=>A.map((v,i)=>v+u*(B[i]-v)+(i===1?23*u*(1-u):0));
+ const bolt=model('reply85/'+Number(r.caught),()=>{
+   orb(0,0,0,2.6,2.6,2.6,r.caught?'#ff9950':'#7dfff8',8,5);
+   orb(0,0,-1.42,1.58,1.58,1.58,'#ffffff',6,4)
+ });
+ if(q<1){
+   for(let j=0;j<5;j++)place(bolt,...point(Math.max(0,q-j*.018)),h)
+ }else if(r.caught&&!s.result){
+   const mark=loopMark(s.q,s.lane),v=lim((W.time-r.time-.21)/Math.max(.015,s.time+s.flight-r.time-.21),0,1);
+   place(bolt,...B.map((a,i)=>a+([mark.x,mark.y+1,mark.z][i]-a)*v),h)
+ }else if(!r.caught){
+   place(ring,...B,h,0,t*9);
+   for(let i=0;i<8;i++){
+     const f=(W.time-r.time-.21)*51;
+     place(bolt,B[0]+f*cos(i*2.4),B[1]+f*sin(i*2.4)-f*f*.027,B[2]+f*cos(i),h)
+   }
+ }
+}
 function drawSentinel(k,model,t){
  const run=pursuitFrame(),stage=run?{site:run}:loopStage;
  if(!stage||W.bowl||!stage.site)return;
@@ -10623,7 +10873,7 @@ function drawSentinel(k,model,t){
  const age=shot&&shot.result!=='Miss'?W.time-shot.time:99,casting=shot&&shot.result==null&&age>=0;
  const y=stage.site.y+height(x,z);
  // Cull the whole aura only when it is off camera. A throw can still cross the view.
- if(!casting&&(!shot||W.time-shot.impact>1.12)&&frustum&&outside(x,y,z,H*1.05))return;
+ if(!casting&&(!shot||W.time-shot.impact>1.12)&&!run?.defeat&&frustum&&outside(x,y,z,H*1.05))return;
  const sculpted=typeof GuardianWorkshop!=='undefined'&&!!frustum;
  const art=sculpted||giants.get(id),bearing=shot?.bearing??face;
  const rig=run?chaseRig(id,run,age,bearing,W.time):giantPose(id,stage,age,bearing);
@@ -10635,7 +10885,7 @@ function drawSentinel(k,model,t){
    const lod=selectGuardianTier(id,range);
    const leader=loopLeader().leader||k;
    const streak=leader.evadeLap===Math.floor(leader.q/N)?leader.evades||0:0;
-   const temper=lim(.19*Math.floor(leader.q/N)+streak*.19,0,.91);
+   const temper=lim(.19*Math.floor(leader.q/N)+streak*.19+.088*(W.siege?.misses||0),0,.96);
    const interest=ease01((1060-dist(leader,stage.site))/740);
    const reaction=shot?.result?(shot.result==='Hit'?1:-1)*ease01((W.time-shot.impact)/.19)*ease01((shot.impact+1.54-W.time)/.76):0;
    const lead=lim((leader.v||0)*(.19+.126*temper),0,46);
@@ -10650,7 +10900,7 @@ function drawSentinel(k,model,t){
    fxCamera.restore=texture;fxCamera.shopAtlas=shopTex;
    const fake=run&&shot?.result&&shot.count%4!==0&&shot.lap>0&&t?ease01((W.time-shot.impact-.15)/.26)*ease01((shot.impact+.87-W.time)/.44):0;
    const livePose={...stage.site,interest,temper,taunt:(id+Math.max(0,Math.floor(leader.q/N))*2+Math.max(0,leader.slot||0))%6};
-   shape=GuardianWorkshop.draw(gl,program,fxCamera,frustum,id,lod,livePose,rig,t,age,aim,gesture?.weight||fake*.65,t?reaction:0,height,!t);
+   shape=GuardianWorkshop.draw(gl,program,fxCamera,frustum,id,lod,livePose,rig,t,age,aim,gesture?.weight||Math.max(fake*.65,run?.challengeTurn||0),t?reaction:0,height,!t);
    rangeFX=lod>0;
    guardianScaleFX(model,id,stage.site,rig,t,age,lod);
    gl.uniform3fv(u.elementTint,giantColors[id]);
@@ -10691,6 +10941,7 @@ function drawSentinel(k,model,t){
    const kind='guardian-'+id;
    place(model(kind,()=>GPScenery.geometry(kind,{block,orb,quad})),x,y,z,rig.yaw,rig.lean||0)
  }
+ if(sculpted&&run&&W.siege&&shot)counterVisual(model,run,shot,rig,t,ink);
  if(run&&art&&run.weight>.04)strideDraw(model,id,run,rig,age,t,adaptiveLow||!detail,sculpted,rangeFX);
  if(!shot||age<0||shot.result==='Miss')return;
  const mark=loopMark(shot.q,shot.lane);
@@ -10710,7 +10961,7 @@ function drawSentinel(k,model,t){
  let origin=rig;
  if(age>release){
    if(shot.run!=null&&loopStage.run){
-     const start=pursuitSite(shot.run+shot.speed*release,id,shot.time+release);
+     const start=bossPose(pursuitSite(shot.run+shot.speed*release,id,shot.time+release),shot,release,shot.time+release);
      guardianAction(start,id,shot,release);
      start.face=bearing;origin=chaseRig(id,start,release,bearing,shot.time+release);
      if(sculpted)origin.socket=GuardianWorkshop.animate(shape,id,start,origin.yaw,t?shot.time+release:0,release,0,0,0,height,!t)
@@ -10803,6 +11054,50 @@ function guardianStrike(model,id,s,origin,age,t,low){
  gl.uniform2f(u.titan,t,2);
  try{
    const P=arc(f);
+   if(s.move===3&&f>0)signatureStorm(model,id,s,ink,B,p,f,t,low,shift,beam);
+   if(s.serial!=null&&s.move!==3&&f>0){
+     const mode=bossMode(s);
+     const prop=model('siege85/'+id+'/'+mode,()=>{
+       if(mode==='Uproot'){
+         block(0,0,0,2.35,3.9,2.1,'#84756f',.94);
+         for(let i=-2;i<=2;i++){
+           block(0,i*1.44,0,2.51,.13,2.24,'#ded4c0');
+           for(let j=-1;j<=1;j++)block(j*1.29,i*1.44+.66,-2.12,.44,.37,.12,ink)
+         }
+       }else if(mode==='Salvage'){
+         for(let i=0;i<7;i++)block(sin(i*4),cos(i),sin(i*2),.91,.52,.71,i%2?ink:'#786053',.54)
+       }else if(mode==='Stomp'){
+         orb(0,1,0,2.8,1.84,4.4,ink,10,6);
+         for(let i=-2;i<=2;i++)block(i,1,-3.6,.47,.64,.94,'#fff3c8',.16)
+       }else if(mode==='Intercept'){
+         for(let i=-1;i<=1;i++)block(i*1.22,0,0,.5,2.2,.62,ink,.07)
+       }else{
+         orb(0,0,0,2.22,1.66,1.63,ink,9,5);
+         for(let j=-2;j<=1;j++){
+           const x=j+.5,L=mode==='Grab'?2.5:1.18;
+           orb(x,-.48,-1.1,.55,.64,L,ink,7,4);
+           block(x,-1.18,-L-.54,.42,.87,.37,'#fff2cb',.07)
+         }
+         orb(2,-.76,.12,.83,.97,1.27,ink,7,5)
+       }
+     });
+     if(event&&(mode==='Uproot'||mode==='Salvage')){
+       const grab=lim((f-.26)/.74,0,1);
+       const rubble=mode==='Salvage'&&typeof guardianRuins!=='undefined'?
+         Array.from(guardianRuins.get(path).broken.values()).reverse().find(e=>e!==event&&dist(e.p,event.p)<300):null;
+       const src=rubble?[rubble.p.x,rubble.ground+1,rubble.p.z]:event.source;
+       for(let axis=0;axis<3;axis++)P[axis]=src[axis]+(B[axis]-src[axis])*grab;
+       P[1]+=Math.sin(grab*Math.PI)*11
+     }
+     const lift=Math.sin(f*Math.PI);
+     const fall=mode==='Stomp'||mode==='Twin slam'||mode==='Intercept';
+     for(const sign of mode==='Twin slam'||mode==='Grab'?[-1,1]:[1]){
+       const delta=mode==='Grab'?sign*(1.5+9*(1-f)):mode==='Sweep'?12*lift:mode==='Twin slam'?1.92*sign:0;
+       const tip=shift(P,delta,fall?21*lift:mode==='Uproot'?12*lift:0,0);
+       place(prop,...tip,p.h,mode==='Uproot'||mode==='Salvage'?f*6.28:0,mode==='Grab'?sign*f:0);
+       if(mode==='Sweep'||mode==='Grab'||mode==='Twin slam')beam(A,tip,true)
+     }
+   }
    if(heavy&&age<.2){
      // Draw the charge from the ground into the closing grip before the backswing.
      const grab=ease01(age/.2);
@@ -10842,6 +11137,98 @@ function guardianStrike(model,id,s,origin,age,t,low){
      for(let j=1;j<=10&&j*.017<f;j++)place(bead,...shift(arc(f-j*.017),j*.23*sin(j*2+t*11),j*.26*cos(j+t*9),0))
    }
  }finally{gl.uniform2f(u.titan,0,0)}
+}
+// All elements are oriented in road space, with the bright core on the locked lane.
+function signatureStorm(model,id,s,ink,B,p,f,t,low,shift,beam){
+ const light='#fff7db',dark='#242039',sun='#ffb647';
+ const token=model('apex85/'+id,()=>{
+   switch(id){
+    case 0:
+     orb(0,0,0,1.42,.37,1.42,'#b98551',12,4);
+     orb(0,0,0,.69,.6,.69,ink,8,4);
+     for(let j=0;j<9;j++)block(1.47*cos(j*TAU/9),0,1.47*sin(j*TAU/9),.32,.28,.3,light);
+     break;
+    case 1:
+     orb(0,1,0,.63,.66,1.68,ink,9,5);
+     orb(0,1.65,-1.21,.72,.71,.64,'#ff9cba',8,5);
+     orb(0,1.42,-1.8,.38,.24,.44,light,6,4);
+     for(const side of [-1,1]){
+       block(side*.42,2.29,-1.13,.24,.48,.19,ink,.06);
+       orb(side*.33,1.73,-1.77,.11,.087,.083,dark,6,3);
+       for(const z of [-1,1])orb(.43*side,.49,z,.19,.57,.27,light,6,4);
+       for(let j=0;j<5;j++)orb(side*j*.18,1+j*.26,1.36+j*.47,.36,.38,.73,j===4?light:ink,6,4)
+     }break;
+    case 2:
+     for(let j=0;j<9;j++){
+       const a=j*.26;
+       orb(0,3.4*sin(a),1.7*cos(a),1.08,.81,.85,j>=6?'#c1ffff':j>2?ink:'#126097',7,4)
+     }break;
+    case 3:
+     for(let j=0;j<5;j++)block(sin(j*3)*.7,j*.38,cos(j)*.39,.29,1+j*.36,.21,j%2?light:ink,.05);break;
+    case 4:
+     block(0,-.16,0,.59,.25,2.9,'#572732',.37);
+     block(0,.1,0,.21,.1,2.78,sun,.85);
+     for(let j=0;j<4;j++)orb(.24*cos(j),j*.57,j-.95,.22,.4,.27,ink,6,3);break;
+    case 5:
+     orb(0,0,0,4.7,4.7,4.7,sun,20,12);
+     for(let j=0;j<18;j++)orb(4.6*cos(j*TAU/18),4.6*sin(j*TAU/18),0,.72,.72,.63,light,6,3);break;
+    case 6:
+     orb(0,0,0,1.6,1.27,1.38,'#dafaff',7,4);
+     block(.47,.35,.41,.87,.92,.92,ink,.51);break;
+    case 7:
+     for(let j=0;j<9;j++){
+       block(.16*j*sin(.31*j),.54*j,.15*j,.74-.062*j,.48,.77-.065*j,j%3?'#66513d':ink,.78);
+       if(j>3)block(.12*j*sin(.31*j)-.6,.54*j,.15*j,.57,.094,.27,ink,.16)
+     }break;
+    case 8:
+     for(let j=0;j<5;j++)orb(j*.68,.38*sin(j),0,1,.64,.57,j===2?ink:'#747da1',7,4);break;
+    case 9:
+     block(0,0,0,.81,.4,.64,dark,.67);orb(0,0,-.52,.32,.26,.31,ink,8,5);
+     for(const side of [-1,1]){
+       block(side*.89,0,0,.55,.11,.22,light);
+       orb(side*1.32,.09,0,.57,.14,.57,ink,9,3)
+     }break;
+    case 10:
+     for(let j=0;j<7;j++)block(.28*sin(j*2),j*1.08,0,.22,.79,.18,j%2?light:sun,.45);
+     block(0,-.51,0,.6,1.1,.49,ink,.02);break;
+    case 11:
+     orb(0,0,0,3.37,3.37,3.37,'#09051b',18,10);
+     for(let j=0;j<32;j++)orb(5.2*cos(j*TAU/32),.78*sin(j*TAU/32),4.1*sin(j*TAU/32),.72,.19,.63,j%4?ink:light,6,3);break
+   }
+ });
+ const n=low?5:s.finale?16:10;
+ const hub=shift(B,0,8+4*(1-f),0);
+ if(id===5||id===11){
+   place(token,...hub,p.h,t*.14,t*.7);
+   for(let j=0;j<(low?3:7);j++){
+     const theta=t*4+j*2.4,r=(1-f)*(id===11?17:8)+.32;
+     const point=shift(B,r*cos(theta),1+3*Math.abs(sin(theta)),r*sin(theta));
+     if(id===5)beam(hub,point,true);
+     else{
+       const rock=model('accretion85',()=>block(0,0,0,.65,.47,.45,'#aba1bb',.55));
+       place(rock,...point,t+j,t*4,j)
+     }
+   }return
+ }
+ const count=id===1?9:n;
+ for(let j=0;j<count;j++){
+   const u=j/(count-1),side=j%2?1:-1,a=u*TAU*1.8+t*5,r=1+6*u;
+   let x=0,y=0,z=0,yaw=p.h,pitch=0,roll=0;
+   switch(id){
+    case 0:case 8:x=r*cos(a);z=r*sin(a);y=u*14;roll=t*6+j;yaw+=a;break;
+    case 1:x=(j-4)*2.42*(1-f);y=2.4*Math.abs(sin(9*f+j));z=-(1-f)*(7+2*j);pitch=.21*cos(j+8*f);break;
+    case 2:x=(u-.5)*13;y=-2+2.7*f;z=(1-f)*13+Math.cos(u*6);break;
+    case 3:x=side*(1+9*(1-f));y=1+9*(1-f)*u;z=8*(u-.5);roll=a;break;
+    case 4:x=.88*sin(j*2);y=-1.84+1.1*f;z=(u-.5)*19;break;
+    case 6:x=(u-.5)*11;y=3*Math.abs(sin(j*6+f*7))*(1-f);z=(1-f)*(14+8*cos(j));pitch=f*7+j;break;
+    case 7:x=side*(2.8+.63*cos(j));z=15*(u-.5);y=-5+4.1*ease01(f*2-u);roll=side*.31;break;
+    case 9:x=side*(1.7+6*(1-f));y=2+u*6;z=cos(a)*4;roll=side*.37;if(j%3===0)beam(shift(B,x,y,z),B,true);break;
+    case 10:x=(u-.5)*9;y=1+(1-f)*(17+15*u);z=4*sin(a);roll=.13*side;break
+   }
+   const pos=shift(B,x,y,z);
+   place(token,...pos,yaw,pitch,roll);
+   if((id===8||id===10)&&j===2)beam(pos,B,true)
+ }
 }
 function buildCast(id,ink){
    if(id===10){
@@ -14725,7 +15112,13 @@ function sentinelHUD(k,w,h){
    ctx.fillStyle=col;ctx.fillText(str,x,Y,r*2.42)
  };
  label(name,y-r-13,'white');
- if(!W.trial)label(impact<.8&&mine?s.result.toUpperCase():(s?.move!=null?guardianMoves[W.id][s.move][0]:attack)+(s?'  #'+s.count:''),y+r+15,ink);
+ const b=W.siege;
+ if(b){
+   label(b.stun>W.time?'STUNNED':rageNames[b.phase],y-r-32,b.phase===2?'#ff9970':ink);
+   if(b.hit!=null&&W.time-b.hit<1.2&&s?.reply?.slot===k.slot)
+     label(s.interrupted?'COUNTER • BOOST':'ARMOR HIT',y+r+36,'#99fff0')
+ }
+ if(!W.trial)label(impact<.8&&mine?(s.interrupted?'INTERRUPTED':s.result.toUpperCase()):(s?.move!=null?guardianMoves[W.id][s.move][0]:attack)+(s?'  #'+s.count:''),y+r+15,ink);
  if(live&&mine){
    const lane=pursuit?pursuitLane(k,raceProgress(k)):k.lane||0,radius=radiusFor(W.id,s),zones=guardianZones(W.id,s),danger=zones.some(([c,r])=>Math.abs(lane-c)<r);
    const width=Math.min(210,w*.31),cx=w*.5,cy=h*.455;
@@ -14736,7 +15129,13 @@ function sentinelHUD(k,w,h){
    ctx.font='900 italic '+lim(h*.034,12,22)+'px system-ui';ctx.textAlign='center';
    ctx.lineWidth=4;ctx.strokeStyle='#09112b';ctx.fillStyle=danger?'#ffdf59':tour.leagueColor?'#75dfff':'#77ffcf';
    const msg=danger?((s.flank??s.lane)>0?'◀  DODGE':'DODGE  ▶'):'CLEAR ✓';
-   const warning=guardianMoves[W.id][s.move??0][0]+'  '+Math.max(0,s.flight-age).toFixed(1)+'s';
+   const warning=(s.finale?'FINAL • ':s.chain?'COMBO • ':'')+guardianMoves[W.id][s.move??0][0]+'  '+Math.max(0,s.flight-age).toFixed(1)+'s';
+   if(s.weak!=null){
+     const ready=counterItems.includes(k.item)&&!s.reply;
+     const tip=s.reply?(s.reply.caught?'CAUGHT • DODGE':s.interrupted?'COUNTER':'ARMOR HIT'):
+       age<=counterWindow(s)&&ready?'FIRE • '+weakNames[s.weak].toUpperCase():ready&&age<.84?'CATCH RISK':bossMode(s);
+     ctx.strokeText(tip,cx,cy-61,w*.47);ctx.fillText(tip,cx,cy-61,w*.47)
+   }
    ctx.strokeText(warning,cx,cy-37,w*.52);ctx.fillText(warning,cx,cy-37,w*.52);
    ctx.strokeText(msg,cx,cy-12);ctx.fillText(msg,cx,cy-12)
  }
@@ -15156,7 +15555,7 @@ $('gpSkip').onclick=()=>{if(replay){endFilm();finish()}};
 function recordFinish(now){
  if(peer||guest||W.bowl||calm()||detail===0)return false;
  if(!film.length||W.time-film[film.length-1].time>=.032||W.done){
-   film.push({...W,k:W.k.map(k=>({...k})),shots:W.shots.map(s=>({...s})),fx:W.fx?.slice(),cool:W.cool.slice()});
+   film.push({...W,siege:W.siege&&{...W.siege},volley:W.volley&&{...W.volley},k:W.k.map(k=>({...k})),shots:W.shots.map(s=>({...s})),fx:W.fx?.slice(),cool:W.cool.slice()});
    while(film.length>145)film.shift();
    if(!crossingFilm.length&&W.k[me].end==null){
      for(const e of W.fx||[]){
@@ -15173,6 +15572,15 @@ function recordFinish(now){
  const finishTime=W.k[me].end;
  // Retain the player's crossing even when the last bot finishes much later.
  if(crossingFilm.length>=10){film=crossingFilm;crossingFilm=[]}
+ const lastCross=film[film.length-1];
+ if(lastCross.siege&&lastCross.siege.slot===me&&lastCross.finish!=null){
+   // Only extend the replay. Never delay race results or advance live physics.
+   const defeat=lastCross.finish;
+   for(let j=1;j<=25;j++){
+     film.push({...lastCross,time:lastCross.time+j*.05, siege:{...lastCross.siege,defeat},
+       k:lastCross.k.map(a=>({...a,v:0}))})
+   }
+ }
  replay={start:now,mark:lim(finishTime,film[0].time,film[film.length-1].time)};
  if(highlightFilm.length>=10&&finishTime-highlightAt>3.5){
     replay.finish=film;film=highlightFilm
@@ -16617,6 +17025,16 @@ const pitMixer=(()=>{
    }
    const range=dist(k,a),pan=lim(sin(angle(k,a)-k.h)*1.12,-1,1),volume=lim((1330-range)/810,0,1);
    const step=Math.floor(a.phase/Math.PI),s=W.volley;
+   const b=W.siege;
+   if(b&&b.turn>=0&&f.taunt!==b.turn&&W.time-b.turn<.3){
+     f.taunt=b.turn;cue('beast-call'+W.id,.24*volume,pan)
+   }
+   if(b&&b.hit!=null&&f.hurt!==b.hit&&W.time-b.hit<.3){
+     f.hurt=b.hit;cue('beast-joint'+W.id,.39*volume,pan)
+   }
+   if(s?.result==='Hit'&&f.laugh!==s.time&&W.time-s.impact<.31){
+     f.laugh=s.time;cue('beast-call'+W.id,.19*volume,pan)
+   }
    if(range<560&&W.time-(f.pulseAt??-3)>(s&&!s.result ? .8 : 1.25)+.046*(W.id%4)){
      cue('beast-pulse'+W.id,.12*lim((560-range)/310,0,1),pan);
      f.pulseAt=W.time

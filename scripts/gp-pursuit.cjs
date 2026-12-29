@@ -3,7 +3,7 @@ const g=require('node:fs').readFileSync('assets/gp.js','utf8');
 const simulate=g.split('const $=')[0];
 const effects=g.slice(g.indexOf('const guardianRuins='),g.indexOf('function guardianWreckage('));
 new Function('assert','report',simulate+effects+`
-let shots=0,early=0,buildings=0,art=0,marks=0;
+let finales=0,shots=0,early=0,buildings=0,art=0,marks=0;
 for(let bonus=0;bonus<2;bonus++)for(let id=0;id<12;id++){
  begin(id,false,2,0,0,bonus);
  const city=cityLots(), {end,run}=loopStage;
@@ -28,7 +28,7 @@ for(let bonus=0;bonus<2;bonus++)for(let id=0;id<12;id++){
    guardLoop();const s=W.volley;if(!s||s.result)continue;
    if(seen.has(s.time))continue;seen.add(s.time);
    assert(s.move>=0&&s.move<=3&&s.slot===0,'bad assignment');
-   types.add(s.move);shots++;total++;
+   if(s.finale)finales++;types.add(s.move);shots++;total++;
    if(i%N<end){before++;early++}
    const state=ruinState();updateDemolition(state,city,exhibits);
    const e=state.events.get(s.time);
@@ -78,5 +78,29 @@ for(let bonus=0;bonus<2;bonus++)for(let id=0;id<12;id++){
  begin(id,false,2,0,0,bonus);assert(ruinState().broken.size===0,'persisted between races')
 }
 assert(passes===48,'overtake and shield checks');
-report({shots,early,buildings,art,marks,passes})
+
+// Try each counter timing with the actual item input. An interrupt consumes one
+// item. Two accurate counters stun. A late response is caught and returned.
+for(let id=0;id<12;id++){
+ begin(id,false,2);
+ const lead=W.k[0],q=loopStage.end+4;
+ Object.assign(lead,loopMark(q,0),{q,v:MAX,railT:null,immune:0,boost:0});
+ const b=bossStep(lead,q);
+ for(let j=0;j<3;j++){
+   W.time=4+6*j;
+   const s=W.volley={time:W.time,slot:0,serial:j,move:1,weak:0,lap:0,count:j+1,
+     q:q+15,lane:0,start:q,flight:1.48,run:120,speed:130,bearing:0};
+   lead.item=2;W.time+=j===2?.73:.21;
+   fire(lead);
+   assert(lead.item===-1&&s.reply?.slot===0,'counter not consumed');
+   if(j===2)assert(s.reply.caught&&!s.result,'late catch');
+   else assert(s.interrupted&&lead.boost>0,'no interrupt');
+   if(j===1)assert(b.stun>W.time,'stun missing')
+ }
+ W.volley=null;W.time=25;lead.item=2;fire(lead);
+ assert(W.shots.length===1,'ordinary weapon consumed');
+ W.finish=W.time;guardLoop();assert(b.defeat===W.time,'finish response');
+}
+assert(finales===24,'final strikes '+finales);
+report({finales,shots,early,buildings,art,marks,passes})
 `)(require('node:assert/strict'),console.log);

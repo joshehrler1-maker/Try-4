@@ -1400,6 +1400,25 @@ function animate(shape,id,a,yaw,time,age,aim,pointing,emotion,terrain,quiet){
    }
    // Damped follow-through with phase offsets along the kinetic chain.
    const elapsed=Math.max(0,age-.54);
+   const fallBack=a.stagger||0,loss=a.defeat||0,temperament=(id%4)*.07;
+   if(n==='spine'){
+     x+=.31*fallBack-.37*loss+.07*(a.rage||0)*wind;
+     z+=.19*(a.stumble||0)+.1*(a.hurtSide||0);
+     y+=.16*(a.challengeTurn||0)
+   }
+   if(n==='head'){x+=.23*fallBack-.48*loss+.16*(a.celebrate||0);z+=.12*loss*sin(time*5+id)}
+   if(n==='jaw')x+=.32*(a.challengeTurn||0)+(.19+temperament)*(a.celebrate||0);
+   if(n.startsWith('arm')){
+     x-=.27*fallBack+.24*loss;
+     if(a.mode==='Twin slam'||a.mode==='Grab')x+=.48*wind+.31*snap;
+     if(a.mode==='Sweep')y+=side*(.57*wind-.62*snap);
+     if(a.mode==='Uproot'||a.mode==='Salvage')x-=.44*wind;
+     z+=s*(.22*(a.challengeTurn||0)+.14*(a.rage||0)*wind)
+   }
+   if(n.startsWith('wing'))z+=s*(.18*(a.rage||0)-.38*loss-.25*fallBack);
+   if(n.startsWith('fore')&&a.mode==='Grab')x+=.29*wind;
+   if(n.startsWith('hand')&&a.mode==='Sweep')y+=s*.36*snap;
+   if(n.startsWith('thigh')&&a.mode==='Stomp'&&cast)x+=.36*wind;
    const spring=idle*Math.exp(-4.8*elapsed)*sin(elapsed*12)*ease(elapsed/.11)*(a.ultimate?1.32:1);
    const braceDrop=idle*impact*(1-lock);
    if(n==='hips'){dy-=.004*braceDrop;dx-=side*.009*wind}
@@ -1739,6 +1758,7 @@ varying mediump vec3 posed;
 varying mediump vec3 bindNormal;
 varying mediump vec4 frame;
 uniform mediump vec4 life;
+uniform mediump vec2 fury;
 vec3 turn(vec4 q,vec3 v){return v+2.*cross(q.xyz,cross(q.xyz,v)+q.w*v);}
 void main(){
  int a=int(j.x)*2,b=int(j.y)*2;
@@ -1747,6 +1767,12 @@ void main(){
  frame=mix(joints[a],joints[b]*mix(-1.,1.,step(0.,dot(joints[a],joints[b]))),j.z);
  frame=vec4(rotation.w*frame.xyz+frame.w*rotation.xyz+cross(rotation.xyz,frame.xyz),rotation.w*frame.w-dot(rotation.xyz,frame.xyz));
  vec3 bindPoint=p;
+ if(fury.x>0.){
+   float crestGrowth=smoothstep(.32,.48,p.y)*smoothstep(.033,.09,abs(p.x));
+   float shoulders=smoothstep(.07,.18,abs(p.x))*(1.-smoothstep(.055,.16,abs(p.y-.11)));
+   bindPoint.y+=.032*crestGrowth*fury.x;
+   bindPoint+=n*.009*shoulders*fury.x*(1.-.55*fury.y);
+ }
  float digit=fract(j.x)*8.;
  if(digit>5.5){
    float tip=smoothstep(.065,.149,faceRig.x-p.y);
@@ -1849,6 +1875,7 @@ varying float mist,finishPart;
 varying vec3 bindNormal;
 varying vec4 frame;
 uniform vec4 life;
+uniform vec2 fury;
 uniform sampler2D reliefMap,grainMap;
 uniform vec3 spark,haze,sun;
 varying vec3 posed;
@@ -2209,6 +2236,13 @@ void main(){
    lit+=base*sheen*max(.12,dot(-N,L))*.5;
  }
  lit=mix(lit,haze,vapor*.52*smoothstep(.26,.77,noise(posed.xy*vec2(5.,21.)+vec2(.16*t,0.))));
+ // Elemental light leaks through the existing material seams.
+ if(fury.x>0.){
+   float rupture=1.-smoothstep(.008,.048,abs(broad-.51+.14*(grain-.5)));
+   float fissures=rupture*skinMask*smoothstep(.15,.92,fury.x);
+   lit+=spark*(.49*optic*fury.x+.64*fissures+.14*rim*fury.x)*(.88+.12*sin(5.*t+P.y*31.));
+   lit*=1.-.26*fury.y;
+ }
  // Roll bright highlights off gently to retain surface detail.
  vec3 excess=max(lit-.79,vec3(0.));
  lit=min(lit,vec3(.79))+excess/(1.+excess*4.9);
@@ -2227,7 +2261,7 @@ function bind(gl){
  }
  ;['p','n','c','j'].forEach((k,i)=>gl.bindAttribLocation(pr,i,k));gl.linkProgram(pr);
  if(!gl.getProgramParameter(pr,gl.LINK_STATUS))throw Error(gl.getProgramInfoLog(pr));
- for(const k of ['joints[0]','tissue','faceRig','rotation','offset','view','lens','spark','haze','finish','faceLight','sun','action','life','reliefMap','grainMap','useProbe','skyProbe','palmLight','blockers[0]'])loc[k]=gl.getUniformLocation(pr,k);
+ for(const k of ['joints[0]','tissue','faceRig','rotation','offset','view','lens','spark','haze','finish','faceLight','fury','sun','action','life','reliefMap','grainMap','useProbe','skyProbe','palmLight','blockers[0]'])loc[k]=gl.getUniformLocation(pr,k);
  shader=pr
 }
 function prepare(gl,id,lod){
@@ -2320,6 +2354,7 @@ function draw(gl,main,cam,bounds,id,lod,a,rig,time,age,aim,point,emotion,terrain
    const drive=ease(age/.22)*ease((1.19-age)/.67),now=quiet?0:time;
    gl.uniform4f(loc.finish,lod,[.22,.71,.16,.21,.87,.25,.44,.93,.15,.27,.55,.39][id],id,now);
    gl.uniform2f(loc.action,drive,now);
+   gl.uniform2f(loc.fury,a.rage||0,a.stagger||0);
    gl.uniform4f(loc.tissue,quiet?0:a.phase||0,quiet?0:a.weight||0,quiet?0:emotion,quiet?0:a.bank||0);
    gl.uniform4f(loc.life,shape.breath,sin((a.phase||0)*2-.7)*(a.weight||0)-drive,quiet?0:sin((a.phase||0)*2)*(a.weight||0),.46*ease(age/.54));
    gl.activeTexture(gl.TEXTURE4);gl.bindTexture(gl.TEXTURE_2D,grainTexture);gl.uniform1i(loc.grainMap,4);
@@ -2357,5 +2392,5 @@ function silhouette(id,a,yaw,t,age,terrain){
  return points
 }
 if(typeof module==='object'&&module.exports)module.exports={previewMotion,motionNames,guardianPCM,closeDetails,form,palette,sculpt,animate,bodies,decodeBody,rotate,product,inv,local};
-return {local,product,inv,rotate,previewMotion,motionNames,breathPhase,downwash:(id,t)=>gait[id][5]*Math.max(0,-cos(stroke(id,t)))**2,form,palette,preload,version:82,silhouette,guardianPCM,sculpt,animate,draw,prepare,reset}
+return {local,product,inv,rotate,previewMotion,motionNames,breathPhase,downwash:(id,t)=>gait[id][5]*Math.max(0,-cos(stroke(id,t)))**2,form,palette,preload,version:85,silhouette,guardianPCM,sculpt,animate,draw,prepare,reset}
 })();
