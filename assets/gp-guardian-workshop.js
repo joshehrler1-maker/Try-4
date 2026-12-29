@@ -1154,6 +1154,10 @@ function animate(shape,id,a,yaw,time,age,aim,pointing,emotion,terrain,quiet){
  // Broad stop gesture. Grounded beasts lower their shoulders while the
  // flyers flare their wings. Keep the wrist and elbow constraints below.
  const guard=(a.guard||0)*idle;
+ const arrive=(a.arrive||0)*idle,feint=(a.feint||0)*idle,finish=(a.lastStand||0)*idle;
+ const resolve=idle*Math.max(guard*.63,finish,(a.temper||0)*free,(a.watch||0)*.75);
+ const recoilLoad=idle*(landing+.72*(a.touchdown||0));
+ const sneer=idle*Math.max(0,emotion)*(1-lock);
  const hold=guard*(.86+.10*sin(time*1.73+id)+.04*breath);
  const spread=hold*(id===4||id===10?1.12:id===2?.55:.86);
  const bones=shape.pose||(shape.pose=new Float32Array(112*4));
@@ -1450,6 +1454,33 @@ function animate(shape,id,a,yaw,time,age,aim,pointing,emotion,terrain,quiet){
      if(n.startsWith('hand')){x-=.35*hold;y-=s*.28*hold}
      if(n.startsWith('wing')){z+=s*.35*hold;y-=s*.24*guard}
    }
+   // Counter-rotate hips and shoulders before the release. At contact
+   // flex the trunk first, letting the neck catch up with the pelvis.
+   if(n==='hips'){
+     dy-=.026*recoilLoad;
+     z+=(a.entryRoll||0)*idle;
+     y+=.13*feint
+   }
+   if(n==='spine'){
+     x-=.19*recoilLoad+.12*finish;
+     y-=.53*feint;z+=.12*feint
+   }
+   if(n==='head'){
+     x+=.11*recoilLoad-.14*resolve+.14*sneer;
+     y+=.21*feint;
+     if(id===6||id===5)x-=.27*guard
+   }
+   if(n.startsWith('brow')){
+     z+=s*(.27*resolve-.15*sneer)+.09*feint;
+     dy-=.007*resolve;dy+=.006*s*sneer
+   }
+   if(n==='eyes'){dx-=.008*feint;dy-=.0026*resolve}
+   if(n==='jaw')x+=.18*finish+.12*arrive+.074*sneer;
+   if(n.startsWith('arm')){
+     z+=s*(.31*arrive+.21*finish+.23*recoilLoad);
+     x+=s*feint*.38
+   }
+   if(n.startsWith('wing'))z+=s*(.46*arrive+.32*finish+.14*recoilLoad);
    if(n==='spine'){x=limit(x,1.02);y=limit(y,1.18);z=limit(z,.61)}
    if(n.startsWith('fore'))x=Math.max(.024,Math.min(2.23,x));
    if(n.startsWith('shin'))x=Math.max(-2.21,Math.min(0,x));
@@ -1774,6 +1805,7 @@ varying mediump vec3 bindNormal;
 varying mediump vec4 frame;
 uniform mediump vec4 life;
 uniform mediump vec2 fury;
+uniform mediump vec4 wear;
 vec3 turn(vec4 q,vec3 v){return v+2.*cross(q.xyz,cross(q.xyz,v)+q.w*v);}
 void main(){
  int a=int(j.x)*2,b=int(j.y)*2;
@@ -1810,7 +1842,13 @@ void main(){
  bindPoint+=n*(thigh*.004*max(0.,life.y+life.z*sign(p.x))+ribs*.0022*action.x*sin(131.*p.y+abs(p.x)*22.))*faceRig.z;
  // Model tendon tension, soft folds and opposing shoulder blade glide before skinning.
  if(finish.x>1.5 && faceRig.z>.5 && finishPart<2.5){
-   float flex=clamp(action.x+.26*abs(life.z),0.,1.);
+   float flex=clamp(action.x+.26*abs(life.z)+.49*wear.w,0.,1.);
+   float upper=smoothstep(.107,.17,abs(p.x))*(1.-smoothstep(.21,.31,abs(p.x)));
+   float loadBand=upper*(1.-smoothstep(.015,.082,abs(p.y-.061)));
+   float collar=(1.-smoothstep(.019,.081,abs(p.y-.106)))*(1.-smoothstep(.084,.158,abs(p.x)));
+   bindPoint+=n*(loadBand*.0064+collar*.0037)*flex;
+   bindPoint.y+=.0045*loadBand*flex;
+   bindPoint.z+=.003*collar*flex*sin(63.*p.x);
    float blade=smoothstep(.035,.082,p.z)*(1.-smoothstep(.036,.091,abs(p.y-.096)))*(1.-smoothstep(.018,.069,abs(abs(p.x)-.083)));
    float crease=(1.-smoothstep(.006,.031,abs(p.y+.022)))*smoothstep(.195,.255,abs(p.x))*(1.-smoothstep(.04,.093,abs(p.z)));
    float waistBand=(1.-smoothstep(.015,.079,abs(p.y+.06)))*(1.-smoothstep(.103,.16,abs(p.x)));
@@ -1891,6 +1929,7 @@ varying vec3 bindNormal;
 varying vec4 frame;
 uniform vec4 life;
 uniform vec2 fury;
+uniform mediump vec4 wear;
 uniform sampler2D reliefMap,grainMap;
 uniform vec3 spark,haze,sun;
 varying vec3 posed;
@@ -2258,6 +2297,18 @@ void main(){
    lit+=spark*(.49*optic*fury.x+.64*fissures+.14*rim*fury.x)*(.88+.12*sin(5.*t+P.y*31.));
    lit*=1.-.26*fury.y;
  }
+ // Anchor wear to the rest mesh so the marks flex with the skin.
+ if(dot(wear.xyz,vec3(1.))>0.){
+   vec3 zone=vec3(length(P.xy-vec2(.018,.064)),
+     length(vec2(abs(P.x)-.204,P.y-.052)),length(P.xy-vec2(-.04,.285)));
+   vec3 wound=wear.xyz*(1.-smoothstep(vec3(.01),vec3(.112,.087,.104),zone));
+   float chip=max(wound.x,max(wound.y,wound.z))*skinMask;
+   float fault=abs(broad-.52+.21*(grain-.5)+.047*sin(P.x*162.+P.y*80.));
+   float broken=1.-smoothstep(.012,.083,fault);
+   lit*=1.-chip*(.23+.64*broken);
+   lit+=spark*chip*(1.-smoothstep(.0,.024,fault))*(.5+.31*fury.x);
+ }
+ lit+=spark*rim*wear.w*.123;
  // Roll bright highlights off gently to retain surface detail.
  vec3 excess=max(lit-.79,vec3(0.));
  lit=min(lit,vec3(.79))+excess/(1.+excess*4.9);
@@ -2276,7 +2327,7 @@ function bind(gl){
  }
  ;['p','n','c','j'].forEach((k,i)=>gl.bindAttribLocation(pr,i,k));gl.linkProgram(pr);
  if(!gl.getProgramParameter(pr,gl.LINK_STATUS))throw Error(gl.getProgramInfoLog(pr));
- for(const k of ['joints[0]','tissue','faceRig','rotation','offset','view','lens','spark','haze','finish','faceLight','fury','sun','action','life','reliefMap','grainMap','useProbe','skyProbe','palmLight','blockers[0]'])loc[k]=gl.getUniformLocation(pr,k);
+ for(const k of ['joints[0]','tissue','faceRig','rotation','offset','view','lens','spark','haze','finish','faceLight','fury','wear','sun','action','life','reliefMap','grainMap','useProbe','skyProbe','palmLight','blockers[0]'])loc[k]=gl.getUniformLocation(pr,k);
  shader=pr
 }
 function prepare(gl,id,lod){
@@ -2370,6 +2421,8 @@ function draw(gl,main,cam,bounds,id,lod,a,rig,time,age,aim,point,emotion,terrain
    gl.uniform4f(loc.finish,lod,[.22,.71,.16,.21,.87,.25,.44,.93,.15,.27,.55,.39][id],id,now);
    gl.uniform2f(loc.action,drive,now);
    gl.uniform2f(loc.fury,a.rage||0,a.stagger||0);
+   const marks=a.dents;
+   gl.uniform4f(loc.wear,marks?.[0]||0,marks?.[1]||0,marks?.[2]||0,quiet?0:Math.max(a.guard||0,a.lastStand||0,a.landing||0));
    gl.uniform4f(loc.tissue,quiet?0:a.phase||0,quiet?0:a.weight||0,quiet?0:emotion,quiet?0:a.bank||0);
    gl.uniform4f(loc.life,shape.breath,sin((a.phase||0)*2-.7)*(a.weight||0)-drive,quiet?0:sin((a.phase||0)*2)*(a.weight||0),.46*ease(age/.54));
    gl.activeTexture(gl.TEXTURE4);gl.bindTexture(gl.TEXTURE_2D,grainTexture);gl.uniform1i(loc.grainMap,4);

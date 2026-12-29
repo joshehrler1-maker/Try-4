@@ -3651,6 +3651,9 @@ function bossPose(site,s,age,time,leader){
  const id=W.id,mode=site.mode=bossMode(s);
  site.rage=.5*(b.phase-ease01(1-(time-(b.changed??-10))/1.3)*(b.phase>0?1:0));
  const pulse=(at,d)=>at==null?0:ease01((time-at)/.12)*ease01(1-(time-at)/d);
+ site.dents=b.dents;
+ site.feint=s?.feint&&!s.interrupted?s.feint*ease01(age/.12)*ease01((.36-age)/.24):0;
+ site.lastStand=s?.finale&&!s.interrupted?ease01(age/.38)*ease01((s.flight+.47-age)/.59):0;
  site.challengeTurn=pulse(b.turn,1.4);
  site.stagger=Math.max(pulse(b.hit,1.05),ease01((b.stun-time)/.68));
  site.hurtSide=(b.zone===1?1:b.zone===2?-.6:.36)*pulse(b.hit,.78);
@@ -3721,6 +3724,17 @@ function pursuitFrame(){
  if(front<0)return null;
  if(front<loopStage.end)return null;
  let m=pursuitMetres(Math.min(front,3*N));
+ // Meet a shortcut at its merge. Stay on the cleared route, smoothly
+ // returning to ordinary pursuit speed before the kart rejoins.
+ const branch=leader.cutT==null?null:shortcuts[leader.cutIndex];
+ let read=0,exit;
+ if(branch){
+   const u=lim(leader.cutT/(branch.pts.length-1),0,1);
+   const q=leader.cutBase+branch.end-branch.start;
+   read=ease01(u/.42)*ease01((1-u)/.38);
+   m+=read*Math.min(86,Math.max(0,pursuitMetres(q)-m)*.52);
+   exit=loopMark(q,0)
+ }
  const s=W.volley,age=s?W.time-s.time:99;
  if(s?.run!=null&&age>=0&&age<1&&!s.result){
    const blend=ease01((age-.64)/.36);
@@ -3743,6 +3757,8 @@ function pursuitFrame(){
  site.guardSide=Math.sin(heading-leader.h);
  site.leaderSlot=leader.slot;
  site.face+=wrap(heading-site.face)*site.weight*.69;
+ if(read)site.face+=wrap(angle(exit,site)-site.face)*read*.64;
+ site.watch=read;
  if(s?.run!=null&&age>=0&&age<1&&!s.result)site.face+=wrap(s.bearing-site.face)*ease01(age/.32)*ease01((1-age)/.4);
  return site
 }
@@ -3761,21 +3777,31 @@ const guardianMoves=[
 [["Meteor Throw","lift","comet",2.65],["Gravity Pulse","focus","gravity",2.65],["Cosmic Beam","punch","cosmos",3.1],["Meteor Shower","storm","rain",4.2]]
 ];
 const leaderHistory=new WeakMap();
+// Arrival height, bank, preferred opening move, recovery, reading of lateral motion.
+const guardianTraits=[
+ [.88,.44,2,.94,.82],[-.32,-.29,1,.85,1.13],[-1.08,.13,0,1.14,.78],
+ [1.04,-.52,2,.91,1.18],[-.97,.05,1,1.16,.76],[.48,.25,2,1.06,.93],
+ [-.44,-.14,1,1.02,1.08],[-.91,.11,0,1.13,.94],[.97,.55,2,.89,1.21],
+ [.71,-.23,1,.87,1.32],[.82,.08,0,1.11,1.11],[1.38,-.38,2,1.08,1.02]
+];
 function planMove(k,front,lap,count,last){
  const lane=pursuitLane(k,front),prev=leaderHistory.get(k),dt=W.time-(prev?.time??-1);
  const drift=dt>0&&dt<.4?prev.drift*.76+.24*lim((lane-prev.lane)/dt,-20,20):0;
  const bias=prev?.bias||0;
  const reversal=prev&&prev.drift*drift<0&&Math.abs(prev.drift)>2;
- const lead=drift*(reversal ? .065 :.16+.052*lap);
+ const traits=guardianTraits[W.id];
+ const lead=drift*(reversal ? .065 :.16+.052*lap)*traits[4];
+ // A feint moves the shoulders only. The warning and damage area stay fixed.
+ const feint=Math.abs(bias)>.68&&lap>0&&count%2===1?Math.sign(bias):0;
  leaderHistory.set(k,{time:W.time,lane,drift,bias});
  const used=count%4?last?.used||0:0,options=[0,1,2,3].filter(i=>!(used&1<<i));
  const ultimate=lap===2?2:3;
  const pack=W.k.filter(other=>other!==k&&other.end==null&&dist(other,k)<48).length;
  const wide=pack>=2||Math.abs(drift)>3||last?.result==='Dodged'||W.time-k.guardianExit<2;
- const rank=i=>(wide?1:-1)*guardianMoves[W.id][i][3]+.34*((i+lap+W.id)%3)+(k.v>MAX*.9&&i===2?.28:0);
+ const rank=i=>(i===traits[2]?(count===0?1.8:.32):0)+(wide?1:-1)*guardianMoves[W.id][i][3]+.34*((i+lap+W.id)%3)+(k.v>MAX*.9&&i===2?.28:0);
  const move=count%4===ultimate?3:options.filter(i=>i!==3).sort((a,b)=>
    rank(b)-rank(a)+8*((a===last?.move?1:0)-(b===last?.move?1:0)))[0]??0;
- return {move,used:used|1<<move,lane:lane+lim(lead+bias*(.38+.11*lap),-1.4,1.4)}
+ return {move,feint,used:used|1<<move,lane:lane+lim(lead+bias*(.48+.24*lap),-1.6,1.6)}
 }
 function radiusFor(id,s){return guardianMoves[id][s.move??0][3]}
 function guardianZones(id,s){
@@ -3812,6 +3838,9 @@ function counterFire(k,item){
  const origin=poseRoad(k);
  s.reply={slot:k.slot,item,zone,weak,x:k.x,y:height(k.x,k.z)+origin.y+1,z:k.z,time:W.time,caught:!early};
  if(!early)return true;
+ // Keep the visible marks through stun recovery. Separate channels for core, arm and crown.
+ const dents=b.dents??=[0,0,0];
+ dents[zone]=Math.min(1,dents[zone]+(weak?.67:.38));
  b.wounds+=weak?2:1;b.hit=W.time;b.zone=zone;
  const stun=b.wounds>=3;
  if(stun){b.stun=W.time+3.6;b.wounds=0}
@@ -3864,7 +3893,7 @@ function guardLoop(){
    }
    if(result==='Hit'||result==='Dodged'){
      W.scars=(W.scars||[]).filter(p=>p.until>W.time).slice(-2);
-     W.scars.push({q:shot.q,lane:shot.lane,until:W.time+4,broken:result==='Dodged'})
+     W.scars.push({q:shot.q,lane:shot.lane,until:W.time+4,finale:shot.finale,broken:result==='Dodged'})
    }
    return
  }
@@ -3876,8 +3905,9 @@ function guardLoop(){
  if(finale&&(W.time<boss.stun||remaining<leader.v*.96))return;
  const count=shot?.lap===lap?shot.count:0;
  const delay=((loopStage.run.length-loopStage.run.start)/MAX<10 ? .96:1.72-.19*lap+.27*(1+sin(count*2.4+W.id)))+(shot?.move===3 ? .52:0);
+ const recovery=Math.max(.96,delay*guardianTraits[W.id][3]*(lap===2?.84:1));
  const chain=lap>0&&count%4===1&&shot?.result!=='Hit'&&!shot?.interrupted;
- if(!finale&&shot&&W.time-shot.impact<(chain ? .98:delay))return;
+ if(!finale&&shot&&W.time-shot.impact<(chain ? .98:recovery))return;
  if(lap===2&&!finale&&remaining<MAX*3.8)return;
  if(run<72)return;
  // Predict longitudinal acceleration once. Steering never drags the landing marker.
@@ -10429,6 +10459,20 @@ function guardianScaleFX(model,id,a,rig,t,age,lod){
  if(!t||lod<1)return;
  const H=a.size,h=rig.yaw,base=height(a.x,a.z)+a.y;
  const at=(x,y,z)=>[a.x+H*(cos(h)*x+sin(h)*z),base+y*H,a.z+H*(cos(h)*z-sin(h)*x)];
+ const landing=Math.max(a.touchdown||0,a.landing||0);
+ if(landing>.01){
+   const spray=id===2||id===6||id===8,root=id===7;
+   const gravel=model('eject88/'+id,()=>{
+     orb(0,0,0,root?1.7:2.4,spray?5:root?9:2.1,2.2,spray?'#cdfaff':root?'#69563a':id===4?'#ff8742':'#897668',6,4)
+   });
+   const elapsed=a.touchdown?lim((W.time-2.57)/1.53,0,1):lim((a.phase/Math.PI)%1,0,1);
+   for(let i=0;i<(lod>1?19:8);i++){
+     const theta=i*2.4+id,r=H*(.116+.188*elapsed+.025*sin(i*7));
+     const x=a.x+r*cos(theta),z=a.z+r*sin(theta);
+     const y=height(x,z)-11+landing*(12+(spray?53:22)*(.6+.4*cos(i*17)));
+     place(gravel,x,y,z,theta,elapsed*(spray?.45:3),.23*sin(i))
+   }
+ }
  if(lod>=2){
    const power=age<1.7?ease01(age/.39)*ease01((1.6-age)/.8):0;
    const ink=sentinels[id][1];
@@ -10754,6 +10798,57 @@ function parcelFX(model,e,dt,ink,low,animate){
    }
  }
 }
+// Debris follows a local field centred on the building that was actually hit.
+// Radius, rotation, height and speed distinguish the twelve failure modes.
+function guardianContact(model,e,age,ink){
+ if(age<-.18||age>1.6)return;
+ const {p,id,ground,H,building,seed}=e;
+ const u=lim((age+.18)/1.78,0,1),lift=4*u*(1-u),theta=p.angle??p.h??seed;
+ const r=building?12:Math.min(7,H*.48);
+ const piece=model('contact88/'+id,()=>{
+   switch(id){
+    case 0:
+      orb(0,0,0,1.1,1.1,.29,'#95612d',10,4);
+      for(let i=0;i<8;i++)block(1.04*cos(i*TAU/8),1.04*sin(i*TAU/8),0,.24,.23,.27,ink,.2);
+      break;
+    case 1:orb(0,0,0,.34,.075,.97,'#ffadaf',7,4);break;
+    case 2:orb(0,0,0,1.86,1.68,2.29,'#265572',9,5);
+      for(let i=-1;i<=1;i++)orb(-1.52,.15,i*.99,.49,.43,.48,'#abf3df',7,4);break;
+    case 3:case 6:
+      for(let j=0;j<5;j++){
+        const pt=i=>[.52*cos(i*TAU/5),0,.52*sin(i*TAU/5)];
+        quad(pt(j),pt(j+1),[0,id===6?6:2.4,0],[0,id===6?6:2.4,0],j%2?ink:'#e0fdff')
+      }break;
+    case 4:block(0,0,0,1.23,.74,1.16,'#402728',.43);block(0,.15,0,1.25,.09,1.19,ink,.26);break;
+    case 5:block(0,0,0,1.45,.3,1.77,'#976235',.63);block(0,.34,0,1,.08,1.4,ink,.59);break;
+    case 7:orb(0,0,0,.92,5.9,1,'#573c29',7,5);orb(.71,2,0,.48,3,.49,'#88603a',6,4);
+      orb(1.3,4,0,1.28,.24,.79,'#7eac37',7,4);break;
+    case 8:orb(0,0,0,1.89,.19,.46,'#b5dded',6,3);break;
+    case 9:block(0,0,0,.35,1.72,.24,'#718493',.27);block(0,1.52,0,.38,.15,.26,ink,.18);break;
+    case 10:block(0,0,0,.11,2.31,.11,'#fff5c3',.28);break;
+    case 11:orb(0,0,0,1.15,.84,.97,'#52465c',6,4);orb(.69,.4,0,.29,.23,.54,ink,5,3)
+   }
+ });
+ const count=id===2?32:id===7?8:13;
+ for(let j=0;j<count;j++){
+   const f=j/count,phi=theta+f*TAU,osc=sin(seed+j*7);
+   let d=r+u*(6+4*osc),y=H*(.6+.28*osc)*(1-u)+lift*5,a=phi,pitch=6*u+osc,roll=j+4*u;
+   switch(id){
+     case 0:y+=lift*8;d+=u*8;break;
+     case 1:case 8:a+=u*(id===1?10:-6);y+=lift*(id===1?18:12);d+=u*12;break;
+     case 2:
+       a=theta+f*7.4+u*1.4;d=r*(1.23-.52*lift);y=-3+lift*H*(.12+.64*f);pitch=.28;roll=0;break;
+     case 3:d+=u*22;y+=lift*7;break;
+     case 4:y+=lift*(16+osc*7);break;
+     case 5:d+=u*18;y*=1-u;pitch=1.2*u;break;
+     case 6:case 7:y=(id===7?10:6)*lift-6;pitch=.4*osc;roll=.45*osc;break;
+     case 9:a+=u*4;y+=lift*17;d*=1-.51*lift;break;
+     case 10:y+=lift*(9+6*osc);d+=u*13;pitch=.42*osc;roll=osc;break;
+     case 11:d=r*(1.4-lift)+u*5;a-=u*4;y+=lift*(15+8*osc);break
+   }
+   place(piece,p.x+d*cos(a),ground+y-7*ease01((u-.81)/.19),p.z+d*sin(a),-a,pitch,roll)
+ }
+}
 function guardianWreckage(model,k,t){
  if(W.bowl||W.trial||!loopStage?.run)return;
  const history=ruinState(),id=W.id,ink=sentinels[id][1];
@@ -10764,6 +10859,7 @@ function guardianWreckage(model,k,t){
    const dt=W.time-breakAt;
    if(dist(k,p)>495)continue;
    parcelFX(model,e,dt,ink,low,t);
+   if(t&&!low&&dist(k,p)<320)guardianContact(model,e,dt,ink);
    if(dt<0)continue;
    const collapse=ease01(dt/demolitionStyles[id][5]);
    const [wall,roof,trim]=cityColors[id],stone=building?wall:trim;
@@ -10920,8 +11016,20 @@ function counterVisual(model,run,s,rig,t,ink){
    }
  }
 }
+// A one-time approach in world space. Keep the loop anchor immutable.
+function guardianArrival(stage,t){
+ if(!t||W.trial||W.bowl||!stage?.site||W.time>=4.1)return stage;
+ const id=W.id,[rise,roll]=guardianTraits[id],a=stage.site,H=a.size;
+ const u=lim((W.time+.38)/3.25,0,1),left=1-ease01(u);
+ const strike=4*ease01((u-.68)/.32)*(1-ease01((u-.68)/.32));
+ const touchdown=ease01((W.time-2.57)/.42)*ease01((4.1-W.time)/1.11);
+ const arc=id===1?.55*sin(Math.PI*u):id===6?.19*sin(Math.PI*u):0;
+ const y=a.y+H*(rise*(id===11?1-ease01(u*u):left)+arc-.046*touchdown);
+ const entryRoll=id===3?Math.PI*(1-ease01((u-.21)/.72)):roll*left;
+ return {...stage,site:{...a,y,entryRoll,arrive:Math.max(strike,4*u*(1-u)),touchdown}}
+}
 function drawSentinel(k,model,t){
- const run=pursuitFrame(),stage=run?{site:run}:loopStage;
+ const run=pursuitFrame(),stage=run?{site:run}:guardianArrival(loopStage,t);
  if(!stage||W.bowl||!stage.site)return;
  const {x,z,size:H,face}=stage.site,id=W.id,ink=sentinels[id][1],shot=W.volley;
  const age=shot&&shot.result!=='Miss'?W.time-shot.time:99,casting=shot&&shot.result==null&&age>=0;
@@ -10944,6 +11052,10 @@ function drawSentinel(k,model,t){
    const reaction=shot?.result?(shot.result==='Hit'?1:-1)*ease01((W.time-shot.impact)/.19)*ease01((shot.impact+1.54-W.time)/.76):0;
    const lead=lim((leader.v||0)*(.19+.126*temper),0,46);
    const ahead={x:leader.x+lead*sin(leader.h),z:leader.z+lead*cos(leader.h)};
+   if(run?.watch){
+     const c=shortcuts[leader.cutIndex],exit=c.pts[c.pts.length-1];
+     ahead.x+=(exit.x-ahead.x)*run.watch;ahead.z+=(exit.z-ahead.z)*run.watch
+   }
    const aim=lim(wrap(angle(ahead,stage.site)-rig.yaw),-.56,.56);
    if(run){
      if(!lastLook||lastLook.path!==path||t<=lastLook.t||t-lastLook.t>.4)lastLook={path,t,aim};
@@ -13463,6 +13575,16 @@ function leagueScene(model,k,t){
  for(const m of W.scars||[]){
   const age=W.time-m.until+4;if(age<0||age>4||Math.abs(k.q-m.q)>30)continue;
   const p=loopMark(m.q,m.lane),ink=sentinels[W.id][1];
+  if(t&&detail&&m.finale){
+    const rim=model('fracture88/'+W.id,()=>{
+      for(let j=0;j<17;j++){
+        const a=j*TAU/17,r=2.64+.45*sin(j*8);
+        block(cos(a)*r,.12,sin(a)*r,.39,.16+.1*cos(j*2),.41,j%4?'#483e45':ink,.41)
+      }
+      orb(0,.047,0,2.72,.046,2.72,'#262432',16,3)
+    });
+    place(rim,p.x,p.y-.59*ease01((age-2.42)/1.57),p.z,p.h,p.pitch)
+  }
   place(model('scar'+W.id,()=>{
    orb(0,.13,0,2.65,.09,4.4,ink,14,3);
    for(let j=0;j<9;j++)block(1.9*sin(j*2.4),.24,3*cos(j*2.4),.18,.13+(.4+j*.06)*(W.id===6?1:.22),.19,'#fff7dc',.09)
@@ -13639,14 +13761,15 @@ const speed=lim(k.v/MAX,0,1),subdued=calm()||!!photo,intro=subdued?0:lim((-W.tim
    const anchor=!subdued&&runner.lift<5&&runner.contact?.(heel*Math.PI,(heel%2?-1:1)*(W.id===5?.19:.092),0);
    if(anchor&&!anchor.leap)gl.uniform4f(u.heelPulse,anchor.x,anchor.z,frac,runner.weight*(W.id===6?1.36:W.id===4||W.id===7?1.19:.83)*(1-ease01((frac-.38)/.62)));
    else gl.uniform4f(u.heelPulse,0,0,0,0);
-   gl.uniform4f(u.guardianField,runner.x,runner.z,runner.size*.93,runner.weight*(subdued?.06:.19+.04*sin(W.time*3)));
+   const charge=runner.lastStand||0,force=Math.max(runner.landing||0,runner.stagger||0);
+   gl.uniform4f(u.guardianField,runner.x,runner.z,runner.size*(1.12+.42*charge),runner.weight*(subdued?.06:.19+.04*sin(W.time*3)+.14*force+.21*charge+.065*(runner.rage||0)));
    gl.uniform4f(u.castInk,...giantColors[W.id],1);
-   gl.uniform4f(u.giantShadow,runner.x-sin(a)*length,runner.z-cos(a)*length,runner.weight*.41,runner.lift)
+   gl.uniform4f(u.giantShadow,runner.x-sin(a)*length,runner.z-cos(a)*length,runner.weight*(.41+.09*force)/(1+runner.lift/174),runner.lift)
  }else{gl.uniform4f(u.giantShadow,0,0,0,0);gl.uniform4f(u.heelPulse,0,0,0,0);gl.uniform4f(u.guardianField,0,0,0,0)}
  const pulse=W.volley;
  if(runner&&pulse&&pulse.result!=='Miss'&&W.time-pulse.time<pulse.flight+.66){
    const p=loopMark(pulse.q,pulse.lane),left=pulse.flight-W.time+pulse.time;
-   gl.uniform4f(u.castGlow,p.x,p.y+3+Math.max(0,left)*48,p.z,(subdued?.12:.5)*ease01(1-Math.abs(left)/.66));
+   gl.uniform4f(u.castGlow,p.x,p.y+3+Math.max(0,left)*48,p.z,(subdued?.12:pulse.finale?.84:.5)*ease01(1-Math.abs(left)/.66));
    gl.uniform4f(u.castInk,...giantColors[W.id],1)
  }else gl.uniform4f(u.castGlow,0,0,0,0);
  if(detail&& !W.bowl){
@@ -13687,10 +13810,13 @@ const speed=lim(k.v/MAX,0,1),subdued=calm()||!!photo,intro=subdued?0:lim((-W.tim
    if(outside(o.x,y+24,o.z,58))continue;
    const simple=!W.bowl&&!photo&&d>(leanRace?93:204);
    const ruin=damage?.broken.get(o);
-   const fall=ruin?ease01((W.time-ruin.breakAt)/demolitionStyles[W.id][5]):0;
+   const elapsed=ruin?lim((W.time-ruin.breakAt)/demolitionStyles[W.id][5],0,1):0;
+   // Bearing walls give first, then the floors accelerate into the pile.
+   const fall=.13*ease01(elapsed/.29)+.87*elapsed*elapsed;
    if(fall>=1)continue;
-   const sink=ruin?(ruin.H+6)*fall:0;
-   const tilt=ruin&&!subdued?(ruin.seed%2?1:-1)*.32*Math.sin(Math.PI*fall):0;
+   const lift=ruin&&[1,7,9,11].includes(W.id)?ruin.H*.24*sin(Math.PI*ease01(elapsed/.66)):0;
+   const sink=ruin?(ruin.H+6)*fall-lift:0;
+   const tilt=ruin&&!subdued?(ruin.seed%2?1:-1)*(.32*Math.sin(Math.PI*fall)+.037*sin(elapsed*24)*(1-elapsed)):0;
    place(model((simple?'farCity':'city')+o.t,()=>house(o.t,simple)),o.x,y-sink,o.z,o.angle,tilt*.5,tilt)
  }
  if(runner)gl.uniform4f(u.stride,0,0,0,0);
@@ -15619,7 +15745,7 @@ $('gpSkip').onclick=()=>{if(replay){endFilm();finish()}};
 function recordFinish(now){
  if(peer||guest||W.bowl||calm()||detail===0)return false;
  if(!film.length||W.time-film[film.length-1].time>=.032||W.done){
-   film.push({...W,siege:W.siege&&{...W.siege},volley:W.volley&&{...W.volley},k:W.k.map(k=>({...k})),shots:W.shots.map(s=>({...s})),fx:W.fx?.slice(),cool:W.cool.slice()});
+   film.push({...W,siege:W.siege&&{...W.siege,dents:W.siege.dents?.slice()},volley:W.volley&&{...W.volley},k:W.k.map(k=>({...k})),shots:W.shots.map(s=>({...s})),fx:W.fx?.slice(),cool:W.cool.slice()});
    while(film.length>145)film.shift();
    if(!crossingFilm.length&&W.k[me].end==null){
      for(const e of W.fx||[]){

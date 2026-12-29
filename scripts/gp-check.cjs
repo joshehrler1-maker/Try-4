@@ -1494,3 +1494,38 @@ for(let site=0;site<6;site++){
 }
 return 'skills and objectives passed'
 `)(assert);
+
+// Exercise the actual animation rig without a GPU, including counter damage,
+// the first approach, a feint, and a shortcut rejoin on every circuit.
+{
+ const workshop=require('../assets/gp-guardian-workshop.js');
+ const code=fs.readFileSync('assets/gp.js','utf8');
+ const arrive=code.slice(code.indexOf('function guardianArrival('),code.indexOf('function drawSentinel('));
+ new Function('assert','workshop',simulation+arrive+`
+ for(let id=0;id<12;id++){
+   begin(id,false,2);
+   const shape=workshop.sculpt(id,1);
+   const pose=(a,age)=>{
+     const grip=workshop.animate(shape,id,a,a.face,W.time,age,.15,0,.17,height,false);
+     assert(shape.pose.every(Number.isFinite)&&grip.every(Number.isFinite),'guardian pose '+id)
+   };
+   for(const t of [.04,1.36,2.96,4.2]){
+     W.time=t;pose(guardianArrival(loopStage,t).site,99)
+   }
+   const k=W.k[0];W.time=15;
+   const c=shortcuts.find(c=>c.start>loopStage.end);
+   assert(c);
+   const cutT=Math.floor(c.pts.length/2);
+   Object.assign(k,c.pts[cutT],{q:c.start,cutT,cutIndex:shortcuts.indexOf(c),cutBase:c.start,v:75});
+   const site=pursuitFrame();assert(site.watch>.3);pose(site,99);
+   k.cutT=null;
+   W.siege={phase:2,stun:-1,turn:-9,wounds:0,misses:0};
+   const s=W.volley={slot:0,weak:1,move:2,flight:1.5,finale:true,feint:1,time:15,serial:0};
+   W.time=15.12;
+   const strike=bossPose(pursuitSite(100,id,W.time),s,.12,W.time,k);
+   assert(strike.feint>.9&&strike.lastStand>0);pose(strike,.12);
+   assert(counterFire(k,3));assert(W.siege.dents[1]>.6);
+   assert(wireState(W).siege.dents[1]>.6)
+ }
+ `)(assert,workshop)
+}
