@@ -470,7 +470,7 @@ assert.equal(layouts.size,5)
  const tier=src.slice(src.indexOf('function selectGuardianTier('),src.indexOf('function guardianAction('));
  for(const quality of [2,3])assert(new Function('detail','photo',tier+'return selectGuardianTier(4,1500)')(quality,null)===quality);
  assert(new Function(simulation+view+`
-const play={dataset:{}},depth={},screen={style:{setProperty(){},getPropertyValue(){return ''}}},$=id=>id==='play'?play:id==='gp-depth'?depth:screen;
+const play={dataset:{}},depth={width:820,height:410},cv={before(){}},document={createElement:()=>({style:{},getContext:()=>ctx})},screen={style:{setProperty(){},getPropertyValue(){return ''}}},$=id=>id==='play'?play:id==='gp-depth'?depth:screen;
 const peer=null,gridLoad=null,clear=()=>{};
 let fxCamera,now=0,count=0,photo=false,restored=false;
 const performance={now:()=>now},ctx=new Proxy({}, {get:()=> (...args)=>{if(args.some(x=>typeof x==='number'&&!Number.isFinite(x)))throw Error('invalid coordinate');count++}});
@@ -482,12 +482,12 @@ for(let id=0;id<18;id++){
  let k=W.k[0];W.time=2;
  const saved=W;
  if(!W.bowl){k.q=loopStage.end+12;Object.assign(k,path[k.q]);W.volley={q:k.q+4,move:id%4,lane:0};}
- restored=false;
+ restored=true;drawWorld(k,820,410);restored=false;
  for(const delta of [0,100,3000,12000]){
   now+=delta;drawWorld(k,820,410);
-  if(!restoring3D||screen.hidden||!depth.hidden||W!==saved||W.time!==2)throw Error('recovery lost race')
+  if(!restoring3D||play.inert||heldFrame.hidden||depth.hidden||W!==saved||W.time!==2)throw Error('recovery lost race')
  }
- restored=true;now+=18000;drawWorld(k,820,410);if(restoring3D||!screen.hidden||depth.hidden||W!==saved)throw Error('restore');
+ restored=true;now+=18000;drawWorld(k,820,410);if(restoring3D||!heldFrame.hidden||depth.hidden||W!==saved)throw Error('restore');
  if(!W.bowl){
   W.volley=null;k.end=W.finish=W.playerFinish=W.time;const other=W.k[1];other.bot=true;other.rejoinUntil=W.time+60;
   step(1/60,[]);if(W.done)throw Error('premature finish');

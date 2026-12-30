@@ -156,11 +156,31 @@ const {chromium}=require('playwright'),{PeerServer}=require('peer'),http=require
    retryDepthAt=performance.now()+30000;
    try{
      draw();
-     if(!restoring3D||$('gpRestore').hidden||!$('gp-depth').hidden||$('play').dataset.rendererStatus!=='restoring-3d')throw Error('missing 3D recovery screen');
+     if(!restoring3D||$('gpRestore')||$('play').inert||heldFrame.hidden||$('gp-depth').hidden||$('play').dataset.rendererStatus!=='restoring-3d')throw Error('in-place frame hold failed');
      if(!active||W!==world||clients.size!==channels||seq!==token||me!==seat)throw Error('recovery changed session')
    }finally{retryDepthAt=0}
    draw();
-   if(restoring3D||!$('gpRestore').hidden||$('gp-depth').hidden||W!==world||!active)throw Error('3D did not resume');
+   if(restoring3D||!heldFrame.hidden||$('gp-depth').hidden||W!==world||!active)throw Error('3D did not resume');
+   const original=effects;
+   try{
+     effects=()=>{throw Error('simulated HUD fault')};draw();
+     if(restoring3D||!active||W!==world||$('play').inert)throw Error('HUD fault interrupted race')
+   }finally{effects=original}
+ });
+ await host.evaluate(async()=>{
+   const layer=$('gp-depth'),gl=layer.getContext('webgl'),ext=gl.getExtension('WEBGL_lose_context');
+   if(!ext)throw Error('No WebGL loss simulator');
+   const world=W,seat=me,token=seq,channels=clients.size;
+   const event=name=>new Promise((resolve,reject)=>{
+     const timer=setTimeout(()=>reject(Error(name+' timeout')),12000);
+     layer.addEventListener(name,()=>{clearTimeout(timer);resolve()},{once:true})
+   });
+   const lost=event('webglcontextlost');ext.loseContext();await lost;
+   if(!restoring3D||heldFrame.hidden||$('play').inert)throw Error('Lost display or controls');
+   await new Promise(resolve=>setTimeout(resolve,100));
+   const restored=event('webglcontextrestored');ext.restoreContext();await restored;
+   draw();
+   if(restoring3D||!heldFrame.hidden||gl.isContextLost()||gl.getError()||!active||W!==world||me!==seat||seq!==token||clients.size!==channels)throw Error('WebGL restore changed session');
    paused=false
  });
  await host.evaluate(()=>{W.done=true;finish();});await guest.waitForFunction(()=>!active);await host.evaluate(()=>{mode=3;configure();settings={id:0,bowl:true,site:0,rule:0,level:1};launch();});await Promise.all(pages.map(q=>q.waitForFunction(()=>active&&W.bowl,{},{timeout:65000}))).catch(async e=>{console.log('TRANSITION_DIAGNOSTIC',await Promise.all(pages.map(q=>q.evaluate(()=>({active,bowl:W.bowl,id:W.id,connected,time:W.time,rejected:$('play').dataset.rejectedFrames,status:$('status').textContent})))));throw e;});
