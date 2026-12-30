@@ -6067,9 +6067,12 @@ function initDevice(){
  filterLimit=filterExt?gl.getParameter(filterExt.MAX_TEXTURE_MAX_ANISOTROPY_EXT):1;
  program=gl.createProgram();
  for(let [type,src] of [[gl.VERTEX_SHADER,`
- attribute vec3 pos,norm,col;uniform vec3 eye,origin;uniform vec4 rot,cam;uniform vec2 lens;uniform float roll;uniform vec2 horizon;
+ attribute vec3 pos,norm,col;
+ attribute vec4 piecePosition,pieceRotation,pieceYaw;
+ uniform vec3 eye,baseOrigin;uniform vec4 baseRot,cam;uniform vec2 lens;uniform float baseRoll;uniform vec2 horizon;
+ vec3 origin;vec4 rot;float roll;vec2 localYaw;
  varying mediump vec3 facade;varying mediump vec3 shade;varying mediump float depth;varying mediump vec3 tex;
- uniform vec2 localYaw,titan;uniform float castStretch;uniform vec4 furnaceAir;uniform vec4 breachRail;uniform vec4 heelPulse,guardianField,upperJoint,lowerJoint,stride,giantShadow,castArms,castFeet,castGlow,castInk;uniform vec2 sweep;uniform vec3 elementTint;
+ uniform vec2 baseYaw,titan;uniform float castStretch;uniform vec4 furnaceAir;uniform vec4 breachRail;uniform vec4 heelPulse,guardianField,upperJoint,lowerJoint,stride,giantShadow,castArms,castFeet,castGlow,castInk;uniform vec2 sweep;uniform vec3 elementTint;
  uniform vec4 casters[4];
  uniform mediump vec3 spill;
  uniform vec4 cabin;
@@ -6095,6 +6098,11 @@ uniform mediump vec3 climate;
 varying mediump vec3 roadLocal;
 uniform mediump vec2 residue;
 void main(){
+ if(pieceYaw.z>.5){
+   origin=piecePosition.xyz;roll=piecePosition.w;rot=pieceRotation;localYaw=pieceYaw.xy;
+ }else{
+   origin=baseOrigin;roll=baseRoll;rot=baseRot;localYaw=baseYaw;
+ }
  vec3 point=pos,normal=norm;
  if(normal.z< -88.&&normal.z> -96.&&col.b>=0.){
    normal.z+=92.;
@@ -6772,7 +6780,12 @@ void main(){
  if(residue.x>.5&&roadLocal.y<1.66&&(tex.b>=0.||(tex.b< -2.24&&tex.b> -2.5)))color=weathered(color,roadLocal,mirrorRay);
  color+=popGlow;gl_FragColor=vec4(mix(color,haze,fog*(.74-.61*airlight)),1.);}`]]){
  let s=gl.createShader(type);gl.shaderSource(s,src);gl.compileShader(s);if(!gl.getShaderParameter(s,gl.COMPILE_STATUS))throw Error(gl.getShaderInfoLog(s));gl.attachShader(program,s);gl.deleteShader(s)}
- ['pos','norm','col'].forEach((k,i)=>gl.bindAttribLocation(program,i,k));gl.linkProgram(program);if(!gl.getProgramParameter(program,gl.LINK_STATUS))throw Error('shader link: '+gl.getProgramInfoLog(program));gl.useProgram(program);for(let k of ['bridgeRise','residue','supporter','wingFlex','sweep','stride','breachRail','veil','heelPulse','guardianField','castFeet','castArms','castGlow','castInk','giantShadow','upperJoint','lowerJoint','elementTint','titan','castStretch','furnaceAir','eye','origin','rot','cam','lens','roll','localYaw','horizon','airlight','haze','motion','axles','driver','ride','contactFrame','climate','rigging','controls','bodyTilt','acting','mood','keyLight','gradeColor','reflectionPower','casters[0]','spill','cabin','tirePair','tireLoss','staticArena','coachTint','workshop','neon','stadiumPulse','arenaMode','popLight[0]','popTint[0]','floorMirror','danceBeat','danceMix','kartAura','exhaustHeat'])u[k]=gl.getUniformLocation(program,k);gl.uniform1f(u.bridgeRise,1);
+ instances=gl.getExtension('ANGLE_instanced_arrays');
+ instanceBuffer=instances&&gl.createBuffer();
+ if(!instanceBuffer)instances=null;
+ ['piecePosition','pieceRotation','pieceYaw'].forEach((k,i)=>gl.bindAttribLocation(program,i+4,k));
+ const transforms={origin:'baseOrigin',roll:'baseRoll',rot:'baseRot',localYaw:'baseYaw'};
+ ['pos','norm','col'].forEach((k,i)=>gl.bindAttribLocation(program,i,k));gl.linkProgram(program);if(!gl.getProgramParameter(program,gl.LINK_STATUS))throw Error('shader link: '+gl.getProgramInfoLog(program));gl.useProgram(program);for(let k of ['bridgeRise','residue','supporter','wingFlex','sweep','stride','breachRail','veil','heelPulse','guardianField','castFeet','castArms','castGlow','castInk','giantShadow','upperJoint','lowerJoint','elementTint','titan','castStretch','furnaceAir','eye','origin','rot','cam','lens','roll','localYaw','horizon','airlight','haze','motion','axles','driver','ride','contactFrame','climate','rigging','controls','bodyTilt','acting','mood','keyLight','gradeColor','reflectionPower','casters[0]','spill','cabin','tirePair','tireLoss','staticArena','coachTint','workshop','neon','stadiumPulse','arenaMode','popLight[0]','popTint[0]','floorMirror','danceBeat','danceMix','kartAura','exhaustHeat'])u[k]=gl.getUniformLocation(program,transforms[k]||k);gl.uniform1f(u.bridgeRise,1);
  gl.uniform1i(gl.getUniformLocation(program,'panoramaMap'),3);
  gl.uniform3f(u.keyLight,-.45,.85,-.3);gl.uniform3f(u.gradeColor,1,1,1);
  floorTextures=['raceFloor','cutFloor','groundFloor'].map((name,i)=>{
@@ -9003,9 +9016,55 @@ function indexedMesh(data){
  return count<n*.87?{vertices:vertices.subarray(0,count*9),indices}:null
 }
 let preparingMeshes=false;
+// Consecutive copies share material and geometry. Keep ordering and cull each copy.
+let instances=null,instanceBuffer=null,collecting=false,sharedMesh=null,pieceCount=0;
+let pieceDraws=0,pieceCopies=0;
+const pieces=new Float32Array(64*12);
+function flushPieces(){
+ const m=sharedMesh,n=pieceCount;
+ sharedMesh=null;pieceCount=0;
+ if(!n)return;
+ pieceDraws++;pieceCopies+=n;
+ gl.bindBuffer(gl.ARRAY_BUFFER,m.b);
+ for(let i=0;i<3;i++)gl.vertexAttribPointer(i,3,gl.FLOAT,false,36,i*12);
+ if(m.ib)gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER,m.ib);
+ if(n===1){
+   gl.uniform3f(u.origin,pieces[0],pieces[1],pieces[2]);gl.uniform1f(u.roll,pieces[3]);
+   gl.uniform4f(u.rot,pieces[4],pieces[5],pieces[6],pieces[7]);gl.uniform2f(u.localYaw,pieces[8],pieces[9]);
+   if(m.ib)gl.drawElements(gl.TRIANGLES,m.n,gl.UNSIGNED_SHORT,0);
+   else gl.drawArrays(gl.TRIANGLES,0,m.n);
+   return
+ }
+ gl.bindBuffer(gl.ARRAY_BUFFER,instanceBuffer);
+ gl.bufferData(gl.ARRAY_BUFFER,pieces.subarray(0,n*12),gl.STREAM_DRAW);
+ try{
+   for(let i=4;i<=6;i++){
+     gl.enableVertexAttribArray(i);gl.vertexAttribPointer(i,4,gl.FLOAT,false,48,(i-4)*16);
+     instances.vertexAttribDivisorANGLE(i,1)
+   }
+   if(m.ib)instances.drawElementsInstancedANGLE(gl.TRIANGLES,m.n,gl.UNSIGNED_SHORT,0,n);
+   else instances.drawArraysInstancedANGLE(gl.TRIANGLES,0,m.n,n)
+ }finally{
+   for(let i=4;i<=6;i++){instances.vertexAttribDivisorANGLE(i,0);gl.disableVertexAttribArray(i)}
+   gl.vertexAttrib4f(6,0,0,0,1)
+ }
+}
+function groupPieces(fn,...args){
+ if(!instances||preparingMeshes||collecting)return fn(...args);
+ collecting=true;
+ try{return fn(...args)}finally{collecting=false;flushPieces()}
+}
 function place(m,x=0,y=0,z=0,h=0,pitch=0,roll=0,yaw=0){
  if(preparingMeshes)return;
  if(frustum&&m.radius&&m.b!==road?.b&&outside(x,y,z,m.radius))return;
+ if(collecting){
+   if(m!==sharedMesh||pieceCount===64)flushPieces();
+   sharedMesh=m;const i=12*pieceCount++;
+   pieces[i]=x;pieces[i+1]=y;pieces[i+2]=z;pieces[i+3]=roll;
+   pieces[i+4]=cos(h);pieces[i+5]=sin(h);pieces[i+6]=cos(pitch);pieces[i+7]=sin(pitch);
+   pieces[i+8]=cos(yaw);pieces[i+9]=sin(yaw);pieces[i+10]=1;
+   return
+ }
  gl.uniform2f(u.localYaw,cos(yaw),sin(yaw));gl.bindBuffer(gl.ARRAY_BUFFER,m.b);for(let i=0;i<3;i++)gl.vertexAttribPointer(i,3,gl.FLOAT,false,36,i*12);gl.uniform3f(u.origin,x,y,z);gl.uniform4f(u.rot,cos(h),sin(h),cos(pitch),sin(pitch));gl.uniform1f(u.roll,roll);if(m.ib){gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER,m.ib);gl.drawElements(gl.TRIANGLES,m.n,gl.UNSIGNED_SHORT,(m.first||0)*2)}else gl.drawArrays(gl.TRIANGLES,m.first||0,m.n)}
 function fluxMesh(frame,glow){
  // Branching wheel-to-rail filaments in the chassis coordinate frame.
@@ -11181,7 +11240,7 @@ function drawSentinel(k,model,t){
    }else poseBlend=null;
    shape=GuardianWorkshop.draw(gl,program,fxCamera,frustum,id,lod,livePose,rig,t,age,aim,gesture?.weight||Math.max(fake*.65,run?.challengeTurn||0),t?reaction:0,height,!t);
    rangeFX=lod>0;
-   guardianScaleFX(model,id,stage.site,rig,t,age,lod);
+   groupPieces(guardianScaleFX,model,id,stage.site,rig,t,age,lod);
    gl.uniform3fv(u.elementTint,giantColors[id]);
    gl.uniform2f(u.titan,t,1);gl.enable(gl.BLEND);gl.blendFuncSeparate(gl.SRC_ALPHA,gl.ONE,gl.ONE,gl.ONE_MINUS_SRC_ALPHA);gl.depthMask(false);
    place(model('aura'+id,()=>titanAura(id,H)),x,y,z,rig.yaw);
@@ -11441,10 +11500,10 @@ function guardianStrike(model,id,s,origin,age,t,low,previewEvent){
  // precisely when the first piece breaks away.
  const event=previewEvent??(typeof guardianRuins!=='undefined'?guardianRuins.get(path)?.events.get(s.time):null);
  if(event?.lifted){
-   if(age>=.025)carriedTower(model,event,s,A,B,age,f,low||!t);
+   if(age>=.025)groupPieces(carriedTower,model,event,s,A,B,age,f,low||!t);
    return
  }
- if(event?.split&&f>=.26)throwSection(model,event,s,A,B,age,f,low||!t);
+ if(event?.split&&f>=.26)groupPieces(throwSection,model,event,s,A,B,age,f,low||!t);
  if(event&&t&&f>0&&f<.36){
    const end=event.source,head=lim(f/.26,0,1),tail=lim((f-.10)/.26,0,1);
    const point=u=>A.map((a,i)=>a+(end[i]-a)*u+(i===1?4*u*(1-u)*[6,17,4,0,22,2,7,1,12,0,32,24][id]:0));
@@ -13997,6 +14056,7 @@ function gridDebris(model,id,building,kind){
  return chunk
 }
 function render(k,w,h){
+ pieceDraws=pieceCopies=0;
  if(lost)retryLostDevice();
  if(lost||gl?.isContextLost()){render.problem='Restoring WebGL';return false}
  if(dead)return false;
@@ -14203,7 +14263,7 @@ const speed=lim(k.v/MAX,0,1),subdued=calm()||!!photo,intro=subdued?0:lim((-W.tim
  if(W.bowl&&!W.site)floorReflections(k,model,false);
  if(W.bowl)stadiumCrowd(model);
  if(!W.bowl&&!replay&&!photo){
-   trackGuardianSteps(model,runner,k);visualPass(guardianWreckage,model,k,subdued?0:W.time)
+   trackGuardianSteps(model,runner,k);visualPass(groupPieces,guardianWreckage,model,k,subdued?0:W.time)
  }
  visualPass(drawSentinel,k,model,subdued?0:W.time);parade(k,model,subdued?0:Math.max(0,W.time));circuitShow(k,model);
  GPScenery.animated(venueScene,still.matches||$('subtle').checked?0:Math.max(0,W.time),height,(kind,x,y,z,h,roll)=>{
@@ -14476,8 +14536,11 @@ const speed=lim(k.v/MAX,0,1),subdued=calm()||!!photo,intro=subdued?0:lim((-W.tim
    }
    $('play').dataset.rendererStatus='webgl';sceneValidated=true;render.retry=null;replaced=false
  }
+ render.copies=pieceCopies;render.commands=pieceDraws;
+ render.frames=(render.frames||0)+1;
  return true;
  }catch(e){
+   if(instances&&pieceDraws)instances=null;
    render.problem=String(e.message||e).slice(0,120);$('play').dataset.rendererStatus=render.problem;
    mesh=[];resetDrawing();visualWarning('3D scene error',e);return false
  }}
@@ -17733,10 +17796,14 @@ function frame(now){requestAnimationFrame(frame);let elapsed=Math.max(0,(now-pre
  const from=guest?old:prior?.path===path?prior:null;
  if(!from||guest&&now-lastSnap>=netBlendMs){draw();return}
  const next=W,u=lim(acc*60,0,1);
+ try{
  W=guest?guestView(now):{...next,
    time:next.bowl?next.time:from.time+(next.time-from.time)*u,
    shots:tweenShots(from.shots,next.shots,u),
    k:next.k.map((a,i)=>tweenKart(from.k[i],a,u))};
+ }catch(error){
+   visualWarning('Frame interpolation',error);prior=old=null;W=next
+ }
  try{draw()}finally{W=next}
 }
 requestAnimationFrame(frame);

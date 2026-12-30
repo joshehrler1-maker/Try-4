@@ -182,8 +182,14 @@ const {chromium}=require('playwright'),{PeerServer}=require('peer'),http=require
    const restored=event('webglcontextrestored');ext.restoreContext();await restored;
    draw();
    if(restoring3D||!heldFrame.hidden||gl.isContextLost()||gl.getError()||!active||W!==world||me!==seat||seq!==token||clients.size!==channels)throw Error('WebGL restore changed session');
+   window.attackStart={time:W.time,frames:race3D.frames,until:W.volley.time+W.volley.flight};
    paused=false
  });
+ await host.waitForFunction(()=>W.time>window.attackStart.until+.12&&race3D.frames>=window.attackStart.frames+3&&!restoring3D);
+ console.log('ATTACK_PROGRESS='+JSON.stringify(await host.evaluate(()=>({
+    elapsed:W.time-window.attackStart.time,frames:race3D.frames-window.attackStart.frames,
+    copies:race3D.copies,commands:race3D.commands
+ }))));
  await host.evaluate(()=>{W.done=true;finish();});await guest.waitForFunction(()=>!active);await host.evaluate(()=>{mode=3;configure();settings={id:0,bowl:true,site:0,rule:0,level:1};launch();});await Promise.all(pages.map(q=>q.waitForFunction(()=>active&&W.bowl,{},{timeout:65000}))).catch(async e=>{console.log('TRANSITION_DIAGNOSTIC',await Promise.all(pages.map(q=>q.evaluate(()=>({active,bowl:W.bowl,id:W.id,connected,time:W.time,rejected:$('play').dataset.rejectedFrames,status:$('status').textContent})))));throw e;});
  const synchronized=await guest.evaluate(()=>({number:$('play').dataset.guestGrid,stats:JSON.parse($('play').dataset.gridWarm||'null')}));
  console.log('GUEST_PRELOAD='+JSON.stringify(synchronized));
