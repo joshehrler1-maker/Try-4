@@ -164,7 +164,7 @@ console.log('672 guardian motions and 48 attacks passed with '+count+' mesh vari
 // Sample the decoded voice independently of playback and exercise both
 // sides of the hand-to-projectile transition with the actual city mesh.
 const speech=g.slice(g.indexOf('function speechEnvelope('),g.indexOf('function silenceVoice('));
-const carried=g.slice(g.indexOf('function carriedTower('),g.indexOf('function guardianStrike('));
+const carried=g.slice(g.indexOf('function splitCityMesh('),g.indexOf('function guardianStrike('));
 const city=g.slice(g.indexOf('function house('),g.indexOf('function courseBuffer('));
 const damage=g.slice(g.indexOf('function ruinState('),g.indexOf('function debrisPoint('));
 const roofs=g.slice(g.indexOf('function planRoofClearance('),g.indexOf('function buildPatches('));
@@ -200,4 +200,28 @@ for(let i=loopStage.end+6;i<N-10;i+=11){
  found++
 }
 assert(found>0,'missing tower grab');
+{
+ const q=path.findIndex((p,q)=>q>10&&openRoad({q}));assert(q>0);
+ const k={...loopMark(q,0),v:100,q,slot:1};
+ W.scars=[{slot:0,q,lane:0,until:W.time+4}];
+ for(const extra of [{slot:0},{immune:1},{shield:1},{air:1}]){
+  const safe={...k,...extra};brokenSurface(safe);assert(safe.v===100)
+ }
+ brokenSurface(k);brokenSurface(k);assert(Math.abs(k.v-94.7)<.001);
+}
+for(const bonus of [0,1])for(let id=0;id<12;id++){
+ begin(id,false,2,0,0,bonus);
+ const blocks=cityLots();planRoofClearance(loopStage.run,blocks,id);
+ let ok=false;
+ for(let i=loopStage.end+6;i<N-10;i+=11){
+  const run=pursuitMetres(i),a=pursuitSite(run,id,1);
+  const s=W.volley={run,speed:82,start:i,q:i+7,time:i,move:breachMove[id],serial:2,slot:0,lane:0,count:1,lap:0,flight:1.48,bearing:angle(path[i],a)};
+  const h={events:new Map(),claimed:new Set(),broken:new Map()};
+  W.time=i+.93;updateDemolition(h,blocks,[]);
+  const e=h.events.get(i);if(!e?.split&&!e?.lifted)continue;
+  if(e.split)for(let f of [.26,.42,.56,.78,.96])throwSection(model,e,s,[0,210,0],[e.mark.x,e.mark.y,e.mark.z],.54+.94*f,f,false);
+  ok=true;break
+ }
+ assert(ok,'no demolition '+id+' '+bonus)
+}
 `)(G,assert);

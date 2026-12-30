@@ -1163,7 +1163,7 @@ function animate(shape,id,a,yaw,time,age,aim,pointing,emotion,terrain,quiet){
  const voice=idle*(a.speech?.[0]||0),hiss=idle*(a.speech?.[1]||0);
  const dragLoad=idle*(.46*turn+.38*landing+.16*settling);
  const arrive=(a.arrive||0)*idle,feint=(a.feint||0)*idle,finish=(a.lastStand||0)*idle;
- const resolve=idle*Math.max(guard*.63,finish,(a.temper||0)*free,(a.watch||0)*.75);
+ const resolve=idle*Math.max(guard*.63,finish,.57*(a.read||0),(a.temper||0)*free,(a.watch||0)*.75);
  const recoilLoad=idle*(landing+.72*(a.touchdown||0));
  const sneer=idle*Math.max(0,emotion)*(1-lock);
  const hold=guard*(.86+.10*sin(time*1.73+id)+.04*breath);
@@ -1489,6 +1489,17 @@ function animate(shape,id,a,yaw,time,age,aim,pointing,emotion,terrain,quiet){
      x+=s*feint*.38
    }
    if(n.startsWith('wing'))z+=s*(.46*arrive+.32*finish+.14*recoilLoad);
+   // Follow the escaping kart, then recoil through the shoulders.
+   const snatch=(a.reachBack||0)*idle,overrun=(a.followThrough||0)*idle;
+   const frustration=Math.abs(snatch);
+   if(n==='hips'){dx+=.012*overrun;dy-=.008*frustration}
+   if(n==='spine'){y-=.31*snatch;z+=.14*overrun;x-=.09*frustration}
+   if(n==='head'){y-=.24*snatch;x+=.17*frustration-.07*overrun}
+   if(n.startsWith('brow')){dy-=.009*frustration;z+=s*.25*frustration}
+   if(n==='jaw')x+=.27*frustration;
+   if(n.startsWith('arm')){x+=.41*Math.max(0,s*snatch);z+=.18*overrun}
+   if(n.startsWith('wing'))z+=s*.21*frustration-.17*overrun;
+   if(n==='eyes')dx-=.007*snatch;
    if(n==='jaw'&&a.speech){
      x=limit(x*.29+.61*voice+.095*hiss,.91);
      dy-=.01*voice;dz-=.005*hiss
@@ -1870,6 +1881,11 @@ void main(){
    float upper=smoothstep(.107,.17,abs(p.x))*(1.-smoothstep(.21,.31,abs(p.x)));
    float loadBand=upper*(1.-smoothstep(.015,.082,abs(p.y-.061)));
    float collar=(1.-smoothstep(.019,.081,abs(p.y-.106)))*(1.-smoothstep(.084,.158,abs(p.x)));
+   float axilla=smoothstep(.086,.14,abs(p.x))*(1.-smoothstep(.161,.207,abs(p.x)));
+   float deltoid=axilla*(1.-smoothstep(.018,.083,abs(p.y-.128)));
+   float clavicle=(1.-smoothstep(.006,.021,abs(p.y-.142+.13*abs(p.x))))*smoothstep(.03,.09,-p.z);
+   float kneecap=(1.-smoothstep(.017,.053,abs(p.y+.281)))*smoothstep(.015,.067,-p.z);
+   bindPoint+=n*(deltoid*(.004+.004*flex)+.0028*clavicle+.0035*kneecap);
    float flexor=loadBand*(1.-smoothstep(.014,.061,abs(p.z+.028)));
    float tension=clamp(flex+.37*action.z,0.,1.);
    bindPoint+=n*((loadBand*.0064+collar*.0037)*flex+.005*flexor*tension);
@@ -1895,7 +1911,12 @@ void main(){
  }
  float cheek=(1.-smoothstep(.013,.048,abs(p.y-faceRig.x+.033)))*(1.-smoothstep(.04,.106,abs(p.x)))*smoothstep(.045,.091,-p.z);
  float muzzle=cheek*(1.-smoothstep(.013,.036,abs(p.x)));
- bindPoint.x+=flank*muzzle*.0027*life.x*faceRig.z;
+ // Nasal flare, raised cheek and lip tension share the attack breath.
+ float flareNose=abs(tissue.z)*.58+action.x*.41+action.w*.26;
+ bindPoint.x+=flank*muzzle*(.0027*life.x+.0037*flareNose)*faceRig.z;
+ bindPoint.y+=cheek*.0036*flareNose*faceRig.z;
+ bindPoint.z-=muzzle*.0029*flareNose*faceRig.z;
+ bindPoint.y+=lipBand*.0035*abs(tissue.z)*sign(p.x)*faceRig.z;
  bindPoint.y+=cheek*(.004*tissue.z+.0015*life.x)*faceRig.z;
  float gut=(1.-smoothstep(.018,.099,abs(p.y+.033)))*(1.-smoothstep(.066,.17,abs(p.x)))*smoothstep(.025,.092,-p.z);
  bindPoint.z-=gut*(.0052*life.x+.0014*sin(action.y*3.1-.65)*faceRig.w)*faceRig.z;
@@ -2162,6 +2183,26 @@ void main(){
    // Material grain follows the rig. Fade subpixel features at distance.
    float surfaceGrain=skinMask*fade;
    float seamPore=noise(P.xy*213.+P.z*53.);
+   // Surface features follow the undeformed skin. Preserve eye highlights.
+   vec2 fibreUV=vec2(abs(P.x)+P.z*.37,P.y);
+   float raking=smoothstep(.78,.99,abs(sin(318.*fibreUV.y+41.*fibreUV.x+2.2*grain)));
+   float channels=abs(fract(fibreUV.x*24.)-.5);
+   if(id<.5){
+     float vane=sin(290.*fibreUV.y+channels*15.+P.z*53.);
+     base*=1.+surfaceGrain*(.097*vane-.19*(1.-smoothstep(.0,.071,channels)));
+   }else if(abs(id-2.)<.5||abs(id-8.)<.5){
+     float bead=smoothstep(.67,.9,seamPore)*surfaceGrain;
+     rough=mix(rough,.115,bead);
+     base+=vec3(.024,.117,.115)*bead;
+   }else if(abs(id-3.)<.5||abs(id-6.)<.5){
+     float splitFacet=smoothstep(.68,.8,grain);
+     vec3 prismRay=reflect(-V,normalize(N+.115*brush));
+     base+=surfaceGrain*splitFacet*(.058+.061*cos(vec3(0.,2.,4.)+prismRay.y*12.));
+   }else if(abs(id-7.)<.5){
+     base*=1.-surfaceGrain*.17*smoothstep(.62,.84,seamPore)*raking;
+   }
+   rough+=surfaceGrain*(alloy*raking*.112+stone*.096*(1.-seamPore));
+   glow+=surfaceGrain*stone*spark*.11*raking*cavity;
    float striation=sin(563.*P.x+67.*P.z+16.*seamPore+P.y*88.);
    float furrow=smoothstep(.63,.88,seamPore)*(.32+.68*cavity);
    base*=1.+surfaceGrain*(.074*fibre*striation-.18*furrow+.051*alloy*(grain-.5));
