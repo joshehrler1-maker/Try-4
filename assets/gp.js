@@ -16789,7 +16789,7 @@ function gpRosterStatus(count,event){
  $('gpSeats').textContent=count+'/12 players · '+(12-count)+' CPU · '+event
 }
 function gpBroadcast(){
- if(!peer||guest||pending||active)return;
+ if(!peer||guest||pending||active||gridLoad)return;
  const count=grid.filter(Boolean).length,event=mode===3?grounds[venueChoice]+' · '+eventsGP[ruleChoice]:raceFormat===1?cups[val('track')>>2]:courses[val('track')];
  gpRosterStatus(count,event);
  clients.forEach((i,c)=>{if(grid[i])send(c,{roster:count,event})})
@@ -16804,7 +16804,7 @@ function stopGridLoad(){
  const ticket=gridLoad;gridLoad=null;
  ticket?.release?.();clearTimeout(ticket?.timeout);
  if(ticket?.remote&&ticket.warmed&&ticket.scene===path)$('play').dataset.guestGrid=String(ticket.number);
- if(ticket?.remote&&!active)$('play').hidden=true;
+ if(ticket&&!active){$('play').hidden=true;$('menu').hidden=false}
  $('gridPortrait').hidden=true;
  $('gpLoad').hidden=true;$('menu').inert=false;$('play').inert=false
 }
@@ -16971,7 +16971,9 @@ async function launch(){
    await loadGridAssets(ticket);if(!current())return;
    loadProgress(id===12?'Building arena':'Building course',62);
    await paintLoad();if(!current())return;
-   gpLastResult=null;   inputs=[];stamp=[];endFilm();acc=0;prior=null;gridFrame=true;begin(settings.id+round,settings.bowl,settings.level,settings.site,settings.rule,settings.bonus);W.career=settings.career;W.k[0].hiddenPilot=settings.pilot;W.cup=!!settings.cup;if(W.cup&&round)W.cupBoard=settings.board;W.practice=!!settings.practice;if(W.practice)W.k.length=1;W.trial=!!settings.trial;if(W.trial){W.k.length=1;boxes=[];W.cool=[]}resetTiming();const entering=!active;show(true);
+   gpLastResult=null;   inputs=[];stamp=[];endFilm();acc=0;prior=null;gridFrame=true;begin(settings.id+round,settings.bowl,settings.level,settings.site,settings.rule,settings.bonus);W.career=settings.career;W.k[0].hiddenPilot=settings.pilot;W.cup=!!settings.cup;if(W.cup&&round)W.cupBoard=settings.board;W.practice=!!settings.practice;if(W.practice)W.k.length=1;W.trial=!!settings.trial;if(W.trial){W.k.length=1;boxes=[];W.cool=[]}resetTiming();const entering=!active;
+   // Expose the render surface behind the overlay without starting the race clock or accepting input.
+   if(entering){$('play').hidden=false;$('menu').hidden=true}
    toggleGear(false);clear();
    ticket.built=true;
    for(const c of ticket.waiting)sendGridScene(c,ticket);
@@ -16981,6 +16983,7 @@ async function launch(){
      await loadLimit(peers,15000);if(!current())return
    }
    loadProgress('Ready to race',100);await paintLoad();if(!current())return;
+   show(true);
    prev=performance.now();gridFrame=true;fpsTime=prev;frameSamples=0;
    stopGridLoad();if(!calm()){const p=$('play');p.classList.add('festOpen');setTimeout(()=>p.classList.remove('festOpen'),650)}
    if(clients.size&&!guest)all(wireState(W));if(entering)raceAudio();else try{pitMixer.startGrid();score();if(playing>=0)pitMixer.gridIntro();warmCup()}catch(err){gpAudioFallback(err)}lastNet=0
@@ -17166,7 +17169,7 @@ async function network(join,pool=-1,attempt=0){
      for(const [oldLink,slot] of clients){
        if(oldLink.peer!==c.peer||oldLink.metadata?.ticket!==key)continue;
        if(gridLoad?.waiting.delete(oldLink))waiting=true;
-       clients.delete(oldLink);grid[slot]=null;inputs[slot]=null;if(active&&W?.k[slot]){W.k[slot].bot=true;if(!W.bowl)W.k[slot].rejoinUntil??=W.time+60}
+       clients.delete(oldLink);grid[slot]=null;inputs[slot]=null;if((active||gridLoad?.built)&&W?.k[slot]){W.k[slot].bot=true;if(!W.bowl)W.k[slot].rejoinUntil??=W.time+60}
        oldLink.close()
      }
    }
@@ -17185,7 +17188,7 @@ async function network(join,pool=-1,attempt=0){
      }
      trace('remove:'+i+':'+active);clients.delete(c);grid[i]=null;inputs[i]=null;
       if(seats.has(key))holds.set(key,clock()+45000);
-      if(active&&W?.k[i]){
+      if((active||gridLoad?.built)&&W?.k[i]){
         const kart=W.k[i];kart.bot=true;
         if(!W.bowl&&seats.has(key)&&!c.gpLeaving)kart.rejoinUntil??=W.time+60
       }
@@ -17214,9 +17217,9 @@ async function network(join,pool=-1,attempt=0){
        for(let [prev,n] of seats)if(n===i&&prev!==key)forget(prev);
        owners.set(key,c.peer);holds.delete(key);
        if(!saved.has(key))saved.set(key,{d:m.d,c:m.c});
-       trace('accepted:'+i);seats.set(key,i);grid[i]=active?{d:W.k[i].d,c:W.k[i].c}:saved.get(key);
+       trace('accepted:'+i);seats.set(key,i);grid[i]=(active||gridLoad?.built)?{d:W.k[i].d,c:W.k[i].c}:saved.get(key);
        gpSeatChoices[i]=saved.get(key);inputs[i]=null;stamp[i]=clock();
-       if(active){W.k[i].bot=false;delete W.k[i].rejoinUntil;W.k[i].botEscapeUntil=0;W.k[i].botStuck=0}
+       if(active||gridLoad?.built){W.k[i].bot=false;delete W.k[i].rejoinUntil;W.k[i].botEscapeUntil=0;W.k[i].botStuck=0}
        send(c,{slot:i,keepAlive:1,soundtrack:active?(W.bowl?venueSong(W.site):W.id):selectedSong()});
        if(gridLoad){
          send(c,gridInvite(gridLoad));sendGridScene(c,gridLoad)

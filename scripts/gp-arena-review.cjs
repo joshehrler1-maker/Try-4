@@ -175,6 +175,23 @@ const {chromium}=require('playwright'),{PeerServer}=require('peer'),http=require
  await host.evaluate(()=>$('gpQuick').click());await host.waitForFunction(()=>peer&&!pending&&!guest);await guest.evaluate(()=>$('gpQuick').click());await guest.waitForFunction(()=>connected&&me===1).catch(async e=>{await joinDiagnostic('JOIN_DIAGNOSTIC');throw e;});
  await host.evaluate(()=>{settings={id:0,bowl:false,site:0,rule:0,level:1};launch();});await guest.waitForFunction(()=>active);
  await guest.evaluate(()=>{window.reviewOldLink=up;up.close();});await guest.waitForFunction(()=>active&&connected&&!reclaiming&&up&&up!==window.reviewOldLink&&up.open&&!W.k[1].bot,{},{timeout:65000}).catch(async e=>{console.log('QUICK_ERRORS='+JSON.stringify(errors));console.log('QUICK_RECONNECT_DIAGNOSTIC='+JSON.stringify(await Promise.all(pages.map(q=>q.evaluate(()=>({active,connected,reclaiming,peer:!!peer,up:!!up,open:up?.open,bot:W.k[1]?.bot,clients:clients.size,grid:!!grid[1],status:$('status').textContent,rejected:$('play').dataset.rejectedFrames,trace:$('play').dataset.networkTrace}))))));throw e;});
+ // A cup can only start its second heat once the first loading overlay has been released.
+ await guest.evaluate(()=>exit('review complete'));
+ await host.evaluate(()=>{
+   exit('cup preload check');mode=0;raceFormat=1;careerRun=false;configure();$('track').selectedIndex=0;
+   $('start').click()
+ });
+ await host.waitForFunction(()=>active&&!arming);
+ await host.evaluate(()=>{
+   if(gridLoad||!W.cup||W.id!==0)throw Error('Active before cup grid finished');
+   finish();$('start').click()
+ });
+ await host.waitForFunction(()=>active&&!arming);
+ await host.evaluate(()=>{
+   if(gridLoad||W.id!==1||round!==1||W.cupBoard?.length!==12)throw Error('Heat 2 not ready');
+   exit('cup checked')
+ });
+ console.log('CUP_PRELOAD_PASS');
  assert.deepEqual(errors,[]);console.log('ARENA_REVIEW_JSON='+JSON.stringify({itemViews:10,wallReview,roofRoutes,touch:controls,performance:performanceReport,multiplayer:{clients:2,guardianChase:true,loadReconnect:true,raceToBattle:true,heightSeparatedHits:true,input:true,reconnected:true,quickMatchReconnected:true},errors}));
  }finally{await browser.close();server.close();signal.close?.();}process.exit(0);
 })().catch(e=>{console.error(e);process.exit(1)});
