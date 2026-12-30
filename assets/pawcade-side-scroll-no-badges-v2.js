@@ -1141,6 +1141,31 @@
     });
     // These bonus routes sit above the crossing rather than inside the
     // collision faces of the main decks. Coordinates are local to the room.
+    // Local alternate routes. Replace the generic set piece before the
+    // optional landing pass so subsequent clearance checks see the new path.
+    const balcony={
+      1:{
+        1:[[910,172,131,'ice'],[1120,118,166,'ice'],[1365,166,179,'ice']],
+        4:[[995,180,177,'belt'],[1230,140,158,'belt'],[1450,170,146,'belt']],
+        5:[[966,127,174,'current'],[1213,163,137,'current']]
+      },
+      13:{
+        0:[[815,152,148],[1024,119,120],[1201,165,196]],
+        2:[[995,117,121],[1168,154,188],[1428,116,105]],
+        // The previous 459-unit bridge ran into the next chapter.
+        4:[[256,182,130],[465,148,146],[691,188,132]],
+        5:[[780,124,182],[1038,80,114],[1239,76,120],[1440,123,142]]
+      },
+      17:{
+        0:[[807,178,135],[1021,125,176],[1270,187,196]],
+        2:[[925,169,201],[1184,110,124],[1389,177,166]],
+        5:[[926,153,145,'ice'],[1130,109,150,'ice'],[1344,174,183,'ice']]
+      },
+      21:{
+        0:[[785,192,231],[1104,132,146],[1339,203,157]],
+        4:[[853,191,144],[1080,140,215],[1376,153,147]]
+      }
+    }[index]?.[stage];
     const firingLane=index===19 ? [
       null,null,
       [[738,162,132],[927,121,179],[1149,103,153,'lift'],[1360,122,152]],
@@ -1152,7 +1177,11 @@
       null,null,
       [[562,171,134],[765,128,132],[972,103,134,'lift'],[1172,102,159]]
     ][stage] : null;
-    if(firingLane){
+    if(balcony){
+      for(const [x,y,w,kind='floor'] of balcony){
+        platforms.push({x:start+x,y,w,kind,balcony:true});
+      }
+    }else if(firingLane){
       for(const [x,y,w,kind='floor'] of firingLane){
         platforms.push({x:start+x,y,w,kind,firingDeck:true});
       }
@@ -5877,6 +5906,40 @@
     oval(2,-16,6,3,'#ffc76a');oval(3,-16,2,2,'#fff6c8',false);
     ctx.restore();
   }
+  // Keep the walkable edge and launch markings independent of the trim.
+  function drawBalcony({x,y,w}){
+    ctx.save();ctx.translate(x,y);
+    const [light,shade]=index===1?['#8ff7ff','#284477']:
+      index===13?['#ffd564','#982f36']:index===17?['#a8edff','#3f5089']:['#efcd99','#51334f'];
+    const glaze=ctx.createLinearGradient(0,6,0,24);
+    glaze.addColorStop(0,light);glaze.addColorStop(.68,shade);glaze.addColorStop(1,'#231933');
+    ctx.fillStyle=glaze;ctx.fillRect(2,5,w-4,15);
+    ctx.strokeStyle='#271d38';ctx.lineWidth=1.5;
+    const count=Math.max(3,Math.floor(w/26)),span=(w-8)/count;
+    for(let i=0;i<count;i++){
+      const cx=4+span*(i+.5);
+      ctx.fillStyle=glaze;
+      ctx.beginPath();
+      if(index===13){
+        // Scalloped maple garland.
+        ctx.arc(cx,12,span*.48,0,Math.PI);
+      }else if(index===17){
+        // Facets of a frozen eave.
+        ctx.moveTo(cx-span*.48,10);ctx.lineTo(cx-3,i%2?21:29);ctx.lineTo(cx+span*.48,10);
+      }else if(index===21){
+        // Stepped corbels and inset garnets.
+        ctx.rect(cx-9,9,18,11);ctx.rect(cx-5,20,10,6);
+      }else{
+        // Staggered book spines with luminous tabs.
+        ctx.rect(cx-9,7,8,15);ctx.rect(cx+1,8,8,12);
+      }
+      ctx.closePath();ctx.fill();ctx.stroke();
+      ctx.fillStyle=index===21?'#ff738d':light;
+      if(index===1){ctx.fillRect(cx-7,16,4,2);ctx.fillRect(cx+3,12,4,2);}
+      else{ctx.beginPath();ctx.ellipse(cx,14,2,3,index===13?.7:0,0,Math.PI*2);ctx.fill();}
+    }
+    ctx.restore();
+  }
   function drawFiringDeck(ledge){
     const {x,y,w}=ledge,dock=index===19;
     ctx.save();ctx.translate(x,y);
@@ -7518,6 +7581,14 @@
     forgeLighting.addColorStop(.78,'#d5632316');
     forgeLighting.addColorStop(1,'#ff871b7a');
   }
+  // Ease into a vertical follow band on high jumps. Move the world
+  // together, leaving the sky and controls still and the jump arc intact.
+  const highJumpCamera=[1,12,13,17,21,22].includes(index);
+  function cameraRise(y){
+    if(!highJumpCamera || y>=120)return 0;
+    if(y<=24)return 72-y;
+    return (120-y)**2/192;
+  }
   function draw() {
     // Self-protect the Android game: opt-in 3D disables itself after
     // repeated sub-24fps frame intervals. Ignore tab resume gaps.
@@ -7556,7 +7627,7 @@
       ctx.fillRect(0,0,width,height);
     }
     ctx.save();
-    ctx.translate(-camera,0);
+    ctx.translate(-camera,cameraRise(player.y));
     // Painted depth-plane landmark only: platform tops, hitboxes and hazard
     // positions remain governed by the per-game world collision data.
     if (firstStageLandmark?.naturalWidth) {
@@ -7844,6 +7915,7 @@
       if(ledge.kind!=='hazard'){
         drawCoursePlatform(ledge);
         drawPlatformAccents(ledge);
+        if(ledge.balcony)drawBalcony(ledge);
         drawLandingEdge(ledge);
         drawDropWarning(ledge);
         continue;
@@ -7924,7 +7996,7 @@
     if (roundstone && roundstone.x>=camera-35 && roundstone.x<=camera+width+35) {
       const rock=roundstone;
       ctx.save();
-      ctx.translate(rock.x-camera,ground-rock.radius);
+      ctx.translate(rock.x,ground-rock.radius);
       ctx.rotate((rock.x-rock.origin)/rock.radius);
       ctx.fillStyle='#59526b';
       ctx.strokeStyle='#d8b68a';
@@ -8811,6 +8883,9 @@
     const strideSway=[.027,.036,.021,.045,.031][motionStyle];
     const bodySway=reducedMotion?0:
       p.on && stride>.12 ? Math.sin(gait)*stride*strideSway : Math.sin(clock*1.8+index*.37)*.008;
+    // Local pose transforms end at the sprite. Its attachments still
+    // need the world camera until foreground and HUD drawing begin.
+    ctx.save();
     if(p.gravity<0){
       ctx.translate(0,p.y*2);ctx.scale(1,-1);
     }
@@ -9412,8 +9487,9 @@
         ctx.restore();
       }
     }
+    ctx.restore();
     drawAtmosphere(true);
-    if(chapterReveal>0 && phase==='playing') {
+    if(chapterReveal>0 && phase==='playing' && (!highJumpCamera || player.y>=128)) {
       ctx.save();
       ctx.globalAlpha=Math.min(1,chapterReveal*2);
       ctx.fillStyle='#100d24de';ctx.fillRect(210,16,380,44);
