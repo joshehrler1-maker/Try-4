@@ -17108,10 +17108,17 @@ async function network(join,pool=-1,attempt=0){
    }else missedSince=0
  }
  const timer=setInterval(service,1000);
+ // Keep control packets moving between slow frame callbacks without replaying taps.
+ const controls=join?setInterval(()=>{
+   if(!active||!guest||!connected||!up?.open||gridLoad||reclaiming||paused||replay||!W?.k?.[me])return;
+   const now=performance.now();
+   if(now-lastNet<150||up.bufferSize>0||(up.dataChannel?.bufferedAmount||0)>24000)return;
+   if(send(up,input(now))){lastNet=now;armPending={};queued=0;driftTap=false}
+ },100):null;
  window.addEventListener('online',resume);window.addEventListener('pageshow',resume);
  document.addEventListener('visibilitychange',resume);
  gpStopRoom=()=>{
-   stopped=true;clearInterval(timer);window.removeEventListener('online',resume);
+   stopped=true;clearInterval(timer);clearInterval(controls);window.removeEventListener('online',resume);
    window.removeEventListener('pageshow',resume);document.removeEventListener('visibilitychange',resume)
  };
  const trace=event=>{const el=$('play');el.dataset.networkTrace=((el.dataset.networkTrace||'')+'|'+event).split('|').slice(-24).join('|')};trace(join?'join':'host');
