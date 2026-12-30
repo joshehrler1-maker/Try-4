@@ -400,6 +400,24 @@ check(Math.abs((s.x+b.x)/2-m.x)<.001,'shot mismatch');changed++}
 check(changed>10,'no interpolation');return {shots:old.shots.length,changed,received,max}
  `)();
  assert(result.max<16384&&result.received===21);
+ new Function('assert',section('function locateVoice(', 'const recordingCache=')+`
+let ac={currentTime:0},path=[],dialogue={site:{x:100,z:0},path},volume={value:80},fxCamera={x:0,z:0,cs:1,sn:0},lim=(x,a,b)=>Math.min(b,Math.max(x,a));
+const param=()=>({cancelScheduledValues(){},setValueAtTime(v){this.v=v},setTargetAtTime(v){this.v=v}});
+let voicePan={pan:param()},voiceVolume={gain:param()};
+locateVoice(true);assert(voicePan.pan.v===.94);
+fxCamera.cs=-1;locateVoice();assert(voicePan.pan.v===-.94);
+dialogue.site={x:0,z:12};locateVoice();assert(!voicePan.pan.v&&voiceVolume.gain.v===.8);
+dialogue.site.z=1600;locateVoice();assert(voiceVolume.gain.v<.5&&voiceVolume.gain.v>=.44)
+`)(assert);
+ new Function('assert',section('const previousTick=', 'function advanceRace(')+`
+let path=[],W={time:0,k:[{x:2}],shots:[{x:1}]},t=capturePrevious(),record=t.k[0];W.k[0].x=3;assert(record.x===2);W.shots=[];for(let i=0;i<20000;i++){W.k[0].x=i;assert(capturePrevious().k[0]===record&&record.x===i&&!t.shots.length)}
+`)(assert);
+ const bank=new Function(section('const lapVoices=', 'let dialogue,spoken')+'return lapVoices')();
+ assert(bank.length===12);
+ for(const pair of bank){
+   assert(pair.length===2&&pair[0]!==pair[1]);
+   for(const clip of pair)assert.strictEqual(fs.readFileSync('assets/guardian-voices/'+clip+'.ogg').toString('ascii',0,4),'OggS');
+ }
  new Function('assert',section('let underLoad=','function sheetForRacers')+`
  let avg=16,scale=1,frameCount=0,photo=null,detail=3;
  for(const quality of [2,3]){

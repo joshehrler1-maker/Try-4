@@ -6031,7 +6031,8 @@ function tuneResolution(dt){
  frameCount++;
  if(photo||frameCount<3)return;
  avg+=(dt*1000-avg)*(1-Math.exp(-dt*4));
- if(frameCount===24&&avg>24&&!resizeWait){scale=.94;resizeWait=.8;underLoad=0}
+ // Never raise a settled scale during the initial benchmark.
+ if(frameCount===24&&avg>24&&!resizeWait&&scale>.94){scale=.94;resizeWait=.8;underLoad=0}
  resizeWait=Math.max(0,resizeWait-dt);
  underLoad=avg>18.4?underLoad+dt:Math.max(0,underLoad-dt*2);
  spareTime=avg<17.1?spareTime+dt:0;
@@ -13075,7 +13076,8 @@ function stadiumLasers(model){
 
 // Shared ribbon and particle buffer. Vertices are in world space, including on banked roads.
 const wakeData=new Float32Array(9*6*3800),wakeHistory=[];
-let wakeBuffer=null,wakeSize=0;
+let wakeBuffer=null,wakeSize=0,wakeIndex=0;
+ const wakeRing=[];
 function wakeVertex(p,c,power,u,v,mode){
  const i=wakeSize;
  wakeData[i]=p[0];wakeData[i+1]=p[1];wakeData[i+2]=p[2];
@@ -13105,6 +13107,8 @@ function wakeGlyph(id,center,r,phase,flat,power){
 }
 function drawWakes(){
  if(!wakeSize)return;
+ // Do not overwrite particles the GPU is still drawing from the last frame.
+ wakeBuffer=wakeRing[wakeIndex];wakeIndex=(wakeIndex+1)%wakeRing.length;
  gl.bindBuffer(gl.ARRAY_BUFFER,wakeBuffer);
  gl.bufferSubData(gl.ARRAY_BUFFER,0,wakeData.subarray(0,wakeSize));
  for(let i=0;i<3;i++)gl.vertexAttribPointer(i,3,gl.FLOAT,false,36,i*12);
@@ -14141,7 +14145,14 @@ function render(k,w,h){
    gl.activeTexture(gl.TEXTURE5+i);gl.bindTexture(gl.TEXTURE_2D,texture);
    gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,gl.RGBA,gl.UNSIGNED_BYTE,i===2?terrainTile(W.id):floorTile(W.id,!!i));gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_S,gl.REPEAT);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_T,gl.REPEAT);
    filterSurface();gl.generateMipmap(gl.TEXTURE_2D);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,gl.LINEAR_MIPMAP_LINEAR)
- });gl.activeTexture(gl.TEXTURE0);const haze=W.bowl&&W.site?['','#94cfee','#ac6056','#e9a1c5','#73bed8','#4c3888'][W.site]:cityColors[W.bowl?12:W.id][3];gl.uniform3fv(u.haze,[1,3,5].map(i=>parseInt(haze.slice(i,i+2),16)/255));for(let b of buffers){dropLayout(b);gl.deleteBuffer(b)}buffers=[];wakeHistory.length=0;wakeBuffer=gl.createBuffer();buffers.push(wakeBuffer);gl.bindBuffer(gl.ARRAY_BUFFER,wakeBuffer);gl.bufferData(gl.ARRAY_BUFFER,wakeData.byteLength,gl.DYNAMIC_DRAW);comicBuffer=null;stadiumBeamBuffer=null;stadiumMaterialsUploaded=false;models.clear();dance.warmed=false;road=make(build);buildPatches();buildShow();lastPath=path;updateStadiumBoard.event=null;updateStadiumBoard.last=-1;stadiumBoardFrame=-1;wheelSpin=[];arenaPitch=[];arenaEye=null;chaseBoost=landed=0;wasFlying=false;camPitch=guardPan=guardZoom=0;lastKartX=lastKartZ=undefined;heading=k.h;let id=W.bowl?8:W.id;sky.style.backgroundPosition=(id%3*50)+'% '+Math.floor(id/3)*100/3+'%';$('play').style.background=colors[id];}
+ });gl.activeTexture(gl.TEXTURE0);const haze=W.bowl&&W.site?['','#94cfee','#ac6056','#e9a1c5','#73bed8','#4c3888'][W.site]:cityColors[W.bowl?12:W.id][3];gl.uniform3fv(u.haze,[1,3,5].map(i=>parseInt(haze.slice(i,i+2),16)/255));for(let b of buffers){dropLayout(b);gl.deleteBuffer(b)}buffers=[];wakeHistory.length=wakeRing.length=wakeIndex=0;
+ for(let i=0;i<3;i++){
+   const b=gl.createBuffer();if(!b)break;
+   buffers.push(b);wakeRing.push(b);gl.bindBuffer(gl.ARRAY_BUFFER,b);
+   gl.bufferData(gl.ARRAY_BUFFER,wakeData.byteLength,gl.STREAM_DRAW)
+ }
+ if(!wakeRing.length)throw Error('Particle buffer allocation failed');
+ comicBuffer=null;stadiumBeamBuffer=null;stadiumMaterialsUploaded=false;models.clear();dance.warmed=false;road=make(build);buildPatches();buildShow();lastPath=path;updateStadiumBoard.event=null;updateStadiumBoard.last=-1;stadiumBoardFrame=-1;wheelSpin=[];arenaPitch=[];arenaEye=null;chaseBoost=landed=0;wasFlying=false;camPitch=guardPan=guardZoom=0;lastKartX=lastKartZ=undefined;heading=k.h;let id=W.bowl?8:W.id;sky.style.backgroundPosition=(id%3*50)+'% '+Math.floor(id/3)*100/3+'%';$('play').style.background=colors[id];}
  tuneResolution(dt);
  const renderQuality=detail===3?'ultra':'high';
  if($('play').dataset.renderQuality!==renderQuality)$('play').dataset.renderQuality=renderQuality;
@@ -17166,6 +17177,17 @@ function forgetSolo(){
  try{if(readSolo()?.owner===saveOwner)localStorage.removeItem(checkpointKey)}catch{}
  saveOwner='';savedTrack=null;updateContinue()
 }
+let pendingSave=false;
+function scheduleCheckpoint(now){
+ if(!saveOwner||now<nextSave||pendingSave||W.time<0)return;
+ if(typeof requestIdleCallback!=='function')return checkpoint(now);
+ pendingSave=true;
+ const owner=saveOwner;
+ requestIdleCallback(()=>{
+   pendingSave=false;
+   if(owner===saveOwner)checkpoint(performance.now())
+ },{timeout:450})
+}
 function checkpoint(now){
  if(!saveOwner||now<nextSave||peer||guest||!active||gridLoad||paused||replay||photo||
     W.bowl||W.done||W.finish!=null||W.time<0||savedTrack!==path)return;
@@ -17927,6 +17949,22 @@ function frame(now){
    }else raceFrameId=requestAnimationFrame(frame)
  }
 }
+// Local interpolation reads only the last fixed tick. Reuse its records
+// across frames without aliasing live karts or network snapshots.
+const previousTick={path:null,time:0,shots:[],k:[]};
+function capturePrevious(){
+ const t=previousTick;t.path=path;t.time=W.time;
+ t.shots.length=W.shots.length;t.k.length=W.k.length;
+ for(let i=0;i<W.shots.length;i++){
+   const s=W.shots[i],p=t.shots[i]??={};
+   p.ref=s;p.x=s.x;p.z=s.z;p.h=s.h;p.y=s.y;p.cast=s.cast;p.owner=s.owner;p.i=s.i;p.field=s.field;p.child=s.child;p.age=s.age
+ }
+ for(let i=0;i<W.k.length;i++){
+   const a=W.k[i],p=t.k[i]??={};
+   p.x=a.x;p.z=a.z;p.h=a.h;p.q=a.q;p.railT=a.railT;p.lane=a.lane;p.fall=a.fall;p.cutT=a.cutT;p.cutIndex=a.cutIndex;p.air=a.air;p.airY=a.airY;p.vy=a.vy;p.turn=a.turn;p.slide=a.slide;p.v=a.v;p.hop=a.hop;p.lean=a.lean;p.dive=a.dive;p.battleY=a.battleY
+ }
+ return t
+}
 function advanceRace(now){let elapsed=Math.max(0,(now-prev)/1000),dt=Math.min(.12,elapsed);prev=now;if(gridLoad||!active)return;
  if(restoring3D&&!peer){
    if(!document.hidden&&now>=retryDepthAt){draw();prev=performance.now()}
@@ -17937,11 +17975,8 @@ function advanceRace(now){let elapsed=Math.max(0,(now-prev)/1000),dt=Math.min(.1
  const drive=input(now);if(!guest){inputs[0]=drive;clients.forEach(i=>{if(now-stamp[i]>600)inputs[i]=null});if(gridFrame){elapsed=dt=0;gridFrame=false}
  // Use host wall time for the stationary intro and lights, even on slow renderers.
  if(W.time<0){const waiting=Math.min(elapsed,-W.time);step(waiting,inputs);dt=Math.min(.12,elapsed-waiting)}
- acc+=dt;while(acc>=1/60){if(acc<2/60)prior={path,time:W.time,
-   shots:W.shots.map(s=>({ref:s,x:s.x,z:s.z,h:s.h,y:s.y,cast:s.cast,owner:s.owner,i:s.i,field:s.field,child:s.child,age:s.age})),
-   k:W.k.map(a=>({x:a.x,z:a.z,h:a.h,q:a.q,railT:a.railT,lane:a.lane,fall:a.fall,cutT:a.cutT,cutIndex:a.cutIndex,
-     air:a.air,airY:a.airY,vy:a.vy,turn:a.turn,slide:a.slide,v:a.v,hop:a.hop,lean:a.lean,dive:a.dive,battleY:a.battleY}))};step(1/60,inputs);clients.forEach(i=>{const a=inputs[i];if(a){if(a.driftReleased)a.d=false;a.driftEdge=false}});watchLap();armPending={};queued=0;driftTap=false;acc-=1/60}if(W.time>=0&&recordFinish(now))return;if(W.done){finish();return}}
- if(!guest)checkpoint(now);
+ acc+=dt;while(acc>=1/60){if(acc<2/60)prior=capturePrevious();step(1/60,inputs);clients.forEach(i=>{const a=inputs[i];if(a){if(a.driftReleased)a.d=false;a.driftEdge=false}});watchLap();armPending={};queued=0;driftTap=false;acc-=1/60}if(W.time>=0&&recordFinish(now))return;if(W.done){finish();return}}
+ if(!guest)scheduleCheckpoint(now);
  if((guest||clients.size)&&netDue(now)){
    if(guest){
      if(up?.open&&!reclaiming&&send(up,drive)){armPending={};queued=0;driftTap=false}
@@ -18111,7 +18146,7 @@ const pitMixer=(()=>{
  try{let v=localStorage.getItem('gp.volume');if(v!==null)volume.value=v}catch{}
  function smooth(param,v,t=.045){param.setTargetAtTime(v,ac.currentTime,t)}
  function levels(){if(ac)smooth(master.gain,!document.hidden&&(enabled||preview||(!active&&wantEffects))?Number(volume.value)/100:0,.012)}
- volume.oninput=()=>{levels();if(voiceVolume)voiceVolume.gain.value=Number(volume.value)/100;try{localStorage.setItem('gp.volume',volume.value)}catch{}};
+ volume.oninput=()=>{levels();if(spoken)locateVoice();try{localStorage.setItem('gp.volume',volume.value)}catch{}};
  function stop(){silenceVoice();for(let s of effectSources){s.stop();effectSources.delete(s)}preview=false;if(ac){locked=false;for(let n of [field,motor,wind.g,tyres.g,crowd.g,rivalGain])smooth(n.gain,0,.01)}levels()}
  function init(){
   try{buildMixer()}catch(err){
@@ -18203,27 +18238,48 @@ const pitMixer=(()=>{
  document.addEventListener('visibilitychange',()=>state(active&&!paused));window.addEventListener('pagehide',()=>state(false));
  // One unmodified recording for each leader crossing, in sentinels order.
  const lapVoices=[
-   ['hw/British/Gonnagetyou','hw/British/Illgetyou'],
-   ['hw/Classic/Gonnagetyou','hw/Classic/Youllregretthat'],
-   ['hw/Mobster/Gonnagetyou','hw/Mobster/Youllregretthat'],
-   ['xo/fricka/taunt2','xo/fricka/taunt4'],
-   ['xo/carni-lycan/incoming','xo/carni-lycan/taunt2'],
-   ['xo/torus/taunt1','xo/torus/attack'],
-   ['hw/Russian/Comeonthen','hw/Russian/Justyouwait'],
-   ['xo/pyria-skadi/freelance2','xo/pyria-skadi/taunt2'],
-   ['hw/Surfer/Illgetyou','hw/Surfer/Youllregretthat'],
-   ['hw/Robot/Justyouwait','hw/Robot/Illgetyou'],
-   ['xo/insurrectionist/incoming','xo/insurrectionist/taunt1'],
-   ['hw/Singer/Comeonthen','hw/Singer/Youllregretthat']
+   ["xo/torus/incoming","xo/torus/attack"],
+   ["oga/orc/v3","oga/orc/v4"],
+   ["oga/demon/v50","oga/demon/v19"],
+   ["xo/fricka/incoming","xo/fricka/taunt4"],
+   ["oga/demon/v38","oga/demon/v40"],
+   ["oga/orc/v5","oga/orc/v25"],
+   ["oga/demon/v39","oga/demon/v57"],
+   ["oga/demon/v54","oga/demon/v49"],
+   ["xo/carni-lycan/freelance2","xo/carni-lycan/incoming"],
+   ["xo/robot/incoming","xo/robot/taunt2"],
+   ["oga/demon/v1","oga/demon/v58"],
+   ["oga/demon/v60","oga/demon/v52"]
  ];
- let dialogue,spoken,voiceVolume,lipTrack;
+ let dialogue,spoken,voiceVolume,voicePan,lipTrack;
+ const envelopes=new WeakMap();
+ // Track the rendered giant in the listener's horizontal camera basis.
+ // Leave pitch, timbre and speed untouched. Only left/right balance and gain move.
+ function locateVoice(initial=false){
+   if(!voiceVolume||!ac)return;
+   const cam=fxCamera,site=dialogue?.site||loopStage?.site;
+   let pan=0,gain=1;
+   if(cam&&site&&dialogue?.path===path){
+     const dx=site.x-cam.x,dz=site.z-cam.z,d=Math.hypot(dx,dz);
+     if(Number.isFinite(d+cam.cs+cam.sn)){
+       pan=lim((dx*cam.cs-dz*cam.sn)/Math.max(d,24),-.94,.94);
+       gain=lim(1/(1+Math.max(0,d-85)/820),.55,1)
+     }
+   }
+   const set=(param,value)=>{
+     if(initial){param.cancelScheduledValues(ac.currentTime);param.setValueAtTime(value,ac.currentTime)}
+     else param.setTargetAtTime(value,ac.currentTime,.075)
+   };
+   if(voicePan)set(voicePan.pan,pan);
+   set(voiceVolume.gain,gain*Number(volume.value)/100)
+ }
  const recordingCache=new Map();
  function recording(name){
    if(recordingCache.has(name))return recordingCache.get(name);
    const mixer=ac;
    const job=fetch('assets/guardian-voices/'+name+'.ogg',{cache:'force-cache'}).then(r=>{
      if(!r.ok)throw Error(r.status);return r.arrayBuffer()
-   }).then(data=>mixer.decodeAudioData(data)).catch(err=>{
+   }).then(data=>mixer.decodeAudioData(data)).then(buffer=>{envelopes.set(buffer,speechEnvelope(buffer));return buffer}).catch(err=>{
      if(recordingCache.get(name)===job)recordingCache.delete(name);throw err
    });
    recordingCache.set(name,job);
@@ -18291,11 +18347,14 @@ const pitMixer=(()=>{
    if(!buffer)return;
    d.heard=e.lap;
    silenceVoice();
-   if(!voiceVolume){voiceVolume=ac.createGain();voiceVolume.connect(ac.destination)}
-   voiceVolume.gain.value=Number(volume.value)/100;
+   if(!voiceVolume||voiceVolume.context!==ac){
+     voiceVolume=ac.createGain();voiceVolume.connect(ac.destination);
+     voicePan=ac.createStereoPanner?.();if(voicePan)voicePan.connect(voiceVolume)
+   }
+   dialogue.site=pursuitFrame();locateVoice(true);
    const s=spoken=ac.createBufferSource();
-   s.buffer=buffer;s.connect(voiceVolume);
-   const curve=speechEnvelope(buffer);
+   s.buffer=buffer;s.connect(voicePan||voiceVolume);
+   const curve=envelopes.get(buffer)||speechEnvelope(buffer);
    lipTrack={...curve,start:ac.currentTime};
    s.onended=()=>{s.disconnect();if(spoken===s){spoken=null;lipTrack=null}};
    s.start(lipTrack.start)
@@ -18306,6 +18365,7 @@ const pitMixer=(()=>{
    if(titanAudio.path!==path||W.time<titanAudio.time)titanAudio={path,time:W.time,at:-4};
    const f=titanAudio;f.time=W.time;
    const a=pursuitFrame();
+   if(spoken&&dialogue){dialogue.site=a;locateVoice()}
    if(!a){
      const site=loopStage.site,d=dist(k,site);
      if(d<1150&&d>290&&W.time-(f.distant??-3)>1.63){
