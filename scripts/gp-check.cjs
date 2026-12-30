@@ -449,18 +449,39 @@ assert.equal(layouts.size,5)
  }
  `)(assert)
 }
-// No gameplay path may substitute sprite vehicles for a failed 3D scene.
+// Keep the world playable through a failed grid draw or prolonged GPU reset.
 {
  const src=fs.readFileSync('assets/gp.js','utf8');
- const body=src.slice(src.indexOf('function drawScene(){'),src.indexOf('for(let [id,list]'));
- assert(body.includes('if(!race3D(k,w,h))')&&!/sprite\(|flat:true|visibleArenaFaces\(/.test(body));
+ const view=src.slice(src.indexOf('// Independent 2D view'),src.indexOf('function drawScene(){'));
+ assert(view.includes('if(race3D(k,w,h))')&&!/sprite\(|exit\(/.test(view));
  assert(!/if\([^)]*gpLite[^)]*\)return false/.test(src));
- const gate=body.slice(body.indexOf('if(!race3D(k,w,h))'),body.indexOf('atmosphere(k,w,h)'));
- const render=new Function('race3D','exit','window','const k={},w=960,h=540,gridLoad=true,drawScene={};'+gate+'return true');
- let exits=0,notice='';
- const stop=()=>exits++,ui={gpLoadIssue:m=>notice=m};
- assert(render(()=>true,stop,ui)&&!exits);
- assert(!render(()=>false,stop,ui)&&exits===1&&notice.includes('WebGL'));
+ assert(new Function(simulation+view+`
+const play={dataset:{}},depth={},$=id=>id==='play'?play:depth;
+let fxCamera,now=0,count=0,photo=false,restored=false;
+const performance={now:()=>now},ctx=new Proxy({}, {get:()=> (...args)=>{if(args.some(x=>typeof x==='number'&&!Number.isFinite(x)))throw Error('invalid coordinate');count++}});
+const noop=()=>{},atmosphere=noop,raceLighting=noop,effects=noop,broadcast=noop,sentinelHUD=noop,reactionInset=noop,raceInfo=noop;
+function race3D(){if(restored){fxCamera={};depth.hidden=false}return restored}
+for(let id=0;id<18;id++){
+ grid=[{d:1,c:1},{d:2,c:2}];
+ begin(id%12,id>=12,2,id%6,0,0);
+ let k=W.k[0];W.time=2;
+ const saved=W;
+ if(!W.bowl){k.q=loopStage.end+12;Object.assign(k,path[k.q]);W.volley={q:k.q+4,move:id%4,lane:0};}
+ restored=false;
+ for(const delta of [0,100,3000,12000]){
+  now+=delta;drawWorld(k,820,410);
+  if(!fxCamera.flat||!depth.hidden||W!==saved)throw Error('fallback')
+ }
+ restored=true;now+=18000;drawWorld(k,820,410);if(fxCamera.flat||depth.hidden||W!==saved)throw Error('restore');
+ if(!W.bowl){
+  W.volley=null;k.end=W.finish=W.playerFinish=W.time;const other=W.k[1];other.bot=true;other.rejoinUntil=W.time+60;
+  step(1/60,[]);if(W.done)throw Error('premature finish');
+  other.bot=false;delete other.rejoinUntil;step(1/60,[]);if(W.done)throw Error('lost seat');
+  other.end=W.time;step(1/60,[]);if(!W.done)throw Error('cannot finish')
+ }
+}
+return count
+ `)()>0);
 }
 // Verify actual ramp launches and touchdown in the fixed-step simulation.
 new Function('assert',simulation+`

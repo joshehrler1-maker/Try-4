@@ -147,7 +147,18 @@ const {chromium}=require('playwright'),{PeerServer}=require('peer'),http=require
  });
  console.log('RACE_VIEW='+(await host.screenshot({type:'jpeg',quality:84})).toString('base64'));
  await guest.waitForFunction(()=>W.volley?.run>0&&W.volley.slot===0&&pursuitFrame()?.size>0);
- await host.evaluate(()=>{paused=false});
+ await host.evaluate(()=>{
+   const world=W,channels=clients.size,token=seq,seat=me;
+   retryDepthAt=performance.now()+30000;
+   try{
+     draw();
+     if(!fxCamera.flat||!$('gp-depth').hidden||$('play').dataset.rendererStatus!=='canvas-recovery')throw Error('missing backup view');
+     if(!active||W!==world||clients.size!==channels||seq!==token||me!==seat)throw Error('recovery changed session')
+   }finally{retryDepthAt=0}
+   draw();
+   if(fxCamera.flat||$('gp-depth').hidden||W!==world||!active)throw Error('3D did not resume');
+   paused=false
+ });
  await host.evaluate(()=>{W.done=true;finish();});await guest.waitForFunction(()=>!active);await host.evaluate(()=>{mode=3;configure();settings={id:0,bowl:true,site:0,rule:0,level:1};launch();});await Promise.all(pages.map(q=>q.waitForFunction(()=>active&&W.bowl,{},{timeout:65000}))).catch(async e=>{console.log('TRANSITION_DIAGNOSTIC',await Promise.all(pages.map(q=>q.evaluate(()=>({active,bowl:W.bowl,id:W.id,connected,time:W.time,rejected:$('play').dataset.rejectedFrames,status:$('status').textContent})))));throw e;});
  await host.evaluate(()=>{W.time=2;Object.assign(W.k[0],{x:0,z:0,battleY:2.4});Object.assign(W.k[1],{x:0,z:0,battleY:28});W.k[0].item=6;fire(W.k[0]);if(W.k[1].stun)throw Error('cross-floor hit');W.k[1].battleY=2.4;W.k[0].item=6;fire(W.k[0]);});await guest.waitForFunction(()=>W.fx?.some(e=>e[2]==='hit'&&e[4]===1));
  await guest.keyboard.down('ArrowUp');await host.waitForFunction(()=>inputs[1]?.g===1);await guest.keyboard.up('ArrowUp');await host.waitForFunction(()=>inputs[1]?.g===0);
