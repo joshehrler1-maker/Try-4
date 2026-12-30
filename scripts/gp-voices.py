@@ -30,13 +30,34 @@ def encode(data):
  mp3=subprocess.run(["ffmpeg","-v","error","-i","pipe:0","-af",filters,"-t","2.8","-ar","32000","-ac","1","-b:a","80k","-f","mp3","pipe:1"],input=data,stdout=subprocess.PIPE,check=True).stdout
  if len(mp3)<1500:raise ValueError("Empty voice take")
  return base64.b64encode(mp3).decode()
-if __name__=="__main__":
- catalog=list(samples())
- if len(catalog)!=221:raise ValueError("Missing voice sources")
- clips={}
- for i in sorted(set(sum(takes,[]))):
-  tag,name,data=catalog[i]
-  clips[i]=encode(data)
-  print("Encoded", tag, name, len(clips[i]))
- out=pathlib.Path("assets/gp-voices.json")
- out.write_text(json.dumps(dict(takes=takes,clips=clips),separators=(",",":"))+"\n")
+
+def offer(key,data):
+ if not data.startswith(b'OggS'):
+  data=subprocess.check_output(['ffmpeg','-v','error','-i','pipe:0','-map_metadata','-1','-c:a','libvorbis','-q:a','6','-f','ogg','pipe:1'],input=data)
+ src=base64.b64encode(data).decode()
+ for i in range(0,len(src),6000):print('VOICE',key,i,src[i:i+6000])
+
+import concurrent.futures
+def scan(tag):
+ slug=tag+('-announcer-audio-pack' if tag=='dragon' else '-video-game-announcer')
+ try:
+  page=urllib.request.urlopen('https://opengameart.org/content/'+slug,timeout=15).read().decode()
+  print('PAGE',slug,re.findall(r'creativecommons.org/[^\'"]+|/users/[\w\-]+',page)[:6],re.findall(r'.{0,30}Attribution Instructions.{0,420}',page))
+  import tempfile,html,shutil
+  urls=list(dict.fromkeys(html.unescape(u) for u in re.findall(r'https?://opengameart.org/sites/default/files/[^"\'<> ]+',page) if re.search(r'(?i)\.(7z|rar|zip|ogg|mp3|wav)',u)))
+  files=[u for u in urls if u.lower().endswith('.wav')]
+  print('FILES',tag,[u.split('/')[-1] for u in files])
+  for i in {'warlord':[5,6,24],'dragon':[9,10,23],'droid':[0,5,16]}[tag]:
+   print('SAMPLE',tag,i,files[i])
+   offer('oga/'+tag+'/v'+str(i),urllib.request.urlopen(files[i],timeout=15).read(5000000))
+ except Exception as e:print('ERROR',slug,str(e))
+for tag in ['dragon','warlord','droid']:scan(tag)
+for tag,f,data in samples():
+ if tag=='kenney' and f.startswith('Male/'):
+  print('FILES',f)
+  if any(w in f for w in ['round_2','round_two','round_3','round_three','go.','fight','hurry','start.']):offer('oga/kenney/'+f[5:-4].replace('_',''),data)
+rev='2f90f86585f3a37ea6fd2c3a09eef609ee78c175'
+for actor in ['reptilian','soldier','fricka','torus']:
+ for phrase in ['taunt2','attack','taunt4','freelance1','defend']:
+  try:offer('xo/'+actor+'/'+phrase,urllib.request.urlopen(f'https://raw.githubusercontent.com/xonotic/xonotic-data.pk3dir/{rev}/sound/player/{actor}/coms/{phrase}.ogg',timeout=8).read())
+  except Exception:pass
