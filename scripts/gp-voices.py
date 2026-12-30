@@ -36,11 +36,23 @@ def offer(key,data):
   data=subprocess.check_output(['ffmpeg','-v','error','-i','pipe:0','-map_metadata','-1','-c:a','libvorbis','-q:a','6','-f','ogg','pipe:1'],input=data)
  src=base64.b64encode(data).decode()
  for i in range(0,len(src),6000):print('VOICE',key,i,src[i:i+6000])
-rev='2f90f86585f3a37ea6fd2c3a09eef609ee78c175'
-for actor in 'reptilian soldier marine insurrectionist specop pyria-skadi'.split():
- for phrase in ['taunt1','taunt2','taunt3','incoming','freelance2','attack']:
-  try:offer('xo/'+actor+'/'+phrase,urllib.request.urlopen(f'https://raw.githubusercontent.com/xonotic/xonotic-data.pk3dir/{rev}/sound/player/{actor}/coms/{phrase}.ogg',timeout=8).read())
-  except Exception as e:print('SKIP',actor,phrase,str(e))
-for tag,f,data in samples():
- if tag=='song' and f.split('/')[-1] in ['victory0.wav','victory1.wav','greet0.wav','gameover0.wav']:offer('oga/hero/'+f.split('/')[-1].split('.')[0],data)
- if tag=='kenney' and f.startswith('Male/') and re.search('ready|fight|you_lose|final_round',f):offer('oga/kenney/'+f[5:-4].replace('_',''),data)
+
+import concurrent.futures
+def scan(tag):
+ slug=tag+('-announcer-audio-pack' if tag=='dragon' else '-video-game-announcer')
+ try:
+  page=urllib.request.urlopen('https://opengameart.org/content/'+slug,timeout=15).read().decode()
+  print('PAGE',slug,re.findall(r'creativecommons.org/[^\'"]+|/users/[\w\-]+',page)[:6],re.findall(r'.{0,30}Attribution Instructions.{0,420}',page))
+  for url in re.findall(r'href=["\x27](https://opengameart.org/sites/default/files/[^"\x27]+\.zip)',page)[:1]:
+   z=zipfile.ZipFile(io.BytesIO(urllib.request.urlopen(url,timeout=25).read(80000000)))
+   files=[f for f in z.namelist() if f.lower().endswith(('.mp3','.ogg','.wav')) and not f.startswith('__')]
+   print('FILES',tag,url,len(files),[f.split('/')[-1] for f in files[:120]])
+   picks=[]
+   for key in ['final round','last chance','get ready','are you ready','round two','round 2','round three','round 3','fight','begin','go','hurry up','warning']:
+    for i,f in enumerate(files):
+     if key in re.sub('[_-]+',' ',f.split('/')[-1].lower()) and i not in picks:picks.append(i);break
+   for i in (picks or list(range(min(2,len(files)))))[:4]:
+    print('SAMPLE',tag,i,files[i])
+    offer('oga/'+tag+'/v'+str(i),z.read(files[i]))
+ except Exception as e:print('ERROR',slug,str(e))
+with concurrent.futures.ThreadPoolExecutor(3) as pool:list(pool.map(scan,['dragon','warlord','grenadier','droid','banter-man','el-dude']))
