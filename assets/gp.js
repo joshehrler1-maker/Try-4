@@ -5999,6 +5999,7 @@ function retryLostDevice(){
 }
 function resetDrawing(){
  if(!gl||!program||gl.isContextLost())return;
+ if(layoutAPI)layoutAPI.bindVertexArrayOES(null);
  gl.useProgram(program);gl.disable(gl.SCISSOR_TEST);gl.disable(gl.BLEND);
  gl.enable(gl.DEPTH_TEST);gl.depthMask(true);gl.colorMask(true,true,true,true);
  for(let i=0;i<3;i++)gl.enableVertexAttribArray(i);
@@ -6067,6 +6068,7 @@ function init(){
  }
 }
 function initDevice(){
+ vertexLayouts.clear();
  if(typeof GuardianWorkshop!=="undefined")GuardianWorkshop.reset();
  stadiumArtUploaded=stadiumMaterialsUploaded=false;stadiumBeamBuffer=null;comicBuffer=null;materialVenue=0;
  painted=false;
@@ -6788,6 +6790,7 @@ void main(){
  if(residue.x>.5&&roadLocal.y<1.66&&(tex.b>=0.||(tex.b< -2.24&&tex.b> -2.5)))color=weathered(color,roadLocal,mirrorRay);
  color+=popGlow;gl_FragColor=vec4(mix(color,haze,fog*(.74-.61*airlight)),1.);}`]]){
  let s=gl.createShader(type);gl.shaderSource(s,src);gl.compileShader(s);if(!gl.getShaderParameter(s,gl.COMPILE_STATUS))throw Error(gl.getShaderInfoLog(s));gl.attachShader(program,s);gl.deleteShader(s)}
+ layoutAPI=gl.getExtension('OES_vertex_array_object');
  instances=gl.getExtension('ANGLE_instanced_arrays');
  instanceBuffer=instances&&gl.createBuffer();
  if(!instanceBuffer)instances=null;
@@ -8166,11 +8169,17 @@ function groundFace(a,b,c,d){
  const u=Math.floor(a[0]/18),v=Math.floor(a[2]/18);
  for(const p of [a,b,c,a,c,d])mesh.push(...p,0,1,0,p[0]/18-u,p[2]/18-v,-7);
 }
+let groundCells=[];
 function foundation(){
+ groundCells=[];
  let xs=path.map(o=>o.x),zs=path.map(o=>o.z),pt=(x,z)=>[x,height(x,z)-8,z],endX=Math.max(...xs)+700,endZ=Math.max(...zs)+700,startZ=Math.min(...zs)-700;
- for(let x=Math.min(...xs)-700;x<endX;x+=80)for(let z=startZ;z<endZ;z+=80){
+ for(let bx=Math.min(...xs)-700;bx<endX;bx+=640)for(let bz=startZ;bz<endZ;bz+=640){
+   const cell={start:mesh.length/9};
+   for(let x=bx;x<Math.min(endX,bx+640);x+=80)for(let z=bz;z<Math.min(endZ,bz+640);z+=80){
    const corners=[pt(x,z),pt(x+80,z),pt(x+80,z+80),pt(x,z+80)];
    if(W.bowl)quad(...corners,gardens[W.id][0]);else groundFace(...corners);
+   }
+   cell.end=mesh.length/9;groundCells.push(cell)
  }
 }
 // Precompute vertical clearance for each swept segment once per course.
@@ -8366,8 +8375,12 @@ function outside(x,y,z,r){
 }
 function sectionBounds(){
  const vertices=mesh.data||mesh;
- let first=baseCount;
- for(const s of sections){
+ if(!W.bowl){
+   const end=groundCells[groundCells.length-1]?.end||0;
+   if(end<baseCount)groundCells.push({start:end,end:baseCount})
+ }
+ let first=W.bowl?baseCount:0;
+ for(const s of W.bowl?sections:groundCells.concat(sections)){
    if(s.start!==first||s.end<s.start)throw Error('Invalid road range');
    first=s.end;
    let l=Infinity,b=l,n=l,r=-l,t=r,f=r;
@@ -8380,9 +8393,14 @@ function sectionBounds(){
  if(first*9!==mesh.length)throw Error('Incomplete road mesh')
 }
 function drawCourse(k){
- place({...road,n:baseCount});
+ place({...road,n:W.bowl?baseCount:0});
  let first=-1,last=0;
  const flush=()=>{if(first>=0)gl.drawArrays(gl.TRIANGLES,first,last-first);first=-1};
+ if(!W.bowl)for(const cell of groundCells){
+   if(outside(cell.x,cell.y,cell.z,cell.radius)){flush();continue}
+   if(first<0)first=cell.start;
+   last=cell.end
+ }
  for(const s of sections){
    const dx=k.x-s.x,dz=k.z-s.z,limit=s.radius+(W.bowl&&W.site&&s.y>6?475:285);
    if(dx*dx+dz*dz>limit*limit||outside(s.x,s.y,s.z,s.radius)){flush();continue}
@@ -8976,9 +8994,32 @@ if(a.type){strip(p,q,s*13.4,s*13.4,-.7,.12,theme);if(a.type==='bridge'){strip(p,
  }
  sectionBounds();
 }
+// Reuse vertex layouts without changing the default binding for streamed meshes.
+let layoutAPI=null;
+const vertexLayouts=new Map();
+function dropLayout(buffer){
+ const layout=vertexLayouts.get(buffer);
+ if(layout){layoutAPI.deleteVertexArrayOES(layout);vertexLayouts.delete(buffer)}
+}
+function bindGeometry(m){
+ let cached=false;
+ if(layoutAPI&&m.b!==road?.b){
+   let layout=vertexLayouts.get(m.b);
+   if(layout){layoutAPI.bindVertexArrayOES(layout);return true}
+   layout=layoutAPI.createVertexArrayOES();
+   if(layout){
+     vertexLayouts.set(m.b,layout);layoutAPI.bindVertexArrayOES(layout);cached=true;
+     for(let i=0;i<3;i++)gl.enableVertexAttribArray(i)
+   }
+ }
+ gl.bindBuffer(gl.ARRAY_BUFFER,m.b);
+ for(let i=0;i<3;i++)gl.vertexAttribPointer(i,3,gl.FLOAT,false,36,i*12);
+ if(m.ib)gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER,m.ib);
+ return cached
+}
 function freeMesh(m){
  for(const b of [m.b,m.ib])if(b){
-   const i=buffers.indexOf(b);if(i>=0)buffers.splice(i,1);gl.deleteBuffer(b)
+   dropLayout(b);const i=buffers.indexOf(b);if(i>=0)buffers.splice(i,1);gl.deleteBuffer(b)
  }
 }
 function make(fn){mesh=fn===build&&!W.bowl?courseBuffer():[];fn();
@@ -9073,7 +9114,13 @@ function place(m,x=0,y=0,z=0,h=0,pitch=0,roll=0,yaw=0){
    pieces[i+8]=cos(yaw);pieces[i+9]=sin(yaw);pieces[i+10]=1;
    return
  }
- gl.uniform2f(u.localYaw,cos(yaw),sin(yaw));gl.bindBuffer(gl.ARRAY_BUFFER,m.b);for(let i=0;i<3;i++)gl.vertexAttribPointer(i,3,gl.FLOAT,false,36,i*12);gl.uniform3f(u.origin,x,y,z);gl.uniform4f(u.rot,cos(h),sin(h),cos(pitch),sin(pitch));gl.uniform1f(u.roll,roll);if(m.ib){gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER,m.ib);gl.drawElements(gl.TRIANGLES,m.n,gl.UNSIGNED_SHORT,(m.first||0)*2)}else gl.drawArrays(gl.TRIANGLES,m.first||0,m.n)}
+ const cached=bindGeometry(m);
+ gl.uniform2f(u.localYaw,cos(yaw),sin(yaw));gl.uniform3f(u.origin,x,y,z);
+ gl.uniform4f(u.rot,cos(h),sin(h),cos(pitch),sin(pitch));gl.uniform1f(u.roll,roll);
+ if(m.ib)gl.drawElements(gl.TRIANGLES,m.n,gl.UNSIGNED_SHORT,(m.first||0)*2);
+ else gl.drawArrays(gl.TRIANGLES,m.first||0,m.n);
+ if(cached)layoutAPI.bindVertexArrayOES(null)
+}
 function fluxMesh(frame,glow){
  // Branching wheel-to-rail filaments in the chassis coordinate frame.
  for(let side of [-1,1])for(let end of [-1,1])for(let j=0;j<4;j++){
@@ -14086,7 +14133,7 @@ function render(k,w,h){
    gl.activeTexture(gl.TEXTURE5+i);gl.bindTexture(gl.TEXTURE_2D,texture);
    gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,gl.RGBA,gl.UNSIGNED_BYTE,i===2?terrainTile(W.id):floorTile(W.id,!!i));gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_S,gl.REPEAT);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_T,gl.REPEAT);
    filterSurface();gl.generateMipmap(gl.TEXTURE_2D);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,gl.LINEAR_MIPMAP_LINEAR)
- });gl.activeTexture(gl.TEXTURE0);const haze=W.bowl&&W.site?['','#94cfee','#ac6056','#e9a1c5','#73bed8','#4c3888'][W.site]:cityColors[W.bowl?12:W.id][3];gl.uniform3fv(u.haze,[1,3,5].map(i=>parseInt(haze.slice(i,i+2),16)/255));for(let b of buffers)gl.deleteBuffer(b);buffers=[];wakeHistory.length=0;wakeBuffer=gl.createBuffer();buffers.push(wakeBuffer);gl.bindBuffer(gl.ARRAY_BUFFER,wakeBuffer);gl.bufferData(gl.ARRAY_BUFFER,wakeData.byteLength,gl.DYNAMIC_DRAW);comicBuffer=null;stadiumBeamBuffer=null;stadiumMaterialsUploaded=false;models.clear();dance.warmed=false;road=make(build);buildPatches();buildShow();lastPath=path;updateStadiumBoard.event=null;updateStadiumBoard.last=-1;stadiumBoardFrame=-1;wheelSpin=[];arenaPitch=[];arenaEye=null;chaseBoost=landed=0;wasFlying=false;camPitch=guardPan=guardZoom=0;lastKartX=lastKartZ=undefined;heading=k.h;let id=W.bowl?8:W.id;sky.style.backgroundPosition=(id%3*50)+'% '+Math.floor(id/3)*100/3+'%';$('play').style.background=colors[id];}
+ });gl.activeTexture(gl.TEXTURE0);const haze=W.bowl&&W.site?['','#94cfee','#ac6056','#e9a1c5','#73bed8','#4c3888'][W.site]:cityColors[W.bowl?12:W.id][3];gl.uniform3fv(u.haze,[1,3,5].map(i=>parseInt(haze.slice(i,i+2),16)/255));for(let b of buffers){dropLayout(b);gl.deleteBuffer(b)}buffers=[];wakeHistory.length=0;wakeBuffer=gl.createBuffer();buffers.push(wakeBuffer);gl.bindBuffer(gl.ARRAY_BUFFER,wakeBuffer);gl.bufferData(gl.ARRAY_BUFFER,wakeData.byteLength,gl.DYNAMIC_DRAW);comicBuffer=null;stadiumBeamBuffer=null;stadiumMaterialsUploaded=false;models.clear();dance.warmed=false;road=make(build);buildPatches();buildShow();lastPath=path;updateStadiumBoard.event=null;updateStadiumBoard.last=-1;stadiumBoardFrame=-1;wheelSpin=[];arenaPitch=[];arenaEye=null;chaseBoost=landed=0;wasFlying=false;camPitch=guardPan=guardZoom=0;lastKartX=lastKartZ=undefined;heading=k.h;let id=W.bowl?8:W.id;sky.style.backgroundPosition=(id%3*50)+'% '+Math.floor(id/3)*100/3+'%';$('play').style.background=colors[id];}
  tuneResolution(dt);
  const renderQuality=detail===3?'ultra':'high';
  if($('play').dataset.renderQuality!==renderQuality)$('play').dataset.renderQuality=renderQuality;
@@ -16224,7 +16271,9 @@ function drawWorld(k,w,h){
    if(rendered){
      if(restoring3D)$('play').dataset.rendererStatus='webgl';
      clearRestore();
-     try{rememberScene(now)}catch(error){visualWarning('Frame copy',error)}
+     try{
+       if(heldPath!==path||performance.now()-now<16)rememberScene(now)
+     }catch(error){visualWarning('Frame copy',error)}
      ctx.clearRect(0,0,w,h);
      overlay(atmosphere,k,w,h);overlay(raceLighting,k,w,h);overlay(effects,k,w,h);
      if(!photo){
@@ -17795,13 +17844,19 @@ function broadcastFrame(now){
  })
 }
 function frame(now){
- raceFrameId=requestAnimationFrame(frame);
+ const started=performance.now();
  try{advanceRace(now)}
  catch(error){
    visualWarning('Race tick',error);
    prior=old=null;acc=0;
    if(active&&!gridLoad&&!paused&&!document.hidden)draw()
- }finally{lastRaceTick=performance.now()}
+ }finally{
+   lastRaceTick=performance.now();
+   if(active&&!gridLoad&&!paused&&lastRaceTick-started>40){
+     raceFrameId=0;
+     yieldTimer=setTimeout(()=>{yieldTimer=0;raceFrameId=requestAnimationFrame(frame)},0)
+   }else raceFrameId=requestAnimationFrame(frame)
+ }
 }
 function advanceRace(now){let elapsed=Math.max(0,(now-prev)/1000),dt=Math.min(.12,elapsed);prev=now;if(gridLoad||!active)return;
  if(restoring3D&&!peer){
@@ -17841,13 +17896,14 @@ function advanceRace(now){let elapsed=Math.max(0,(now-prev)/1000),dt=Math.min(.1
  }
  try{draw()}finally{W=next}
 }
-let lastRaceTick=performance.now(),raceFrameId=requestAnimationFrame(frame);
+let yieldTimer=0,lastRaceTick=performance.now(),raceFrameId=requestAnimationFrame(frame);
 // A visible tab can lose animation callbacks even while audio and timers run.
 // Replace the pending callback instead of adding another animation loop.
 function wakeRace(){
  if(!active||gridLoad||paused||document.hidden||guest&&reclaiming)return;
  const now=performance.now();
  if(now-lastRaceTick<850)return;
+ if(yieldTimer){clearTimeout(yieldTimer);yieldTimer=0}
  cancelAnimationFrame(raceFrameId);
  frame(now)
 }

@@ -187,6 +187,14 @@ const {chromium}=require('playwright'),{PeerServer}=require('peer'),http=require
    draw();
    if(restoring3D||!heldFrame.hidden||gl.isContextLost()||gl.getError()||!active||W!==world||me!==seat||seq!==token||clients.size!==channels)throw Error('WebGL restore changed session');
    window.attackStart={time:W.time,frames:race3D.frames,until:W.volley.time+W.volley.flight};
+   window.attackIntervals=[];
+   let priorPaint=performance.now();
+   function measureAttack(now){
+     if(now>priorPaint)window.attackIntervals.push(Math.round(now-priorPaint));
+     priorPaint=now;
+     if(W.time<=window.attackStart.until+.12&&window.attackIntervals.length<120)requestAnimationFrame(measureAttack)
+   }
+   requestAnimationFrame(measureAttack);
    paused=false;
    cancelAnimationFrame(raceFrameId);
    window.lostCallbackAt=performance.now()
@@ -195,7 +203,7 @@ const {chromium}=require('playwright'),{PeerServer}=require('peer'),http=require
  await host.waitForFunction(()=>W.time>window.attackStart.until+.12&&race3D.frames>=window.attackStart.frames+3&&!restoring3D);
  console.log('ATTACK_PROGRESS='+JSON.stringify(await host.evaluate(()=>({
     elapsed:W.time-window.attackStart.time,frames:race3D.frames-window.attackStart.frames,
-    copies:race3D.copies,commands:race3D.commands
+    copies:race3D.copies,commands:race3D.commands,intervalsMs:window.attackIntervals
  }))));
  await host.evaluate(()=>{W.done=true;finish();});await guest.waitForFunction(()=>!active);await host.evaluate(()=>{mode=3;configure();settings={id:0,bowl:true,site:0,rule:0,level:1};launch();});await Promise.all(pages.map(q=>q.waitForFunction(()=>active&&W.bowl,{},{timeout:65000}))).catch(async e=>{console.log('TRANSITION_DIAGNOSTIC',await Promise.all(pages.map(q=>q.evaluate(()=>({active,bowl:W.bowl,id:W.id,connected,time:W.time,rejected:$('play').dataset.rejectedFrames,status:$('status').textContent})))));throw e;});
  const synchronized=await guest.evaluate(()=>({number:$('play').dataset.guestGrid,stats:JSON.parse($('play').dataset.gridWarm||'null')}));
