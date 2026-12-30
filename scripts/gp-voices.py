@@ -45,21 +45,14 @@ def scan(tag):
   print('PAGE',slug,re.findall(r'creativecommons.org/[^\'"]+|/users/[\w\-]+',page)[:6],re.findall(r'.{0,30}Attribution Instructions.{0,420}',page))
   import tempfile,html,shutil
   urls=list(dict.fromkeys(html.unescape(u) for u in re.findall(r'https?://opengameart.org/sites/default/files/[^"\'<> ]+',page) if re.search(r'(?i)\.(7z|rar|zip|ogg|mp3|wav)',u)))
-  print('URLS',tag,urls[:8])
-  for url in [u for u in urls if re.search(r'(?i)\.(7z|rar|zip)',u)][:1]:
-   data=urllib.request.urlopen(url,timeout=25).read(95000000)
-   with tempfile.NamedTemporaryFile() as tmp:
-    tmp.write(data);tmp.flush()
-    cmd=shutil.which('7z') or shutil.which('7zz')
-    paths=subprocess.check_output([cmd,'l','-slt',tmp.name]).decode(errors='replace')
-    files=[f[7:] for f in paths.splitlines() if f.startswith('Path = ') and f.lower().endswith(('.mp3','.ogg','.wav')) and '__MACOS' not in f]
-    print('FILES',tag,url,len(files),[f.split('/')[-1] for f in files[:120]])
-    picks=[]
-    for key in ['final round','last chance','get ready','are you ready','round two','round 2','round three','round 3','fight','begin','go','hurry up','warning']:
-     for i,f in enumerate(files):
-      if key in re.sub('[_-]+',' ',f.split('/')[-1].lower()) and i not in picks:picks.append(i);break
-    for i in (picks or list(range(min(2,len(files)))))[:4]:
-     print('SAMPLE',tag,i,files[i])
-     offer('oga/'+tag+'/v'+str(i),subprocess.check_output([cmd,'e','-so',tmp.name,files[i]]))
+  files=[u for u in urls if u.lower().endswith('.wav')]
+  print('FILES',tag,[u.split('/')[-1] for u in files])
+  picks=[]
+  for key in ['fury','fear','final','ready','round_2','two','next','run','fight','begin','challenge','strong','victory','warning','go','time','power','win']:
+   for i,u in enumerate(files):
+    if key in u.split('/')[-1].lower() and i not in picks:picks.append(i);break
+  for i in (picks+list(j for j in range(1,len(files)) if j not in picks))[:4]:
+   print('SAMPLE',tag,i,files[i])
+   offer('oga/'+tag+'/v'+str(i),urllib.request.urlopen(files[i],timeout=15).read(5000000))
  except Exception as e:print('ERROR',slug,str(e))
 with concurrent.futures.ThreadPoolExecutor(3) as pool:list(pool.map(scan,['dragon','warlord','grenadier','droid','banter-man','el-dude']))
