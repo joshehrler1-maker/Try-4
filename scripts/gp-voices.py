@@ -42,3 +42,4 @@ if __name__=="__main__":
   print("Encoded", tag, name, len(clips[i]))
  out=pathlib.Path("assets/gp-voices.json")
  out.write_text(json.dumps(dict(takes=takes,clips=clips),separators=(",",":"))+"\n")
+
