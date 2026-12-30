@@ -9002,9 +9002,11 @@ function indexedMesh(data){
  }
  return count<n*.87?{vertices:vertices.subarray(0,count*9),indices}:null
 }
+let preparingMeshes=false;
 function place(m,x=0,y=0,z=0,h=0,pitch=0,roll=0,yaw=0){
+ if(preparingMeshes)return;
  if(frustum&&m.radius&&m.b!==road?.b&&outside(x,y,z,m.radius))return;
- gl.uniform2f(u.localYaw,cos(yaw),sin(yaw));gl.bindBuffer(gl.ARRAY_BUFFER,m.b);for(let i=0;i<3;i++)gl.vertexAttribPointer(i,3,gl.FLOAT,false,36,i*12);gl.uniform3f(u.origin,x,y,z);gl.uniform4f(u.rot,cos(h),sin(h),cos(pitch),sin(pitch));gl.uniform1f(u.roll,roll);if(m.ib){gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER,m.ib);gl.drawElements(gl.TRIANGLES,m.n,gl.UNSIGNED_SHORT,0)}else gl.drawArrays(gl.TRIANGLES,m.first||0,m.n)}
+ gl.uniform2f(u.localYaw,cos(yaw),sin(yaw));gl.bindBuffer(gl.ARRAY_BUFFER,m.b);for(let i=0;i<3;i++)gl.vertexAttribPointer(i,3,gl.FLOAT,false,36,i*12);gl.uniform3f(u.origin,x,y,z);gl.uniform4f(u.rot,cos(h),sin(h),cos(pitch),sin(pitch));gl.uniform1f(u.roll,roll);if(m.ib){gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER,m.ib);gl.drawElements(gl.TRIANGLES,m.n,gl.UNSIGNED_SHORT,(m.first||0)*2)}else gl.drawArrays(gl.TRIANGLES,m.first||0,m.n)}
 function fluxMesh(frame,glow){
  // Branching wheel-to-rail filaments in the chassis coordinate frame.
  for(let side of [-1,1])for(let end of [-1,1])for(let j=0;j<4;j++){
@@ -11405,7 +11407,7 @@ function carriedTower(model,e,s,A,B,age,f,low){
    }
  }
 }
-function guardianStrike(model,id,s,origin,age,t,low){
+function guardianStrike(model,id,s,origin,age,t,low,previewEvent){
  const [,pose,fx,radius]=guardianMoves[id][s.move],ink=sentinels[id][1];
  const f=lim((age-.54)/(s.flight-.54),0,1),p=loopMark(s.q,s.lane),A=origin.socket;
  const ray=['sun','laser','orbital','cosmos','jet','frost','bolt','thunder','wrath','chain'].includes(fx);
@@ -11437,7 +11439,7 @@ function guardianStrike(model,id,s,origin,age,t,low){
  }
  // Split the discharge at release. The branch touches the actual facade
  // precisely when the first piece breaks away.
- const event=typeof guardianRuins!=='undefined'?guardianRuins.get(path)?.events.get(s.time):null;
+ const event=previewEvent??(typeof guardianRuins!=='undefined'?guardianRuins.get(path)?.events.get(s.time):null);
  if(event?.lifted){
    if(age>=.025)carriedTower(model,event,s,A,B,age,f,low||!t);
    return
@@ -13942,13 +13944,34 @@ function leagueScene(model,k,t){
 function gridKart(model,a,k){
  return model((painted?'skin':'')+(a.hiddenPilot||0)+'/'+a.d+'-'+a.c+(a===k?'p'+tour.paint+!!tour.special+kitKey(a.c):''),()=>playKart(a,false,a===k,0))
 }
-function gridPatch(p,damage){
- const group=p.group;
- if(!p.m)p.m=make(()=>group.forEach(o=>{
-     if(damage?.broken.has(o))return;
-     const first=mesh.length;sculpture(o);
-     if(o.kind==='garden')for(let j=first;j<mesh.length;j+=9)if(mesh[j+1]>height(o.x,o.z)+2&&mesh[j+8]>=0)mesh[j+4]+=40
-   }));
+// Preserve each exhibit's triangle range. Destruction changes draw ranges only,
+// including when a replay rewinds to a different set of broken exhibits.
+function gridPatch(p){
+ if(p.m)return;
+ const starts=[];
+ p.m=make(()=>{
+   for(const o of p.group){
+     const first=mesh.length;
+     starts.push(first/9);sculpture(o);
+     if(o.kind==='garden'){
+       const base=height(o.x,o.z)+2;
+       for(let j=first;j<mesh.length;j+=9)if(mesh[j+1]>base&&mesh[j+8]>=0)mesh[j+4]+=40
+     }
+   }
+   starts.push(mesh.length/9)
+ });
+ p.starts=starts
+}
+function placePatch(p,broken){
+ if(!broken?.size){place(p.m);return}
+ let first=0;
+ for(let i=0;i<p.group.length;i++){
+   if(!broken.has(p.group[i]))continue;
+   if(p.starts[i]>first)place({...p.m,first,n:p.starts[i]-first});
+   first=p.starts[i+1]
+ }
+ if(!first)place(p.m);
+ else if(first<p.m.n)place({...p.m,first,n:p.m.n-first})
 }
 function gridDebris(model,id,building,kind){
  const [wall,roof,trim]=cityColors[id],stone=building?wall:trim,ink=sentinels[id][1];
@@ -14227,16 +14250,8 @@ const speed=lim(k.v/MAX,0,1),subdued=calm()||!!photo,intro=subdued?0:lim((-W.tim
  for(const p of patches){
    const {center,radius,group}=p;
    if(dist(center,k)>radius+240||outside(center.x,height(center.x,center.z)+11,center.z,radius))continue;
-   const lost=damage?group.reduce((n,o)=>n+Number(damage.broken.has(o)),0):0;
-   if(p.m&&(p.lost||0)!==lost){
-     for(const b of [p.m.b,p.m.ib])if(b){
-       const idx=buffers.indexOf(b);if(idx>=0)buffers.splice(idx,1);gl.deleteBuffer(b)
-     }
-     p.m=null
-   }
-   p.lost=lost;
-   if(lost===group.length)continue;
-   gridPatch(p,damage);
+   if(damage?.broken.size&&group.every(o=>damage.broken.has(o)))continue;
+   gridPatch(p);
    if(runner&&!subdued&&dist(center,k)<180){
      const cast=W.volley&&!W.volley.result?ease01((W.time-W.volley.time-.27)/.28)*ease01((W.volley.time+1.11-W.time)/.54):0;
      const downwash=typeof GuardianWorkshop!=='undefined'?GuardianWorkshop.downwash?.(W.id,W.time)||0:0;
@@ -14244,7 +14259,7 @@ const speed=lim(k.v/MAX,0,1),subdued=calm()||!!photo,intro=subdued?0:lim((-W.tim
      const gust=pressure*(.13*runner.landing+.06*(runner.lastStand||0))+.116*cast+.115*downwash*runner.weight+.12*runner.weight*Math.pow(Math.max(0,cos(runner.phase*2-dist(center,runner)*.013)),6);
      gl.uniform4f(u.stride,gust,-1,cos(runner.face),-sin(runner.face))
    }
-   place(p.m);
+   placePatch(p,damage?.broken);
    if(runner&&!subdued){
      gl.uniform4f(u.stride,0,0,0,0);
      if([1,2,6,7].includes(W.id)&&dist(center,k)<110){
@@ -15278,7 +15293,8 @@ render.warmGrid=async(ticket,progress)=>{
  const small=gpSmall;
  const wide=!small&&detail>=2&&(navigator.deviceMemory||4)>=6;
  const budget=(small?7:wide?46:22)*1048576;
- const deadline=performance.now()+(small?1250:wide?3600:2300);
+ const warmWindow=small?1250:wide?3600:2300;
+ let deadline=performance.now()+warmWindow;
  const valid=()=>gridLoad===ticket&&selected===path&&device===gl&&!lost&&!gl.isContextLost();
  let bytes=0,completed=0,lastPose=-Infinity,nextPaint=performance.now();
  const model=(key,fn)=>{
@@ -15312,13 +15328,8 @@ render.warmGrid=async(ticket,progress)=>{
  const showcase=racing&&G&&G.draw&&G.previewMotion;
  const start=performance.now();
  if(showcase)task('Lighting the guardian',()=>{pose(.15,0);lastPose=performance.now()});
- const roster=[k,...W.k.filter(a=>a!==k)];
- for(const a of roster){
-   task('Building the starting grid',()=>gridKart(model,a,k));
-   if(!W.bowl)task('Fitting glider wings',()=>{
-     for(const side of [-1,1])model('wing/'+a.d+'/'+side,()=>wings(a.d,side))
-   })
- }
+ const types=[...new Set(lots.map(o=>o.t))];
+ let attackJobs=0,attackReady=0;
  if(racing){
    for(let move=0;move<4;move++)task('Rehearsing guardian attacks',()=>{
      const s={move,q:loopStage.end+6,time:-100-move,lane:0,flight:1.48,run:130,bearing:0,speed:110};
@@ -15327,7 +15338,14 @@ render.warmGrid=async(ticket,progress)=>{
      // Compile the same draw paths as a strike, without firing a gameplay event.
      gl.enable(gl.SCISSOR_TEST);gl.scissor(0,0,1,1);
      try{
-       for(const age of [.38,.87])guardianStrike(model,id,s,origin,age,1,false);
+       // All five phases have separate geometry. Rehearse the seven siege
+       // modes too, without mutating the current volley or its damage history.
+       for(const age of [.12,.38,.87,1.29,1.44])guardianStrike(model,id,s,origin,age,1,false);
+       if(!move){
+         for(let serial=0;serial<7;serial++)guardianStrike(model,id,{...s,serial},origin,.94,1,false);
+         const target={p:{x:p.x+21,z:p.z,angle:0,t:0},ground:p.y,H:id===9?40:17,id,seed:1,split:true,strike:1,source:[p.x+21,p.y+10,p.z]};
+         guardianStrike(model,id,s,origin,.74,1,false,target)
+       }
        if(!move)impactCrown(model,id,sentinels[id][1],p,.32,true);
        if(G?.previewMotion&&G.prepare&&G.animate){
          const a=G.previewMotion(id,'Throw',0,move,guardianMoves[id],.54);
@@ -15337,24 +15355,52 @@ render.warmGrid=async(ticket,progress)=>{
    });
    for(const building of [true,false])task('Preparing debris',()=>{
      for(let n=-1;n<=4;n++)gridDebris(model,id,building,n)
+   });
+   for(let seed=0;seed<5;seed++)task('Preparing impact effects',()=>{
+     const e={p:{x:0,z:0,angle:0},ground:0,H:17,building:true,id,seed};
+     parcelFX(model,e,.25,sentinels[id][1],false,true);
+     if(!seed)guardianContact(model,e,.25,sentinels[id][1])
+   });
+   for(const t of types)task('Preparing breakable buildings',()=>{
+     const e={p:{t,angle:0,x:0,z:0},id,H:(id===9?40:17)+t%5*6,ground:0,seed:0,strike:1};
+     const s={bearing:0,serial:0},A=[0,100,0],B=[0,1,68];
+     throwSection(model,e,s,A,B,.94,1,false);
+     if(id===4){
+       carriedTower(model,e,s,A,B,.18,0,false);
+       carriedTower(model,e,s,A,B,1.44,1,false)
+     }
+   });
+   attackJobs=jobs.length-Number(!!showcase);
+   for(const job of jobs.slice(-attackJobs))job.attack=true
+ }
+ const roster=[k,...W.k.filter(a=>a!==k)];
+ for(const a of roster){
+   task('Building the starting grid',()=>gridKart(model,a,k));
+   if(!W.bowl)task('Fitting glider wings',()=>{
+     for(const side of [-1,1])model('wing/'+a.d+'/'+side,()=>wings(a.d,side))
    })
  }
  if(!W.bowl)for(let i=0;i<items.length;i++)task('Preparing power-ups',()=>model('pickup-'+i,()=>object('pickup-'+i)));
- const types=[...new Set(lots.map(o=>o.t))];
  for(const t of types)task('Building the skyline',()=>{
    model('city'+t,()=>house(t,false))
  });
  const sections=patches.filter(p=>!p.m).sort((a,b)=>dist(a.center,k)-dist(b.center,k));
  for(const p of sections.slice(0,small?4:wide?90:28))task('Placing track scenery',()=>{
-   gridPatch(p,null);bytes+=p.m.bytes
- });
- if(racing)for(const t of types)task('Preparing breakable buildings',()=>{
-   const e={p:{t},id,H:(id===9?40:17)+t%5*6};
-   for(let i=0;i<3;i++)model('breach92/'+id+'/'+t+'/'+i,()=>splitCityMesh(e,i))
+   gridPatch(p);bytes+=p.m.bytes
  });
  for(const job of jobs){
-   if(!valid()||bytes>=budget||performance.now()>deadline)break;
-   try{job.run()}catch(error){mesh=[];console.warn('Deferred grid task',job.name,error);break}
+   if(!valid()||(!job.attack&&(bytes>=budget||performance.now()>deadline)))break;
+   try{
+     preparingMeshes=!!job.attack;
+     job.run();
+     if(job.attack){
+       attackReady++;
+       if(attackReady===attackJobs)deadline=performance.now()+warmWindow
+     }
+   }catch(error){
+     mesh=[];console.warn('Deferred grid task',job.name,error);
+     if(!job.attack)break
+   }finally{preparingMeshes=false}
    completed++;
    const now=performance.now();
    if(now>=nextPaint||completed===jobs.length){
@@ -15366,7 +15412,7 @@ render.warmGrid=async(ticket,progress)=>{
    }
  }
  if(valid()){
-   ticket.warm={quality:detail,completed,total:jobs.length,bytes,guardian:!portrait.hidden,arena:W.bowl};
+   ticket.warm={quality:detail,completed,total:jobs.length,attackJobs,attackReady,bytes,guardian:!portrait.hidden,arena:W.bowl};
    $('play').dataset.gridWarm=JSON.stringify(ticket.warm);
    sceneValidated=false
  }
@@ -16056,7 +16102,8 @@ function visualWarning(name,error){
  if(!reportedVisuals.has(name)){reportedVisuals.add(name);console.warn(name,error)}
 }
 function rememberScene(now){
- if(heldPath===path&&now<nextCopy)return;
+ // Never copy the WebGL drawing buffer during a throw or its debris burst.
+ if(heldPath===path&&(now<nextCopy||W.volley&&W.time<W.volley.time+(W.volley.flight||1.5)+3.5))return;
  const layer=$('gp-depth');
  if(!layer.width||!layer.height)return;
  if(!heldFrame){
@@ -16069,7 +16116,7 @@ function rememberScene(now){
  if(heldFrame.width!==layer.width)heldFrame.width=layer.width;
  if(heldFrame.height!==layer.height)heldFrame.height=layer.height;
  c.globalCompositeOperation='copy';c.drawImage(layer,0,0);
- heldPath=path;nextCopy=now+320
+ heldPath=path;nextCopy=now+1200
 }
 function clearRestore(release=false){
  retryDepthAt=depthFaults=0;restoring3D=false;

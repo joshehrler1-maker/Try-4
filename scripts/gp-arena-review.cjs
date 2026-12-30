@@ -129,6 +129,7 @@ const {chromium}=require('playwright'),{PeerServer}=require('peer'),http=require
  await host.waitForFunction(()=>clients.size===1&&!W.k[1].bot);
  await host.waitForFunction(()=>!gridLoad);
  const warm=await host.evaluate(()=>JSON.parse($('play').dataset.gridWarm||'null'));
+ if(!warm?.attackJobs||warm.attackReady!==warm.attackJobs)throw Error('Incomplete attack preload '+JSON.stringify(warm));
  if(!warm?.completed||!warm.guardian||warm.arena||warm.quality!==3)throw Error('Missing guardian grid warm-up '+JSON.stringify(warm));
  console.log('RACE_PRELOAD='+JSON.stringify(warm));
  // Run on the actual 3D renderer and receive a chase through the normal PeerJS channel.
