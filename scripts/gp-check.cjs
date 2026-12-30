@@ -412,9 +412,17 @@ dialogue.site.z=1600;locateVoice();assert(voiceVolume.gain.v<.5&&voiceVolume.gai
  new Function('assert',section('const previousTick=', 'function advanceRace(')+`
 let path=[],W={time:0,k:[{x:2}],shots:[{x:1}]},t=capturePrevious(),record=t.k[0];W.k[0].x=3;assert(record.x===2);W.shots=[];for(let i=0;i<20000;i++){W.k[0].x=i;assert(capturePrevious().k[0]===record&&record.x===i&&!t.shots.length)}
 `)(assert);
- const bank=new Function(section('const lapVoices=', 'let dialogue,spoken')+'return lapVoices')();
+ const getCast=new Function('sentinels',section('const guardianCast=', 'let dialogue,spoken')+'return lapVoices');
+ const roster=new Function(section('const sentinels=', 'const giantEffects=')+'return sentinels')();
+ const bank=getCast(roster),reordered=getCast([...roster].reverse());
  assert(bank.length===12);
+ assert.deepStrictEqual([...reordered].reverse(),bank,'speaker follows the giant');
+ const speakers=new Set();
  for(const pair of bank){
+   const speaker=pair[0].split('/').slice(0,2).join('/');
+   assert(pair[1].startsWith(speaker+'/'),'speaker changed between laps');
+   assert(!speakers.has(speaker),'shared guardian voice '+speaker);
+   speakers.add(speaker);
    assert(pair.length===2&&pair[0]!==pair[1]);
    for(const clip of pair)assert.strictEqual(fs.readFileSync('assets/guardian-voices/'+clip+'.ogg').toString('ascii',0,4),'OggS');
  }

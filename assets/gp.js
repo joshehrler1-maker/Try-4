@@ -18236,21 +18236,25 @@ const pitMixer=(()=>{
  }
  function state(v){if(!ac)return;version++;stop();if(v&&enabled&&!document.hidden)ac.resume().catch(()=>{});else if(!v)sleep()}
  document.addEventListener('visibilitychange',()=>state(active&&!paused));window.addEventListener('pagehide',()=>state(false));
- // One unmodified recording for each leader crossing, in sentinels order.
- const lapVoices=[
-   ["xo/torus/incoming","xo/torus/attack"],
-   ["oga/orc/v3","oga/orc/v4"],
-   ["oga/demon/v50","oga/demon/v19"],
-   ["xo/fricka/incoming","xo/fricka/taunt4"],
-   ["oga/demon/v38","oga/demon/v40"],
-   ["oga/orc/v5","oga/orc/v25"],
-   ["oga/demon/v39","oga/demon/v57"],
-   ["oga/demon/v54","oga/demon/v49"],
-   ["xo/carni-lycan/freelance2","xo/carni-lycan/incoming"],
-   ["xo/robot/incoming","xo/robot/taunt2"],
-   ["oga/demon/v1","oga/demon/v58"],
-   ["oga/demon/v60","oga/demon/v52"]
- ];
+ // Bind the speaker to the giant, independent of race order or lap.
+ const guardianCast={
+   'Clockwork Owl': ['xo/torus','incoming','attack'],
+   'Sakura Fox': ['oga/orc','v3','v4'],
+   'Reef Kraken': ['xo/reptilian','freelance2','incoming'],
+   'Prism Bat': ['xo/fricka','incoming','taunt4'],
+   'Furnace Titan': ['xo/carni-lycan','incoming','taunt2'],
+   'Sun Scarab': ['xo/soldier','incoming','taunt3'],
+   'Glacier Stag': ['oga/warlord','v1','v22'],
+   'Spore Monarch': ['oga/demon','v54','v49'],
+   'Storm Manta': ['xo/insurrectionist','incoming','taunt1'],
+   'Neon Drone': ['oga/droid','v4','v2'],
+   'Zeus': ['oga/dragon','v2','v3'],
+   'Nova Comet': ['oga/kenney','ready','finalround']
+ };
+ const lapVoices=Object.freeze(sentinels.map(([name])=>{
+   const [speaker,first,second]=guardianCast[name];
+   return Object.freeze([speaker+'/'+first,speaker+'/'+second])
+ }));
  let dialogue,spoken,voiceVolume,voicePan,lipTrack;
  const envelopes=new WeakMap();
  // Track the rendered giant in the listener's horizontal camera basis.
@@ -18330,9 +18334,9 @@ const pitMixer=(()=>{
    if(spoken){spoken.onended=null;spoken.stop();spoken.disconnect();spoken=null}
  }
  function leaderVoice(){
-   if(dialogue?.path!==path||dialogue?.round!==W.round){
+   if(dialogue?.path!==path||dialogue?.round!==W.round||dialogue?.id!==W.id){
      silenceVoice();
-     const d=dialogue={path,round:W.round,buffers:[],heard:0};
+     const d=dialogue={path,id:W.id,round:W.round,buffers:[],heard:0};
      if(!W.bowl&&!W.trial)lapVoices[W.id]?.forEach(async (name,i)=>{
        try{
          d.buffers[i]=await recording(name)

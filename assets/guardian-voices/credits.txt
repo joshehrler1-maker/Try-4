@@ -15,7 +15,67 @@ https://opengameart.org/content/orc-voice
 https://opengameart.org/content/demon-voice
 WAV converted to Ogg Vorbis. No added effects, retiming or pitch changes.
 
+Recordings by VoiceBosch are licensed under CC BY-SA 4.0.
+https://creativecommons.org/licenses/by-sa/4.0/
+Converted from WAV to Ogg Vorbis only. The converted clips retain the same license.
+
 Active recordings in lap order
+
+Clockwork Owl
+xo/torus/incoming.ogg  https://github.com/xonotic/xonotic-data.pk3dir/blob/2f90f86585f3a37ea6fd2c3a09eef609ee78c175/sound/player/torus/coms/incoming.ogg
+xo/torus/attack.ogg  https://github.com/xonotic/xonotic-data.pk3dir/blob/2f90f86585f3a37ea6fd2c3a09eef609ee78c175/sound/player/torus/coms/attack.ogg
+
+Sakura Fox
+oga/orc/v3.ogg  I EXPECTED BETTER.wav
+oga/orc/v4.ogg  IS THAT ALL YOU HAVE.wav
+
+Reef Kraken
+xo/reptilian/freelance2.ogg  https://github.com/xonotic/xonotic-data.pk3dir/blob/2f90f86585f3a37ea6fd2c3a09eef609ee78c175/sound/player/reptilian/coms/freelance2.ogg
+xo/reptilian/incoming.ogg  https://github.com/xonotic/xonotic-data.pk3dir/blob/2f90f86585f3a37ea6fd2c3a09eef609ee78c175/sound/player/reptilian/coms/incoming.ogg
+
+Prism Bat
+xo/fricka/incoming.ogg  https://github.com/xonotic/xonotic-data.pk3dir/blob/2f90f86585f3a37ea6fd2c3a09eef609ee78c175/sound/player/fricka/coms/incoming.ogg
+xo/fricka/taunt4.ogg  https://github.com/xonotic/xonotic-data.pk3dir/blob/2f90f86585f3a37ea6fd2c3a09eef609ee78c175/sound/player/fricka/coms/taunt4.ogg
+
+Furnace Titan
+xo/carni-lycan/incoming.ogg  https://github.com/xonotic/xonotic-data.pk3dir/blob/2f90f86585f3a37ea6fd2c3a09eef609ee78c175/sound/player/carni-lycan/coms/incoming.ogg
+xo/carni-lycan/taunt2.ogg  https://github.com/xonotic/xonotic-data.pk3dir/blob/2f90f86585f3a37ea6fd2c3a09eef609ee78c175/sound/player/carni-lycan/coms/taunt2.ogg
+
+Sun Scarab
+xo/soldier/incoming.ogg  https://github.com/xonotic/xonotic-data.pk3dir/blob/2f90f86585f3a37ea6fd2c3a09eef609ee78c175/sound/player/soldier/coms/incoming.ogg
+xo/soldier/taunt3.ogg  https://github.com/xonotic/xonotic-data.pk3dir/blob/2f90f86585f3a37ea6fd2c3a09eef609ee78c175/sound/player/soldier/coms/taunt3.ogg
+
+Glacier Stag
+oga/warlord/v1.ogg  https://opengameart.org/sites/default/files/02._rampage.wav
+VoiceBosch, https://opengameart.org/content/warlord-video-game-announcer
+oga/warlord/v22.ogg  https://opengameart.org/sites/default/files/23._final_stand.wav
+VoiceBosch, https://opengameart.org/content/warlord-video-game-announcer
+
+Spore Monarch
+oga/demon/v54.ogg  DL VISITOR.wav
+oga/demon/v49.ogg  DL STAY AND CONVERSE.wav
+
+Storm Manta
+xo/insurrectionist/incoming.ogg  https://github.com/xonotic/xonotic-data.pk3dir/blob/2f90f86585f3a37ea6fd2c3a09eef609ee78c175/sound/player/insurrectionist/coms/incoming.ogg
+xo/insurrectionist/taunt1.ogg  https://github.com/xonotic/xonotic-data.pk3dir/blob/2f90f86585f3a37ea6fd2c3a09eef609ee78c175/sound/player/insurrectionist/coms/taunt1.ogg
+
+Neon Drone
+oga/droid/v4.ogg  https://opengameart.org/sites/default/files/05._analyzing_enemy_weaknesses.wav
+VoiceBosch, https://opengameart.org/content/droid-video-game-announcer
+oga/droid/v2.ogg  https://opengameart.org/sites/default/files/03._target_acquired.wav
+VoiceBosch, https://opengameart.org/content/droid-video-game-announcer
+
+Zeus
+oga/dragon/v2.ogg  https://opengameart.org/sites/default/files/03._embrace_the_fury.wav
+VoiceBosch, https://opengameart.org/content/dragon-announcer-audio-pack
+oga/dragon/v3.ogg  https://opengameart.org/sites/default/files/04._fear_is_weakness.wav
+VoiceBosch, https://opengameart.org/content/dragon-announcer-audio-pack
+
+Nova Comet
+oga/kenney/ready.ogg  Kenney, Voiceover Pack (CC0), https://kenney.nl/assets/voiceover-pack
+oga/kenney/finalround.ogg  Kenney, Voiceover Pack (CC0), https://kenney.nl/assets/voiceover-pack
+
+Previous recordings for cached clients
 
 Clockwork Owl
 xo/torus/incoming.ogg  https://github.com/xonotic/xonotic-data.pk3dir/blob/2f90f86585f3a37ea6fd2c3a09eef609ee78c175/sound/player/torus/coms/incoming.ogg

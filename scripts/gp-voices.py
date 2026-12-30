@@ -30,29 +30,13 @@ def encode(data):
  mp3=subprocess.run(["ffmpeg","-v","error","-i","pipe:0","-af",filters,"-t","2.8","-ar","32000","-ac","1","-b:a","80k","-f","mp3","pipe:1"],input=data,stdout=subprocess.PIPE,check=True).stdout
  if len(mp3)<1500:raise ValueError("Empty voice take")
  return base64.b64encode(mp3).decode()
-
-def offer(key,data):
- if not data.startswith(b'OggS'):
-  data=subprocess.check_output(['ffmpeg','-v','error','-i','pipe:0','-map_metadata','-1','-c:a','libvorbis','-q:a','6','-f','ogg','pipe:1'],input=data)
- src=base64.b64encode(data).decode()
- for i in range(0,len(src),6000):print('VOICE',key,i,src[i:i+6000])
-
-import concurrent.futures
-def scan(tag):
- slug=tag+('-announcer-audio-pack' if tag=='dragon' else '-video-game-announcer')
- try:
-  page=urllib.request.urlopen('https://opengameart.org/content/'+slug,timeout=15).read().decode()
-  print('PAGE',slug,re.findall(r'creativecommons.org/[^\'"]+|/users/[\w\-]+',page)[:6],re.findall(r'.{0,30}Attribution Instructions.{0,420}',page))
-  import tempfile,html,shutil
-  urls=list(dict.fromkeys(html.unescape(u) for u in re.findall(r'https?://opengameart.org/sites/default/files/[^"\'<> ]+',page) if re.search(r'(?i)\.(7z|rar|zip|ogg|mp3|wav)',u)))
-  files=[u for u in urls if u.lower().endswith('.wav')]
-  print('FILES',tag,[u.split('/')[-1] for u in files])
-  picks=[]
-  for key in ['fury','fear','final','ready','round_2','two','next','run','fight','begin','challenge','strong','victory','warning','go','time','power','win']:
-   for i,u in enumerate(files):
-    if key in u.split('/')[-1].lower() and i not in picks:picks.append(i);break
-  for i in (picks+list(j for j in range(1,len(files)) if j not in picks))[:4]:
-   print('SAMPLE',tag,i,files[i])
-   offer('oga/'+tag+'/v'+str(i),urllib.request.urlopen(files[i],timeout=15).read(5000000))
- except Exception as e:print('ERROR',slug,str(e))
-with concurrent.futures.ThreadPoolExecutor(3) as pool:list(pool.map(scan,['dragon','warlord','grenadier','droid','banter-man','el-dude']))
+if __name__=="__main__":
+ catalog=list(samples())
+ if len(catalog)!=221:raise ValueError("Missing voice sources")
+ clips={}
+ for i in sorted(set(sum(takes,[]))):
+  tag,name,data=catalog[i]
+  clips[i]=encode(data)
+  print("Encoded", tag, name, len(clips[i]))
+ out=pathlib.Path("assets/gp-voices.json")
+ out.write_text(json.dumps(dict(takes=takes,clips=clips),separators=(",",":"))+"\n")
