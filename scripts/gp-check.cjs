@@ -23,6 +23,17 @@ for(let id=0;id<12;id++){
      assert(Number.isFinite(rail.x+rail.y+rail.z))
    }
  }
+ // Repeated impact frames must not stack the speed penalty or grow the scar list.
+ for(let j=0;j<100;j++){
+   W.time+=.18;
+   const m=loopMark(shot.q,0);
+   Object.assign(k,{q:Math.floor(shot.q),x:m.x,z:m.z,v:MAX,immune:0,shield:0,air:0,giantAt:null});
+   W.volley={...shot,time:W.time-shot.flight-.001,lane:0,flank:null};
+   guardLoop();
+   assert(W.volley.result==='Hit'&&W.scars.length<=3&&k.v===MAX*giantPace);
+   guardLoop();
+   assert(k.v===MAX*giantPace&&Number.isFinite(k.x+k.z+W.time))
+ }
  for(const q of [N-.5,N,2*N+.25])for(const side of [-1,1]){
    const rail=impactRailMark({q,side}),i=Math.floor(q)%N;
    const p=loopMark(q,side*13.25*(path[i].width*(1-q%1)+path[(i+1)%N].width*(q%1)));
@@ -413,16 +424,24 @@ dialogue.site.z=1600;locateVoice();assert(voiceVolume.gain.v<.5&&voiceVolume.gai
 let path=[],W={time:0,k:[{x:2}],shots:[{x:1}]},t=capturePrevious(),record=t.k[0];W.k[0].x=3;assert(record.x===2);W.shots=[];for(let i=0;i<20000;i++){W.k[0].x=i;assert(capturePrevious().k[0]===record&&record.x===i&&!t.shots.length)}
 `)(assert);
  const getCast=new Function('sentinels',section('const guardianCast=', 'let dialogue,spoken')+'return lapVoices');
+ const alternate=new Function('sentinels',section('const guardianCast=', 'let dialogue,spoken')+'return rematchVoices');
  const roster=new Function(section('const sentinels=', 'const giantEffects=')+'return sentinels')();
  const bank=getCast(roster),reordered=getCast([...roster].reverse());
  assert(bank.length===12);
  assert.deepStrictEqual([...reordered].reverse(),bank,'speaker follows the giant');
  const speakers=new Set();
- for(const pair of bank){
+ const rematch=alternate(roster);
+ for(const [index,pair] of bank.entries()){
    const speaker=pair[0].split('/').slice(0,2).join('/');
    assert(pair[1].startsWith(speaker+'/'),'speaker changed between laps');
    assert(!speakers.has(speaker),'shared guardian voice '+speaker);
    speakers.add(speaker);
+   const other=rematch[index];
+   assert(other.length===2&&other[0]!==pair[0]&&other[0]!==other[1]);
+   for(const clip of other){
+     assert(clip.startsWith(speaker+'/'),'rematch voice changed');
+     assert.strictEqual(fs.readFileSync('assets/guardian-voices/'+clip+'.ogg').toString('ascii',0,4),'OggS')
+   }
    assert(pair.length===2&&pair[0]!==pair[1]);
    for(const clip of pair)assert.strictEqual(fs.readFileSync('assets/guardian-voices/'+clip+'.ogg').toString('ascii',0,4),'OggS');
  }
@@ -1597,7 +1616,7 @@ return 'skills and objectives passed'
    begin(id,false,2);
    const shape=workshop.sculpt(id,1);
    const pose=(a,age)=>{
-     const grip=workshop.animate(shape,id,a,a.face,W.time,age,.15,0,.17,height,false);
+     const grip=workshop.animate(shape,id,{...a,speech:[.68,.31,.4],pressure:1,eyeLead:.22,shoulderAim:-.33},a.face,W.time,age,.15,0,.17,height,false);
      assert(shape.pose.every(Number.isFinite)&&grip.every(Number.isFinite),'guardian pose '+id)
    };
    for(const t of [.04,1.36,2.96,4.2]){

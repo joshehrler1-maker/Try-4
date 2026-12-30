@@ -75,6 +75,62 @@ Nova Comet
 oga/kenney/ready.ogg  Kenney, Voiceover Pack (CC0), https://kenney.nl/assets/voiceover-pack
 oga/kenney/finalround.ogg  Kenney, Voiceover Pack (CC0), https://kenney.nl/assets/voiceover-pack
 
+Alternate recordings for rematches
+
+Clockwork Owl
+xo/torus/taunt1.ogg  https://github.com/xonotic/xonotic-data.pk3dir/blob/2f90f86585f3a37ea6fd2c3a09eef609ee78c175/sound/player/torus/coms/taunt1.ogg
+xo/torus/attack.ogg  https://github.com/xonotic/xonotic-data.pk3dir/blob/2f90f86585f3a37ea6fd2c3a09eef609ee78c175/sound/player/torus/coms/attack.ogg
+
+Sakura Fox
+oga/orc/v5.ogg  KEEP CHARGING.wav
+oga/orc/v4.ogg  IS THAT ALL YOU HAVE.wav
+
+Reef Kraken
+xo/reptilian/taunt3.ogg  https://github.com/xonotic/xonotic-data.pk3dir/blob/2f90f86585f3a37ea6fd2c3a09eef609ee78c175/sound/player/reptilian/coms/taunt3.ogg
+xo/reptilian/incoming.ogg  https://github.com/xonotic/xonotic-data.pk3dir/blob/2f90f86585f3a37ea6fd2c3a09eef609ee78c175/sound/player/reptilian/coms/incoming.ogg
+
+Prism Bat
+xo/fricka/taunt2.ogg  https://github.com/xonotic/xonotic-data.pk3dir/blob/2f90f86585f3a37ea6fd2c3a09eef609ee78c175/sound/player/fricka/coms/taunt2.ogg
+xo/fricka/taunt4.ogg  https://github.com/xonotic/xonotic-data.pk3dir/blob/2f90f86585f3a37ea6fd2c3a09eef609ee78c175/sound/player/fricka/coms/taunt4.ogg
+
+Furnace Titan
+xo/carni-lycan/freelance2.ogg  https://github.com/xonotic/xonotic-data.pk3dir/blob/2f90f86585f3a37ea6fd2c3a09eef609ee78c175/sound/player/carni-lycan/coms/freelance2.ogg
+xo/carni-lycan/taunt2.ogg  https://github.com/xonotic/xonotic-data.pk3dir/blob/2f90f86585f3a37ea6fd2c3a09eef609ee78c175/sound/player/carni-lycan/coms/taunt2.ogg
+
+Sun Scarab
+xo/soldier/taunt1.ogg  https://github.com/xonotic/xonotic-data.pk3dir/blob/2f90f86585f3a37ea6fd2c3a09eef609ee78c175/sound/player/soldier/coms/taunt1.ogg
+xo/soldier/taunt3.ogg  https://github.com/xonotic/xonotic-data.pk3dir/blob/2f90f86585f3a37ea6fd2c3a09eef609ee78c175/sound/player/soldier/coms/taunt3.ogg
+
+Glacier Stag
+oga/warlord/v6.ogg  https://opengameart.org/sites/default/files/07._target_locked.wav
+VoiceBosch, https://opengameart.org/content/warlord-video-game-announcer
+oga/warlord/v24.ogg  https://opengameart.org/sites/default/files/25._payback.wav
+VoiceBosch, https://opengameart.org/content/warlord-video-game-announcer
+
+Spore Monarch
+oga/demon/v38.ogg  DL NOT WELCOME.wav
+oga/demon/v40.ogg  DL NOWHERE TO RUN.wav
+
+Storm Manta
+xo/insurrectionist/freelance2.ogg  https://github.com/xonotic/xonotic-data.pk3dir/blob/2f90f86585f3a37ea6fd2c3a09eef609ee78c175/sound/player/insurrectionist/coms/freelance2.ogg
+xo/insurrectionist/taunt1.ogg  https://github.com/xonotic/xonotic-data.pk3dir/blob/2f90f86585f3a37ea6fd2c3a09eef609ee78c175/sound/player/insurrectionist/coms/taunt1.ogg
+
+Neon Drone
+oga/droid/v0.ogg  https://opengameart.org/sites/default/files/01._initiating_combat_sequence.wav
+VoiceBosch, https://opengameart.org/content/droid-video-game-announcer
+oga/droid/v5.ogg  https://opengameart.org/sites/default/files/06._vulnerabilities_detected.wav
+VoiceBosch, https://opengameart.org/content/droid-video-game-announcer
+
+Zeus
+oga/dragon/v9.ogg  https://opengameart.org/sites/default/files/10._second_round.wav
+VoiceBosch, https://opengameart.org/content/dragon-announcer-audio-pack
+oga/dragon/v10.ogg  https://opengameart.org/sites/default/files/11._third_round.wav
+VoiceBosch, https://opengameart.org/content/dragon-announcer-audio-pack
+
+Nova Comet
+oga/kenney/hurryup.ogg  Kenney, Voiceover Pack (CC0), https://kenney.nl/assets/voiceover-pack
+oga/kenney/finalround.ogg  Kenney, Voiceover Pack (CC0), https://kenney.nl/assets/voiceover-pack
+
 Previous recordings for cached clients
 
 Clockwork Owl

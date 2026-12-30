@@ -1126,6 +1126,13 @@ function sequence(a,id,time,phase,age,weight,emotion,pointing,quiet){
  const locomotion=selected==null?strides[0].map((_,j)=>gaitAt(k,j)*(1-blend)+gaitAt(k+1,j)*blend):strides[selected];
  return {row,dare,taunt,bankLoad,locomotion,force:shot?strikes[variant]:[0,0,.29,0,0]}
 }
+// Character beats: head cant, response tempo, nod depth and brow lift.
+const attentionStyle=[
+ [.11,3.8,.04,.004],[-.14,2.7,.065,.008],[.045,1.35,.11,.003],
+ [-.16,4.2,.044,.009],[.025,1.2,.14,-.005],[.09,3.6,.055,-.004],
+ [-.055,2.2,.087,.005],[.12,1.45,.072,.007],[-.065,2.6,.052,.004],
+ [.018,5.2,.022,-.002],[-.03,1.8,.12,-.006],[.085,3.15,.057,.008]
+];
 function animate(shape,id,a,yaw,time,age,aim,pointing,emotion,terrain,quiet){
  const {joints,side}=shape,H=a.size,weight=a.weight||0,phase=quiet?0:(a.phase||0),g=sin(phase),sway=cos(phase);
  const {row,dare,taunt,bankLoad,locomotion,force}=sequence(a,id,time,phase,age,weight,emotion,pointing,quiet);
@@ -1161,6 +1168,12 @@ function animate(shape,id,a,yaw,time,age,aim,pointing,emotion,terrain,quiet){
  const guard=(a.guard||0)*idle;
  const grip=idle*(style==='lift'||style==='cast'?ease((age-.055)/.19)*ease((.62-age)/.086):0);
  const voice=idle*(a.speech?.[0]||0),hiss=idle*(a.speech?.[1]||0);
+ const [cant,tempo,nod,browLift]=attentionStyle[id];
+ const accent=idle*(a.speech?.[2]||0),intent=idle*(1-lock)*(1-(a.defeat||0));
+ const urgency=intent*(a.pressure||0),attention=intent*(a.shoulderAim||0);
+ const beatWeight=intent*(.5-.5*cos(time*tempo+id))**4*(.23+.41*voice+.36*urgency);
+ // Follow-through after heel contact without changing the planted foot targets.
+ const compression=idle*stride*mass*(.008+.004*urgency)*Math.max(0,cos(2*phase-.54))**6;
  const dragLoad=idle*(.46*turn+.38*landing+.16*settling);
  const arrive=(a.arrive||0)*idle,feint=(a.feint||0)*idle,finish=(a.lastStand||0)*idle;
  const resolve=idle*Math.max(guard*.63,finish,.57*(a.read||0),(a.temper||0)*free,(a.watch||0)*.75);
@@ -1500,8 +1513,16 @@ function animate(shape,id,a,yaw,time,age,aim,pointing,emotion,terrain,quiet){
    if(n.startsWith('arm')){x+=.41*Math.max(0,s*snatch);z+=.18*overrun}
    if(n.startsWith('wing'))z+=s*.21*frustration-.17*overrun;
    if(n==='eyes')dx-=.007*snatch;
+   if(n==='hips')dy-=compression;
+   if(n==='spine'){y+=.19*attention;x-=.052*urgency+compression;z+=cant*.22*beatWeight}
+   if(n==='eyes')dx-=.019*intent*(a.eyeLead||0);
+   if(n==='head'){
+     y-=.12*attention;z+=cant*beatWeight;
+     x+=nod*(beatWeight+.42*accent)-.036*urgency;
+   }
+   if(n.startsWith('brow'))dy+=browLift*(beatWeight+.44*accent)-.003*urgency;
    if(n==='jaw'&&a.speech){
-     x=limit(x*.29+.61*voice+.095*hiss,.91);
+     x=limit(x*.29+.61*voice+.095*hiss+.064*accent,.91);
      dy-=.01*voice;dz-=.005*hiss
    }
    if(n==='head')x+=.028*voice;
