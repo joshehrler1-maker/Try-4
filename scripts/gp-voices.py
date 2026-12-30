@@ -43,3 +43,4 @@ if __name__=="__main__":
  out=pathlib.Path("assets/gp-voices.json")
  out.write_text(json.dumps(dict(takes=takes,clips=clips),separators=(",",":"))+"\n")
 
+
