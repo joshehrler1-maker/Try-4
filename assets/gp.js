@@ -5972,19 +5972,21 @@ function resetDevice(){
  dead=lost=false;lastPath=null;buffers=[];models.clear();sceneValidated=false;
  render.problem='';render.retry=null;shopUploaded=false;mesh=[]
 }
+function deviceLost(e){
+ e.preventDefault();lost=dead=true;lostAt=performance.now();
+ if(active&&!gridLoad)holdFor3D()
+}
 function listenDevice(){
- canvas.onwebglcontextlost=e=>{
-   e.preventDefault();lost=dead=true;lostAt=performance.now();
-   if(active&&!gridLoad)holdFor3D()
- };
- canvas.onwebglcontextrestored=resetDevice
+ canvas.addEventListener('webglcontextlost',deviceLost);
+ canvas.addEventListener('webglcontextrestored',resetDevice)
 }
 listenDevice();
 function retryLostDevice(){
  if(!lost||replaced||performance.now()-lostAt<3500)return;
  if(gl&&!gl.isContextLost()){resetDevice();return}
  const next=canvas.cloneNode(false);
- canvas.onwebglcontextlost=canvas.onwebglcontextrestored=null;
+ canvas.removeEventListener('webglcontextlost',deviceLost);
+ canvas.removeEventListener('webglcontextrestored',resetDevice);
  canvas.replaceWith(next);canvas=next;replaced=true;listenDevice();resetDevice()
 }
 function resetDrawing(){
