@@ -30,13 +30,17 @@ def encode(data):
  mp3=subprocess.run(["ffmpeg","-v","error","-i","pipe:0","-af",filters,"-t","2.8","-ar","32000","-ac","1","-b:a","80k","-f","mp3","pipe:1"],input=data,stdout=subprocess.PIPE,check=True).stdout
  if len(mp3)<1500:raise ValueError("Empty voice take")
  return base64.b64encode(mp3).decode()
-if __name__=="__main__":
- catalog=list(samples())
- if len(catalog)!=221:raise ValueError("Missing voice sources")
- clips={}
- for i in sorted(set(sum(takes,[]))):
-  tag,name,data=catalog[i]
-  clips[i]=encode(data)
-  print("Encoded", tag, name, len(clips[i]))
- out=pathlib.Path("assets/gp-voices.json")
- out.write_text(json.dumps(dict(takes=takes,clips=clips),separators=(",",":"))+"\n")
+
+def offer(key,data):
+ if not data.startswith(b'OggS'):
+  data=subprocess.check_output(['ffmpeg','-v','error','-i','pipe:0','-map_metadata','-1','-c:a','libvorbis','-q:a','6','-f','ogg','pipe:1'],input=data)
+ src=base64.b64encode(data).decode()
+ for i in range(0,len(src),6000):print('VOICE',key,i,src[i:i+6000])
+rev='2f90f86585f3a37ea6fd2c3a09eef609ee78c175'
+for actor in 'reptilian soldier marine insurrectionist specop pyria-skadi'.split():
+ for phrase in ['taunt1','taunt2','taunt3','incoming','freelance2','attack']:
+  try:offer('xo/'+actor+'/'+phrase,urllib.request.urlopen(f'https://raw.githubusercontent.com/xonotic/xonotic-data.pk3dir/{rev}/sound/player/{actor}/coms/{phrase}.ogg',timeout=8).read())
+  except Exception as e:print('SKIP',actor,phrase,str(e))
+for tag,f,data in samples():
+ if tag=='song' and f.split('/')[-1] in ['victory0.wav','victory1.wav','greet0.wav','gameover0.wav']:offer('oga/hero/'+f.split('/')[-1].split('.')[0],data)
+ if tag=='kenney' and f.startswith('Male/') and re.search('ready|fight|you_lose|final_round',f):offer('oga/kenney/'+f[5:-4].replace('_',''),data)
