@@ -3494,6 +3494,14 @@ function loopMark(q,lane){
  const x=a.x+(b.x-a.x)*t+cos(a.h)*lane,z=a.z+(b.z-a.z)*t-sin(a.h)*lane;
  return {x,z,y:height(x,z)+(a.y||0)*(1-t)+(b.y||0)*t,pitch:a.pitch||0,h:a.h};
 }
+// An impact is measured along a segment, including across the lap seam.
+// Interpolate its rail width at the same fractional position as loopMark.
+function impactRailMark(scar){
+ const i=Math.floor(scar.q),t=scar.q-i;
+ const a=path[trackIndex(i)],b=path[trackIndex(i+1)];
+ const width=a.width+(b.width-a.width)*t;
+ return loopMark(scar.q,(scar.side||1)*13.25*width)
+}
 function loopLeader(){
  let leader=null,front=-Infinity;
  for(const k of W.k){
@@ -14003,7 +14011,7 @@ function leagueScene(model,k,t){
   const age=W.time-m.until+4;if(age<0||age>4||Math.abs(k.q-m.q)>30)continue;
   const p=loopMark(m.q,m.lane),ink=sentinels[W.id][1];
   if(t&&detail&&age<1.25&&m.side){
-    const edge=loopMark(m.q,m.side*13.25*path[trackIndex(m.q)].width);
+    const edge=impactRailMark(m);
     const rail=model('rail92/'+W.id,()=>{
       block(0,0,0,.14,.36,1.26,'#738192',.74);
       block(0,.34,0,.16,.06,1.29,ink)
@@ -14271,7 +14279,7 @@ const speed=lim(k.v/MAX,0,1),subdued=calm()||!!photo,intro=subdued?0:lim((-W.tim
  if(damage)updateDemolition(damage,lots,exhibits);
  const scar=damage&&W.scars?.[W.scars.length-1];
  if(scar&&scar.until>W.time){
-   const r=loopMark(scar.q,(scar.side||1)*13.25*path[trackIndex(scar.q)].width);
+   const r=impactRailMark(scar);
    const left=scar.until-W.time;
    gl.uniform4f(u.breachRail,r.x,r.y+.57,r.z,ease01((4-left)/.16)*ease01(left/.52))
  }else gl.uniform4f(u.breachRail,0,0,0,0);

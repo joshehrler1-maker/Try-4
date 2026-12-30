@@ -154,6 +154,14 @@ const {chromium}=require('playwright'),{PeerServer}=require('peer'),http=require
  await guest.waitForFunction(()=>W.volley?.run>0&&W.volley.slot===0&&pursuitFrame()?.size>0);
  await host.evaluate(()=>{
    const world=W,channels=clients.size,token=seq,seat=me;
+   // Land a real cast between checkpoints before testing graphics recovery.
+   const shot=W.volley,k=W.k[seat],mark=loopMark(shot.q,shot.lane);
+   Object.assign(k,{q:Math.floor(shot.q),x:mark.x,z:mark.z,h:mark.h,shield:0,immune:0,air:0,fall:0,railT:null,cutT:null});
+   W.time=shot.time+shot.flight+.001;guardLoop();
+   if(W.volley.result!=='Hit'||!W.scars?.length||Number.isInteger(shot.q))throw Error('Expected fractional guardian impact');
+   const before=race3D.frames;
+   draw();
+   if(restoring3D||race3D.frames!==before+1||!giantTime(k)||$('gp-depth').getContext('webgl').getError())throw Error('Frozen impact frame');
    retryDepthAt=performance.now()+30000;
    try{
      draw();

@@ -2,6 +2,35 @@ global.GPBattleDecks=require('../assets/gp-battle-decks.js');
 const fs=require('fs'),assert=require('assert');
 const simulation=fs.readFileSync('assets/gp.js','utf8').split('const $=')[0];
 
+new Function('assert',simulation+`
+for(let id=0;id<12;id++){
+ grid=[{d:1,c:1},{d:2,c:2}];begin(id,false,2);W.time=12;
+ const k=W.k[0];
+ for(let q=loopStage.end;q<N-1&&!W.volley;q++){
+   Object.assign(k,{q,...offset(path[q],0),h:path[q].h,v:100,railT:null,air:0,cutT:null});guardLoop()
+ }
+ const shot=W.volley;
+ assert(shot&&!Number.isInteger(shot.q));
+ for(const outcome of ['Hit','Dodged','Blocked','Miss']){
+   W.scars=[];W.volley={...shot,lane:0,flank:null};
+   const m=loopMark(shot.q,outcome==='Dodged'?10:0);
+   Object.assign(k,{q:Math.floor(shot.q),x:m.x,z:m.z,h:m.h,v:100,shield:outcome==='Blocked'?2:0,immune:0,giantAt:null,air:outcome==='Miss'?1:0});
+   W.time=shot.time+shot.flight+.001;guardLoop();
+   assert(W.volley.result===outcome);
+   assert(W.scars.length===Number(outcome==='Hit'||outcome==='Dodged'));
+   for(const scar of W.scars){
+     const rail=impactRailMark(scar);
+     assert(Number.isFinite(rail.x+rail.y+rail.z))
+   }
+ }
+ for(const q of [N-.5,N,2*N+.25])for(const side of [-1,1]){
+   const rail=impactRailMark({q,side}),i=Math.floor(q)%N;
+   const p=loopMark(q,side*13.25*(path[i].width*(1-q%1)+path[(i+1)%N].width*(q%1)));
+   assert(Math.hypot(rail.x-p.x,rail.z-p.z)<1e-6)
+ }
+}
+`)(assert);
+
 // Run on its own with node scripts/gp-check.cjs --steering
 new Function('assert',simulation+`
 // Full-speed magnet entries, off-centre travel and roll interpolation for human controls.
