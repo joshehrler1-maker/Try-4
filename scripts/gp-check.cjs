@@ -372,11 +372,14 @@ check(changed>10,'no interpolation');return {shots:old.shots.length,changed,rece
  `)();
  assert(result.max<16384&&result.received===21);
  new Function('assert',section('let underLoad=','function sheetForRacers')+`
- let avg=16,scale=1,frameCount=0,photo=null,adaptiveLow=false,detail=1;
- for(let i=0;i<120;i++)tuneResolution(1/30);
- assert(adaptiveLow&&scale>=.57&&scale<.75,'adaptive rendering under load');
- for(let i=0;i<1200;i++)tuneResolution(1/60);
- assert(!adaptiveLow&&scale===1,'rendering quality recovers');
+ let avg=16,scale=1,frameCount=0,photo=null,detail=3;
+ for(const quality of [2,3]){
+   detail=quality;
+   for(let i=0;i<120;i++)tuneResolution(1/30);
+   assert(detail===quality&&scale>=(quality===3?.81:.9)&&scale<1,'bounded supersampling under load');
+   for(let i=0;i<1200;i++)tuneResolution(1/60);
+   assert(detail===quality&&scale===1,'full resolution recovers');
+ }
  `)(assert)
 }
 // Exercise the five themed arenas and keep the original Skydeck implementation.
@@ -449,14 +452,26 @@ assert.equal(layouts.size,5)
  }
  `)(assert)
 }
-// Keep the world playable through a failed grid draw or prolonged GPU reset.
+// Preserve the race through a failed grid draw or prolonged GPU reset.
 {
  const src=fs.readFileSync('assets/gp.js','utf8');
- const view=src.slice(src.indexOf('// Independent 2D view'),src.indexOf('function drawScene(){'));
+ const view=src.slice(src.indexOf('// Graphics recovery'),src.indexOf('function drawScene(){'));
  assert(view.includes('if(race3D(k,w,h))')&&!/sprite\(|exit\(/.test(view));
- assert(!/if\([^)]*gpLite[^)]*\)return false/.test(src));
+ assert(!/roadBackup|adaptiveLow|gpLite|distantKart|canvas-recovery/.test(src));
+ const options=src.slice(src.indexOf('let detail=3,weatherOn='),src.indexOf("gpPreview",src.indexOf('let detail=3,weatherOn=')));
+ const config=options.slice(0,options.lastIndexOf("$('route')"));
+ for(const saved of [null,'0','1','2','3','-3','x']){
+  const fields={botPref:{insertAdjacentHTML(){}},gpWeather:{},gpQuality:{}};
+  const storage={getItem:key=>key==='gp.detail'?saved:null,setItem(){}};
+  const read=new Function('$','localStorage','preview',config+';return ()=>detail')(id=>fields[id],storage,()=>{});
+  assert(read()===(saved==='2'?2:3));
+  for(const n of [2,3]){fields.gpQuality.value=String(n);fields.gpQuality.onchange();assert(read()===n)}
+ }
+ const tier=src.slice(src.indexOf('function selectGuardianTier('),src.indexOf('function guardianAction('));
+ for(const quality of [2,3])assert(new Function('detail','photo',tier+'return selectGuardianTier(4,1500)')(quality,null)===quality);
  assert(new Function(simulation+view+`
-const play={dataset:{}},depth={},$=id=>id==='play'?play:depth;
+const play={dataset:{}},depth={},screen={style:{setProperty(){},getPropertyValue(){return ''}}},$=id=>id==='play'?play:id==='gp-depth'?depth:screen;
+const peer=null,gridLoad=null,clear=()=>{};
 let fxCamera,now=0,count=0,photo=false,restored=false;
 const performance={now:()=>now},ctx=new Proxy({}, {get:()=> (...args)=>{if(args.some(x=>typeof x==='number'&&!Number.isFinite(x)))throw Error('invalid coordinate');count++}});
 const noop=()=>{},atmosphere=noop,raceLighting=noop,effects=noop,broadcast=noop,sentinelHUD=noop,reactionInset=noop,raceInfo=noop;
@@ -470,9 +485,9 @@ for(let id=0;id<18;id++){
  restored=false;
  for(const delta of [0,100,3000,12000]){
   now+=delta;drawWorld(k,820,410);
-  if(!fxCamera.flat||!depth.hidden||W!==saved)throw Error('fallback')
+  if(!restoring3D||screen.hidden||!depth.hidden||W!==saved||W.time!==2)throw Error('recovery lost race')
  }
- restored=true;now+=18000;drawWorld(k,820,410);if(fxCamera.flat||depth.hidden||W!==saved)throw Error('restore');
+ restored=true;now+=18000;drawWorld(k,820,410);if(restoring3D||!screen.hidden||depth.hidden||W!==saved)throw Error('restore');
  if(!W.bowl){
   W.volley=null;k.end=W.finish=W.playerFinish=W.time;const other=W.k[1];other.bot=true;other.rejoinUntil=W.time+60;
   step(1/60,[]);if(W.done)throw Error('premature finish');
