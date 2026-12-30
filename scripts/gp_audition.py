@@ -26,18 +26,14 @@ def offer(key,data):
  src=base64.b64encode(data).decode()
  for i in range(0,len(src),6000):print('VOICE',key,i,src[i:i+6000])
 def run():
- for tag in ['orc','demon','game']:
+ for tag in ['game','demon']:
   try:
    page=urllib.request.urlopen('https://opengameart.org/content/'+tag+'-voice',timeout=12).read().decode()
-   print('LICENSE',tag,[l.strip()[:450] for l in page.splitlines() if re.search('(?i)CC0|CC-BY|publicdomain|license-name|attribution|creativecommons.org',l)][:10])
+   print('LICENSE',tag,[re.findall('(?i).{0,30}(?:CC0|CC-BY|creativecommons.org).{0,45}',l) for l in page.splitlines() if re.search('(?i)CC0|CC-BY|publicdomain|license-name|attribution|creativecommons.org',l)][:10])
    for url in re.findall(r'href="(https://opengameart.org/sites/default/files/[^"]+\.zip)"',page)[:1]:
     z=zipfile.ZipFile(io.BytesIO(urllib.request.urlopen(url,timeout=25).read(50000000)))
     print('PACK',tag,url,z.namelist()[:80])
     for i,f in enumerate(z.namelist()[:70]):
-     if f.endswith(('.wav','.ogg','.mp3')) and (i in [0,3,4,5,14,15,21,25] if tag=='orc' else re.search('(?i)fight|begin|laugh|victory|better|run|ready|stop|power|weak|fool|challenge|escape|win|great|fear|defeat|try|go |come|growl|game over|time',f)):
+     if f.endswith(('.wav','.ogg','.mp3')) and (i in [1,28,46,49,50,52,54,57,58,60,61] if tag=='demon' else i<9):
       offer('oga/'+tag+'/v'+str(i),z.read(f))
   except Exception as e:print('SKIP',tag,str(e))
- for tag,f,data in __main__.samples():
-  if tag=='cicifyre' and f.split('/')[-1].split('.')[0] in ['blizzard','freeze','water','aqua','wind','cyclone','twister','hex','curse','fire','burn','tornado']:
-   offer('oga/type'+'ABC'[int(f.split('Type ')[1][0])-1]+'/'+f.split('/')[-1].split('.')[0],data)
-  if tag=='song' and f.split('/')[-1] in ['victory0.wav','victory1.wav','greet0.wav','gameover0.wav']:offer('oga/hero/'+f.split('/')[-1].split('.')[0],data)
