@@ -127,6 +127,10 @@ const {chromium}=require('playwright'),{PeerServer}=require('peer'),http=require
  await host.evaluate(()=>{const c=[...clients.keys()][0];settings={id:0,bowl:false,site:0,rule:0,level:1};launch();if(!gridLoad)throw Error('Missing grid load');c.close()});
  await guest.waitForFunction(()=>active&&!W.bowl&&up!==window.loadingLink&&up?.open&&me===1&&!reclaiming&&!W.k[1].bot).catch(async e=>{await joinDiagnostic('LOAD_REJOIN');throw e});
  await host.waitForFunction(()=>clients.size===1&&!W.k[1].bot);
+ await host.waitForFunction(()=>!gridLoad);
+ const warm=await host.evaluate(()=>JSON.parse($('play').dataset.gridWarm||'null'));
+ if(!warm?.completed||!warm.guardian||warm.arena)throw Error('Missing guardian grid warm-up '+JSON.stringify(warm));
+ console.log('RACE_PRELOAD='+JSON.stringify(warm));
  // Run on the actual 3D renderer and receive a chase through the normal PeerJS channel.
  await host.evaluate(async()=>{
    await loadGiant(W.id);if(!giants.has(W.id))throw Error('guardian artwork');
@@ -160,6 +164,9 @@ const {chromium}=require('playwright'),{PeerServer}=require('peer'),http=require
    paused=false
  });
  await host.evaluate(()=>{W.done=true;finish();});await guest.waitForFunction(()=>!active);await host.evaluate(()=>{mode=3;configure();settings={id:0,bowl:true,site:0,rule:0,level:1};launch();});await Promise.all(pages.map(q=>q.waitForFunction(()=>active&&W.bowl,{},{timeout:65000}))).catch(async e=>{console.log('TRANSITION_DIAGNOSTIC',await Promise.all(pages.map(q=>q.evaluate(()=>({active,bowl:W.bowl,id:W.id,connected,time:W.time,rejected:$('play').dataset.rejectedFrames,status:$('status').textContent})))));throw e;});
+ const synchronized=await guest.evaluate(()=>({number:$('play').dataset.guestGrid,stats:JSON.parse($('play').dataset.gridWarm||'null')}));
+ console.log('GUEST_PRELOAD='+JSON.stringify(synchronized));
+ if(!synchronized.number||!synchronized.stats?.arena)throw Error('Missing guest arena warm-up');
  await host.evaluate(()=>{W.time=2;Object.assign(W.k[0],{x:0,z:0,battleY:2.4});Object.assign(W.k[1],{x:0,z:0,battleY:28});W.k[0].item=6;fire(W.k[0]);if(W.k[1].stun)throw Error('cross-floor hit');W.k[1].battleY=2.4;W.k[0].item=6;fire(W.k[0]);});await guest.waitForFunction(()=>W.fx?.some(e=>e[2]==='hit'&&e[4]===1));
  await guest.keyboard.down('ArrowUp');await host.waitForFunction(()=>inputs[1]?.g===1);await guest.keyboard.up('ArrowUp');await host.waitForFunction(()=>inputs[1]?.g===0);
  await guest.evaluate(()=>{window.reviewOldLink=up;up.close()});await guest.waitForFunction(()=>connected&&!reclaiming&&up?.open&&up!==window.reviewOldLink&&me===1&&active&&W.bowl&&!W.k[1].bot,{},{timeout:65000});await host.waitForFunction(()=>clients.size===1&&!W.k[1].bot);

@@ -5458,11 +5458,23 @@ const props=document.createElement('canvas'),landmark=new Image();landmark.onloa
 function sprite(c,d,ch,x,y,w,yaw=.45){c.drawImage(race3D.thumbnail(d,ch,yaw),x-w/2,y-w*.87,w,w)}
 // Grand Prix mesh renderer. Coordinates in metres, +Z forward.
 let artId=-1,artCanvas=null,loading=null;
+const gridImages=new Map();
+function gridImage(src){
+ let img=gridImages.get(src);
+ if(img){gridImages.delete(src)}else{
+   img=new Image();img.decoding='async';
+   img.onerror=()=>{if(gridImages.get(src)===img)gridImages.delete(src);if(img===loading)artId=-1;if(img===panorama)venue=-1};
+   img.src=src
+ }
+ gridImages.set(src,img);
+ while(gridImages.size>(gpSmall?2:6))gridImages.delete(gridImages.keys().next().value);
+ return img
+}
 function artwork(id){
  if(id===artId)return;
- artId=id;artCanvas=null;let img=new Image();loading=img;
+ artId=id;artCanvas=null;let img=gridImage(artPath(id));loading=img;
  img.onload=()=>{if(img!==loading)return;let c=document.createElement('canvas');c.width=c.height=1024;c.getContext('2d').drawImage(img,0,0);artCanvas=c};
- img.src=artPath(id);
+ if(img.complete&&img.naturalWidth)img.onload();
 }
 const shopAtlas=new Image();shopAtlas.src='assets/gp-decor/city-shops.jpg';
 const heroes=new Image();heroes.src='assets/gp-decor/heroes.jpg';const halls=new Image();halls.src='assets/gp-decor/halls.webp';
@@ -5607,7 +5619,7 @@ const horizonCtx=horizonCanvas.getContext('2d',{alpha:false}),still=window.match
 let panorama=null,venue=-1,paintKey='',baked=null,mapPixels=null,lookup=null,skyPixels=null,lookupKey='';
 const globe=document.createElement('canvas');globe.width=2048;globe.height=1024;
 const venueSky=site=>[12,6,4,1,2,11][site]??12;
-function loadVista(id){if(id===venue)return;venue=id;panorama=new Image();panorama.src='assets/gp-vistas/'+id+'.webp';paintKey='';baked=mapPixels=null}
+function loadVista(id){if(id===venue)return;venue=id;panorama=gridImage('assets/gp-vistas/'+id+'.webp');paintKey='';baked=mapPixels=null}
 function environment(){
  loadVista(W.bowl?venueSky(W.site):W.id);if(!panorama.naturalWidth)return false;if(baked===panorama)return true;
  let c=globe.getContext('2d'),floor=gradients[venue],zenith=['#5383b6','#9988c2','#429bd0','#29184e','#622841','#dc8777','#5382b8','#243460','#374460','#171634','#686bb2','#110d39','#8575a9'][venue];
@@ -8949,7 +8961,7 @@ function make(fn){mesh=fn===build&&!W.bowl&&gpSmall?courseBuffer():[];fn();
    ib=gl.createBuffer();buffers.push(ib);gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER,ib);
    gl.bufferData(gl.ELEMENT_ARRAY_BUFFER,indexed.indices,gl.STATIC_DRAW)
  }
- return {b,ib,n,radius:Math.sqrt(extent)+3}
+ return {b,ib,n,bytes:indexed?indexed.vertices.byteLength+indexed.indices.byteLength:data.byteLength,radius:Math.sqrt(extent)+3}
 }
 function indexedMesh(data){
  const n=data.length/9;if(n<180||n>180000)return null;
@@ -10981,12 +10993,7 @@ function guardianWreckage(model,k,t){
    if(dt<0)continue;
    const collapse=ease01(dt/demolitionStyles[id][5]);
    const [wall,roof,trim]=cityColors[id],stone=building?wall:trim;
-   const heap=model('wreck/'+id+'/'+(building?1:0),()=>{
-     for(let j=0;j<(building?21:10);j++){
-       const a=j*2.4,d=Math.sqrt(j)*(building?2.14:1.44);
-       block(d*sin(a),.14,d*cos(a),building?2.9:1.45,.6+2.2*(1-j/22),building?2.3:1.1,[stone,roof,'#504951',trim][j%4],.35+.22*(j%3))
-     }
-   });
+   const heap=gridDebris(model,id,building,-1);
    place(heap,p.x,ground-1.25*(1-collapse),p.z,seed);
    if(!t||dt>3.5||e.lifted||e.split)continue;
    if(dt<1.48&&!low&&e.seed%2===0){
@@ -11030,16 +11037,7 @@ function guardianWreckage(model,k,t){
    for(let j=0;j<count;j++){
      const pose=debrisPoint(e,j,W.time);if(!pose)continue;
      const kind=j===0?0:1+j%4;
-     const chunk=model('fragment/'+id+'/'+kind+'/'+Number(building),()=>{
-       if(!kind){
-         block(0,0,0,.93,.7,.84,stone,.58);
-         block(-.27,.49,.18,.44,.35,.57,roof,.79);
-         block(.38,-.13,.22,.38,.54,.69,ink,.38)
-       }else if(kind===1)block(0,0,0,.56,.22,.33,stone,.82);
-       else if(kind===2)block(0,0,0,.83,.073,.135,roof,.93);
-       else if(kind===3)block(0,0,0,.42,.43,.063,trim,.17);
-       else orb(0,0,0,.26,.22,.19,ink,5,3)
-     });
+     const chunk=gridDebris(model,id,building,kind);
      place(chunk,...pose)
    }
    if(low||dt>1.12)continue;
@@ -13960,6 +13958,41 @@ function leagueScene(model,k,t){
   }
  }
 }
+function gridKart(model,a,k,tier){
+ const far=tier===2;
+ return model((painted?'skin':'')+(a.hiddenPilot||0)+'/'+a.d+'-'+a.c+far+'v'+tier+(a===k?'p'+tour.paint+!!tour.special+kitKey(a.c):''),()=>playKart(a,far,a===k,tier))
+}
+function gridPatch(p,damage){
+ const group=p.group;
+ if(!p.m)p.m=make(()=>group.forEach(o=>{
+     if(damage?.broken.has(o))return;
+     const first=mesh.length;sculpture(o);
+     if(o.kind==='garden')for(let j=first;j<mesh.length;j+=9)if(mesh[j+1]>height(o.x,o.z)+2&&mesh[j+8]>=0)mesh[j+4]+=40
+   }));
+}
+function gridDebris(model,id,building,kind){
+ const [wall,roof,trim]=cityColors[id],stone=building?wall:trim,ink=sentinels[id][1];
+ if(kind<0){
+   const heap=model('wreck/'+id+'/'+(building?1:0),()=>{
+     for(let j=0;j<(building?21:10);j++){
+       const a=j*2.4,d=Math.sqrt(j)*(building?2.14:1.44);
+       block(d*sin(a),.14,d*cos(a),building?2.9:1.45,.6+2.2*(1-j/22),building?2.3:1.1,[stone,roof,'#504951',trim][j%4],.35+.22*(j%3))
+     }
+   });
+   return heap
+ }
+ const chunk=model('fragment/'+id+'/'+kind+'/'+Number(building),()=>{
+       if(!kind){
+         block(0,0,0,.93,.7,.84,stone,.58);
+         block(-.27,.49,.18,.44,.35,.57,roof,.79);
+         block(.38,-.13,.22,.38,.54,.69,ink,.38)
+       }else if(kind===1)block(0,0,0,.56,.22,.33,stone,.82);
+       else if(kind===2)block(0,0,0,.83,.073,.135,roof,.93);
+       else if(kind===3)block(0,0,0,.42,.43,.063,trim,.17);
+       else orb(0,0,0,.26,.22,.19,ink,5,3)
+     });
+ return chunk
+}
 function render(k,w,h){
  if(lost||gl?.isContextLost()){render.problem='Restoring WebGL';return false}
  if(dead)return false;
@@ -14220,11 +14253,7 @@ const speed=lim(k.v/MAX,0,1),subdued=calm()||!!photo,intro=subdued?0:lim((-W.tim
    }
    p.lost=lost;
    if(lost===group.length)continue;
-   if(!p.m)p.m=make(()=>group.forEach(o=>{
-     if(damage?.broken.has(o))return;
-     const first=mesh.length;sculpture(o);
-     if(o.kind==='garden')for(let j=first;j<mesh.length;j+=9)if(mesh[j+1]>height(o.x,o.z)+2&&mesh[j+8]>=0)mesh[j+4]+=40
-   }));
+   gridPatch(p,damage);
    if(runner&&!subdued&&dist(center,k)<180){
      const cast=W.volley&&!W.volley.result?ease01((W.time-W.volley.time-.27)/.28)*ease01((W.volley.time+1.11-W.time)/.54):0;
      const downwash=typeof GuardianWorkshop!=='undefined'?GuardianWorkshop.downwash?.(W.id,W.time)||0:0;
@@ -14313,7 +14342,7 @@ const speed=lim(k.v/MAX,0,1),subdued=calm()||!!photo,intro=subdued?0:lim((-W.tim
  gl.uniform4f(u.kartAura,...(afflicted?giantColors[W.id]:vehicleThemes[a.c].ink),afflicted?.32:subdued?0:a.boost?1:a.shield?.58:a.charge?.36:0);
  if((a===k||wakeSize<54*2300)&&(!subdued||afflicted)&&!a.fall&&W.time>=0&&(a===k||dist(a,k)<(adaptiveLow||!detail?21:64)))chassisWake(a,a===k,px,lifted,pz,surfaceH,tilt,bodyRoll,spin,adaptiveLow||!detail||far||a!==k&&wakeSize>54*1050,subdued);
  const tier=photo?0:far?2:leanArena||leanRace?1:0;
- animateKart(a,dt,py,surfaceH,tilt,bodyRoll,spin);place(model((painted?'skin':'')+(a.hiddenPilot||0)+'/'+a.d+'-'+a.c+far+'v'+tier+(a===k?'p'+tour.paint+!!tour.special+kitKey(a.c):''),()=>playKart(a,far,a===k,tier)),px,lifted,pz,surfaceH,tilt,bodyRoll,spin);if(afflicted||patina||deposit)gl.uniform2f(u.residue,0,0);gl.uniform4f(u.kartAura,0,0,0,0);gl.uniform4f(u.motion,0,0,0,0);if(W.bowl&&(!far||dist(a,k)<32)){
+ animateKart(a,dt,py,surfaceH,tilt,bodyRoll,spin);place(gridKart(model,a,k,tier),px,lifted,pz,surfaceH,tilt,bodyRoll,spin);if(afflicted||patina||deposit)gl.uniform2f(u.residue,0,0);gl.uniform4f(u.kartAura,0,0,0,0);gl.uniform4f(u.motion,0,0,0,0);if(W.bowl&&(!far||dist(a,k)<32)){
    mounted(a,model,px,lifted,pz,surfaceH,tilt,bodyRoll,spin,far);
 
 
@@ -15256,7 +15285,108 @@ gl.uniform3f(u.climate,0,0,calm()?0:performance.now()*.001%90);gl.uniform4f(u.ac
   const x=2.1*ease01(entry);
   place({b:m.b,first:m.split,n:m.n-m.split},x*cos(yaw),1.11*sin(entry*Math.PI)-.37*entry,-x*sin(yaw),yaw,0,-.21*sin(entry*Math.PI))
  }else place(m,0,0,0,yaw)
-}gl.uniform4f(u.motion,0,0,0,0);out.getContext('2d').drawImage(canvas,0,0);return true}catch{return false}};render.flatGiantWake=flatGiantWake;render.leaderPoint=challenge;render.axles=runningGear;return render})();
+}gl.uniform4f(u.motion,0,0,0,0);out.getContext('2d').drawImage(canvas,0,0);return true}catch{return false}};// Reuse the main canvas while the grid overlay covers it. Never create another GL context.
+render.warmGrid=async(ticket,progress)=>{
+ if(!gl||!frustum||lost||dead||fxCamera?.flat||lastPath!==path)return;
+ const selected=path,id=W.id,k=W.k[me],jobs=[],device=gl;
+ const small=gpSmall||!detail||(navigator.deviceMemory||4)<=2;
+ const wide=!small&&detail>=2&&(navigator.deviceMemory||4)>=6;
+ const budget=(small?7:wide?46:22)*1048576;
+ const deadline=performance.now()+(small?1250:wide?3600:2300);
+ const valid=()=>gridLoad===ticket&&selected===path&&device===gl&&!lost&&!gl.isContextLost();
+ let bytes=0,completed=0,lastPose=-Infinity,nextPaint=performance.now();
+ const model=(key,fn)=>{
+   if(!models.has(key)){
+     const m=make(fn);models.set(key,m);bytes+=m.bytes
+   }
+   return models.get(key)
+ };
+ const task=(name,run)=>jobs.push({name,run});
+ const G=typeof GuardianWorkshop!=='undefined'?GuardianWorkshop:null;
+ const portrait=$('gridPortrait');
+ const pose=(clock,move)=>{
+   const {site,age,aim,point,response}=G.previewMotion(id,'Throw',0,move,guardianMoves[id],clock);
+   const width=Math.min(gl.drawingBufferWidth,384),height=Math.min(gl.drawingBufferHeight,256);
+   if(!width||!height)return;
+   const cam={x:0,y:82,z:-270,cs:1,sn:0,co:1,si:0,roll:0,restore:texture,shopAtlas:shopTex,probe:fxCamera.probe};
+   const tangent=.38/Math.min(1,width/height);
+   gl.viewport(0,0,width,height);gl.enable(gl.SCISSOR_TEST);gl.scissor(0,0,width,height);
+   try{
+     gl.clear(gl.DEPTH_BUFFER_BIT|gl.COLOR_BUFFER_BIT);
+     G.draw(gl,program,cam,{tx:tangent*width/height,up:tangent*.81},id,small?1:detail>=2?3:2,
+       site,{yaw:.24},clock,age,aim,point,response,()=>0,calm());
+     const c=portrait.getContext('2d');
+     c.clearRect(0,0,384,256);c.drawImage(canvas,0,canvas.height-height,width,height,0,0,384,256);
+     portrait.hidden=false
+   }finally{
+     gl.disable(gl.SCISSOR_TEST);gl.viewport(0,0,canvas.width,canvas.height)
+   }
+ };
+ const racing=!W.bowl&&!W.trial&&loopStage?.site;
+ const showcase=racing&&G&&G.draw&&G.previewMotion;
+ const start=performance.now();
+ if(showcase)task('Lighting the guardian',()=>{pose(.15,0);lastPose=performance.now()});
+ const roster=[k,...W.k.filter(a=>a!==k)];
+ for(const a of roster){
+   task('Building the starting grid',()=>gridKart(model,a,k,a!==k&&small?2:adaptiveLow||!detail||gpAppleTouch&&detail===1?1:0));
+   if(!W.bowl&&(!small||a===k))task('Fitting glider wings',()=>{
+     for(const side of [-1,1])model('wing/'+a.d+'/'+side,()=>wings(a.d,side))
+   })
+ }
+ if(racing){
+   for(let move=0;move<4;move++)task('Rehearsing guardian attacks',()=>{
+     const s={move,q:loopStage.end+6,time:-100-move,lane:0,flight:1.48,run:130,bearing:0,speed:110};
+     const p=loopMark(s.q,0);
+     const origin={socket:[p.x,p.y+120,p.z]};
+     // Compile the same draw paths as a strike, without firing a gameplay event.
+     gl.enable(gl.SCISSOR_TEST);gl.scissor(0,0,1,1);
+     try{
+       for(const age of [.38,.87])guardianStrike(model,id,s,origin,age,1,small);
+       if(!move)impactCrown(model,id,sentinels[id][1],p,.32,true);
+       if(G?.previewMotion&&G.prepare&&G.animate){
+         const a=G.previewMotion(id,'Throw',0,move,guardianMoves[id],.54);
+         G.animate(G.prepare(gl,id,small?1:2),id,a.site,.24,.54,a.age,a.aim,a.point,a.response,()=>0,calm())
+       }
+     }finally{gl.disable(gl.SCISSOR_TEST);gl.useProgram(program)}
+   });
+   for(const building of [true,false])task('Preparing debris',()=>{
+     for(let n=-1;n<=4;n++)gridDebris(model,id,building,n)
+   })
+ }
+ if(!W.bowl)for(let i=0;i<items.length;i++)task('Preparing power-ups',()=>model('pickup-'+i,()=>object('pickup-'+i)));
+ for(const a of roster)if(a!==k&&!small)task('Preparing distant racers',()=>gridKart(model,a,k,2));
+ const types=[...new Set(lots.map(o=>o.t))];
+ for(const t of types)task('Building the skyline',()=>{
+   model('city'+t,()=>house(t,false));model('farCity'+t,()=>house(t,true))
+ });
+ const sections=patches.filter(p=>!p.m).sort((a,b)=>dist(a.center,k)-dist(b.center,k));
+ for(const p of sections.slice(0,small?4:wide?90:28))task('Placing track scenery',()=>{
+   gridPatch(p,null);bytes+=p.m.bytes
+ });
+ if(racing&&!small)for(const t of types)task('Preparing breakable buildings',()=>{
+   const e={p:{t},id,H:(id===9?40:17)+t%5*6};
+   for(let i=0;i<3;i++)model('breach92/'+id+'/'+t+'/'+i,()=>splitCityMesh(e,i))
+ });
+ for(const job of jobs){
+   if(!valid()||bytes>=budget||performance.now()>deadline)break;
+   try{job.run()}catch(error){mesh=[];console.warn('Deferred grid task',job.name,error);break}
+   completed++;
+   const now=performance.now();
+   if(now>=nextPaint||completed===jobs.length){
+     if(showcase&&!calm()&&now-lastPose>100){
+       pose(.15+(now-start)/1000,0);lastPose=now
+     }
+     gl.flush();progress(job.name,completed/jobs.length);
+     await paintLoad();nextPaint=performance.now()+8
+   }
+ }
+ if(valid()){
+   ticket.warm={completed,total:jobs.length,bytes,guardian:!portrait.hidden,arena:W.bowl};
+   $('play').dataset.gridWarm=JSON.stringify(ticket.warm);
+   sceneValidated=false
+ }
+};
+render.flatGiantWake=flatGiantWake;render.leaderPoint=challenge;render.axles=runningGear;return render})();
 
 // Project short-lived illustrated effects through the active chase camera.
 let fxCamera=null,fxLast=0,fxPath=null;
@@ -16672,11 +16802,90 @@ $('leave').onclick=$('quit').onclick=()=>exit('Event closed');
 let gridLoad=null,loadNumber=0;
 function stopGridLoad(){
  const ticket=gridLoad;gridLoad=null;
- ticket?.release?.();
+ ticket?.release?.();clearTimeout(ticket?.timeout);
+ if(ticket?.remote&&ticket.warmed&&ticket.scene===path)$('play').dataset.guestGrid=String(ticket.number);
+ if(ticket?.remote&&!active)$('play').hidden=true;
+ $('gridPortrait').hidden=true;
  $('gpLoad').hidden=true;$('menu').inert=false;$('play').inert=false
 }
+function gridReadiness(ticket){
+ if(gridLoad!==ticket)return;
+ const total=ticket.count||0;
+ const ready=Math.max(0,total-ticket.waiting.size);
+ $('gridSeats').textContent=ticket.remote?(ticket.warmed?'Ready · Waiting for the starting signal':'Connected to race host'):total?ready+' / '+total+' other drivers ready':''
+}
 function loadProgress(label,n){
- $('loadStep').textContent=label;$('loadMeter').value=n
+ const value=Math.round(lim(n,0,100));
+ $('loadStep').textContent=label;$('loadMeter').value=value;
+ $('gridPercent').textContent=value+'%';
+ if(gridLoad)gridReadiness(gridLoad)
+}
+function openGrid(ticket){
+ const {id,site}=ticket,arena=id===12;
+ const sky=arena?venueSky(site):id;
+ const name=arena?grounds[site]:(bonusNames[ticket.bonus]||courses[id]);
+ $('loadName').textContent=name;
+ $('gridPortrait').hidden=true;
+ $('gridTip').textContent=arena?'Collect a pickup before engaging. Use cover to break line of sight.':
+   sentinels[id][0]+' · '+['Watch the attack marker and leave a clear lane.','Hold a shield for the guardian’s next strike.','Look for the open lane beyond the debris.'][id%3];
+ $('gpLoad').style.setProperty('--gridVista','url("assets/gp-vistas/'+sky+'.webp")');
+ $('gpLoad').hidden=false;$('menu').inert=true;$('play').inert=true;$('loadCancel').hidden=!!peer;
+ loadProgress('Checking race assets',0)
+}
+async function loadGridAssets(ticket){
+ const {id,site}=ticket;
+ const assets=gridAssets(id,(f,label)=>{
+   if(gridLoad===ticket&&!ticket.built)loadProgress(label,Math.round(60*f))
+ },site).catch(err=>console.warn('Optional race assets delayed',err));
+ await loadLimit(assets,id===12?12000:11000)
+}
+async function warmStartingGrid(ticket){
+ const live=()=>gridLoad===ticket;
+ if(!live())return;
+ delete $('play').dataset.gridWarm;
+ loadProgress('Uploading track and vehicle textures',65);
+ await paintLoad();if(!live())return;
+ draw();
+ if(!live())return;
+ loadProgress('Preparing lighting and shadows',72);
+ try{await race3D.warmGrid(ticket,(label,f)=>{if(live())loadProgress(label,72+23*f)})}
+ catch(err){console.warn('Deferred optional graphics',err)}
+ if(!live())return;
+ // Replace the preview with a clean frame before uncovering the actual grid.
+ loadProgress('Checking the starting grid',96);
+ draw();await paintLoad()
+}
+function gridInvite(ticket){
+ return {prepareGrid:ticket.id,site:ticket.site,loadNumber:ticket.number,stageGrid:true,bonus:ticket.bonus||0}
+}
+function sendGridScene(c,ticket){
+ if(c.metadata?.stageGrid&&ticket.built)send(c,{...W,gpStage:ticket.number})
+}
+function remoteAssets(m,link){
+ if(gridLoad?.remote&&gridLoad.number===m.loadNumber)return;
+ if(gridLoad)stopGridLoad();
+ const ticket=gridLoad={remote:true,id:m.prepareGrid,site:m.site||0,number:m.loadNumber,bonus:m.bonus||0,waiting:new Set()};
+ openGrid(ticket);
+ ticket.assets=loadGridAssets(ticket);
+ ticket.timeout=setTimeout(()=>{if(gridLoad===ticket){stopGridLoad();send(link,{resync:true})}},42000)
+}
+async function remoteScene(m,link){
+ const ticket=gridLoad;
+ if(!ticket?.remote||ticket.number!==m.gpStage||ticket.id!==(m.bowl?12:m.id)||ticket.staging)return;
+ ticket.staging=true;
+ try{
+   await ticket.assets;
+   if(gridLoad!==ticket||up!==link)return;
+   ticket.built=true;loadProgress('Building the course',62);
+   circuit(m.id,m.bowl,m.site,m.bonus||0);W=m;old=null;ticket.scene=path;
+   $('play').hidden=false;
+   await warmStartingGrid(ticket)
+ }catch(err){console.warn('Preparing the grid on arrival',err)}
+ finally{
+   if(gridLoad===ticket&&up===link){
+     ticket.warmed=true;loadProgress('Waiting for host',98);send(link,{gridReady:ticket.number})
+   }
+ }
 }
 function decodeAsset(img){
  if(!img?.src)return;
@@ -16701,9 +16910,10 @@ function cacheArenaMusic(){
  return arenaTrack
 }
 async function bufferArenaMusic(site=0){
+ const ticket=gridLoad;
  if(!site)try{await loadLimit(cacheArenaMusic(),gpSmall?6000:30000)}catch{ /* Let the normal player try the stream. */ }
- if(!gridLoad&&!guest||active&&!W.done)return;
- prepareSong(venueSong(site));
+ if(ticket!==gridLoad||!gridLoad&&!guest||active&&!W.done)return;
+ music.preload="auto";prepareSong(venueSong(site));
  if(music.readyState>=(gpAppleTouch?3:4)||music.error)return;
  await new Promise(resolve=>{
    const done=()=>{
@@ -16720,11 +16930,25 @@ async function gridAssets(id,update=()=>{},site=venueChoice){
  const images=[bg,sheet,landmark,shopAtlas,heroes,halls,loading,panorama];
  if(id===12)images.push(teamArt,stadiumAudienceArt,stadiumMaterialsArt);
  for(const i of (id===12?armTypes:items.map((_,i)=>i)))images.push(itemIcon(i));
- const jobs=[...images.map(decodeAsset),loadDrivers(),window.gpWarmMotors?.()];
- if(id!==12)jobs.push(loadGiant(id),typeof GuardianWorkshop!=='undefined'&&GuardianWorkshop.preload?.(id));
- else if(wantMusic)jobs.push(bufferArenaMusic(site));
+ const jobs=images.map(img=>['Decoding artwork',()=>decodeAsset(img)]);
+ jobs.push(['Preparing drivers',loadDrivers],['Preparing vehicle paint',()=>window.gpWarmMotors?.()],
+   ['Preparing sound effects and voices',()=>pitMixer.prepareRaceAudio(id)]);
+ if(id!==12){
+   jobs.push(['Loading guardian artwork',()=>loadGiant(id)],['Loading the guardian skeleton',()=>typeof GuardianWorkshop!=='undefined'&&GuardianWorkshop.preload?.(id)])
+ }
+ if(wantMusic)jobs.push(['Buffering the soundtrack',async()=>{
+   if(id===12)return bufferArenaMusic(site);
+   if(!gridLoad||gridLoad.id!==id)return;
+   music.preload='auto';prepareSong(id);
+   if(music.readyState>=3||music.error)return;
+   await new Promise(resolve=>{
+     const finish=()=>{clearTimeout(timer);music.removeEventListener('canplay',finish);music.removeEventListener('error',finish);resolve()};
+     const timer=setTimeout(finish,3500);
+     music.addEventListener('canplay',finish);music.addEventListener('error',finish)
+   })
+ }]);
  let complete=0;
- await Promise.allSettled(jobs.map(job=>Promise.resolve(job).finally(()=>update(++complete/jobs.length))))
+ await Promise.allSettled(jobs.map(([label,job])=>Promise.resolve().then(job).finally(()=>update(++complete/jobs.length,label))))
 }
 function loadLimit(job,ms){
  let timer;
@@ -16739,29 +16963,24 @@ async function launch(){
  const ticket=gridLoad={id,site:settings.site,number:++loadNumber,waiting:new Set([...clients.keys()].filter(c=>grid[clients.get(c)]))};
  const current=()=>gridLoad===ticket;
  const peers=new Promise(resolve=>{ticket.release=resolve;if(!ticket.waiting.size)resolve()});
- $('loadName').textContent=id===12?grounds[settings.site||0]:bonusNames[settings.bonus]||courses[id];
- $('gpLoad').hidden=false;$('menu').inert=true;$('play').inert=true;$('loadCancel').hidden=!!peer;
- loadProgress('Loading drivers and vehicles…',3);
+ ticket.count=ticket.waiting.size;ticket.bonus=settings.bonus||0;
+ openGrid(ticket);
  try{
-   if(ticket.waiting.size)all({prepareGrid:id,site:settings.site,loadNumber:ticket.number});
+   if(ticket.waiting.size)all(gridInvite(ticket));
    await paintLoad();if(!current())return;
-   const assets=gridAssets(id,f=>{if(current()&&!ticket.built)loadProgress(id===12&&f>.92&&wantMusic&&music.readyState<4?'Buffering battle music…':f<.6?'Loading artwork…':'Preparing vehicles and scenery…',5+Math.round(f*74))},settings.site).catch(err=>console.warn('Optional grid assets delayed',err));
-   if(id===12){
-     await loadLimit(assets,12000);
-     if(!current())return;
-     if(ticket.waiting.size){loadProgress('Waiting for other drivers…',81);await loadLimit(peers,15000)}
-   }else{
-     await loadLimit(assets,8500);if(!current())return;
-     if(ticket.waiting.size){loadProgress('Waiting for other drivers…',81);await loadLimit(peers,19000)}
-   }
-   if(!current())return;
-   ticket.built=true;loadProgress(id===12?'Building arena…':'Building course…',84);
+   await loadGridAssets(ticket);if(!current())return;
+   loadProgress(id===12?'Building arena':'Building course',62);
    await paintLoad();if(!current())return;
    gpLastResult=null;   inputs=[];stamp=[];endFilm();acc=0;prior=null;gridFrame=true;begin(settings.id+round,settings.bowl,settings.level,settings.site,settings.rule,settings.bonus);W.career=settings.career;W.k[0].hiddenPilot=settings.pilot;W.cup=!!settings.cup;if(W.cup&&round)W.cupBoard=settings.board;W.practice=!!settings.practice;if(W.practice)W.k.length=1;W.trial=!!settings.trial;if(W.trial){W.k.length=1;boxes=[];W.cool=[]}resetTiming();const entering=!active;show(true);
    toggleGear(false);clear();
-   loadProgress('Preparing the starting grid…',94);
-   await paintLoad();if(!current())return;
-   draw();await paintLoad();if(!current())return;
+   ticket.built=true;
+   for(const c of ticket.waiting)sendGridScene(c,ticket);
+   await warmStartingGrid(ticket);if(!current())return;
+   if(ticket.waiting.size){
+     loadProgress('Waiting for other drivers',98);
+     await loadLimit(peers,15000);if(!current())return
+   }
+   loadProgress('Ready to race',100);await paintLoad();if(!current())return;
    prev=performance.now();gridFrame=true;fpsTime=prev;frameSamples=0;
    stopGridLoad();if(!calm()){const p=$('play');p.classList.add('festOpen');setTimeout(()=>p.classList.remove('festOpen'),650)}
    if(clients.size&&!guest)all(wireState(W));if(entering)raceAudio();else try{pitMixer.startGrid();score();if(playing>=0)pitMixer.gridIntro();warmCup()}catch(err){gpAudioFallback(err)}lastNet=0
@@ -16960,7 +17179,10 @@ async function network(join,pool=-1,attempt=0){
    if(reserved!=null)holds.set(key,clock()+45000);clients.set(c,i);if(waiting&&gridLoad)gridLoad.waiting.add(c);
    function remove(){
      if(!live()||!clients.has(c))return;
-     if(gridLoad?.waiting.delete(c)&&!gridLoad.waiting.size)gridLoad.release();
+     if(gridLoad?.waiting.delete(c)){
+       gridLoad.count=Math.max(0,gridLoad.count-1);gridReadiness(gridLoad);
+       if(!gridLoad.waiting.size)gridLoad.release()
+     }
      trace('remove:'+i+':'+active);clients.delete(c);grid[i]=null;inputs[i]=null;
       if(seats.has(key))holds.set(key,clock()+45000);
       if(active&&W?.k[i]){
@@ -16984,7 +17206,7 @@ async function network(join,pool=-1,attempt=0){
        return
      }
      if(gridLoad&&m.gridReady===gridLoad.number&&gridLoad.waiting.delete(c)){
-       if(!gridLoad.waiting.size)gridLoad.release();
+       gridReadiness(gridLoad);if(!gridLoad.waiting.size)gridLoad.release();
        return
      }
      if(!grid[i]){
@@ -16996,7 +17218,9 @@ async function network(join,pool=-1,attempt=0){
        gpSeatChoices[i]=saved.get(key);inputs[i]=null;stamp[i]=clock();
        if(active){W.k[i].bot=false;delete W.k[i].rejoinUntil;W.k[i].botEscapeUntil=0;W.k[i].botStuck=0}
        send(c,{slot:i,keepAlive:1,soundtrack:active?(W.bowl?venueSong(W.site):W.id):selectedSong()});
-       if(gridLoad&&!gridLoad.built)send(c,{prepareGrid:gridLoad.id,site:gridLoad.site,loadNumber:gridLoad.number});
+       if(gridLoad){
+         send(c,gridInvite(gridLoad));sendGridScene(c,gridLoad)
+       }
        else if(active)send(c,wireState(W));
        else if(reserved!=null&&gpLastResult)send(c,gpLastResult);
        lobby()
@@ -17010,13 +17234,14 @@ async function network(join,pool=-1,attempt=0){
  connectSeat=function(){
    if(!live()||stopped||up)return;
    trace('connect:'+attempts);let link;
-   try{link=up=local.connect(id,{reliable:true,serialization:'json',metadata:{ticket,frames:1,tables:1,keepAlive:1}})}catch{}
+   try{link=up=local.connect(id,{reliable:true,serialization:'json',metadata:{ticket,frames:1,tables:1,keepAlive:1,stageGrid:true}})}catch{}
    if(!link){
      if(connected){nextAttempt=clock()+Math.min(8000,800*++attempts);return}
      if(++attempts>3)return retry();setTimeout(connectSeat,650*attempts);return
    }
    function lost(){
      if(!live()||link!==up)return;
+     if(gridLoad?.remote)stopGridLoad();
      up=null;trace('lost:'+attempts+':'+connected);
      if(!connected){if(++attempts>2)return retry();say('Retrying connection…');setTimeout(connectSeat,600*attempts);return}
      if(!reclaiming)retryAt=clock();
@@ -17049,7 +17274,10 @@ async function network(join,pool=-1,attempt=0){
        gpRosterStatus(m.roster,m.event.slice(0,90));return
      }
      if(m.soundtrack!=null&&!m.k)return;
-     if(Number.isInteger(m.prepareGrid)&&m.prepareGrid>=0&&m.prepareGrid<=12&&Number.isSafeInteger(m.loadNumber)){
+     if(Number.isInteger(m.prepareGrid)&&m.prepareGrid>=0&&m.prepareGrid<=12&&Number.isSafeInteger(m.loadNumber)&&Number.isInteger(m.site??0)&&(m.site??0)>=0&&(m.site??0)<=5){
+       if(m.stageGrid&&(!active||W.done||W.cup||reclaiming||W.time<0)){
+         lastSnap=performance.now();remoteAssets(m,link);return
+       }
        if(!active||W.done||W.cup){
          lastSnap=performance.now();say('Loading event assets…');
          loadLimit(gridAssets(m.prepareGrid,undefined,m.site||0),m.prepareGrid===12?12000:8500).catch(()=>{}).then(()=>{if(live()&&up===link){lastSnap=performance.now();send(link,{gridReady:m.loadNumber})}})
@@ -17057,16 +17285,20 @@ async function network(join,pool=-1,attempt=0){
        return
      }
      if(typeof m.result==='string'){
+       if(gridLoad?.remote)stopGridLoad();
        if(!active)return;
        result(m.result.slice(0,800));
        if(Array.isArray(m.rows)&&m.rows.length===12&&new Set(m.rows.map(r=>r?.slot)).size===12&&m.rows.every(r=>validDriver(r)&&slotOK(r.slot)))awardResult(m.rows);
        return
      }
      if(!usableFrame(m)){$('play').dataset.rejectedFrames=String((Number($('play').dataset.rejectedFrames)||0)+1);return;}
-     const entering=!active,changed=entering||m.site!==W.site||m.rule!==W.rule||m.id!==W.id||m.bowl!==W.bowl||m.bonus!==W.bonus;
+     if(m.gpStage!=null){remoteScene(m,link);return}
+     const staged=gridLoad?.remote&&gridLoad.scene===path&&W?.id===m.id&&W.site===m.site&&W.bowl===m.bowl&&W.bonus===m.bonus;
+     if(gridLoad?.remote)stopGridLoad();
+     const entering=!active,changed=entering||staged||m.site!==W.site||m.rule!==W.rule||m.id!==W.id||m.bowl!==W.bowl||m.bonus!==W.bonus;
      const received=performance.now();gpLastProbe=0;
      if(changed){netBlendMs=54;venueChoice=m.site;ruleChoice=m.rule;if(!m.bowl)loadGiant(m.id);mode=m.bowl?3:2;
-     raceFormat=m.cup?1:0;if(!m.bowl)$('track').selectedIndex=m.cup?m.id-m.id%4:m.id;$('eventMode').selectedIndex=m.bowl?2:raceFormat;circuit(m.id,m.bowl,m.site,m.bonus||0);W=m;show(true);old=null}else{
+     raceFormat=m.cup?1:0;if(!m.bowl)$('track').selectedIndex=m.cup?m.id-m.id%4:m.id;$('eventMode').selectedIndex=m.bowl?2:raceFormat;if(!staged)circuit(m.id,m.bowl,m.site,m.bonus||0);W=m;show(true);old=null}else{
        // Finish the previous blend using its original arrival time.
        const displayed=guestView(received);
        netBlendMs=lim(.62*netBlendMs+.38*lim((m.time-W.time)*1000,32,120),32,120);
@@ -17473,7 +17705,7 @@ function castPreview(){
 }
 $('driver').addEventListener('change',castPreview);
 let nextFace=0,castFrame=0;
-function drawCast(now){if(panel==='setup'&&!active){if(now>=nextFace){castPreview();nextFace=now+15}castFrame=requestAnimationFrame(drawCast)}}
+function drawCast(now){if(panel==='setup'&&!active){if(!gridLoad&&now>=nextFace){castPreview();nextFace=now+15}castFrame=requestAnimationFrame(drawCast)}}
 $('info').insertAdjacentHTML('beforebegin','<div id="rideSummary"><canvas id="castFace" width="144" height="144" aria-hidden="true"></canvas></div>');
 $('rideSummary').append($('info'));
 document.head.insertAdjacentHTML('beforeend','<style>#rideSummary{display:flex;grid-column:1/-1;align-items:center;gap:10px}#rideSummary #info{flex:1;min-width:0}#castFace{width:54px;height:54px;flex:none}</style>');
@@ -17677,6 +17909,29 @@ const pitMixer=(()=>{
    ['hw/Singer/Comeonthen','hw/Singer/Youllregretthat']
  ];
  let dialogue,spoken,voiceVolume,lipTrack;
+ const recordingCache=new Map();
+ function recording(name){
+   if(recordingCache.has(name))return recordingCache.get(name);
+   const mixer=ac;
+   const job=fetch('assets/guardian-voices/'+name+'.ogg',{cache:'force-cache'}).then(r=>{
+     if(!r.ok)throw Error(r.status);return r.arrayBuffer()
+   }).then(data=>mixer.decodeAudioData(data)).catch(err=>{
+     if(recordingCache.get(name)===job)recordingCache.delete(name);throw err
+   });
+   recordingCache.set(name,job);
+   while(recordingCache.size>(gpSmall?2:6))recordingCache.delete(recordingCache.keys().next().value);
+   return job
+ }
+ async function prepareRaceAudio(id){
+   if(!ac||!wantEffects)return;
+   if(id<12){
+     prepareCue('guardian'+id);
+     for(const kind of ['foot','call','air','breath','joint','pulse'])prepareCue('beast-'+kind+id);
+     await Promise.allSettled((lapVoices[id]||[]).map(recording))
+   }
+   if(!ac)return;
+   for(const key of pitSounds.keys)if(!key.startsWith('guardian'))prepareCue(key)
+ }
  // Read the decoded samples offline. Playback still goes straight to volume.
  function speechEnvelope(buffer){
    const stride=Math.max(1,Math.round(buffer.sampleRate/60)),bands=[];
@@ -17716,9 +17971,7 @@ const pitMixer=(()=>{
      const d=dialogue={path,round:W.round,buffers:[],heard:0};
      if(!W.bowl&&!W.trial)lapVoices[W.id]?.forEach(async (name,i)=>{
        try{
-         const response=await fetch('assets/guardian-voices/'+name+'.ogg');
-         if(!response.ok)throw Error(response.status);
-         d.buffers[i]=await ac.decodeAudioData(await response.arrayBuffer())
+         d.buffers[i]=await recording(name)
        }catch(e){console.warn('Guardian recording unavailable',name,e)}
      })
    }
@@ -17908,7 +18161,7 @@ const pitMixer=(()=>{
    g.gain.setValueAtTime(.0001,at);g.gain.linearRampToValueAtTime((rev<0?.034:.071)/n,at+.013);g.gain.exponentialRampToValueAtTime(.0001,at+dur);
    o.connect(g);g.connect(enabled?bus:master);o.start(at);o.stop(at+dur+.01)
   }
- } return {menu,speechPose,introBeat:()=>introSource?(ac.currentTime-introStart)*2:null,state,primeAudio,raceSound,startGrid,finishEffects,gridIntro,fadeIntro,introLevel,finish:()=>{if(enabled)unlock('finish')},status:()=>({enabled,magneticGain:field?.gain.value||0,effects:effectSources.size,context:ac?.state,loaded:buffers.size,intro:!!introSource})}
+ } return {menu,prepareRaceAudio,speechPose,introBeat:()=>introSource?(ac.currentTime-introStart)*2:null,state,primeAudio,raceSound,startGrid,finishEffects,gridIntro,fadeIntro,introLevel,finish:()=>{if(enabled)unlock('finish')},status:()=>({enabled,magneticGain:field?.gain.value||0,effects:effectSources.size,context:ac?.state,loaded:buffers.size,intro:!!introSource})}
 })();
 const cupColors=['#ffdb75','#6cfac5','#daacff'];
 const cups=['Pawprint Cup','Wildlight Cup','Starlight Cup'],meters=courses.map((_,i)=>{let ps=routePoints(i,false);return ps.reduce((v,p,j)=>v+Math.hypot(dist(p,ps[(j+1)%ps.length]),(ps[(j+1)%ps.length].y||0)-(p.lip?0:p.y||0)),0)});
