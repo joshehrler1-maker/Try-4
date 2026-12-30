@@ -31,6 +31,8 @@ def encode(data):
  if len(mp3)<1500:raise ValueError("Empty voice take")
  return base64.b64encode(mp3).decode()
 if __name__=="__main__":
+ import gp_audition
+ gp_audition.run()
  catalog=list(samples())
  if len(catalog)!=221:raise ValueError("Missing voice sources")
  clips={}
