@@ -5966,7 +5966,7 @@ const floorClocks=tileClocks(24),canvasClocks=tileClocks(12);
 const race3D=(()=>{let skyPass=null;
 let texture,uploaded=false,liveryMap,liveryReady=false;let canvas=document.createElement('canvas'),gl,program,u={},buffers=[],road,models=new Map(),lastPath,heading,camPitch=0,guardPan=0,guardZoom=0,lastKartX,lastKartZ,time=0,scale=1,avg=16,dead=false,mesh=[],frameCount=0;
 canvas.style.cssText='position:absolute;inset:0;width:100%;height:100%;pointer-events:none';canvas.id='gp-depth';cv.before(canvas);cv.style.position='relative';
-let lost=false,lostAt=0,replaced=false;
+let lost=false,lostAt=0,replaced=false,lastReplacement=-Infinity;
 function resetDevice(){
  retryDepthAt=depthFaults=0;skyPass=null;titanMap=titanSource=null;gl=program=null;
  dead=lost=false;lastPath=null;buffers=[];models.clear();sceneValidated=false;
@@ -5982,12 +5982,20 @@ function listenDevice(){
 }
 listenDevice();
 function retryLostDevice(){
- if(!lost||replaced||performance.now()-lostAt<3500)return;
- if(gl&&!gl.isContextLost()){resetDevice();return}
+ const now=performance.now();
+ if(lost&&now-lostAt<1500)return;
+ if(lost&&gl&&!gl.isContextLost()){resetDevice();return}
+ // Some drivers fail draws without firing webglcontextlost. Retry in place
+ // first, then replace only the failed surface, never the game or network.
+ if(!lost&&depthFaults<6)return;
+ if(now-lastReplacement<(replaced?30000:5000))return;
+ lastReplacement=now;
  const next=canvas.cloneNode(false);
  canvas.removeEventListener('webglcontextlost',deviceLost);
  canvas.removeEventListener('webglcontextrestored',resetDevice);
- canvas.replaceWith(next);canvas=next;replaced=true;listenDevice();resetDevice()
+ const stale=gl;
+ canvas.replaceWith(next);canvas=next;replaced=true;listenDevice();resetDevice();
+ if(stale&&!stale.isContextLost())stale.getExtension('WEBGL_lose_context')?.loseContext()
 }
 function resetDrawing(){
  if(!gl||!program||gl.isContextLost())return;
@@ -14057,7 +14065,8 @@ function gridDebris(model,id,building,kind){
 }
 function render(k,w,h){
  pieceDraws=pieceCopies=0;
- if(lost)retryLostDevice();
+ if(!lost&&gl?.isContextLost()){lost=true;lostAt=performance.now()}
+ if(lost||depthFaults>=6)retryLostDevice();
  if(lost||gl?.isContextLost()){render.problem='Restoring WebGL';return false}
  if(dead)return false;
  try{
@@ -14521,7 +14530,7 @@ const speed=lim(k.v/MAX,0,1),subdued=calm()||!!photo,intro=subdued?0:lim((-W.tim
  if(W.bowl&&W.site&&!subdued)stadiumAir(k,Math.max(0,W.time),false);
  drawWakes();
  if(W.bowl&&detail&&!stadiumVisual.quiet)visualPass(recordStadiumPlay,canvas);
- if(gl.isContextLost())return false;
+ if(gl.isContextLost()||!gl.drawingBufferWidth||!gl.drawingBufferHeight)return false;
  if(!sceneValidated){
    const issue=gl.getError();
    if(gl.isContextLost()){render.problem='Restoring WebGL';return false}
@@ -16126,7 +16135,15 @@ function championshipHUD(k,w,h){
  ctx.restore();
 }
 function draw(){
- try{return drawFrame()}catch(error){visualWarning('Race display',error)}
+ const before=race3D.frames;
+ try{return drawFrame()}catch(error){
+   visualWarning('Race display',error);
+   // An exception in layout or navigation must not starve the actual 3D view.
+   if(before===race3D.frames&&W?.k?.[me]&&cv.clientWidth&&cv.clientHeight){
+     try{drawWorld(W.k[me],cv.clientWidth,cv.clientHeight)}
+     catch(fault){visualWarning('Race overlay',fault)}
+   }
+ }
 }
 function drawFrame(){
  if(photo&&photo.tour>=0&&!W.bowl&&courseTurns[photo.tour]){
@@ -16930,7 +16947,11 @@ async function loadGridAssets(ticket){
  const assets=gridAssets(id,(f,label)=>{
    if(gridLoad===ticket&&!ticket.built)loadProgress(label,Math.round(60*f))
  },site).catch(err=>console.warn('Optional race assets delayed',err));
- await loadLimit(assets,id===12?12000:11000)
+ await loadLimit(assets,id===12?12000:11000);
+ if(gridLoad===ticket&&id<12&&typeof GuardianWorkshop!=='undefined'){
+   // Finish the same in-flight skeleton request before building the mesh.
+   await GuardianWorkshop.waitForBody?.(id)
+ }
 }
 async function warmStartingGrid(ticket){
  const live=()=>gridLoad===ticket;
@@ -16944,6 +16965,11 @@ async function warmStartingGrid(ticket){
  try{await race3D.warmGrid(ticket,(label,f)=>{if(live())loadProgress(label,72+23*f)})}
  catch(err){console.warn('Deferred optional graphics',err)}
  if(!live())return;
+ if(ticket.id<12&&typeof GuardianWorkshop!=='undefined'&&GuardianWorkshop.surfaceReady){
+   loadProgress('Finishing guardian textures',95);
+   await loadLimit(GuardianWorkshop.surfaceReady(ticket.id),12000);
+   if(!live())return
+ }
  // Replace the preview with a clean frame before uncovering the actual grid.
  loadProgress('Checking the starting grid',96);
  draw();await paintLoad()
@@ -17768,7 +17794,16 @@ function broadcastFrame(now){
    if(send(channel,frame))channel.gpSent=now
  })
 }
-function frame(now){requestAnimationFrame(frame);let elapsed=Math.max(0,(now-prev)/1000),dt=Math.min(.12,elapsed);prev=now;if(gridLoad||!active)return;
+function frame(now){
+ raceFrameId=requestAnimationFrame(frame);
+ try{advanceRace(now)}
+ catch(error){
+   visualWarning('Race tick',error);
+   prior=old=null;acc=0;
+   if(active&&!gridLoad&&!paused&&!document.hidden)draw()
+ }finally{lastRaceTick=performance.now()}
+}
+function advanceRace(now){let elapsed=Math.max(0,(now-prev)/1000),dt=Math.min(.12,elapsed);prev=now;if(gridLoad||!active)return;
  if(restoring3D&&!peer){
    if(!document.hidden&&now>=retryDepthAt){draw();prev=performance.now()}
    return
@@ -17806,7 +17841,19 @@ function frame(now){requestAnimationFrame(frame);let elapsed=Math.max(0,(now-pre
  }
  try{draw()}finally{W=next}
 }
-requestAnimationFrame(frame);
+let lastRaceTick=performance.now(),raceFrameId=requestAnimationFrame(frame);
+// A visible tab can lose animation callbacks even while audio and timers run.
+// Replace the pending callback instead of adding another animation loop.
+function wakeRace(){
+ if(!active||gridLoad||paused||document.hidden||guest&&reclaiming)return;
+ const now=performance.now();
+ if(now-lastRaceTick<850)return;
+ cancelAnimationFrame(raceFrameId);
+ frame(now)
+}
+setInterval(wakeRace,350);
+window.addEventListener('pageshow',wakeRace);
+document.addEventListener('visibilitychange',wakeRace);
 
 // Keep the selected portrait with the vehicle stats in event setup.
 function castPreview(){

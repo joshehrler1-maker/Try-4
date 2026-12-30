@@ -1755,6 +1755,15 @@ function bakeGrain(id,n){
  return out
 }
 let grainJob=null,grainTexture=null;
+function finishSurface(job){
+ if(!job)return;
+ job.terminate();
+ if(grainJob===job)grainJob=null;
+ job.done?.()
+}
+function surfaceReady(id){
+ return previous===id&&grainJob?grainJob.ready:Promise.resolve()
+}
 // The sky and shop atlas share units 3 and 4 with the guardian. A worker
 // can finish during another scene, so save the binding at upload time.
 function withUpload(gl,unit,fn){
@@ -1773,8 +1782,7 @@ function surfaceProgram(id,n){
    n>=2048?'const b=relief('+id+',1024);postMessage(b,[b.buffer]);':''].join('\n')
 }
 function prepareGrain(gl,id){
- if(grainJob)grainJob.terminate();
- grainJob=null;
+ finishSurface(grainJob);
  withUpload(gl,gl.TEXTURE4,()=>{
    if(!grainTexture)grainTexture=gl.createTexture();
    gl.bindTexture(gl.TEXTURE_2D,grainTexture);
@@ -1790,11 +1798,12 @@ function prepareGrain(gl,id){
  try{
    url=URL.createObjectURL(new Blob([surfaceProgram(id,n)],{type:'text/javascript'}));
    const job=grainJob=new Worker(url);
-   job.onerror=()=>{job.terminate();if(grainJob===job)grainJob=null};
+   job.ready=new Promise(resolve=>{job.done=resolve});
+   job.onerror=job.onmessageerror=()=>finishSurface(job);
    job.onmessage=e=>{
-     if(grainJob!==job||gl!==device||previous!==id||gl.isContextLost()){job.terminate();return}
+     if(grainJob!==job||gl!==device||previous!==id||gl.isContextLost()){finishSurface(job);return}
      const packed=job.grainReady;
-     if(packed||n<2048){job.terminate();grainJob=null}
+     if(packed||n<2048)finishSurface(job);
      if(packed){
        withUpload(gl,gl.TEXTURE3,()=>{
          gl.bindTexture(gl.TEXTURE_2D,skin);
@@ -2397,7 +2406,7 @@ void main(){
  gl_FragColor=vec4(mix(max(lit,vec3(.01)),haze,clamp(.55*mist+.08*smoothstep(.14,.56,P.y),0.,1.)),1.);
 }`;
 let device=null,shader=null,previous,cache=new Map(),loc={};
-function reset(){if(grainJob)grainJob.terminate();grainJob=grainTexture=skin=null;device=shader=previous=null;cache.clear()}
+function reset(){finishSurface(grainJob);grainJob=grainTexture=skin=null;device=shader=previous=null;cache.clear()}
 function bind(gl){
  if(device===gl&&shader)return;
  reset();device=gl;
@@ -2543,5 +2552,5 @@ function silhouette(id,a,yaw,t,age,terrain){
  return points
 }
 if(typeof module==='object'&&module.exports)module.exports={previewMotion,motionNames,guardianPCM,closeDetails,form,palette,sculpt,animate,bodies,decodeBody,rotate,product,inv,local};
-return {local,product,inv,rotate,previewMotion,motionNames,breathPhase,downwash:(id,t)=>gait[id][5]*Math.max(0,-cos(stroke(id,t)))**2,form,palette,preload,version:85,silhouette,guardianPCM,sculpt,animate,draw,prepare,reset}
+return {local,product,inv,rotate,previewMotion,motionNames,breathPhase,downwash:(id,t)=>gait[id][5]*Math.max(0,-cos(stroke(id,t)))**2,form,palette,preload,waitForBody:id=>pending.get(id),surfaceReady,version:85,silhouette,guardianPCM,sculpt,animate,draw,prepare,reset}
 })();

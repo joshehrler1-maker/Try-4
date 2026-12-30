@@ -167,6 +167,10 @@ const {chromium}=require('playwright'),{PeerServer}=require('peer'),http=require
      effects=()=>{throw Error('simulated HUD fault')};draw();
      if(restoring3D||!active||W!==world||$('play').inert)throw Error('HUD fault interrupted race')
    }finally{effects=original}
+   const stale=$('gp-depth');
+   depthFaults=6;holdFor3D();draw();
+   if(stale===$('gp-depth')||restoring3D||!heldFrame.hidden||W!==world||seq!==token||me!==seat||clients.size!==channels)throw Error('Silent renderer failure changed session');
+   console.log('SILENT_RENDERER_RESTART_PASS')
  });
  await host.evaluate(async()=>{
    const layer=$('gp-depth'),gl=layer.getContext('webgl'),ext=gl.getExtension('WEBGL_lose_context');
@@ -183,8 +187,11 @@ const {chromium}=require('playwright'),{PeerServer}=require('peer'),http=require
    draw();
    if(restoring3D||!heldFrame.hidden||gl.isContextLost()||gl.getError()||!active||W!==world||me!==seat||seq!==token||clients.size!==channels)throw Error('WebGL restore changed session');
    window.attackStart={time:W.time,frames:race3D.frames,until:W.volley.time+W.volley.flight};
-   paused=false
+   paused=false;
+   cancelAnimationFrame(raceFrameId);
+   window.lostCallbackAt=performance.now()
  });
+ await host.waitForFunction(()=>lastRaceTick>window.lostCallbackAt);
  await host.waitForFunction(()=>W.time>window.attackStart.until+.12&&race3D.frames>=window.attackStart.frames+3&&!restoring3D);
  console.log('ATTACK_PROGRESS='+JSON.stringify(await host.evaluate(()=>({
     elapsed:W.time-window.attackStart.time,frames:race3D.frames-window.attackStart.frames,
