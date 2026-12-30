@@ -168,7 +168,9 @@ const {chromium}=require('playwright'),{PeerServer}=require('peer'),http=require
      if(restoring3D||!active||W!==world||$('play').inert)throw Error('HUD fault interrupted race')
    }finally{effects=original}
    const stale=$('gp-depth');
-   depthFaults=6;holdFor3D();draw();
+   // Keep the frame callback alive but stop the rendered-frame counter.
+   paused=false;observedFrames=race3D.frames;progressAt=performance.now()-3500;
+   lastRaceTick=performance.now();wakeRace();paused=true;
    if(stale===$('gp-depth')||restoring3D||!heldFrame.hidden||W!==world||seq!==token||me!==seat||clients.size!==channels)throw Error('Silent renderer failure changed session');
    console.log('SILENT_RENDERER_RESTART_PASS')
  });

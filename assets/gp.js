@@ -15536,6 +15536,13 @@ render.warmGrid=async(ticket,progress)=>{
    sceneValidated=false
  }
 };
+render.restartDisplay=()=>{
+ if(performance.now()-lastReplacement<5000)return false;
+ holdFor3D();retryDepthAt=0;depthFaults=6;replaced=false;
+ if(lost)lostAt=performance.now()-1600;
+ retryLostDevice();
+ return true
+};
 render.flatGiantWake=flatGiantWake;render.leaderPoint=challenge;render.axles=runningGear;return render})();
 
 // Project short-lived illustrated effects through the active chase camera.
@@ -16954,7 +16961,7 @@ function gpBroadcast(){
  clients.forEach((i,c)=>{if(grid[i])send(c,{roster:count,event})})
 }
 function lobby(){if(panel==='setup')lineup();gpBroadcast();say((quickRoom?'Quick match':'Room '+room)+' · '+grid.filter(Boolean).length+' drivers · remaining seats use bots')}
-function exit(reason){if(guest&&connected&&up?.open)send(up,{leaveSeat:true});gpStopRoom?.();gpStopRoom=null;gpLastResult=null;gpRecover=null;gpLastProbe=0;$('gpSeats').hidden=$('gpInvite').hidden=$('gpLink').hidden=true;if(gridLoad&&!active)musicStop();cancelOpening();stopGridLoad();if(active)pitMixer.raceSound(false);endFilm();seq++;let p=peer;peer=null;clients.clear();up=null;guest=pending=connected=reclaiming=false;grid=[];inputs=[];stamp=[];lastNet=0;me=0;old=null;show(false);p?.destroy();say(reason);if(panel==='setup'){lineup();lobbySong();roomKey=''};$('start').disabled=false;$('driver').disabled=$('car').disabled=false}
+function exit(reason){if(active&&!gridLoad)forgetSolo();if(guest&&connected&&up?.open)send(up,{leaveSeat:true});gpStopRoom?.();gpStopRoom=null;gpLastResult=null;gpRecover=null;gpLastProbe=0;$('gpSeats').hidden=$('gpInvite').hidden=$('gpLink').hidden=true;if(gridLoad&&!active)musicStop();cancelOpening();stopGridLoad();if(active)pitMixer.raceSound(false);endFilm();seq++;let p=peer;peer=null;clients.clear();up=null;guest=pending=connected=reclaiming=false;grid=[];inputs=[];stamp=[];lastNet=0;me=0;old=null;show(false);p?.destroy();say(reason);if(panel==='setup'){lineup();lobbySong();roomKey=''};$('start').disabled=false;$('driver').disabled=$('car').disabled=false}
 $('leave').onclick=$('quit').onclick=()=>exit('Event closed');
 // Asset requests are shared with the garage. Keep the clock stationary
 // through image decoding, course generation and the first rendered frame.
@@ -17124,7 +17131,52 @@ function loadLimit(job,ms){
 }
 const paintLoad=()=>loadLimit(new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve))),180);
 $('loadCancel').onclick=()=>{if(gridLoad)exit('Event cancelled')};
-async function launch(){
+// Local solo checkpoints contain race state only. Rebuild graphics from the course.
+const checkpointKey='gp.solo.104';
+let savedTrack=null,nextSave=0,saveOwner='',saveLayout='';
+function readSolo(){
+ try{
+   const data=JSON.parse(localStorage.getItem(checkpointKey));
+   const w=data?.world,c=data?.settings;
+   if(!w||!c||w.bowl||w.done||w.finish!=null||!Number.isFinite(w.time)||w.time<0||
+      !Number.isInteger(w.id)||w.id<0||w.id>=12||w.id!==c.id+data.round||
+      !Number.isInteger(data.round)||data.round<0||data.round>3||
+      !Array.isArray(data.points)||data.points.length!==12||!Array.isArray(data.grid)||
+      !Array.isArray(w.k)||w.k.length!==(w.trial||w.practice?1:12)||
+      !w.k.every((k,i)=>k.slot===i&&[k.q,k.x,k.z,k.h,k.v,k.d,k.c].every(Number.isFinite))||
+      !Array.isArray(w.cool)||!Array.isArray(w.shots)||!Array.isArray(data.timing))return null;
+   return data
+ }catch{return null}
+}
+function updateContinue(){
+ const data=readSolo(),button=$('continueSolo');
+ button.hidden=!data;
+ if(data)button.textContent='Continue · '+courses[data.world.id]
+}
+function forgetSolo(){
+ if(!saveOwner)return;
+ try{if(readSolo()?.owner===saveOwner)localStorage.removeItem(checkpointKey)}catch{}
+ saveOwner='';savedTrack=null;updateContinue()
+}
+function checkpoint(now){
+ if(!saveOwner||now<nextSave||peer||guest||!active||gridLoad||paused||replay||photo||
+    W.bowl||W.done||W.finish!=null||W.time<0||savedTrack!==path)return;
+ nextSave=now+2000;
+ try{
+   localStorage.setItem(checkpointKey,JSON.stringify({
+     owner:saveOwner,layout:saveLayout,world:W,settings,grid,round,points,
+     timing:[splitIndex,splitAt,sessionLap,tapeAt],tape:W.trial?tape:[]
+   }))
+ }catch{nextSave=now+30000}
+}
+function restoreSolo(data){
+ if(!data||peer||guest||data.layout!==saveLayout||data.world.cool.length!==W.cool.length)return false;
+ W=data.world;
+ [splitIndex,splitAt,sessionLap,tapeAt]=data.timing;
+ tape=data.tape||[];prior=old=null;acc=0;gridFrame=true;clear();
+ return true
+}
+async function launch(resumeData=null){
  if($('gpStartup'))$('gpStartup').hidden=true;
  if(gridLoad)return;
  const id=settings.bowl?12:settings.id+round;
@@ -17146,6 +17198,14 @@ async function launch(){
    ticket.built=true;
    for(const c of ticket.waiting)sendGridScene(c,ticket);
    await warmStartingGrid(ticket);if(!current())return;
+   if(!peer&&!guest&&!W.bowl&&mode===0){
+     saveLayout=layoutStamp();savedTrack=path;nextSave=0;
+     saveOwner=resumeData?.owner||Date.now()+'-'+Math.random();
+     if(resumeData){
+       if(!restoreSolo(resumeData)){forgetSolo();exit('Saved course changed. Choose a new race.');return}
+       draw()
+     }
+   }
    if(ticket.waiting.size){
      loadProgress('Waiting for other drivers',98);
      await loadLimit(peers,15000);if(!current())return
@@ -17167,7 +17227,7 @@ async function launch(){
 $('start').onclick=()=>{if(gridLoad||active||arming||mode>=2&&!peer)return;if([...clients.values()].some(i=>!grid[i])){say('A driver is connecting. Please wait a moment.');return}if(guest||pending){say('Waiting for room');return}if(nextHeat){nextHeat=false;clearStandings();startWithAudio();return}let format=val('eventMode'),id=val('track');grid[0]=choice();if(maskedPilot&&mode===0)grid[0].d=maskedPilot===1?2:4;clearStandings();saveGrid();const career=careerRun&&mode===0&&format===1,stage=Math.min(2,tour.career||0);if(career){id=4*stage;$('track').selectedIndex=id}if(format===0&&bonusRun&&mode===0)id=bonusRun===1?4:6;
  settings={site:format===2?venueChoice:0,rule:format===2&&!(mode!==1&&ruleChoice===6)?ruleChoice:0,bonus:format===0&&mode===0?bonusRun:0,pilot:mode===0?maskedPilot:0,career,practice:mode===0&&format===4,trial:mode===0&&format===3,id:format===1?id-id%4:id,bowl:format===2,cup:format===1,scores:[],level:career?stage+1:val('level')};points=Array(12).fill(0);round=0;startWithAudio()};
 function result(str){show(false);pitMixer.finish();$('heading').textContent='Standings';$('result').textContent=str;openPanel('setup',false);roomButtons()}
-function finish(){let sorted=order();sorted.forEach((k,i)=>points[k.slot]+=12-i);if(settings.cup){
+function finish(){forgetSolo();let sorted=order();sorted.forEach((k,i)=>points[k.slot]+=12-i);if(settings.cup){
    const earned=[];
    sorted.forEach((k,i)=>earned[k.slot]=12-i);
    settings.scores.push(earned);
@@ -17758,7 +17818,8 @@ clubSummary();
 $('gpVariant').onchange=()=>{tour.special=$('gpVariant').checked;persistTour();redrawStudio()};
 $('gpPaint').onchange=()=>{tour.paint=val('gpPaint');persistTour();redrawStudio()};
 let photo=null;
-$('gpResume').insertAdjacentHTML('afterend','<button id="snap">Photo mode</button>');
+$('gpResume').insertAdjacentHTML('afterend','<button id="refreshView">Restart graphics (G)</button><button id="snap">Photo mode</button>');
+$('refreshView').onclick=repairView;
 $('play').insertAdjacentHTML('beforeend','<div id="speedPod" hidden><div><b id="speedMPH">0</b> MPH</div><span id="chargeLabel">TURBO</span><i><em id="chargeBar"></em></i></div><div id="lensTools" hidden><label>Orbit <input id="lensOrbit" type="range" min="-180" max="180" value="0"></label><label>Distance <input id="lensRange" type="range" min="4" max="14" value="7"></label><label>Height <input id="lensHeight" type="range" min="1" max="5" step=".1" value="2.7"></label><button id="bendView" hidden>Turn tour</button><button id="saveFrame">Save PNG</button><button id="closeLens">Back</button></div>');
 document.head.insertAdjacentHTML('beforeend',`<style>
  #atelier{margin:10px 0 0;background:#101933;color:#a8fff4}
@@ -17872,6 +17933,7 @@ function advanceRace(now){let elapsed=Math.max(0,(now-prev)/1000),dt=Math.min(.1
    shots:W.shots.map(s=>({ref:s,x:s.x,z:s.z,h:s.h,y:s.y,cast:s.cast,owner:s.owner,i:s.i,field:s.field,child:s.child,age:s.age})),
    k:W.k.map(a=>({x:a.x,z:a.z,h:a.h,q:a.q,railT:a.railT,lane:a.lane,fall:a.fall,cutT:a.cutT,cutIndex:a.cutIndex,
      air:a.air,airY:a.airY,vy:a.vy,turn:a.turn,slide:a.slide,v:a.v,hop:a.hop,lean:a.lean,dive:a.dive,battleY:a.battleY}))};step(1/60,inputs);clients.forEach(i=>{const a=inputs[i];if(a){if(a.driftReleased)a.d=false;a.driftEdge=false}});watchLap();armPending={};queued=0;driftTap=false;acc-=1/60}if(W.time>=0&&recordFinish(now))return;if(W.done){finish();return}}
+ if(!guest)checkpoint(now);
  if((guest||clients.size)&&netDue(now)){
    if(guest){
      if(up?.open&&!reclaiming&&send(up,drive)){armPending={};queued=0;driftTap=false}
@@ -17899,9 +17961,28 @@ function advanceRace(now){let elapsed=Math.max(0,(now-prev)/1000),dt=Math.min(.1
 let yieldTimer=0,lastRaceTick=performance.now(),raceFrameId=requestAnimationFrame(frame);
 // A visible tab can lose animation callbacks even while audio and timers run.
 // Replace the pending callback instead of adding another animation loop.
+let observedFrames=-1,progressAt=0,repairedAt=-Infinity;
+function repairView(){
+ if(!active||gridLoad||document.hidden||performance.now()-repairedAt<5000)return;
+ repairedAt=performance.now();
+ if(race3D.restartDisplay()){
+   prior=old=null;draw();prev=performance.now()
+ }
+}
+window.addEventListener('keydown',e=>{
+ if(e.code==='KeyG'&&!e.shiftKey&&!e.ctrlKey&&!e.metaKey&&!e.altKey&&!e.repeat&&active&&!gridLoad){
+   e.preventDefault();repairView()
+ }
+});
 function wakeRace(){
- if(!active||gridLoad||paused||document.hidden||guest&&reclaiming)return;
+ if(!active||gridLoad||paused||document.hidden||replay?.still||guest&&reclaiming){progressAt=0;return}
  const now=performance.now();
+ // A running callback is not proof the WebGL scene has advanced.
+ const frames=race3D.frames||0;
+ if(!progressAt||frames!==observedFrames){observedFrames=frames;progressAt=now}
+ else if(now-progressAt>3000&&now-repairedAt>30000){
+   progressAt=now;repairView();return
+ }
  if(now-lastRaceTick<850)return;
  if(yieldTimer){clearTimeout(yieldTimer);yieldTimer=0}
  cancelAnimationFrame(raceFrameId);
@@ -18500,7 +18581,7 @@ function gpAudioFallback(err){
  try{music.pause()}catch{}
  try{pitMixer.raceSound(false)}catch{}
 }
-async function startWithAudio(){
+async function startWithAudio(resumeData=null){
  if(arming||active||gridLoad)return;
  const ticket=arming={};
  $('setupPanel').inert=true;$('start').disabled=true;$('start').textContent='Preparing event…';
@@ -18537,7 +18618,7 @@ async function startWithAudio(){
  }catch(err){if(ticket!==arming)return;gpAudioFallback(err)}
  if(ticket!==arming)return;
  arming=null;$('setupPanel').inert=false;roomButtons();
- return launch()
+ return launch(resumeData)
 }
 function resumeBlockedAudio(event){
  if(!active||paused||document.hidden)return;
@@ -19867,4 +19948,16 @@ let roomKey='';setInterval(()=>{let s=[mode,!!peer,pending,guest,connected].join
 if(gpSmall)roomButtons();else configure();
 clubPanel('title');
 
+$('continueSolo').onclick=()=>{
+ const data=readSolo();
+ if(!data||active||peer||arming||gridLoad){updateContinue();return}
+ mode=0;me=0;round=data.round;settings=data.settings;points=data.points;grid=data.grid;
+ const k=data.world.k[0];
+ raceFormat=settings.cup?1:settings.trial?3:settings.practice?4:0;
+ maskedPilot=settings.pilot||0;bonusRun=settings.bonus||0;careerRun=!!settings.career;
+ $('driver').selectedIndex=k.d;$('car').selectedIndex=k.c;
+ $('track').selectedIndex=settings.id;$('level').selectedIndex=settings.level;
+ configure();openPanel('setup',false);startWithAudio(data)
+};
+updateContinue();
 window.gpBootDone?.();
