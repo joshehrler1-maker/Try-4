@@ -1144,6 +1144,34 @@
     // Local alternate routes. Replace the generic set piece before the
     // optional landing pass so subsequent clearance checks see the new path.
     const balcony={
+      5:{
+        0:[[810,134,148],[1084,101,159],[1400,158,198]],
+        1:[[906,156,159,'lift'],[1180,115,143,'lift'],[1434,107,158]],
+        2:[[750,138,175,'current'],[1055,90,230],[1394,139,197,'current']],
+        3:[[911,166,98],[1097,129,131],[1324,102,110,'lift'],[1540,153,152]],
+        4:[[825,159,194,'ice'],[1161,120,155,'ice'],[1468,177,202,'ice']],
+        5:[[1035,176,145],[1232,129,121,'lift'],[1470,98,139]]
+      },
+      6:{
+        0:[[835,188,146],[1093,136,153],[1347,108,154]],
+        1:[[915,151,194,'belt'],[1194,115,168,'belt'],[1485,121,112]],
+        2:[[945,163,109],[1127,125,108],[1310,92,131]],
+        4:[[783,136,151],[1071,81,179],[1419,84,113]]
+      },
+      12:{
+        5:[[888,175,137],[1100,127,152,"pogo"],[1359,95,158]],
+        1:[[965,142,125],[1161,173,166],[1383,128,136]],
+        2:[[925,177,134,'pogo'],[1154,126,136,'pogo'],[1381,94,145]],
+        3:[[986,166,72],[1122,126,130],[1339,92,109,'lift'],[1530,145,139]]
+      },
+      23:{
+        0:[[915,168,150],[1173,113,197],[1499,178,170]],
+        2:[[878,139,182],[1192,110,126],[1440,154,180]],
+        3:[[950,163,125],[1132,102,152,'lift'],[1393,95,146],[1612,163,174]],
+        4:[[898,166,172,'ice'],[1135,119,152,'ice'],[1412,164,204,'ice']],
+        5:[[855,152,129],[1103,89,163],[1420,91,153]]
+      },
+
       1:{
         1:[[910,172,131,'ice'],[1120,118,166,'ice'],[1365,166,179,'ice']],
         4:[[995,180,177,'belt'],[1230,140,158,'belt'],[1450,170,146,'belt']],
@@ -1747,7 +1775,7 @@
     9:[[3,'lift',1293,206,1293,124]],
     10:[[3,'lift',1381,203,1381,119]],
     11:[[3,'spring',715,224,563,154],[0,'lift',1407,215,1407,138],[3,'spring',1346,239,1346,152]],
-    12:[[3,'lift',1394,191,1394,153],[0,'pogo',1067,280,1067,185],[2,'pogo',1054,304,1054,207],[2,'pogo',1294,239,1294,161]],
+    12:[[0,'pogo',1067,280,1067,185]],
     15:[[2,'lift',1420,213,1420,143],[5,'lift',1368,213,1368,119]],
     20:[[3,'spring',1067,304,975,164],[3,'spring',1307,239,1307,207]],
     21:[[2,'lift',1394,215,1394,144]],
@@ -5907,7 +5935,77 @@
     ctx.restore();
   }
   // Keep the walkable edge and launch markings independent of the trim.
+  // Keep the top six pixels free for landing outlines and launch cues.
+  function drawCrossing({x,y,w}){
+    ctx.save();ctx.translate(x,y);
+    const line=(color,size,points)=>{
+      ctx.strokeStyle=color;ctx.lineWidth=size;ctx.beginPath();
+      for(const [u,v] of points)ctx.lineTo(u,v);
+      ctx.stroke();
+    };
+    const oval=(u,v,rx,ry,c,r=0)=>{
+      ctx.fillStyle=c;ctx.beginPath();ctx.ellipse(u,v,rx,ry,r,0,2*Math.PI);ctx.fill();
+    };
+    const face=(a,b,c)=>{
+      const g=ctx.createLinearGradient(0,6,0,22);
+      g.addColorStop(0,a);g.addColorStop(.38,b);g.addColorStop(1,c);
+      ctx.fillStyle=g;ctx.fillRect(2,6,w-4,16);
+    };
+    const time=reducedMotion?0:clock;
+    if(index===5){
+      // Water spilling between fern-covered ledges.
+      face('#bdfff6','#248ba4','#173754');
+      for(let u=10;u<w-6;u+=23){
+        const end=25+4*Math.sin(time*3+u);
+        ctx.fillStyle='#56dfe095';ctx.fillRect(u,9,6,end-9);
+        line('#c7fff5',1.5,[[u+1,10],[u+1,end-3]]);
+        oval(u+3,end+3,2,3,'#8df9ff');
+        oval(u,10,10,4,'#165653',-.34);
+        oval(u-1,8,8,2.5,'#a9ef81',-.34);
+      }
+    }else if(index===6){
+      // Suspended paper lamps along lacquered rails.
+      face('#ffe2a1','#c4314d','#5e1944');
+      const n=Math.max(2,Math.floor(w/42));
+      for(let j=0;j<n;j++){
+        ctx.save();ctx.translate((j+.5)*w/n,10);ctx.rotate(.09*Math.sin(time*2+j));
+        line('#44223d',3,[[0,0],[0,25]]);
+        oval(0,12,10,11,'#78243a');oval(0,12,8,10,'#ff813b');
+        oval(0,12,5,9,'#ffcf62');oval(-1,11,2,6,'#fff2c3');
+        ctx.fillStyle='#47243e';ctx.fillRect(-5,1,10,3);ctx.fillRect(-5,20,10,3);
+        ctx.fillStyle='#ffc458';ctx.fillRect(-1,23,2,5);ctx.restore();
+      }
+    }else if(index===12){
+      // Copper dock trusses and electric insulators.
+      face('#ffe390','#a85f35','#32283f');
+      const n=Math.floor(w/32),d=(w-10)/n;
+      for(let j=0;j<n;j++){
+        const u=5+j*d;
+        line('#22263c',6,[[u,9],[u+d/2,23],[u+d,9]]);
+        line('#dea35b',2,[[u,8],[u+d/2,21],[u+d,8]]);
+        oval(u+d/2,20,5,5,'#13344e');oval(u+d/2,20,3,3,'#62faff');
+      }
+      for(const u of [7,w-7]){
+        ctx.fillStyle='#27334a';ctx.fillRect(u-4,7,8,21);
+        for(let v=10;v<26;v+=6)oval(u,v,6,2,'#89eeff');
+      }
+    }else{
+      // Sewn quilt edging and radial sunflower buttons.
+      face('#fff1ba','#db8954','#884358');
+      for(let u=6;u<w-9;u+=9)line('#ffebbd',2,[[u,9],[u+4,15]]);
+      for(const u of [16,w-16]){
+        for(let j=0;j<9;j++){
+          const a=j*Math.PI*2/9;
+          oval(u+8*Math.cos(a),17+8*Math.sin(a),6,3,j%2?'#ffb441':'#ffe461',a);
+        }
+        oval(u,17,7,7,'#723743');oval(u,17,5,5,'#ac5443');
+        oval(u-2,15,1.5,1.5,'#ffe18b');
+      }
+    }
+    ctx.restore();
+  }
   function drawBalcony({x,y,w}){
+    if(index===5||index===6||index===12||index===23)return drawCrossing({x,y,w});
     ctx.save();ctx.translate(x,y);
     const [light,shade]=index===1?['#8ff7ff','#284477']:
       index===13?['#ffd564','#982f36']:index===17?['#a8edff','#3f5089']:['#efcd99','#51334f'];
@@ -7583,7 +7681,7 @@
   }
   // Ease into a vertical follow band on high jumps. Move the world
   // together, leaving the sky and controls still and the jump arc intact.
-  const highJumpCamera=[1,12,13,17,21,22].includes(index);
+  const highJumpCamera=[1,5,6,12,13,17,21,22,23].includes(index);
   function cameraRise(y){
     if(!highJumpCamera || y>=120)return 0;
     if(y<=24)return 72-y;
@@ -7814,11 +7912,13 @@
       }
       if(index===1 && ledge.kind==='floor' && !ledge.switchBridge){
         drawLibraryPlatform(ledge);
+        if(ledge.balcony)drawBalcony(ledge);
         drawLandingEdge(ledge);
         continue;
       }
       if(ledge.kind==='floor' && !ledge.switchBridge){
         drawCoursePlatform(ledge);
+        if(ledge.balcony)drawBalcony(ledge);
         drawLandingEdge(ledge);
         continue;
       }

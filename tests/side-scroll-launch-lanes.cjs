@@ -51,8 +51,10 @@ window.qa={beatReplay(){
  }
  return count;
 },paths(){
-return (launchLanes[index]||[]).map(([stage,kind,,,u,y])=>{
+const crossings=platforms.filter(p=>p.balcony&&['lift','pogo'].includes(p.kind)).map(p=>{const stage=stageAt(p.x);return [stage,p.kind,null,null,p.x-stageStarts[stage],p.y]});
+return [...(launchLanes[index]||[]),...crossings].map(([stage,kind,,,u,y])=>{
  const x=stageStarts[stage]+u,pad=platforms.find(p=>p.x===x&&p.y===y&&p.kind===kind);
+ if(!pad)throw Error([name,stage,kind,u,y].join(' '));
  const sources=platforms.filter(p=>p!==pad&&['floor','lift','pogo','spring','belt'].includes(p.kind)&&p.x<=x+pad.w+100&&p.x+p.w>=x-230&&p.y>=y-40&&p.y<=y+150);
  for(const src of sources)for(const fraction of [.5,.25,.75,.1,.9,.98,.02,.65,.85])for(const duration of [0,12,24,36,48,64,82,100]){
    phase='playing';chapter=stage;respawn();let px=src.x+src.w*fraction;
@@ -64,6 +66,7 @@ return (launchLanes[index]||[]).map(([stage,kind,,,u,y])=>{
    keys.add('jump');if(src.kind!=='spring')jump();let dir=px<x+pad.w/2?'right':'left';
    if(duration)keys.add(dir);
    for(let f=0;f<235;f++){
+     if(pad.balcony&&kind==='lift'&&player.vy>0){keys.delete('jump');if(player.y+22>=y-16)keys.add('jump');}
      if((kind==='pogo'||kind==='barrel')&&player.vy>0)keys.add('technique');if(f===duration)keys.delete(dir);
      step(tick);
      if(player.vy<=-550&&Math.abs(player.y-y+22)<.01&&player.x>x+3&&player.x<x+pad.w-3)
@@ -95,9 +98,9 @@ for(const a of d.paths)assert.ok(a[4]!==false,d.name+' pad '+a.join(','));
 out.push(d);
 }
 assert.deepEqual(errors,[]);
-assert.equal(out.reduce((n,g)=>n+g.drops,0),956);
-console.log('PASS 239 launch surfaces at four patrol times');
-assert.equal(out.flatMap(g=>g.paths).length,23);
-console.log('PASS',out.length,'games,',out.flatMap(g=>g.probes).length,'checkpoint jumps and 23 local launches');
+assert.equal(out.reduce((n,g)=>n+g.drops,0),988);
+console.log('PASS 247 launch surfaces at four patrol times');
+assert.equal(out.flatMap(g=>g.paths).length,29);
+console.log('PASS',out.length,'games,',out.flatMap(g=>g.probes).length,'checkpoint jumps and 29 local launches');
 }finally{await b.close()}
 })().catch(e=>{console.error(e);process.exit(1)})

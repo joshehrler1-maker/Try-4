@@ -1,4 +1,4 @@
-// Run from repository root with Playwright Chromium. Tests local physics only.
+// Run from repository root with Playwright Chromium. Scans generated platform geometry only.
 // The instrumented game is served to an isolated tab. No request leaves the browser.
 const assert=require('node:assert/strict');
 const fs=require('fs'),{chromium}=require('playwright');
