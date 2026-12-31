@@ -3663,6 +3663,7 @@ const defeatMoves=[
 function bossPose(site,s,age,time,leader){
  const b=W.siege;if(!site||!b)return site;
  const id=W.id,mode=site.mode=bossMode(s);
+ site.fatigue=ease01((time-22)/(175+(id%4)*18))*(.64+.26*(b.phase||0)/2+.1*sin(time*.71+id));
  site.rage=.5*(b.phase-ease01(1-(time-(b.changed??-10))/1.3)*(b.phase>0?1:0));
  const pulse=(at,d)=>at==null?0:ease01((time-at)/.12)*ease01(1-(time-at)/d);
  site.dents=b.dents;
@@ -3695,7 +3696,9 @@ function bossPose(site,s,age,time,leader){
    // Bank, bow and descent in rig space, in guardian order.
    const response=defeatMoves[id];
    site.exitBank=response[0]*down+response[1]*recoil;
-   site.exitBow=response[2]*down;
+   site.exitBow=response[2]*down+.074*recoil*(1+.32*sin(id*2.4));
+   site.face+=.105*recoil*(id%2?1:-1);
+   site.fatigue=Math.max(site.fatigue,down);
    site.y-=site.size*response[3]*down
  }
  if(s&&age>=0&&age<2.6&&(!s.interrupted||mode==='Intercept')){
@@ -3848,7 +3851,9 @@ function planMove(k,front,lap,count,last,sample){
  const {lane,drift,bias,line,speed,weave,brake}=sample;
  const reversal=W.time-(sample.turnAt??-1)<.18;
  const traits=guardianTraits[W.id];
- const horizon=reversal?.065:(.16+.052*lap)*(k.driftSide?1.12:1);
+ // Each guardian commits to its own prediction before the warning appears.
+ const pursuitStyle=[1.06,.87,1.17,.96,1.23,.83,.92,1.09,.79,1.13,.99,1.19][W.id];
+ const horizon=reversal?.065:pursuitStyle*(.16+.052*lap)*(k.driftSide?1.12:1);
  const lead=(drift+.5*horizon*(sample.sideAccel||0))*horizon*traits[4];
  // A feint moves the shoulders only. The warning and damage area stay fixed.
  const feint=Math.abs(bias)>.68&&lap>0&&count%2===1?Math.sign(bias):0;
@@ -3864,7 +3869,8 @@ function planMove(k,front,lap,count,last,sample){
  const habitual=Math.abs(bias)>.65&&lap>0;
  const merge=sample.mergeTime==null?0:ease01(1-(W.time-sample.mergeTime)/2.2);
  const intercept=merge*lim(((sample.mergeLane||0)-lane)*.19,-.82,.82);
- const rank=i=>((habitual||merge>.25)&&i===1?.64:0)+(i===breachMove[W.id]?read*2.15:0)+(i===traits[2]?(count===0?1.8:.32):0)+(wide?1:-1)*guardianMoves[W.id][i][3]+.34*((i+lap+W.id)%3)+(k.v>MAX*.9&&i===2?.28:0);
+ const counter=(traits[2]+1+(W.id%2))%3;
+ const rank=i=>(last?.result==='Dodged'&&i===counter?.56+.17*lap:0)+((habitual||merge>.25)&&i===1?.64:0)+(i===breachMove[W.id]?read*2.15:0)+(i===traits[2]?(count===0?1.8:.32):0)+(wide?1:-1)*guardianMoves[W.id][i][3]+.34*((i+lap+W.id)%3)+(k.v>MAX*.9&&i===2?.28:0);
  const move=count%4===ultimate?3:options.filter(i=>i!==3).sort((a,b)=>
    rank(b)-rank(a)+8*((a===last?.move?1:0)-(b===last?.move?1:0)))[0]??0;
  return {move,feint,read,used:used|1<<move,lane:lane+lim(intercept+lead*(1+.22*read)*(1-.42*brake)+bias*(reversal?.15:.48+.24*lap+(habitual?.23:0))+read*lim((line-lane)*.24,-.72,.72),-1.75,1.75)}
@@ -5862,12 +5868,15 @@ function expression(a,world,stillFrame=false){
  const finished=a.end!=null,cheer=finished?lim((t-a.end)*4,0,1):0;
  const grid=lim((-t-3)/1.3,0,1),turn=lim(a.turn||0,-1,1),ready=t<0&&t>=-3;
  const jump=a.air?lim((a.airY||0)*.18,0,1):0;
- const hurt=Math.max(world.volley?.slot===a.slot&&!world.volley.result&&!stillFrame?.45:0,impact,a.stun?.72:0,a.fall?.95:0,a.spinUntil?.6:0);
+ const incoming=!stillFrame&&!world.bowl&&world.volley?.slot===a.slot&&!world.volley.result?world.volley:null;
+ const braceTime=incoming?lim((t-incoming.time)/Math.max(.1,incoming.flight||1.4),0,1):0;
+ const flinch=braceTime*braceTime;
+ const hurt=Math.max(incoming?.15+.45*flinch:0,impact,a.stun?.72:0,a.fall?.95:0,a.spinUntil?.6:0);
  const passing=passAge>=0&&hurt<.2;
  const joy=Math.max(passing?.92:0,cheer,pride,excitement,jump*.76,a.boost?.56:0);
  const focus=lim(Math.abs(turn)*.42+(a.charge?.58:0)+(ready?.63:0),0,1);
  const warning=world.bowl&&!stillFrame&&a.end==null?stadiumThreat(a,world):null;
- const duck=warning?lim(1-warning.eta*3.3,0,1):0;
+ const duck=warning?lim(1-warning.eta*3.3,0,1):flinch;
  const brace=world.bowl&&a.air===3&&a.vy<0&&!stillFrame?lim(-a.vy/18,0,1):0;
  const blink=stillFrame?0:lim(1-Math.abs((s%3.66)-1.7)*9,0,1);
  const mouth=lim(Math.max(joy*.7,hurt*.83,grid*.18),0,1);
@@ -5886,7 +5895,7 @@ function expression(a,world,stillFrame=false){
  const glance=stillFrame?0:rival+turn*p.look*.78+grid*p.look*sin(s*2.8)+pride*.25+cheer*.53*sin(s*3.5);
  const ear=stillFrame?0:p.ears*(.04*sin(s*5)+.09*joy-.23*hurt-.12*focus-.23*duck);
  const [arm,look,bob,flick]=passing&&!stillFrame?passPose(d,passAge):cheer&&!stillFrame?passPose(d,(t-a.end)%1.8):[0,0,0,0];
- return {blink:Math.max(blink,hurt*.91),mouth,nod:nod+bob-.19*brace-.12*duck,glance:glance+look-(warning?.side||0)*duck*.22,ear:ear+flick-.17*brace,focus,joy,hurt,passing,
+ return {blink:Math.max(blink,hurt*.91),mouth,nod:nod+bob-.19*brace-.12*duck,glance:glance+look-(warning?.side||0)*duck*.22+lim((incoming?.flank??incoming?.lane??0)*.046,-.31,.31)*sin(Math.PI*braceTime),ear:ear+flick-.17*brace,focus,joy,hurt,passing,
    lift:stillFrame?0:Math.max(arm,cheer*(.81+.18*sin((t-a.end)*p.beat*3)))};
 }
 
@@ -6535,10 +6544,12 @@ void main(){
    vec2 shadowSpan=guardianField.xy-giantShadow.xy;
    float bodyAlong=clamp(dot(local,shadowSpan)/max(1.,dot(shadowSpan,shadowSpan)),0.,1.);
    float axial=length(local-shadowSpan*bodyAlong);
-   float breadth=54.+43.*sin(3.14159*bodyAlong);
-   cover=max(cover,.79*(1.-smoothstep(.26*breadth,breadth,axial)));
+   float breadth=46.+42.*sin(3.14159*bodyAlong);
+   float penumbra=clamp(.62-.002*giantShadow.w,.24,.62);
+   cover=max(cover,.79*(1.-smoothstep(penumbra*breadth,breadth,axial)));
    float arm=min(length(local-castArms.xy),length(local-castArms.zw));
    float foot=min(length(local-castFeet.xy),length(local-castFeet.zw));
+   cover=max(cover,.88*(1.-smoothstep(4.,23.,foot)));
    cover=max(cover,max(.84*(1.-smoothstep(17.,49.,arm)),.68*(1.-smoothstep(13.,38.,foot))));
    shade*=1.-giantShadow.z*cover*(1.-.001*giantShadow.w);
    float spillRadius=length(surfaceXZ-guardianField.xy);
@@ -6642,6 +6653,16 @@ vec3 weathered(vec3 paint,vec3 p,vec3 ray){
  else if(k<11.5){film=paint*.32+vec3(.39,.68,1.)*edge;mask=max(mask,edge);}
  else if(k>12.5){film=paint*.41+vec3(.27,.155,.067);mask*=1.-smoothstep(.25,1.2,p.y);float nick=1.-smoothstep(.008,.044,abs(sin(p.y*16.+p.z*2.+.2*grain)));film+=vec3(.65)*nick;mask=max(mask,nick*.72);}
  else film+=mix(vec3(.16,.07,.45),vec3(.72,.46,.92),.5+.5*sin(q.x+q.z))+glint;
+ if(k>13.5){
+   // Shallow crushed clearcoat, then exposed metal along the impact ridges.
+   vec2 panel=vec2(p.x-.19,p.y-.85);
+   float dent=1.-smoothstep(.07,.51,length(panel)+.023*grain);
+   float cut=abs(sin(32.*panel.y+4.*panel.x+1.4*grain));
+   float silver=(1.-smoothstep(.035,.18,cut))*dent;
+   film=mix(film,paint*(.43+.42*smoothstep(-.19,.19,panel.y)),dent);
+   film+=vec3(.78,.85,.93)*silver*(.7+glint);
+   mask=max(mask,dent);
+ }
  return mix(paint,film,.84*residue.y*mask);
 }
 uniform mediump vec3 keyLight;
@@ -11044,7 +11065,8 @@ function debrisPoint(e,j,now){
  const skid=(1-Math.exp(-3.6*dt))*(j===0?3:1.3+4*r);
  const sideways=across+skid*cos(a),forward=along+skid*sin(a);
  const bx=B.x+cos(B.h)*sideways+sin(B.h)*forward,bz=B.z-sin(B.h)*sideways+cos(B.h)*forward;
- const radius=j===0?.77:.14+.28*r;
+ const material=j%4;
+ const radius=j===0?.77:material===2?.064:material===3?.105:.14+.28*r;
  const floor=B.y+radius+Math.sin(B.pitch||0)*forward;
  const arc=a+twist*TAU*f,swirl=v*(j===0?.5:2.2+3*r);
  let x=A[0]+(bx-A[0])*f,y=A[1]+(floor-A[1])*f+v*(lift*(.38+.62*r)+3.5*flight*flight),z=A[2]+(bz-A[2])*f;
@@ -11061,7 +11083,8 @@ function debrisPoint(e,j,now){
  if(id===9)y+=v*7*sin(Math.PI*f);
  if(id===10)y+=v*(1-f)*14;
  if(id===11)y+=swirl*cos(arc);
- y+=bounce(dt,.38)+bounce(dt-.38,.19)-ease01((dt-1.6)/.64)*2.5;
+ const spring=j===0?1:material===2?.31:material===3?1.23:material===1?.65:.81;
+ y+=spring*(bounce(dt,.38)+bounce(dt-.38,.19))-ease01((dt-1.6)/.64)*2.5;
  chipPose[0]=x;chipPose[1]=y;chipPose[2]=z;
  chipPose[3]=a+spin*(Math.min(t,flight)+.23*skid);
  chipPose[4]=sin(a)*spin*t*(1-ease01(dt/.67));chipPose[5]=a+.57*skid;
@@ -11401,7 +11424,7 @@ function guardianArrival(stage,t){
  const approach=at>=0&&at<stage.first?ease01(1-Math.abs((stage.first-at)/Math.max(1,stage.first)-.28)/.21):0;
  const arc=id===1?.55*sweep:id===6?.19*sweep:id===2?.14*sweep*sweep:id===8?.18*sin(2*Math.PI*u):0;
  const twist=[.52,-.73,.38,-.41,.16,1.12,-.24,.29,-.58,.89,-.37,1.39][id];
- const entryTwist=twist*(sweep*left+.26*approach);
+ const entryTwist=twist*(sweep*left+.26*approach+.12*touchdown);
  const y=a.y+H*(rise*(id===11?1-ease01(u*u):left)+arc-.046*touchdown);
  const entryRoll=id===3?Math.PI*(1-ease01((u-.21)/.72)):roll*left;
  if(W.time>=4.1&&!approach)return stage;
@@ -14318,9 +14341,16 @@ function gridDebris(model,id,building,kind){
          block(-.27,.49,.18,.44,.35,.57,roof,.79);
          block(.38,-.13,.22,.38,.54,.69,ink,.38)
        }else if(kind===1)block(0,0,0,.56,.22,.33,stone,.82);
-       else if(kind===2)block(0,0,0,.83,.073,.135,roof,.93);
-       else if(kind===3)block(0,0,0,.42,.43,.063,trim,.17);
-       else orb(0,0,0,.26,.22,.19,ink,5,3)
+       else if(kind===2){
+         block(0,0,0,.91,.092,.126,'#925231',.81);
+         block(.39,.025,.032,.36,.047,.048,'#f2c582',.9);
+         block(-.45,.017,-.03,.32,.031,.05,'#c88946',.69)
+       }
+       else if(kind===3){
+         block(-.12,0,0,.39,.28,.048,'#6d8392',.17);
+         block(.185,.055,0,.29,.28,.048,'#b0c7ce',.55)
+       }
+       else {block(0,0,0,.27,.35,.039,'#b8e6f2',.36);block(.096,.12,0,.06,.21,.045,'#e9fcff',.42)}
      });
  return chunk
 }
@@ -14410,8 +14440,10 @@ const speed=lim(k.v/MAX,0,1),subdued=calm()||!!photo,intro=subdued?0:lim((-W.tim
  const glideFrame=k.air===2&&!replay&&!subdued?lim(Math.min((19-k.vy)/6,k.airY/12),0,1):0;
  const glideEase=glideFrame*glideFrame*(3-2*glideFrame);
  const extraBack=glideEase*lim(1.8*h/w,1.55,3.4);
+ const windRoll=!subdued&&!W.bowl&&weatherOn&&(W.id===5||W.id===10||W.id===8)?
+   .009*speed*raceWeather()*sin(1.81*W.time+W.id)*cos(k.h):0;
  const shake=subdued?0:W.bowl?(k.stun?.016:0)+(k.boost?.0035:0)+comicShake(k):(runner&&!runner.fly&&runner.lift<4?(.0038+(W.id===4||W.id===7?.0024:0)+.006*runner.landing)*runner.weight*ease01((880-dist(k,runner))/625)*Math.max(0,cos(runner.phase*2-.21))**10:0)+(approach>0&&approach<19&&!W.trial?.012*Math.max(0,cos(W.time*6))**12:0)+.007*ease01((k.stun||0)/.16)+.002*chaseBoost+(W.volley?.slot===k.slot&&W.volley.result&&W.volley.result!=='Miss'?(W.volley.move===3?.017:.008)*ease01(1-(W.time-W.volley.impact)/.42):0)+.011*ease01(1-(W.time-(k.scrapeAt??-10))/.26),
-   view=(tourBend?angle(k,tourBend.fans[3]):heading)+orbit+guardPan+shake*sin(W.time*(W.bowl?69:29));
+   view=(tourBend?angle(k,tourBend.fans[3]):heading)+orbit+guardPan+windRoll+shake*sin(W.time*(W.bowl?69:29));
  let sn=sin(view),cs=cos(view),g=grade(k.x,k.z,view),back=photo?photo.distance:7.3+(!subdued&&!W.bowl?.56*speed*speed:0)+extraBack+travel*18+(replay&&!subdued?(cut<.52?2:-1.4):0),F=Math.min(h*.84,w*.93)*(1-spread-.135*chaseView-.104*guardZoom)*(subdued?1:1-.093*speed*speed-.055*chaseBoost),high=(photo?photo.lift:h*(.34-.088*glideEase)*back/F+travel*3.1)-(subdued?0:(W.bowl?landed*sin(landed*21):.094*ease01(landed/.28)*sin(Math.PI*(1-landed/.28))));
  let own=displayPose(k),desired=(k.air?-.105:own.pitch)+g*cos(own.pitch);
  if(!W.bowl&&k.air){
@@ -14462,10 +14494,11 @@ const speed=lim(k.v/MAX,0,1),subdued=calm()||!!photo,intro=subdued?0:lim((-W.tim
    gridView=u*u*(3-2*u);
    const long=(k.x-p.x)*s+(k.z-p.z)*c,side=(k.x-p.x)*c-(k.z-p.z)*s;
    const wide=lim(1.7*h/w,1,1.62),reach=26*wide+travel*47-9*Math.sin(travel*Math.PI);
-   const shift=side*.25*(1-travel)+(travel*13+7*Math.sin(travel*Math.PI))*(W.id%2?-1:1);
+   const reveal=loopStage?.site&&!W.bowl?lim(sin(angle(k,loopStage.site)-p.h),-1,1):0;
+   const shift=side*.25*(1-travel)+(travel*13+7*Math.sin(travel*Math.PI))*(W.id%2?-1:1)-reveal*travel*6;
    const x=p.x+s*(long-reach)+c*shift,z=p.z+c*(long-reach)-s*shift;
    const y=height(k.x,k.z)+7.4+travel*15-6*Math.sin(travel*Math.PI);
-   const pan=view+wrap(p.h-Math.atan2(shift,reach-long)-view)*gridView;
+   const pan=view+wrap(p.h-Math.atan2(shift,reach-long)+.14*reveal*travel-view)*gridView;
    const tilt=pitch+wrap(-.025-travel*.155-pitch)*gridView;
    sn=sin(pan);cs=cos(pan);si=sin(tilt);co=cos(tilt);
    F+=(Math.min(h*.79,w*.66)-F)*gridView;
@@ -14616,7 +14649,10 @@ const speed=lim(k.v/MAX,0,1),subdued=calm()||!!photo,intro=subdued?0:lim((-W.tim
      const pressure=ease01((620-dist(center,runner))/480)*runner.weight;
      const wave=runner.phase*2-dist(center,runner)*.013;
      const bend=Math.max(0,cos(wave))**6-.32*Math.max(0,cos(wave-1.27))**6;
-     const gust=pressure*(.13*runner.landing+.06*(runner.lastStand||0)+.16*bend)+.116*cast+.115*downwash*runner.weight;
+     const heelPhase=runner.phase/Math.PI;
+     const gustWave=(heelPhase-Math.floor(heelPhase))-dist(center,runner)/540;
+     const tremor=runner.fly?0:.086*Math.exp(-gustWave*gustWave*39)*cos(21*gustWave);
+     const gust=pressure*(tremor+.13*runner.landing+.06*(runner.lastStand||0)+.16*bend)+.116*cast+.115*downwash*runner.weight+(weatherOn?.041:0)*pressure*raceWeather()*sin(W.time*2.3+center.x*.014);
      gl.uniform4f(u.stride,gust,-1,cos(runner.face),-sin(runner.face))
    }
    placePatch(p,damage?.broken);
@@ -14695,8 +14731,8 @@ const speed=lim(k.v/MAX,0,1),subdued=calm()||!!photo,intro=subdued?0:lim((-W.tim
    if(age>=0&&age<.44){lifted-=.18*sin(age*25)*Math.exp(-age*6);bodyRoll+=.12*sin(age*19)*Math.exp(-age*5)}
  }
  coachState(a,a===k,W.bowl,subdued);
- const deposit=W.bowl&&W.site&&detail&&(a.coating||0)>.02;const patina=!W.bowl&&detail&&((a.grime||0)>.08||a.scrapeAt>=0);const afflicted=giantTime(a)>0;
- if(afflicted){const left=giantTime(a);gl.uniform2f(u.residue,W.id+1,subdued?1:ease01((giantSeconds-left)/.38)*ease01(left/.48))}else if(deposit)gl.uniform2f(u.residue,[0,7,5,2,3,12][W.site],a.coating*.48);else if(patina)gl.uniform2f(u.residue,W.id===6?7:13,Math.min(.9,(a.grime||0)+(a.scrapeAt>=0?.38:0)));
+ const deposit=W.bowl&&W.site&&detail&&(a.coating||0)>.02;const patina=!W.bowl&&detail&&((a.grime||0)>.08||a.scrapeAt>=0||a.giantAt!=null);const afflicted=giantTime(a)>0;
+ if(afflicted){const left=giantTime(a);gl.uniform2f(u.residue,W.id+1,subdued?1:ease01((giantSeconds-left)/.38)*ease01(left/.48))}else if(deposit)gl.uniform2f(u.residue,[0,7,5,2,3,12][W.site],a.coating*.48);else if(patina)gl.uniform2f(u.residue,a.giantAt!=null?14:a.scrapeAt>=0?13:W.id===6?7:13,Math.min(.92,(a.grime||0)+(a.scrapeAt>=0?.38:0)+(a.giantAt!=null?.41:0)));
  gl.uniform4f(u.kartAura,...(afflicted?giantColors[W.id]:vehicleThemes[a.c].ink),afflicted?.32:subdued?0:a.boost?1:a.shield?.58:a.charge?.36:0);
  if((a===k||wakeSize<54*2300)&&(!subdued||afflicted)&&!a.fall&&W.time>=0&&(a===k||dist(a,k)<64))chassisWake(a,a===k,px,lifted,pz,surfaceH,tilt,bodyRoll,spin,a!==k&&wakeSize>54*1050,subdued);
  animateKart(a,dt,py,surfaceH,tilt,bodyRoll,spin);place(gridKart(model,a,k),px,lifted,pz,surfaceH,tilt,bodyRoll,spin);if(afflicted||patina||deposit)gl.uniform2f(u.residue,0,0);gl.uniform4f(u.kartAura,0,0,0,0);gl.uniform4f(u.motion,0,0,0,0);if(W.bowl){
@@ -15658,6 +15694,7 @@ gl.uniform3f(u.climate,0,0,calm()?0:performance.now()*.001%90);gl.uniform4f(u.ac
   place({b:m.b,first:m.split,n:m.n-m.split},x*cos(yaw),1.11*sin(entry*Math.PI)-.37*entry,-x*sin(yaw),yaw,0,-.21*sin(entry*Math.PI))
  }else place(m,0,0,0,yaw)
 }gl.uniform4f(u.motion,0,0,0,0);out.getContext('2d').drawImage(canvas,0,0);return true}catch{return false}};// Reuse the main canvas while the grid overlay covers it. Never create another GL context.
+render.resources=()=>({buffers:buffers.length,layouts:vertexLayouts.size,models:models.size,patchBytes});
 render.breakSite=time=>guardianRuins.get(path)?.events.get(time);
 render.warmGrid=async(ticket,progress)=>{
  if(!gl||!frustum||lost||dead||restoring3D||lastPath!==path)return;
@@ -16498,6 +16535,7 @@ function visualWarning(name,error){
 function rememberScene(now){
  // Never copy the WebGL drawing buffer during a throw or its debris burst.
  if(heldPath===path&&(now<nextCopy||W.volley&&W.time<W.volley.time+(W.volley.flight||1.5)+3.5))return;
+ if(!W.bowl&&W.time-(W.k[me]?.giantAt??-20)<1&&W.k[me]?.giantAt!=null)return;
  const layer=$('gp-depth');
  if(!layer.width||!layer.height)return;
  if(!heldFrame){
@@ -16510,7 +16548,7 @@ function rememberScene(now){
  if(heldFrame.width!==layer.width)heldFrame.width=layer.width;
  if(heldFrame.height!==layer.height)heldFrame.height=layer.height;
  c.globalCompositeOperation='copy';c.drawImage(layer,0,0);
- heldPath=path;nextCopy=now+1200
+ heldPath=path;nextCopy=now+Math.min(9000,2400+Math.max(0,performance.now()-now)*170)
 }
 function clearRestore(release=false){
  retryDepthAt=depthFaults=0;restoring3D=false;
@@ -16539,7 +16577,7 @@ function drawWorld(k,w,h){
      if(restoring3D)$('play').dataset.rendererStatus='webgl';
      clearRestore();
      try{
-       if(heldPath!==path||performance.now()-now<16)rememberScene(now)
+       if(heldPath!==path||performance.now()-now<8)rememberScene(now)
      }catch(error){visualWarning('Frame copy',error)}
      ctx.clearRect(0,0,w,h);
      overlay(atmosphere,k,w,h);overlay(raceLighting,k,w,h);overlay(effects,k,w,h);
@@ -18193,25 +18231,34 @@ const frameMeter={
 };
 function recordPacing(m,course,now,cost,phase){
  if(m.path!==course){
-   m.path=course;m.last=m.until=0;m.label='';
+   m.path=course;m.last=m.until=m.stalls=m.worst=0;m.reason='';m.label='';
    m.counts.fill(0);m.slow.fill(0);m.peak.fill(0);m.work.fill(0);m.view.fill(0)
  }
  if(m.last&&now>m.last){
    const gap=now-m.last,i=m.phase;
    m.counts[i]++;
    if(gap>34)m.slow[i]++;
+   if(gap>100){
+     m.stalls++;
+     if(gap>m.worst){
+       m.worst=gap;
+       m.reason=['Drive','Attack','Hit'][i]+' · '+(m.previousScene>gap*.5?'3D work':m.previousDraw>gap*.5?'overlay or copy':m.previousCost>gap*.5?'race update':'between callbacks')
+     }
+   }
    if(gap>m.peak[i])m.peak[i]=gap;
    if(gap>50&&now>=m.until){
      m.label=['Drive','Attack','Hit'][i]+' '+Math.round(gap)+' ms';
      m.until=now+1300
    }
  }
+ m.previousScene=m.scene;m.previousDraw=m.draw;m.previousCost=cost;
  m.last=now;m.phase=phase;
  m.work[phase]=Math.max(m.work[phase],Math.max(0,cost-m.draw));
  m.view[phase]=Math.max(m.view[phase],m.scene)
 }
 function pacingReport(m){
  const rows=[];
+ if(m.stalls)rows.push(m.stalls+' over 100 ms · worst '+m.reason);
  for(let i=0;i<3;i++)if(m.counts[i]){
    rows.push(['Driving','Attack','Player hit'][i]+' · '+m.slow[i]+'/'+m.counts[i]+' over 34 ms · longest '+Math.round(m.peak[i])+' ms · peak update '+Math.round(m.work[i])+' ms · peak 3D '+Math.round(m.view[i])+' ms')
  }
@@ -18232,7 +18279,7 @@ function frame(now){
      const shot=W.volley;
      recordPacing(m,path,now,lastRaceTick-started,hit>=0&&hit<.75?2:shot&&(!shot.result||W.time-shot.impact<.5)?1:0)
    }else m.last=0;
-   if(active&&!gridLoad&&!paused&&lastRaceTick-started>40){
+   if(active&&!gridLoad&&!paused&&lastRaceTick-started>85){
      raceFrameId=0;
      yieldTimer=setTimeout(()=>{yieldTimer=0;raceFrameId=requestAnimationFrame(frame)},0)
    }else raceFrameId=requestAnimationFrame(frame)
@@ -18311,7 +18358,7 @@ function wakeRace(){
  const now=performance.now();
  // A running callback is not proof the WebGL scene has advanced.
  const frames=race3D.frames||0;
- if(!progressAt||frames!==observedFrames){observedFrames=frames;progressAt=now}
+ if(!progressAt||frames!==observedFrames||now-lastRaceTick>850){observedFrames=frames;progressAt=now}
  else if(now-progressAt>3000&&now-repairedAt>30000){
    progressAt=now;repairView();return
  }

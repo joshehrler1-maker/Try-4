@@ -136,7 +136,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        suite: [arena, menus, network, tracks-0, tracks-4, tracks-8]
+        suite: [arena, menus, network, reconnect, cups, tracks-0, tracks-4, tracks-8]
     steps:
       - uses: actions/checkout@v6
         with:

@@ -1049,12 +1049,13 @@ function krakenLink(joints,i,beat,time,wind,snap,style,quiet){
  const sweep=cast*(snap-.43*wind);
  const grip=k===3?cast*.68*wind+.19*curl:0;
  // Limit lateral travel at the root. Adjacent strands spread progressively.
- const fan=f*(.45+k*.12)+(.032+.015*k)*wave;
+ const fan=f*(.49+k*.13)+(.026+.012*k)*wave;
+ // Keep adjacent tips in angular order even at maximum curl.
  const direction=[fan,-1+.49*Math.abs(f)+.24*curl+.78*sweep+grip,-.26+.32*wave-.96*sweep+.22*k];
  // Reserve space for suckers, the underside of the jaw and the animated chest.
- const front=[-.279,-.312,-.29,-.253][k];
+ const front=[-.284,-.321,-.303,-.266][k]-.008*Math.abs(sweep);
  // Constrain the whole span against the chest plane, including the midpoint.
- const midPlane=k===0?front:(front+[-.279,-.312,-.29][k-1])*.5;
+ const midPlane=k===0?front:(front+[-.284,-.321,-.303][k-1])*.5;
  const z=Math.max(-.985,Math.min(unit(direction)[2],(front-start[2])/len,
    k===0?1:2*(midPlane-start[2])/len));
  const r=Math.sqrt(1-z*z)/Math.max(.00001,hypot(direction[0],direction[1]));
@@ -1157,7 +1158,8 @@ function animate(shape,id,a,yaw,time,age,aim,pointing,emotion,terrain,quiet){
  const rest=idle*(1-lock)*(.64*sin(time*.93+id)+.36*sin(time*1.49+id*.61));
  // Phase-locked harmonics let exertion rise without resetting the chest.
  const lungs=breathPhase(id,time);
- const effort=idle*Math.min(1,.27*weight+.34*(a.rage||0)+.3*(a.pressure||0)+.36*(a.stagger||0));
+ const fatigue=idle*(a.fatigue||0);
+ const effort=idle*Math.min(1,.29*fatigue+.27*weight+.34*(a.rage||0)+.3*(a.pressure||0)+.36*(a.stagger||0));
  const breath=idle*(sin(lungs)*(1-.18*effort)+effort*(.42*sin(2*lungs-.41)+.09*sin(3*lungs)));
  const roar=Math.max(wind,Math.abs(emotion)),blink=blinkAt(id,time);shape.breath=breath;
  shape.blink=quiet||id===8||id===9?0:Math.max(blink,.34*wind,.27*Math.abs(emotion));
@@ -1197,7 +1199,7 @@ function animate(shape,id,a,yaw,time,age,aim,pointing,emotion,terrain,quiet){
  const dragLoad=idle*(.46*turn+.38*landing+.16*settling);
  const shock=idle*(a.startle||0),scowl=idle*(a.frustrated||0);
  const delight=idle*(a.celebrate||0),focusLoad=idle*(a.lastStand||0);
- if(id!==8&&id!==9)shape.blink=Math.max(blink*idle,Math.min(.91,shape.blink*(1-.84*shock)+.19*scowl+.11*focusLoad));
+ if(id!==8&&id!==9)shape.blink=Math.max(blink*idle,Math.min(.91,shape.blink*(1-.84*shock)+.24*scowl+.13*focusLoad+.085*fatigue));
  const arrive=(a.arrive||0)*idle,feint=(a.feint||0)*idle,finish=(a.lastStand||0)*idle;
  const resolve=idle*Math.max(guard*.63,finish,.57*(a.read||0),(a.temper||0)*free,(a.watch||0)*.75);
  const recoilLoad=idle*(landing+.72*(a.touchdown||0));
@@ -1237,7 +1239,7 @@ function animate(shape,id,a,yaw,time,age,aim,pointing,emotion,terrain,quiet){
    if(n==='hips'){y=.084*g*weight+side*(.17*wind-.14*snap);z=bank+.041*brace;dy=-.021*wind-.012*snap-.014*stride*Math.pow(Math.max(0,cos(phase*2)),5);dx=.017*sway*stride;dy-=.006*impact}
    else if(n==='spine'){x=-.083*weight-.17*snap+.12*wind+.02*breath;y=side*(.37*wind-.32*snap)-.14*g*weight;z=-side*lean*load-.048*brace+mood*miss*.46;dy=.006*breath-.013*recoil;x+=.064*recoil+.11*miss+.035*settle;z-=.023*brace}
    else if(n==='head'){y=(a.lookLag||0)*(1-lock)*.78+aim*.78+.052*sin(time*1.1)-side*(.33*wind-.31*snap);x=-.16+.19*roar+.04*breath+.07*weight;z=-bank*.6+mood*miss+.048*brace;x-=.16*miss+.06*recoil+.028*settle;y+=.13*miss*sin(time*8+id)}
-   else if(n==='eyes'){dx=-aim*.017-.003*sin(time*2.91+id);dz=(id===9?.004:.019)*shape.blink;dy=.002*breath-.003*wind}
+   else if(n==='eyes'){dx=-aim*.017-.0022*intent*Math.tanh(5*sin(time*2.91+id))+.003*feint;dz=(id===9?.004:.019)*shape.blink;dy=.002*breath-.003*wind}
    else if(n==='jaw'){x=.044+.41*roar+.038*breath+.064*roar*sin(time*16);dy=-.006*roar;dx=.009*Math.max(0,emotion);z=emotion*.094}
    else if(n.startsWith('brow')){z=s*(.12+.31*roar);dy=.008*emotion*s-.006*wind-.012*shape.blink}
    else if(n==='crest'){z=.036*sin(time*2)+.07*g*weight;x=.026*breath+lag*(.27*recoil-.23*wind+.14*brace+.058*settle);z+=.028*brace}
@@ -1386,12 +1388,14 @@ function animate(shape,id,a,yaw,time,age,aim,pointing,emotion,terrain,quiet){
    // Balance over the loaded foot, then drive from pelvis to chest to wrist.
    const [pitch,look,tilt,raise,open,brow,sink]=row;
    if(n==='hips'){
-     dx+=.024*support-.022*bankLoad;
+     dx+=(.026+.009*braceLoad)*support-.022*bankLoad;
+     dy-=.012*fatigue*free+.006*compression;
      dy+=sink+stride*(bounce*sin(phase)**2-.009*mass*heel)-.029*braceLoad;
      z+=.043*support-.054*bankLoad;
      y+=side*coil*(.53*wind-.36*hipDrive);
      x+=.057*stride*brake+.054*settleBack;
    }else if(n==='spine'){
+     x+=.072*fatigue*free+.028*breath*fatigue+.035*wind*mass;
      x+=pitch*.48+stride*(leanRun-drive)-.13*hipDrive+.14*settleBack;
      y+=look*.37+side*coil*(wind-.48*chestDrive)+.17*bankLoad;
      z+=tilt*.44-.061*support+.065*bankLoad;
@@ -1400,7 +1404,8 @@ function animate(shape,id,a,yaw,time,age,aim,pointing,emotion,terrain,quiet){
      if(id===10)y+=side*.14*chestDrive;
    }else if(n==='head'){
      x+=pitch*.68+.064*braceLoad-.068*settleBack;
-     y+=look*.78+.048*support;z+=tilt*.77-.097*bankLoad;
+     y+=look*.78+.048*support+.025*intent*sin(time*1.93+id);
+     x+=.044*fatigue*free-.065*shock+.07*exitBeat;z+=tilt*.77-.097*bankLoad;
      if(id===0)z-=.13*turn;
      if(id===6)x-=.113*stride*sin(phase*2-1.78);
      if(id===2){x=limit(x,.27);y=limit(y,.46);z=limit(z,.37)}
@@ -1627,7 +1632,10 @@ function animate(shape,id,a,yaw,time,age,aim,pointing,emotion,terrain,quiet){
      const elbow=rotate(inv(spine.q),sub(local(parent,j.p),spine.v));
      const segment=rotate(arm,rotate(q,sub(joints[i+1].p,j.p)));
      const wrist=add(elbow,segment),radius=form[id][0]+.033;
-     const gap=radius*Math.sqrt(Math.max(0,1-(wrist[2]/(form[id][1]+.051))**2));
+     const middle=elbow[2]+segment[2]*.5;
+     const midGap=radius*Math.sqrt(Math.max(0,1-(middle/(form[id][1]+.041))**2));
+     const margin=Math.max(0,midGap-s*(elbow[0]+segment[0]*.5));
+     const gap=Math.max(s*wrist[0]+Math.min(.031,2*margin),radius*Math.sqrt(Math.max(0,1-(wrist[2]/(form[id][1]+.051))**2)));
      if(gap>s*wrist[0]&&gap>0&&wrist[1]<.2){
        const correct=ease((.20-wrist[1])/.065)*(1-(j.mix||0));
        const goal=[segment[0]+correct*(s*gap-wrist[0]),segment[1],segment[2]];
@@ -2030,7 +2038,10 @@ void main(){
    q+=turn(joints[a],n)*faceRig.w*(.0016*suction+.0023*action.x);
  }
  float bicep=smoothstep(.15,.22,abs(p.x))*(1.-smoothstep(.28,.36,abs(p.x)))*(1.-smoothstep(.025,.12,abs(p.y-.068)));
- q+=turn(joints[a],n)*bicep*action.x*.008;
+ float flexion=clamp(action.x,0.,1.);
+ float forearm=smoothstep(.19,.27,abs(p.x))*(1.-smoothstep(.31,.41,abs(p.x)))*(1.-smoothstep(.03,.105,abs(p.y+.068)));
+ float tendon=forearm*flexion*(.0024+.0008*cos(p.x*132.));
+ q+=turn(joints[a],n)*(bicep*flexion*(.011-.002*flexion)+tendon)*faceRig.w;
  float chest=(1.-smoothstep(.08,.18,abs(p.x)))*(1.-smoothstep(.06,.14,abs(p.y-.08)));
  q.xz+=chest*life.x*p.xz*.037;
  float pad=smoothstep(.135,.2,abs(p.x))*(1.-smoothstep(.034,.082,abs(p.y-.18)));
