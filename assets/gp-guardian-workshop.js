@@ -1948,7 +1948,7 @@ void main(){
    bindPoint.y+=.0045*loadBand*flex;
    float forearm=smoothstep(.22,.265,abs(p.x))*(1.-smoothstep(.31,.39,abs(p.x)))*(1.-smoothstep(.018,.09,abs(p.y-.031)));
    float calf=(1.-smoothstep(.031,.085,abs(p.y+.355)))*smoothstep(.012,.059,p.z);
-   float support=clamp(.43-.48*life.z*flank+.34*action.x,0.,1.);
+   float support=clamp(.43-.48*life.z*sign(p.x)+.34*action.x,0.,1.);
    bindPoint+=n*(forearm*(.004*tension+.003*action.z)+.005*support*(calf+.68*thigh));
    bindPoint.y+=collar*.0037*life.x;
    bindPoint.z+=.003*collar*flex*sin(63.*p.x);
