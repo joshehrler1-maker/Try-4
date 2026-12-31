@@ -241,8 +241,13 @@ console.log('Connecting',pages.length);await host.tap('#host');await host.waitFo
    await p.fill('#code',code);await p.tap('#join')
  }
  await p.waitForFunction(()=>connected).catch(async e=>{console.error('seat',pages.indexOf(p),await p.locator('#status').textContent(),await host.locator('#status').textContent(),errors);throw e})}await host.waitForFunction(()=>clients.size===11&&grid.filter(Boolean).length>=11);
-console.log('12 seats connected');await host.tap('#start');
+console.log('12 seats connected');await host.bringToFront();
+await host.waitForFunction(()=>!$('start').disabled&&clients.size===11);
+await host.evaluate(()=>$('start').click());
+await host.waitForFunction(()=>!!arming||!!gridLoad||active);
+console.log('Grid initiated');
 await Promise.all(pages.map((p,i)=>p.waitForFunction(()=>active&&W.k.every(a=>!a.bot),null,{timeout:180000,polling:250}).catch(async err=>{
+ console.error('Host on timeout',await host.evaluate(()=>({active,arming:!!arming,loading:!!gridLoad,built:gridLoad?.built,remaining:gridLoad?.waiting.size,status:$('status').textContent})));
  console.error('Start timeout',i,await p.evaluate(()=>({active,connected,seat:me,loading:!!gridLoad,clients:clients.size,bots:W?.k?.filter(a=>a.bot).length,status:$('status').textContent})));throw err
 })));await host.waitForFunction(()=>{let c=$('gp-depth');return !c.hidden&&c.width>300&&c.getContext('webgl').getError()===0});// Screenshots are taken by the track tests. Check live frame progression here.
 const before=await host.evaluate(()=>race3D.frames);

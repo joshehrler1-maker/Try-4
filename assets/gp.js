@@ -1298,7 +1298,8 @@ function masksGiant(o){
 }
 function cityLots(){
  let sites=new Map(),id=W.bowl?12:W.id;
- for(let a of path)for(let side of [-1,1])for(let d of [49,85,124,165,208]){
+ const rings=W.bowl?[49,85,124,165,208,248]:[49,85,124,165,208];
+ for(let a of path)for(let side of [-1,1])for(let d of rings){
  let o=offset(a,d*side),u=Math.round(o.x/40),v=Math.round(o.z/40),key=u+','+v;
  if(sites.has(key))continue;
  let h=(Math.imul(u,73856093)^Math.imul(v,19349663)^Math.imul(id+1,83492791))>>>0;
@@ -15796,7 +15797,7 @@ render.warmGrid=async(ticket,progress)=>{
  const budget=(small?7:wide?46:22)*1048576;
  const warmWindow=small?1250:wide?3600:2300;
  let deadline=performance.now()+warmWindow;
- const valid=()=>gridLoad===ticket&&selected===path&&device===gl&&!lost&&!gl.isContextLost();
+ const valid=()=>!ticket.stopWarm&&gridLoad===ticket&&selected===path&&device===gl&&!lost&&!gl.isContextLost();
  let bytes=0,completed=0,lastPose=-Infinity,nextPaint=performance.now();
  const model=(key,fn)=>{
    if(!models.has(key)){
@@ -17406,7 +17407,7 @@ async function loadGridAssets(ticket){
  }
 }
 async function warmStartingGrid(ticket){
- const live=()=>gridLoad===ticket;
+ const live=()=>!ticket.stopWarm&&gridLoad===ticket;
  if(!live())return;
  delete $('play').dataset.gridWarm;
  loadProgress('Uploading track and vehicle textures',65);
@@ -17443,7 +17444,9 @@ function remoteAssets(m,link){
    if(gridLoad!==ticket||up!==link){clearInterval(ticket.probe);return}
    if(!ticket.staging||ticket.warmed)send(link,{resync:true})
  },3500);
- ticket.timeout=setTimeout(()=>{if(gridLoad===ticket){stopGridLoad();send(link,{resync:true})}},96000)
+ ticket.timeout=setTimeout(()=>{if(gridLoad===ticket){
+   stopGridLoad();send(link,{resync:true})
+ }},96000)
 }
 async function remoteScene(m,link){
  const ticket=gridLoad;
@@ -17615,7 +17618,11 @@ async function launch(resumeData=null){
    toggleGear(false);clear();
    ticket.built=true;
    for(const c of ticket.waiting)sendGridScene(c,ticket);
-   await warmStartingGrid(ticket);if(!current())return;
+   if(ticket.count){
+     await loadLimit(warmStartingGrid(ticket),30000);
+     ticket.stopWarm=true
+   }else await warmStartingGrid(ticket);
+   if(!current())return;
    if(!peer&&!guest&&!W.bowl&&mode===0){
      saveLayout=layoutStamp();savedTrack=path;nextSave=0;
      saveOwner=resumeData?.owner||Date.now()+'-'+Math.random();
@@ -17632,7 +17639,12 @@ async function launch(resumeData=null){
    show(true);
    prev=performance.now();gridFrame=true;fpsTime=prev;frameSamples=0;
    stopGridLoad();if(!calm()){const p=$('play');p.classList.add('festOpen');setTimeout(()=>p.classList.remove('festOpen'),650)}
-   if(clients.size&&!guest)all(wireState(W));if(entering)raceAudio();else try{pitMixer.startGrid();score();if(playing>=0)pitMixer.gridIntro();warmCup()}catch(err){gpAudioFallback(err)}lastNet=0
+   if(clients.size&&!guest){
+     // A staged client can expose its validated grid even while the first
+     // full snapshot is backpressured. Never predict a start before release.
+     all({startGridNumber:ticket.number});all(wireState(W))
+   }
+   if(entering)raceAudio();else try{pitMixer.startGrid();score();if(playing>=0)pitMixer.gridIntro();warmCup()}catch(err){gpAudioFallback(err)}lastNet=0
  }catch(error){
    console.error('Grid preparation failed',error);
    if(current()){
@@ -17747,7 +17759,7 @@ async function network(join,pool=-1,attempt=0){
          c.gpRemove();try{c.close()}catch{};continue
        }
        if(!c.bufferSize&&now-(c.gpPing||0)>=2500&&(c.dataChannel?.bufferedAmount||0)<32000){
-         c.gpPing=now;send(c,{pulse:1,loading:!!(gridLoad||arming),playing:active})
+         c.gpPing=now;send(c,{pulse:1,loading:!!(gridLoad||arming),playing:active,startedGrid:active?loadNumber:0})
        }
      }
      return
@@ -17928,6 +17940,18 @@ async function network(join,pool=-1,attempt=0){
    link.on('data',m=>{
      if(!live()||up!==link||!m||typeof m!=='object')return;
       lastHeard=clock();
+      if(m.startGridNumber!=null||m.pulse===1&&m.playing&&!m.loading){
+        const pendingGrid=gridLoad;
+        const release=m.startGridNumber??m.startedGrid;
+        if(pendingGrid?.remote&&pendingGrid.number===release&&pendingGrid.scene===path&&pendingGrid.built&&W?.k?.[me]){
+          const entering=!active;
+          stopGridLoad();old=null;show(true);toggleGear(false);resetTiming();
+          lastSnap=clock();gpLastProbe=0;
+          if(entering)raceAudio();
+          send(link,{resync:true})
+        }
+        if(m.startGridNumber!=null)return
+      }
       if(m.pulse===1){
         heartbeat=true;send(link,{echo:1,waiting:!active&&!!m.playing&&!m.loading});
         if(connected&&active&&!m.playing&&!m.loading&&clock()-gpLastProbe>1500){gpLastProbe=clock();send(link,{resync:true})}
