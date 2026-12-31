@@ -2039,9 +2039,9 @@ void main(){
  }
  float bicep=smoothstep(.15,.22,abs(p.x))*(1.-smoothstep(.28,.36,abs(p.x)))*(1.-smoothstep(.025,.12,abs(p.y-.068)));
  float flexion=clamp(action.x,0.,1.);
- float forearm=smoothstep(.19,.27,abs(p.x))*(1.-smoothstep(.31,.41,abs(p.x)))*(1.-smoothstep(.03,.105,abs(p.y+.068)));
- float tendon=forearm*flexion*(.0024+.0008*cos(p.x*132.));
- q+=turn(joints[a],n)*(bicep*flexion*(.011-.002*flexion)+tendon)*faceRig.w;
+ float lowerFlex=smoothstep(.19,.27,abs(p.x))*(1.-smoothstep(.31,.41,abs(p.x)))*(1.-smoothstep(.03,.105,abs(p.y+.068)));
+ float tendonRelief=lowerFlex*flexion*(.0024+.0008*cos(p.x*132.));
+ q+=turn(joints[a],n)*(bicep*flexion*(.011-.002*flexion)+tendonRelief)*faceRig.w;
  float chest=(1.-smoothstep(.08,.18,abs(p.x)))*(1.-smoothstep(.06,.14,abs(p.y-.08)));
  q.xz+=chest*life.x*p.xz*.037;
  float pad=smoothstep(.135,.2,abs(p.x))*(1.-smoothstep(.034,.082,abs(p.y-.18)));
