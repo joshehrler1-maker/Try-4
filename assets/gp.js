@@ -3655,6 +3655,11 @@ function strikeClock(t,id){
  const weight=[.38,.86,.31,.29,1,.86,.89,.99,.35,.63,.97,.44][id];
  return t+weight*(planted-t)
 }
+const defeatMoves=[
+ [.24,.28,.17,.18],[-.29,.16,-.12,.073],[.08,-.33,.27,.34],[-.5,-.24,.12,.24],
+ [.13,.21,-.21,.104],[.56,.23,.06,.15],[-.1,.12,-.28,.079],[.18,-.32,-.18,.14],
+ [-.48,.3,.12,.21],[.63,-.16,.18,.28],[-.08,-.24,-.23,.089],[.33,.41,.21,.38]
+];
 function bossPose(site,s,age,time,leader){
  const b=W.siege;if(!site||!b)return site;
  const id=W.id,mode=site.mode=bossMode(s);
@@ -3686,7 +3691,12 @@ function bossPose(site,s,age,time,leader){
  }
  if(site.defeat){
    site.face+=wrap((s?.bearing??site.face)-site.face)*site.defeat;
-   site.y-=site.size*.064*site.defeat
+   const down=site.defeat,recoil=sin(Math.PI*down);
+   // Bank, bow and descent in rig space, in guardian order.
+   const response=defeatMoves[id];
+   site.exitBank=response[0]*down+response[1]*recoil;
+   site.exitBow=response[2]*down;
+   site.y-=site.size*response[3]*down
  }
  if(s&&age>=0&&age<2.6&&(!s.interrupted||mode==='Intercept')){
    const p=ease01(age/.53)*ease01((2.55-age)/.97);
@@ -3746,7 +3756,9 @@ function pursuitFrame(){
  if(branch){
    const u=lim(leader.cutT/(branch.pts.length-1),0,1);
    const q=leader.cutBase+branch.end-branch.start;
-   read=ease01(u/.42)*ease01((1-u)/.38);
+   // Faster leaders draw the guardian toward the exit sooner.
+   const approach=lim((leader.v||0)/MAX,0,1);
+   read=ease01(u/(.46-.21*approach))*ease01((1-u)/.38);
    m+=read*Math.min(86,Math.max(0,pursuitMetres(q)-m)*.52);
    exit=loopMark(q,0)
  }
@@ -3803,11 +3815,17 @@ const guardianTraits=[
 const breachMove=[2,1,0,0,0,2,1,0,2,2,2,0];
 function observeLeader(k,front){
  const lane=pursuitLane(k,front),prev=leaderHistory.get(k),dt=W.time-(prev?.time??-1);
- const continuous=prev&&dt>0&&dt<.4;
+ const continuous=prev&&dt>0&&dt<.4&&prev.branch===(k.cutT!=null);
  const drift=continuous?prev.drift+(lim((lane-prev.lane)/dt,-20,20)-prev.drift)*(1-Math.exp(-dt*16.5)):0;
  const bias=prev?.bias||0;
  const reversal=prev&&prev.drift*drift<0&&Math.abs(prev.drift)>2;
  const sample=prev||{};
+ sample.branch=k.cutT!=null;
+ // Learn the leader's usual exit side only after the shortcut has merged.
+ if(!sample.branch&&k.guardianExit!=null&&W.time-k.guardianExit<.45&&sample.mergeTime!==k.guardianExit){
+   sample.mergeTime=k.guardianExit;
+   sample.mergeLane=.43*(sample.mergeLane||0)+.57*lim(lane,-7,7)
+ }
  const blend=continuous?1-Math.exp(-dt*.85):1;
  const line=lim(lane,-7,7),speed=k.v/MAX,weave=Math.abs(drift);
  const brake=continuous&&k.v<prev.v-dt*6?1:0;
@@ -3837,10 +3855,13 @@ function planMove(k,front,lap,count,last,sample){
  const ultimate=lap===2?2:3;
  const pack=W.k.filter(other=>other!==k&&other.end==null&&dist(other,k)<48).length;
  const wide=pack>=2||Math.abs(drift)>3||last?.result==='Dodged'||W.time-k.guardianExit<2;
- const rank=i=>(i===breachMove[W.id]?read*2.15:0)+(i===traits[2]?(count===0?1.8:.32):0)+(wide?1:-1)*guardianMoves[W.id][i][3]+.34*((i+lap+W.id)%3)+(k.v>MAX*.9&&i===2?.28:0);
+ const habitual=Math.abs(bias)>.65&&lap>0;
+ const merge=sample.mergeTime==null?0:ease01(1-(W.time-sample.mergeTime)/2.2);
+ const intercept=merge*lim(((sample.mergeLane||0)-lane)*.19,-.82,.82);
+ const rank=i=>((habitual||merge>.25)&&i===1?.64:0)+(i===breachMove[W.id]?read*2.15:0)+(i===traits[2]?(count===0?1.8:.32):0)+(wide?1:-1)*guardianMoves[W.id][i][3]+.34*((i+lap+W.id)%3)+(k.v>MAX*.9&&i===2?.28:0);
  const move=count%4===ultimate?3:options.filter(i=>i!==3).sort((a,b)=>
    rank(b)-rank(a)+8*((a===last?.move?1:0)-(b===last?.move?1:0)))[0]??0;
- return {move,feint,read,used:used|1<<move,lane:lane+lim(lead*(1+.22*read)*(1-.42*brake)+bias*(reversal?.15:.48+.24*lap)+read*lim((line-lane)*.24,-.72,.72),-1.75,1.75)}
+ return {move,feint,read,used:used|1<<move,lane:lane+lim(intercept+lead*(1+.22*read)*(1-.42*brake)+bias*(reversal?.15:.48+.24*lap+(habitual?.23:0))+read*lim((line-lane)*.24,-.72,.72),-1.75,1.75)}
 }
 function radiusFor(id,s){return guardianMoves[id][s.move??0][3]}
 function guardianZones(id,s){
@@ -3927,9 +3948,15 @@ function guardLoop(){
    W.volley={...shot,result,impact:W.time,escape};
    if(boss&&escape){boss.escape=escape;boss.escapedAt=W.time}
    if(boss)boss.misses=result==='Hit'?0:Math.min(5,boss.misses+1);
+   if(result==='Hit'&&target===leader){
+     const history=leaderHistory.get(target);if(history)history.bias*=.32
+   }
    if(result==='Dodged'){
      const memory=leaderHistory.get(target);
-     if(memory)memory.bias=memory.bias*.48+.52*Math.sign(pursuitLane(target,front)-shot.lane);
+     if(memory){
+       const side=Math.sign(pursuitLane(target,front)-shot.lane);
+       memory.bias=memory.bias*.48+.52*side
+     }
      target.evades=shot.count===1?1:target.evadeLap===lap&&target.evades===shot.count-1?shot.count:0;target.evadeLap=lap;
      if(target.evades===3){target.cleanLoop=true;target.rewardAt=W.time;target.boost=Math.max(target.boost,1.4)}
    }
@@ -6150,9 +6177,14 @@ void main(){
  if(col.b== -7.&&heelPulse.w>0.){
    vec2 radial=pos.xz-heelPulse.xy;
    float radius=length(radial);
-   float front=radius-heelPulse.z*103.;
+   float front=radius-abs(heelPulse.z)*103.;
    float depression=1.-smoothstep(10.,42.,radius);
    float ridge=1.-smoothstep(0.,26.,abs(front));
+   // Negative phase is reserved for the two water guardians.
+   if(heelPulse.z<0.){
+     ridge+=.52*sin(front*.18)*(1.-smoothstep(16.,74.,abs(front)));
+     depression*=.46;
+   }
    point.y+=heelPulse.w*(2.4*ridge-3.1*depression);
    normal.xz+=radial*(.006*heelPulse.w*(ridge-depression));
  }
@@ -6516,12 +6548,15 @@ void main(){
    vec3 lit=neon.rgb*(.75+.4*abs(n.y))+.22*edge;
    shade=mix(enamel,lit,neon.a*(col.x<.5?.44:.92))+vec3(.68,.81,1.)*(spec+.12*abs(n.x));
  }
- if(castGlow.w>0.&&arenaMode<.5&&((col.b< -4.5&&col.b> -7.5)||motion.x>0.)){
-   vec3 delta=castGlow.xyz-(p+eye);
-   float lightFalloff=max(0.,1.-dot(delta,delta)*.00019);
-   shade+=castInk.rgb*castGlow.w*lightFalloff*lightFalloff*(.5+.5*abs(n.y));
- }
  popGlow=vec3(0.);
+ // Reuse the impact light for storefronts, buildings, drivers and vehicle paint.
+ if(castGlow.w>0.&&arenaMode<.5&&col.b> -7.5){
+   vec3 delta=castGlow.xyz-(p+eye);
+   float dist2=dot(delta,delta);
+   float lightFalloff=max(0.,1.-dist2*.00016);
+   float diffuse=.22+.78*max(0.,dot(n,delta*inversesqrt(.1+dist2)));
+   popGlow=castInk.rgb*castGlow.w*lightFalloff*lightFalloff*diffuse;
+ }
  if(arenaMode>.5&&depth<145.&&col.b>=-18.){
    vec3 worldPos=p+eye;
    for(int i=0;i<4;i++){
@@ -11279,6 +11314,13 @@ function trackGuardianSteps(model,runner,k,animate){
  }
  const imprint=model('stored-print-'+W.id,()=>{
    const snow=W.id===6;
+   // Embed fractured pavement in the cached print mesh, with no extra draws.
+   for(let i=0;i<7;i++){
+     const angle=2.4*i,dx=cos(angle),dz=sin(angle),r=H*(.074+.013*(i%3));
+     const point=(d,l)=>[d*dx-l*dz,.035,d*dz+l*dx];
+     quad(point(r*.48,.46),point(r*.48,-.46),point(r,.06),point(r,.21),snow?'#779bb3':'#302b35');
+     quad(point(r*.78,.15),point(r*.78,-.13),point(r*1.07,2),point(r*1.07,2.12),snow?'#779bb3':'#302b35')
+   }
    orb(0,0,0,H*.049,.55,H*.084,snow?'#8eabc3':'#473832',10,4);
    for(let n=-1;n<=1;n++)orb(H*.03*n,.16,-.077*H,.014*H,.5,.022*H,snow?'#c7dfea':'#503e32',6,3)
  });
@@ -11332,15 +11374,20 @@ function counterVisual(model,run,s,rig,t,ink){
 }
 // A one-time approach in world space. Keep the loop anchor immutable.
 function guardianArrival(stage,t){
- if(!t||W.trial||W.bowl||!stage?.site||W.time>=4.1)return stage;
+ if(!t||W.trial||W.bowl||!stage?.site)return stage;
  const id=W.id,[rise,roll]=guardianTraits[id],a=stage.site,H=a.size;
  const u=lim((W.time+.38)/3.25,0,1),left=1-ease01(u);
  const strike=4*ease01((u-.68)/.32)*(1-ease01((u-.68)/.32));
  const touchdown=ease01((W.time-2.57)/.42)*ease01((4.1-W.time)/1.11);
- const arc=id===1?.55*sin(Math.PI*u):id===6?.19*sin(Math.PI*u):0;
+ const sweep=sin(Math.PI*u),at=loopLeader().front;
+ const approach=at>=0&&at<stage.first?ease01(1-Math.abs((stage.first-at)/Math.max(1,stage.first)-.28)/.21):0;
+ const arc=id===1?.55*sweep:id===6?.19*sweep:id===2?.14*sweep*sweep:id===8?.18*sin(2*Math.PI*u):0;
+ const twist=[.52,-.73,.38,-.41,.16,1.12,-.24,.29,-.58,.89,-.37,1.39][id];
+ const entryTwist=twist*(sweep*left+.26*approach);
  const y=a.y+H*(rise*(id===11?1-ease01(u*u):left)+arc-.046*touchdown);
  const entryRoll=id===3?Math.PI*(1-ease01((u-.21)/.72)):roll*left;
- return {...stage,site:{...a,y,entryRoll,arrive:Math.max(strike,4*u*(1-u)),touchdown}}
+ if(W.time>=4.1&&!approach)return stage;
+ return {...stage,site:{...a,y,entryRoll,entryTwist,arrive:Math.max(strike,4*u*(1-u),approach),touchdown}}
 }
 function drawSentinel(k,model,t){
  const run=pursuitFrame(),stage=run?{site:run}:guardianArrival(loopStage,t);
@@ -11380,6 +11427,11 @@ function drawSentinel(k,model,t){
      lastLook.eyes+=(sight-lastLook.eyes)*(1-Math.exp(-24*delta));
      lastLook.chest+=(lastLook.aim-lastLook.chest)*(1-Math.exp(-3.4*delta));
      run.eyeLead=lim(lastLook.eyes-lastLook.aim,-.34,.34);
+     const range=Math.max(20,dist(leader,run));
+     const targetY=height(leader.x,leader.z)+(path[trackIndex(Math.floor(leader.q))]?.y||0)+(leader.airY||0);
+     const pitch=lim(Math.atan2(y+H*.24-targetY,range)-.28,-.34,.34);
+     lastLook.pitch=(lastLook.pitch??pitch)+(pitch-(lastLook.pitch??pitch))*(1-Math.exp(-16*delta));
+     run.eyePitch=lastLook.pitch;run.vergence=ease01((420-range)/350);
      run.shoulderAim=lastLook.chest;
      run.pressure=ease01((leader.q/N-2)*1.35);
      lastLook.t=t;run.lookLag=lastLook.aim-aim;run.haze=guardianFog[id]
@@ -14432,7 +14484,10 @@ const speed=lim(k.v/MAX,0,1),subdued=calm()||!!photo,intro=subdued?0:lim((-W.tim
    const heel=Math.floor(runner.phase/Math.PI),frac=runner.phase/Math.PI-heel;
    const anchor=!subdued&&runner.lift<5&&runner.contact?.(heel*Math.PI,(heel%2?-1:1)*(W.id===5?.19:.092),0);
    if(anchor&&!anchor.leap)gl.uniform4f(u.heelPulse,anchor.x,anchor.z,frac,runner.weight*(W.id===6?1.36:W.id===4||W.id===7?1.19:.83)*(1-ease01((frac-.38)/.62)));
-   else gl.uniform4f(u.heelPulse,0,0,0,0);
+   else if(!subdued&&(W.id===2||W.id===8)){
+     const ripple=(W.time*.53)%1;
+     gl.uniform4f(u.heelPulse,runner.x,runner.z,-.001-ripple,runner.weight*(.38+.28*(runner.lastStand||0))*4*ripple*(1-ripple))
+   }else gl.uniform4f(u.heelPulse,0,0,0,0);
    const charge=runner.lastStand||0,force=Math.max(runner.landing||0,runner.stagger||0);
    gl.uniform4f(u.guardianField,runner.x,runner.z,runner.size*(1.12+.42*charge),runner.weight*(subdued?.06:.19+.04*sin(W.time*3)+.14*force+.21*charge+.065*(runner.rage||0)));
    gl.uniform4f(u.castInk,...giantColors[W.id],1);
@@ -16345,7 +16400,7 @@ function championshipHUD(k,w,h){
  ctx.restore();
 }
 function draw(){
- const before=race3D.frames;
+ const before=race3D.frames,drawStart=performance.now();
  try{return drawFrame()}catch(error){
    visualWarning('Race display',error);
    // An exception in layout or navigation must not starve the actual 3D view.
@@ -16353,7 +16408,7 @@ function draw(){
      try{drawWorld(W.k[me],cv.clientWidth,cv.clientHeight)}
      catch(fault){visualWarning('Race overlay',fault)}
    }
- }
+ }finally{frameMeter.draw+=performance.now()-drawStart}
 }
 function drawFrame(){
  if(photo&&photo.tour>=0&&!W.bowl&&courseTurns[photo.tour]){
@@ -16430,7 +16485,7 @@ function drawWorld(k,w,h){
    let rendered=false;
    try{
      if(race3D(k,w,h))rendered=true
-   }catch(error){visualWarning('3D rendering',error)}
+   }catch(error){visualWarning('3D rendering',error)}finally{frameMeter.scene+=performance.now()-now}
    if(rendered){
      if(restoring3D)$('play').dataset.rendererStatus='webgl';
      clearRestore();
@@ -17846,7 +17901,7 @@ function raceInfo(k){
  parts=[objectiveText(k),left<=10?'':W.rule?rulesGP[W.rule]:courtTips[W.site]];
  if(left<=10)parts.push('Final '+Math.max(0,left)+'s')
  }
- if($('gpFps').checked&&measuredFPS)parts.push(measuredFPS+' fps');
+ if($('gpFps').checked&&measuredFPS)parts.push(measuredFPS+' fps'+(frameMeter.last<frameMeter.until?' · '+frameMeter.label:''));
  hudText(bar,parts.join('   ·   '));hudFlag(bar,'hidden',!parts.length);
 }
 function clubSummary(){
@@ -17977,9 +18032,9 @@ $('eventMode').add(new Option('Time trial · personal ghost','3'));
 $('eventMode').add(new Option('Practice','4'));$('level').add(new Option('Champion','3'));
 $('heading').insertAdjacentHTML('afterend','<section id="gpCeremony" hidden><strong id="gpAward"></strong><canvas id="gpWinners" width="720" height="245"></canvas><small id="gpRibbon"></small></section>');
 $('switchRoom').insertAdjacentHTML('afterend','<details id="gpClub"><summary>Motor Club · rewards & lap records</summary><h3 id="gpLevel"></h3><progress id="gpProgress" max="120"></progress><p id="gpMedals"></p><p id="gpBadges"></p><label>Garage finish<select id="gpPaint"></select></label><label><input type="checkbox" id="gpVariant"> <span id="gpVariantText"></span></label><h3>Multiplayer points by driver · this device</h3><p id="gpRanks"></p><table id="gpTimes"></table></details>');
-$('botPref').insertAdjacentHTML('afterend','<label><input type="checkbox" id="gpFps"> Show frame rate</label>');
+$('botPref').insertAdjacentHTML('afterend','<label><input type="checkbox" id="gpFps"> Show frame rate and slow frames</label>');
 $('quit').insertAdjacentHTML('beforebegin','<button id="gpPause" aria-label="Pause race">Ⅱ</button>');
-$('play').insertAdjacentHTML('beforeend','<span hidden id="gpTiming"></span><div id="gpBreak" hidden><strong>Race paused</strong><button id="gpResume">Resume</button><button id="gpRestart">Restart round</button><button id="gpExit">Exit event</button></div>');
+$('play').insertAdjacentHTML('beforeend','<span hidden id="gpTiming"></span><div id="gpBreak" hidden><strong>Race paused</strong><small id="gpPacing" style="width:100%;white-space:pre-line;text-align:center;color:white" hidden></small><button id="gpResume">Resume</button><button id="gpRestart">Restart round</button><button id="gpExit">Exit event</button></div>');
 document.head.insertAdjacentHTML('beforeend','<style>#gpBreak:not([hidden]){position:absolute;inset:0;z-index:40;background:#081127e8;display:flex;gap:12px;flex-wrap:wrap;align-content:center;justify-content:center}#gpBreak strong{width:100%;text-align:center;font:900 27px system-ui;color:#79ffe6}#gpCeremony{padding:15px;text-align:center;background:radial-gradient(ellipse at bottom,#18496f,#0b1230);border:1px solid #ffd365;border-radius:18px;color:#ffdc7a}#gpWinners{display:block;width:100%;max-width:510px;margin:auto}#gpTiming{position:absolute;top:86px;left:2%;background:#09132ed9;color:#99ffec;border-radius:6px;padding:3px 7px;font:700 clamp(10px,2vw,13px) monospace;pointer-events:none;max-width:71%}#gpTiming.warn{color:white;background:#b42342}#feedback{top:113px!important}#gpClub summary,#gpLevel{color:#8dffeb}#gpProgress,#gpTimes{width:100%;accent-color:#4effcc}#gpTimes{font-size:13px;font-variant-numeric:tabular-nums}#gpTimes td{padding:5px 2px;border-bottom:1px solid #345171}#gpTimes tr:first-child{color:#ffd96b}#gpPause{min-width:36px;padding:6px}#play aside{gap:3px}#play aside button{flex-shrink:0}@media(max-width:610px){#play aside button{padding:5px;font-size:11px}#hud{font-size:10px;padding:3px}}</style>');
 clubSummary();
 $('gpVariant').onchange=()=>{tour.special=$('gpVariant').checked;persistTour();redrawStudio()};
@@ -18045,6 +18100,11 @@ $('saveFrame').onclick=()=>captureFrame().toBlob(blob=>{
 function pauseRace(v){
  if(photo){if(!v){leavePhoto();draw()}return}
  if(gridLoad||!active||peer||replay)return;
+ if(v){
+   const panel=$('gpPacing');
+   panel.textContent=$('gpFps').checked&&frameMeter.path===path?pacingReport(frameMeter):'';
+   panel.hidden=!panel.textContent
+ }
  clear();paused=v;$('gpBreak').hidden=!v;prev=performance.now();pitMixer.state(!v);
  if(v){token++;pitMixer.fadeIntro();music.pause();playing=-1;$('gpResume').focus()}else score()
 }
@@ -18071,8 +18131,42 @@ function broadcastFrame(now){
    if(send(channel,frame))channel.gpSent=now
  })
 }
+// Fixed storage, local only. Frame gaps include waiting for the next
+// browser callback. Scene time measures CPU submission, not GPU execution.
+const frameMeter={
+ path:null,last:0,phase:0,draw:0,scene:0,
+ counts:new Uint32Array(3),slow:new Uint32Array(3),peak:new Float64Array(3),
+ work:new Float64Array(3),view:new Float64Array(3),until:0,label:''
+};
+function recordPacing(m,course,now,cost,phase){
+ if(m.path!==course){
+   m.path=course;m.last=m.until=0;m.label='';
+   m.counts.fill(0);m.slow.fill(0);m.peak.fill(0);m.work.fill(0);m.view.fill(0)
+ }
+ if(m.last&&now>m.last){
+   const gap=now-m.last,i=m.phase;
+   m.counts[i]++;
+   if(gap>34)m.slow[i]++;
+   if(gap>m.peak[i])m.peak[i]=gap;
+   if(gap>50&&now>=m.until){
+     m.label=['Drive','Attack','Hit'][i]+' '+Math.round(gap)+' ms';
+     m.until=now+1300
+   }
+ }
+ m.last=now;m.phase=phase;
+ m.work[phase]=Math.max(m.work[phase],Math.max(0,cost-m.draw));
+ m.view[phase]=Math.max(m.view[phase],m.scene)
+}
+function pacingReport(m){
+ const rows=[];
+ for(let i=0;i<3;i++)if(m.counts[i]){
+   rows.push(['Driving','Attack','Player hit'][i]+' · '+m.slow[i]+'/'+m.counts[i]+' over 34 ms · longest '+Math.round(m.peak[i])+' ms · peak update '+Math.round(m.work[i])+' ms · peak 3D '+Math.round(m.view[i])+' ms')
+ }
+ return rows.join('\n')
+}
 function frame(now){
- const started=performance.now();
+ const started=performance.now(),m=frameMeter;
+ m.draw=m.scene=0;
  try{advanceRace(now)}
  catch(error){
    visualWarning('Race tick',error);
@@ -18080,6 +18174,11 @@ function frame(now){
    if(active&&!gridLoad&&!paused&&!document.hidden)draw()
  }finally{
    lastRaceTick=performance.now();
+   if(active&&W?.k?.[me]&&!gridLoad&&!paused&&!document.hidden&&!photo&&!replay&&W.time>=0){
+     const hit=W.time-(W.k[me]?.giantAt??-10);
+     const shot=W.volley;
+     recordPacing(m,path,now,lastRaceTick-started,hit>=0&&hit<.75?2:shot&&(!shot.result||W.time-shot.impact<.5)?1:0)
+   }else m.last=0;
    if(active&&!gridLoad&&!paused&&lastRaceTick-started>40){
      raceFrameId=0;
      yieldTimer=setTimeout(()=>{yieldTimer=0;raceFrameId=requestAnimationFrame(frame)},0)

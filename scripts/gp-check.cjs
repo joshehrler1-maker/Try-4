@@ -369,6 +369,16 @@ return 'menu tests passed'
 {
  const src=fs.readFileSync('assets/gp.js','utf8');
  const section=(start,end)=>src.slice(src.indexOf(start),src.indexOf(end,src.indexOf(start)));
+ new Function('assert',section('const frameMeter=', 'function frame(now)')+`
+   const m=frameMeter,course={};
+   recordPacing(m,course,100,7,0);
+   recordPacing(m,course,116,9,1);
+   recordPacing(m,course,165,12,2);
+   recordPacing(m,course,263,5,0);
+   assert(m.slow[0]===0&&m.slow[1]===1&&m.peak[2]===98);
+   assert(pacingReport(m).includes('Player hit')&&m.label==='Hit 98 ms');
+   recordPacing(m,{},1000,4,0);assert(!m.peak[2]&&m.last===1000&&!m.label)
+ `)(assert);
  const network=simulation+section('const validDriver=','let quickRoom=')+
    section('let gpSequence=','function gpRosterStatus')+section('function netDue(','function frame(now)')+
    'let guest=false,lastNet=0;';
@@ -1664,7 +1674,14 @@ return 'skills and objectives passed'
    assert(react(.12).startle>.4&&react(.12).frustrated===0);
    assert(react(.45).frustrated>.35&&react(.45).startle<.001);
    assert(react(2).dents[1]>.6&&react(2).frustrated===0);
-   pose(react(.13),.25);pose(react(.55),.67)
+   pose(react(.13),.25);pose(react(.55),.67);
+   W.siege.defeat=W.time;
+   const exit=react(.7);assert(Number.isFinite(exit.exitBank+exit.exitBow));
+   pose(exit,2.8);pose(react(2),4);
+   const memory=observeLeader(k,k.q);
+   memory.bias=.91;
+   const next=planMove(k,k.q,2,1,s,memory);
+   assert(next.feint===1&&Math.abs(next.lane-memory.lane)<=1.751);
  }
  `)(assert,workshop)
 }

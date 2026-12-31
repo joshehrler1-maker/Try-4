@@ -1180,7 +1180,13 @@ function animate(shape,id,a,yaw,time,age,aim,pointing,emotion,terrain,quiet){
  // Broad stop gesture. Grounded beasts lower their shoulders while the
  // flyers flare their wings. Keep the wrist and elbow constraints below.
  const guard=(a.guard||0)*idle;
- const grip=idle*(style==='lift'||style==='cast'?ease((age-.055)/.19)*ease((.62-age)/.086):0);
+ // Match the tower travelling to the palms, then release at the socket time.
+ const tower=id===4&&style==='lift';
+ const grip=idle*(style==='lift'||style==='cast'?ease((age-(tower?.18:.055))/(tower?.18:.19))*ease((.62-age)/.086):0);
+ const inertia=idle*(.54*stride*sin(phase-.77)+.31*turn+.46*landing-.33*settling);
+ const snapBack=idle*(age>.54&&age<1.6?sin(15*(age-.54))*Math.exp(-4*(age-.54)):0);
+ const exitBeat=idle*(a.defeat||0),flourish=sin(PI*exitBeat);
+ const retreat=idle*(a.exitBank||0),entry=idle*(a.entryTwist||0);
  const voice=idle*(a.speech?.[0]||0),hiss=idle*(a.speech?.[1]||0);
  const [cant,tempo,nod,browLift]=attentionStyle[id];
  const accent=idle*(a.speech?.[2]||0),intent=idle*(1-lock)*(1-(a.defeat||0));
@@ -1538,7 +1544,15 @@ function animate(shape,id,a,yaw,time,age,aim,pointing,emotion,terrain,quiet){
    if(n==='head'){x+=.09*shock-.068*scowl+.029*breath*effort;z+=.074*delight*side}
    if(n==='jaw'&&!a.speech)x+=.21*shock+.042*effort*Math.max(0,-breath);
    if(n==='spine'){x+=.023*breath*effort;dy+=.0027*breath}
-   if(n==='hips')dy-=compression;
+   if(n==='hips'){dy-=compression;y+=entry*.58;z+=retreat*.38}
+   if(n==='spine'){y+=entry*.42+retreat*.6;x+=(a.exitBow||0)*idle}
+   if(n==='head'){y-=entry*.49;z+=retreat*.36;x+=.09*flourish}
+   if(n==='crest'){x+=.12*inertia+.13*snapBack;z-=.08*turn}
+   if(n.startsWith('wing'))z+=s*(.12*inertia+.27*retreat+.13*flourish);
+   if(n.startsWith('tip'))x+=.11*inertia+.16*snapBack;
+   if(n.startsWith('tail')&&id!==2)y+=.1*snapBack+.13*retreat;
+   if(n==='wheel')z+=.34*flourish;
+   if(n.startsWith('arm'))z+=s*(.11*flourish+retreat*.25);
    if(n==='spine'){y+=.19*attention;x-=.052*urgency+compression;z+=cant*.22*beatWeight}
    if(n==='eyes')dx-=.019*intent*(a.eyeLead||0);
    if(n==='head'){
@@ -1555,8 +1569,12 @@ function animate(shape,id,a,yaw,time,age,aim,pointing,emotion,terrain,quiet){
    if(n.startsWith('thumb')||n.startsWith('digits')||n.startsWith('index')){
      const thumb=n.startsWith('thumb');
      if(cast||style==='lift'){
-       x+=(thumb?-.28:-.23)*grip;
-       y+=s*(thumb?-.39:.065)*grip
+       const delay=thumb?.048:n.startsWith('index')?.023:0;
+       const squeeze=grip*ease((age-(tower?.18:.06)-delay)/.105);
+       const open=idle*ease((age-.04)/.09)*ease((.31-age)/.12);
+       x+=(thumb?-.28:-.23)*squeeze+.11*open;
+       y+=s*((thumb?-.39:.065)*squeeze+(thumb?.17:-.035)*open);
+       z+=s*(thumb?.16:-.055)*squeeze
      }
    }
    if(n.startsWith('tip')){x-=.23*dragLoad;z+=s*.088*dragLoad*sin(beat-.74)}
@@ -2056,6 +2074,7 @@ vec3 sampleSky(vec3 r){
  return texture2D(skyProbe,coord).rgb;
 }
 uniform vec4 finish,faceLight;
+uniform vec4 eyeMotion;
 uniform mediump vec4 action;
 float hash(vec2 p){
  vec3 f=fract(vec3(p.xyx)*vec3(.1031,.11369,.13787));
@@ -2243,6 +2262,20 @@ void main(){
    // Material grain follows the rig. Fade subpixel features at distance.
    float surfaceGrain=skinMask*fade;
    float seamPore=noise(P.xy*213.+P.z*53.);
+   // Reuse the grain samples and the existing distance fade for close detail.
+   float pores=smoothstep(.72,.94,seamPore)*smoothstep(.32,.75,grain);
+   float scuff=surfaceGrain*smoothstep(.64,.9,grain)*(.36+.64*cavity);
+   base*=1.-surfaceGrain*pores*(.17+.08*trans);
+   rough+=scuff*(.09*alloy+.065*stone);
+   slope+=brush*surfaceGrain*(.11*pores+.09*fibre);
+   if(abs(id-2.)<.5||abs(id-8.)<.5){
+     vec2 rows=vec2(P.x*72.+P.z*24.,P.y*84.);
+     rows.x+=.5*mod(floor(rows.y),2.);
+     vec2 scaleCell=fract(rows)-.5;
+     float lip=(1.-smoothstep(.024,.086,abs(length(scaleCell)-.43)))*surfaceGrain;
+     base*=1.-.13*lip;
+     rough-=.057*lip;
+   }
    // Surface features follow the undeformed skin. Preserve eye highlights.
    vec2 fibreUV=vec2(abs(P.x)+P.z*.37,P.y);
    float raking=smoothstep(.78,.99,abs(sin(318.*fibreUV.y+41.*fibreUV.x+2.2*grain)));
@@ -2409,11 +2442,14 @@ void main(){
    vec2 lensXY=vec2(abs(P.x)-faceLight.x,P.y-faceLight.y)/(abs(id-9.)<.5?.024:.011);
    // Vergence during a close attack and a small independent iris movement.
    lensXY.x+=.078*action.x+.029*sin(t*3.7+sign(P.x)*.55);
-   lensXY.y+=.046*life.x;
+   // The left and right halves of the atlas mirror one another.
+   lensXY.x+=sign(P.x)*eyeMotion.x*.42+eyeMotion.z*.068;
+   lensXY.y+=.046*life.x+eyeMotion.y*.37;
+   float lid=smoothstep(.27,.78,eyeMotion.w);
    float rho=length(lensXY);
    float angle=atan(lensXY.y,lensXY.x+.0001);
    float radial=.54+.22*sin(angle*34.+rho*9.)+.19*cos(angle*51.-rho*11.);
-   float pupil=.54-.19*clamp(dot(N,L)*.5+.5,0.,1.)+.071*action.x-.052*impactMarks.w;
+   float pupil=.54-.19*clamp(dot(N,L)*.5+.5,0.,1.)+.071*action.x-.052*impactMarks.w+.084*lid-.038*eyeMotion.z;
    lensXY.x+=.016*sin(t*1.84)*sin(t*.73);
    vec2 axis=abs(id-1.)<.5?vec2(1.64,.72):abs(id-6.)<.5?vec2(.69,1.95):vec2(1.);
    float aperture=smoothstep(pupil-.046,pupil+.024,length(lensXY*axis));
@@ -2473,7 +2509,7 @@ function bind(gl){
  }
  ;['p','n','c','j'].forEach((k,i)=>gl.bindAttribLocation(pr,i,k));gl.linkProgram(pr);
  if(!gl.getProgramParameter(pr,gl.LINK_STATUS))throw Error(gl.getProgramInfoLog(pr));
- for(const k of ['joints[0]','tissue','faceRig','rotation','offset','view','lens','spark','haze','finish','faceLight','fury','impactMarks','sun','action','life','reliefMap','grainMap','useProbe','skyProbe','palmLight','blockers[0]'])loc[k]=gl.getUniformLocation(pr,k);
+ for(const k of ['joints[0]','tissue','faceRig','rotation','offset','view','lens','spark','haze','finish','faceLight','eyeMotion','fury','impactMarks','sun','action','life','reliefMap','grainMap','useProbe','skyProbe','palmLight','blockers[0]'])loc[k]=gl.getUniformLocation(pr,k);
  shader=pr
 }
 function prepare(gl,id,lod){
@@ -2579,6 +2615,7 @@ function draw(gl,main,cam,bounds,id,lod,a,rig,time,age,aim,point,emotion,terrain
    if(cam.probe)gl.bindTexture(gl.TEXTURE_2D,cam.probe);
    const [, ,R,Y]=form[id];
    gl.uniform4f(loc.faceRig,Y,shape.blink,id===9||id===8?0:1,quiet?0:1);
+   gl.uniform4f(loc.eyeMotion,quiet?0:a.eyeLead||0,quiet?0:a.eyePitch||0,quiet?0:a.vergence||0,quiet?0:Math.max(a.startle||0,a.stagger||0));
    gl.uniform4f(loc.faceLight,id===8?.087:id===9?0:R*.405,id===8?.177:id===9?.103:Y+.01,id===9?-.21:id===8?-.133:-R*.92-.028,1.24);
    const az=id*2.4+time*.014;
    gl.uniform3f(loc.sun,cos(az),[.48,.86,1.3,.61,.36,1.5,.69,.55,.76,.38,.97,.43][id]+.1*sin(time*.014),sin(az));
