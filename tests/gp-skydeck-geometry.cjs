@@ -17,11 +17,17 @@ for(const pad of arena.pads){
  const back={x:pad.x,z:pad.z,battleY:28,h:k.h+Math.PI,v:35};arena.update(back,1/60,{...back});a.ok(!back.air);
 }
 // A kart below a platform must not teleport to its roof.
-const under={x:-72,z:-72,battleY:0,h:0,v:20};arena.update(under,1/60,{...under});close(under.battleY,0);
-const edge={x:-34.5,z:-87,battleY:28,h:Math.PI/2,v:20};arena.update(edge,1/60,{x:-37.5,z:-87});a.ok(edge.x<=-36-.75-1.4,'chassis must clear the rail, including an embedded previous snapshot');
-const drop={x:0,z:0,battleY:28,h:0,v:0};arena.update(drop,1/60,{...drop});a.equal(drop.air,3);for(let i=0;i<180;i++)arena.update(drop,1/60,{...drop});close(drop.battleY,0);a.equal(drop.air,0);
+const under={x:arena.towers[0].x,z:arena.towers[0].z,battleY:0,h:0,v:20};arena.update(under,1/60,{...under});close(under.battleY,0);
+// Skydeck roofs are open. Only pillars and the outer boundary are solid.
+const edge={x:arena.bound+4,z:0,battleY:0,h:Math.PI/2,v:20};
+arena.update(edge,1/60,{x:arena.bound-.2,z:0});
+a.ok(edge.x<=arena.bound-1.8+1e-6&&edge.x>=arena.bound-2,'outer wall must clear the chassis');
+const roof=arena.towers[0],free={x:roof.x+arena.half+1,z:roof.z,battleY:28,h:Math.PI/2,v:20};
+arena.update(free,1/60,{x:free.x-2,z:free.z});
+a.equal(free.air,3,'open roof must permit drops');
+const drop={x:0,z:0,battleY:28,h:0,v:0};arena.update(drop,1/60,{...drop});a.equal(drop.air,3);for(let i=0;i<180;i++)arena.update(drop,1/60,{...drop});close(drop.battleY,arena.surface(0,0,3).y);a.equal(drop.air,0);
 // Mesh and physics stay finite, with original color-coded deck geometry.
-let faces=0,blocks=0;arena.mesh({quad:(...args)=>{faces++;args.slice(0,4).forEach(p=>p.forEach(v=>a.ok(Number.isFinite(v))));},block:(...args)=>{blocks++;args.slice(0,6).forEach(v=>a.ok(Number.isFinite(v)));}});a.ok(faces>100&&blocks>200);
+let faces=0,blocks=0;arena.mesh({quad:(...args)=>{faces++;args.slice(0,4).forEach(p=>p.forEach(v=>a.ok(Number.isFinite(v))));},block:(...args)=>{blocks++;args.slice(0,6).forEach(v=>a.ok(Number.isFinite(v)));}});a.ok(faces>3000);a.equal(blocks,141,'open deck structural mesh');
 console.log('PASS four hubs, continuous ramps, eight rooftop jump landings, reverse pads, underpasses, edge rails, falls and finite mesh');
 console.log(JSON.stringify({landings,faces,blocks}));
 
@@ -29,7 +35,7 @@ console.log(JSON.stringify({landings,faces,blocks}));
 a.equal(arena.below([{x:-4,y:0,z:5},{x:-4,y:14,z:53},{x:4,y:14,z:53}],4),false);
 a.equal(arena.below([{x:-4,y:14,z:5},{x:-4,y:14,z:53},{x:4,y:14,z:53}],4),true);
 
-a.equal(arena.scale,1.5);a.equal(arena.bound,138);a.equal(arena.half,36);a.ok(arena.towers.every(t=>Math.abs(t.x)===72&&Math.abs(t.z)===72));
+a.equal(arena.scale,2.25);a.equal(arena.bound,207);a.equal(arena.half,54);a.ok(arena.towers.every(t=>Math.abs(t.x)===108&&Math.abs(t.z)===108));
 
 // Presentation stays on roofs, animates without growing buffers and freezes for reduced motion.
 const quiet=arena.presentation(2,true);a.deepEqual(quiet,arena.presentation(20,true));

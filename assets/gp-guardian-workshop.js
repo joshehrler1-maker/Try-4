@@ -1159,6 +1159,8 @@ function animate(shape,id,a,yaw,time,age,aim,pointing,emotion,terrain,quiet){
  // Phase-locked harmonics let exertion rise without resetting the chest.
  const lungs=breathPhase(id,time);
  const fatigue=idle*(a.fatigue||0);
+ const obstacle=idle*(a.clearance||0),lastLap=idle*(a.ascend||0);
+ const crest=lastLap*sin(time*(1.7+.14*id)+id);
  const effort=idle*Math.min(1,.29*fatigue+.27*weight+.34*(a.rage||0)+.3*(a.pressure||0)+.36*(a.stagger||0));
  const breath=idle*(sin(lungs)*(1-.18*effort)+effort*(.42*sin(2*lungs-.41)+.09*sin(3*lungs)));
  const roar=Math.max(wind,Math.abs(emotion)),blink=blinkAt(id,time);shape.breath=breath;
@@ -1395,7 +1397,7 @@ function animate(shape,id,a,yaw,time,age,aim,pointing,emotion,terrain,quiet){
      y+=side*coil*(.53*wind-.36*hipDrive);
      x+=.057*stride*brake+.054*settleBack;
    }else if(n==='spine'){
-     x+=.072*fatigue*free+.028*breath*fatigue+.035*wind*mass;
+     x+=.072*fatigue*free-.046*lastLap+.09*obstacle*free+.028*breath*fatigue+.035*wind*mass;
      x+=pitch*.48+stride*(leanRun-drive)-.13*hipDrive+.14*settleBack;
      y+=look*.37+side*coil*(wind-.48*chestDrive)+.17*bankLoad;
      z+=tilt*.44-.061*support+.065*bankLoad;
@@ -1569,13 +1571,19 @@ function animate(shape,id,a,yaw,time,age,aim,pointing,emotion,terrain,quiet){
      x=limit(x*.29+.61*voice+.095*hiss+.064*accent,.91);
      dy-=.01*voice;dz-=.005*hiss
    }
-   if(n==='head')x+=.028*voice;
+   if(n==='head')x+=.028*voice+.052*obstacle*free+.035*crest;
+   if(n==='jaw'&&!a.speech)x+=.036*fatigue*(1-breath);
+   if(n.startsWith('wing'))z+=s*(.13*lastLap+.049*crest+.12*obstacle);
+   if(n.startsWith('arm')&&!cast)z+=s*(.084*obstacle+.043*crest)*free;
    if(n.startsWith('brow'))dy+=.004*voice;
    if(n.startsWith('thumb')||n.startsWith('digits')||n.startsWith('index')){
      const thumb=n.startsWith('thumb');
      if(cast||style==='lift'){
        const delay=thumb?.048:n.startsWith('index')?.023:0;
        const squeeze=grip*ease((age-(tower?.18:.06)-delay)/.105);
+       const tension=squeeze*ease((age-.25-delay)/.12)*ease((.55-age)/.065);
+       x-=tension*(thumb?.14:n.startsWith('index')?.075:.17);
+       z+=s*(thumb?.09:-.054)*tension;
        const open=idle*ease((age-.04)/.09)*ease((.31-age)/.12);
        x+=(thumb?-.28:-.23)*squeeze+.11*open;
        y+=s*((thumb?-.39:.065)*squeeze+(thumb?.17:-.035)*open);
@@ -2043,7 +2051,11 @@ void main(){
  float tendonRelief=lowerFlex*flexion*(.0024+.0008*cos(p.x*132.));
  q+=turn(joints[a],n)*(bicep*flexion*(.011-.002*flexion)+tendonRelief)*faceRig.w;
  float chest=(1.-smoothstep(.08,.18,abs(p.x)))*(1.-smoothstep(.06,.14,abs(p.y-.08)));
- q.xz+=chest*life.x*p.xz*.037;
+ q.xz+=chest*life.x*p.xz*.047;
+ float folds=sin(292.*p.y+8.*sin(31.*p.x))*flexion*bicep;
+ q+=turn(joints[a],n)*(.00155*folds*faceRig.w);
+ float noseBreath=(1.-smoothstep(.02,.065,abs(p.x)))*smoothstep(.17,.22,p.y)*(1.-smoothstep(-.14,-.04,p.z));
+ q.x+=p.x*noseBreath*life.x*.064;
  float pad=smoothstep(.135,.2,abs(p.x))*(1.-smoothstep(.034,.082,abs(p.y-.18)));
  q.y+=life.y*pad*.008;
  float toe=smoothstep(.065,.114,-p.z)*(1.-smoothstep(-.49,-.454,p.y));
@@ -2051,6 +2063,7 @@ void main(){
  float loose=smoothstep(.09,.19,p.z)*(1.-smoothstep(-.19,.15,p.y));
  q.x+=loose*(.014*sin(action.y*3.8+p.y*14.)-.019*tissue.w)*faceRig.w;
  q.y+=loose*.009*cos(action.y*3.3+p.z*17.)*faceRig.w;
+ q.z+=faceRig.w*(loose*.006*sin(4.7*action.y+21.*p.x)+pad*.004*life.y*cos(action.y*6.+13.*p.x));
  posed=turn(rotation,q);
  vec3 d=offset+posed*lens.z;
  float h=d.x*view.y+d.z*view.x,z=h*view.z+d.y*view.w;
@@ -2484,6 +2497,9 @@ void main(){
    float rupture=1.-smoothstep(.008,.048,abs(broad-.51+.14*(grain-.5)));
    float fissures=rupture*skinMask*smoothstep(.15,.92,fury.x);
    lit+=spark*(.49*optic*fury.x+.64*fissures+.14*rim*fury.x)*(.88+.12*sin(5.*t+P.y*31.));
+   float surge=smoothstep(1.,1.35,fury.x);
+   float bands=.5+.5*cos(P.y*(19.+finish.z*2.)+P.x*(finish.z-6.)*5.-t*2.2);
+   lit+=spark*surge*(.37*rim+.29*bands*skinMask+.12*optic);
    lit*=1.-.26*fury.y;
  }
  // Anchor wear to the rest mesh so the marks flex with the skin.
@@ -2614,7 +2630,7 @@ function draw(gl,main,cam,bounds,id,lod,a,rig,time,age,aim,point,emotion,terrain
    gl.uniform4f(loc.finish,lod,[.22,.71,.16,.21,.87,.25,.44,.93,.15,.27,.55,.39][id],id,now);
    const grasp=!quiet&&(a.attack==='cast'||a.attack==='lift')?ease((age-.06)/.18)*ease((.635-age)/.105):0;
    gl.uniform4f(loc.action,drive,now,grasp,quiet?0:a.speech?.[0]||0);
-   gl.uniform2f(loc.fury,a.rage||0,a.stagger||0);
+   gl.uniform2f(loc.fury,Math.min(1.36,(a.rage||0)+.36*(a.ascend||0)),a.stagger||0);
    const marks=a.dents;
    gl.uniform4f(loc.impactMarks,marks?.[0]||0,marks?.[1]||0,marks?.[2]||0,quiet?0:Math.max(a.guard||0,a.lastStand||0,a.landing||0));
    gl.uniform4f(loc.tissue,quiet?0:a.phase||0,quiet?0:a.weight||0,quiet?0:emotion,quiet?0:a.bank||0);
