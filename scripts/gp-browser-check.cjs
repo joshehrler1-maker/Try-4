@@ -204,10 +204,19 @@ for(let j=0;j<8;j++){await p.locator('#samples button').nth(j).tap();assert(awai
  if(suite==='menus'){assert.deepStrictEqual(errors,[]);await b.close();process.exit(0)}
  await p.setViewportSize({width:640,height:360});
 }else {await p.setViewportSize({width:480,height:300});await p.tap('#enter');}
+ // Exercise the full menus on the host and final guest. Seat the other
+ // ten peers directly to avoid twelve simultaneous software-rendered garages.
+ if(suite==='network'&&i>0&&i<11){
+   await p.evaluate(i=>{
+     mode=2;raceFormat=0;$('driver').selectedIndex=i%8;$('car').selectedIndex=0;
+     configure();openPanel('setup',false)
+   },i);
+   await p.waitForSelector('#setupPanel');pages.push(p);console.log('Lobby seat',i);continue
+ }
  await p.tap('[data-play="1"]');await p.tap('#gpEvents [data-format="0"]');await p.tap('[data-pace="1"]');await p.locator('#gpRoster button').nth(i%8).tap();
  if(!i){await p.waitForTimeout(450);console.log('WIDE_SHOT_'+(await p.screenshot({type:'jpeg',quality:82})).toString('base64'))}
  await p.tap('#gpConfirm');await p.tap('#samples button:first-child');if(!process.studioShot){process.studioShot=true;await p.waitForFunction(()=>[0,1,2,3].every(k=>driverArt[k]?.naturalWidth===1254&&window.gpMotorSheets?.[k]?.naturalWidth===1536));await p.waitForTimeout(150);console.log('STUDIO1_'+(await p.locator('#fleetPanel').screenshot({type:'jpeg',quality:90})).toString('base64'))}await p.tap('#take');await p.locator('#pitChoices button').first().tap();await p.tap('#pitReady');await p.waitForSelector('#setupPanel');pages.push(p)}
-let host=pages[0];await host.tap('#host');await host.waitForFunction(()=>!pending&&peer);let code=await host.evaluate(()=>room);for(let p of pages.slice(1)){await p.fill('#code',code);await p.tap('#join');
+console.log('Connecting',pages.length);let host=pages[0];await host.tap('#host');await host.waitForFunction(()=>!pending&&peer);let code=await host.evaluate(()=>room);for(let p of pages.slice(1)){await p.fill('#code',code);await p.tap('#join');
  await p.waitForFunction(()=>connected||(!pending&&!peer),null,{polling:50});
  if(!await p.evaluate(()=>connected)){
    console.log('Retrying disconnected seat',pages.indexOf(p));

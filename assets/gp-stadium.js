@@ -1,6 +1,6 @@
 (function(root){
 'use strict';
-const scale=1.5,clamp=(x,a,b)=>Math.max(a,Math.min(b,x)),TAU=Math.PI*2;
+const scale=2.25,clamp=(x,a,b)=>Math.max(a,Math.min(b,x)),TAU=Math.PI*2;
 const hubs=['TIDAL HUB','TWILIGHT HUB','SUNBURST HUB','ROSELIGHT HUB'];
 const sections=['NORTH • TIDAL','EAST • TWILIGHT','SOUTH • SUNBURST','WEST • ROSELIGHT'];
 const aisles=Array.from({length:6},(_,n)=>-87.5+n*9*(175/53));

@@ -14625,7 +14625,7 @@ const speed=lim(k.v/MAX,0,1),subdued=calm()||!!photo,intro=subdued?0:lim((-W.tim
      if([1,2,6,7].includes(W.id)&&dist(center,k)<110){
        const phase=runner.phase*2-dist(center,runner)*.013,fall=(phase/TAU+90)%1;
        if(fall<.55&&Math.floor(phase/TAU)%3===0){
-         const tree=group.find(o=>o.kind==='garden');
+         const tree=p.group.find(o=>o.kind==='garden'&&!damage?.broken.has(o));
          if(tree){
            const f=fall/.55,l=tree.size*5,dx=cos(runner.face)*f*l,dz=-sin(runner.face)*f*l;
            if(!p.branch)p.branch=make(()=>{
