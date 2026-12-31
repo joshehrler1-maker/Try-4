@@ -17302,7 +17302,7 @@ function remoteAssets(m,link){
  const ticket=gridLoad={remote:true,id:m.prepareGrid,site:m.site||0,number:m.loadNumber,bonus:m.bonus||0,waiting:new Set()};
  openGrid(ticket);
  ticket.assets=loadGridAssets(ticket);
- ticket.timeout=setTimeout(()=>{if(gridLoad===ticket){stopGridLoad();send(link,{resync:true})}},42000)
+ ticket.timeout=setTimeout(()=>{if(gridLoad===ticket){stopGridLoad();send(link,{resync:true})}},96000)
 }
 async function remoteScene(m,link){
  const ticket=gridLoad;
@@ -17581,9 +17581,13 @@ async function network(join,pool=-1,attempt=0){
    if(guest&&up?.open&&!reclaiming){send(up,{resync:true});gpLastProbe=wakeAt}
    service()
  }
+ let servicedAt=clock();
  function service(){
    if(stopped||!live()||!peer||peer.destroyed)return;
    const now=clock();
+   // Give queued packets time to arrive after a suspended or GPU-blocked tab.
+   if(now-servicedAt>6000){wakeAt=now;missedSince=0}
+   servicedAt=now;
    if(peer.disconnected&&now>=signalAt&&navigator.onLine!==false){
      signalAt=now+Math.min(12000,1000*2**Math.min(4,signalAttempt++));
      try{peer.reconnect()}catch{}
@@ -17592,7 +17596,7 @@ async function network(join,pool=-1,attempt=0){
      expire(now);
      for(const [c,i] of clients){
        if(!grid[i]||!c.open||!c.metadata?.keepAlive)continue;
-       if(now-Math.max(c.gpSeen||0,wakeAt)>90000&&!document.hidden){
+       if(now-Math.max(c.gpSeen||0,wakeAt)>(gridLoad||arming?150000:90000)&&!document.hidden){
          c.gpRemove();try{c.close()}catch{};continue
        }
        if(!c.bufferSize&&now-(c.gpPing||0)>=2500&&(c.dataChannel?.bufferedAmount||0)<32000){
@@ -17614,7 +17618,7 @@ async function network(join,pool=-1,attempt=0){
    }
    if(document.hidden||!up)return;
    const idle=now-Math.max(lastHeard,wakeAt);
-   if(!up.open||idle>35000&&(heartbeat||active)){gpRecover?.();return}
+   if(!up.open||idle>(gridLoad?100000:35000)&&(heartbeat||active)){gpRecover?.();return}
    if(active&&now-lastSnap>3000&&now-gpLastProbe>2000){
      gpLastProbe=now;send(up,{resync:true})
    }

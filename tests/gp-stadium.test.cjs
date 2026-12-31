@@ -35,10 +35,10 @@ console.log(JSON.stringify({spectators:show.fans.length,blocks,orbs,tiles,faces}
 const runtime=fs.readFileSync(process.argv[4]||require('node:path').join(__dirname,'../assets/gp.js'),'utf8'),start=runtime.indexOf('function stadiumCanvasLights('),end=runtime.indexOf('function draw(){',start);
 assert.ok(start>0&&end>start);
 let strokes=0,spots=0;const c={save(){},restore(){},beginPath(){},moveTo(){},lineTo(){},stroke(){strokes++;},fill(){spots++;},ellipse(){},createLinearGradient:()=>({addColorStop(){}}),createRadialGradient:()=>({addColorStop(){}})};
-const context={stadiumVisual:{beams:[{from:{x:0,y:50,z:20},to:{x:0,y:.1,z:60},color:'#44eeee',power:.7,width:2}]},GPBattleDecks:{raycast:()=>({t:.4})},fxCamera:{x:0,y:4,z:0},TAU:Math.PI*2};
+const context={stadiumVisual:{beams:[{from:{x:0,y:50,z:20},to:{x:0,y:.1,z:60},color:'#44eeee',power:.7,width:2}]},arenaDeck:{raycast:()=>({t:.4})},fxCamera:{x:0,y:4,z:0},TAU:Math.PI*2};
 vm.createContext(context);vm.runInContext(runtime.slice(start,end),context);context.c=c;context.local=p=>p;context.project=p=>[p.x,p.y,1];
 vm.runInContext('stadiumCanvasLights(c,local,project)',context);assert.equal(strokes,0);assert.equal(spots,0);
-context.GPBattleDecks.raycast=()=>null;vm.runInContext('stadiumCanvasLights(c,local,project)',context);assert.ok(strokes>0&&spots===1);
+context.arenaDeck.raycast=()=>null;vm.runInContext('stadiumCanvasLights(c,local,project)',context);assert.ok(strokes>0&&spots===1);
 console.log('PASS Canvas roof beams and floor spots stay hidden behind an occluding deck');
 
 assert.equal(show.sections.length,4);assert.equal(show.aisles.length,6);
@@ -51,9 +51,9 @@ console.log('PASS four concourse identities and six correctly aligned aisles per
 // The Canvas fallback must be able to update the shared board without WebGL scope.
 const boardStart=runtime.indexOf('function updateStadiumBoard(){'),boardEnd=runtime.indexOf('function stadiumBoard(){',boardStart);
 assert.ok(boardStart>0&&boardEnd>boardStart&&boardEnd<runtime.indexOf('const race3D='));
-let text=[];const boardContext={stadiumBoardFrame:-1,stadiumVisual:{quiet:true},W:{time:4},stadiumBoard:()=>({getContext:()=>({fillRect(){},fillText:s=>text.push(s)})}),order:()=>[{d:0,score:3}],names:['Whisker'],GPStadium:show};
+let text=[];const boardContext={stadiumBoardFrame:-1,stadiumVisual:{quiet:true},W:{time:4,site:0},grounds:[arena.name],stadiumBoard:()=>({getContext:()=>({fillRect(){},fillText:s=>text.push(s)})}),order:()=>[{d:0,score:3}],names:['Whisker'],GPStadium:show};
 function boardHelper(name){const start=runtime.indexOf('function '+name+'('),brace=runtime.indexOf('{',start);let end=brace+1,depth=1;while(depth){const c=runtime[end++];if(c==='{')depth++;if(c==='}')depth--;}return runtime.slice(start,end);}
-boardContext.BATTLE_SECONDS=300;vm.createContext(boardContext);vm.runInContext(boardHelper('battleClock')+'\n'+boardHelper('arenaPulse')+'\n'+runtime.slice(boardStart,boardEnd),boardContext);
+boardContext.BATTLE_SECONDS=300;vm.createContext(boardContext);vm.runInContext(boardHelper('gpLastIndex')+'\n'+boardHelper('gpLatest')+'\n'+boardHelper('battleClock')+'\n'+boardHelper('arenaPulse')+'\n'+runtime.slice(boardStart,boardEnd),boardContext);
 assert.equal(vm.runInContext('updateStadiumBoard()',boardContext),true);assert.ok(text.some(s=>s.includes('3 HITS')));assert.equal(vm.runInContext('updateStadiumBoard()',boardContext),false);
 boardContext.W.time=6;assert.equal(vm.runInContext('updateStadiumBoard()',boardContext),true);assert.ok(text.some(s=>s.includes('4:54')));
 boardContext.W.time=295;text.length=0;vm.runInContext('updateStadiumBoard()',boardContext);
