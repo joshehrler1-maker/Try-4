@@ -959,7 +959,17 @@ function stance(joints,i,a,yaw,terrain,amount,step,plant=0){
  const toe=H*.071,edge=H*.043,sf=sin(goal.face),cf=cos(goal.face);
  const sample=(x,z)=>terrain(goal.x+x*cf+z*sf,goal.z+z*cf-x*sf);
  const front=sample(0,-toe),back=sample(0,toe),left=sample(-edge,0),right=sample(edge,0);
- const floor=Math.max(sample(0,0),.5*(front+back),.5*(left+right));
+ // Support plane through the entire sole including diagonal banks.
+ const pitchGrade=Math.max(-.365,Math.min(.365,(back-front)/(2*toe)));
+ const rollGrade=Math.max(-.331,Math.min(.331,(right-left)/(2*edge)));
+ const floor0=Math.max(sample(0,0),front+pitchGrade*toe,back-pitchGrade*toe,
+   left+rollGrade*edge,right-rollGrade*edge);
+ let floor=floor0;
+ for(let u=-1;u<=1;u+=2)for(let v=-1;v<=1;v+=2){
+   const x=u*edge*.78,z=v*toe*.81;
+   floor=Math.max(floor,sample(x,z)-x*rollGrade-z*pitchGrade)
+ }
+ floor=Math.min(floor,floor0+H*.024);
  const ankle=[ca*dx-sa*dz,(floor-terrain(a.x,a.z)-7-a.y)/H+.061,ca*dz+sa*dx];
  const A=sub(shin.p,thigh.p),B=sub(foot.p,shin.p),U=hypot(...A),V=hypot(...B);
  const delta=sub(ankle,P),dir=unit(delta),len=Math.max(.12,Math.min(U+V-.0005,hypot(...delta)));
@@ -1145,7 +1155,11 @@ function animate(shape,id,a,yaw,time,age,aim,pointing,emotion,terrain,quiet){
  const limit=(v,r)=>Math.max(-r,Math.min(r,v)),idle=quiet?0:1,turn=limit(a.bank||0,1)*weight*idle;
  const variant=sin((a.variant||0)*2.39+id*.83),beat=stroke(id,time);
  const rest=idle*(1-lock)*(.64*sin(time*.93+id)+.36*sin(time*1.49+id*.61));
- const breath=idle*sin(breathPhase(id,time)),roar=Math.max(wind,Math.abs(emotion)),blink=blinkAt(id,time);shape.breath=breath;
+ // Phase-locked harmonics let exertion rise without resetting the chest.
+ const lungs=breathPhase(id,time);
+ const effort=idle*Math.min(1,.27*weight+.34*(a.rage||0)+.3*(a.pressure||0)+.36*(a.stagger||0));
+ const breath=idle*(sin(lungs)*(1-.18*effort)+effort*(.42*sin(2*lungs-.41)+.09*sin(3*lungs)));
+ const roar=Math.max(wind,Math.abs(emotion)),blink=blinkAt(id,time);shape.breath=breath;
  shape.blink=quiet||id===8||id===9?0:Math.max(blink,.34*wind,.27*Math.abs(emotion));
  const ca=cos(yaw),sa=sin(yaw),world=([x,y,z])=>[a.x+H*(ca*x+sa*z),terrain(a.x,a.z)+a.y+H*y,a.z+H*(ca*z-sa*x)];
  const bank=quiet?0:Math.sin(time*1.4)*weight*(id===8?.22:id===9?.127:.024);
@@ -1175,6 +1189,9 @@ function animate(shape,id,a,yaw,time,age,aim,pointing,emotion,terrain,quiet){
  // Follow-through after heel contact without changing the planted foot targets.
  const compression=idle*stride*mass*(.008+.004*urgency)*Math.max(0,cos(2*phase-.54))**6;
  const dragLoad=idle*(.46*turn+.38*landing+.16*settling);
+ const shock=idle*(a.startle||0),scowl=idle*(a.frustrated||0);
+ const delight=idle*(a.celebrate||0),focusLoad=idle*(a.lastStand||0);
+ if(id!==8&&id!==9)shape.blink=Math.max(blink*idle,Math.min(.91,shape.blink*(1-.84*shock)+.19*scowl+.11*focusLoad));
  const arrive=(a.arrive||0)*idle,feint=(a.feint||0)*idle,finish=(a.lastStand||0)*idle;
  const resolve=idle*Math.max(guard*.63,finish,.57*(a.read||0),(a.temper||0)*free,(a.watch||0)*.75);
  const recoilLoad=idle*(landing+.72*(a.touchdown||0));
@@ -1206,7 +1223,7 @@ function animate(shape,id,a,yaw,time,age,aim,pointing,emotion,terrain,quiet){
    if(n.startsWith('thigh')){
      const off=(s<0?PI:0)+Number(n.split(':')[1])*PI;
      const p=atan2(sin(phase+off),cos(phase+off));
-     const baseContact=1-ease((Math.abs(p)-.42)/.74);
+     const baseContact=1-ease((Math.abs(p)-.48-.06*mass)/.74);
      const mix=a.contact&&!quiet?stride*(baseContact+(1-baseContact)*plant):0;
      j.mix=joints[i+1].mix=joints[i+2].mix=0;
      if(mix>0)stance(joints,i,a,yaw,terrain,mix,phase-p,plant)
@@ -1513,6 +1530,14 @@ function animate(shape,id,a,yaw,time,age,aim,pointing,emotion,terrain,quiet){
    if(n.startsWith('arm')){x+=.41*Math.max(0,s*snatch);z+=.18*overrun}
    if(n.startsWith('wing'))z+=s*.21*frustration-.17*overrun;
    if(n==='eyes')dx-=.007*snatch;
+   // Surprise precedes the scowl. Give recorded dialogue priority over the jaw.
+   if(n.startsWith('brow')){
+     dy+=.011*shock-.006*scowl+.005*delight*(s===side?1:.45);
+     z+=s*(.17*scowl-.12*shock+.085*focusLoad);
+   }
+   if(n==='head'){x+=.09*shock-.068*scowl+.029*breath*effort;z+=.074*delight*side}
+   if(n==='jaw'&&!a.speech)x+=.21*shock+.042*effort*Math.max(0,-breath);
+   if(n==='spine'){x+=.023*breath*effort;dy+=.0027*breath}
    if(n==='hips')dy-=compression;
    if(n==='spine'){y+=.19*attention;x-=.052*urgency+compression;z+=cant*.22*beatWeight}
    if(n==='eyes')dx-=.019*intent*(a.eyeLead||0);
@@ -1921,6 +1946,11 @@ void main(){
    bindPoint+=n*((loadBand*.0064+collar*.0037)*flex+.005*flexor*tension);
    bindPoint.z+=.0036*loadBand*tension*sign(p.z+.02);
    bindPoint.y+=.0045*loadBand*flex;
+   float forearm=smoothstep(.22,.265,abs(p.x))*(1.-smoothstep(.31,.39,abs(p.x)))*(1.-smoothstep(.018,.09,abs(p.y-.031)));
+   float calf=(1.-smoothstep(.031,.085,abs(p.y+.355)))*smoothstep(.012,.059,p.z);
+   float support=clamp(.43-.48*life.z*flank+.34*action.x,0.,1.);
+   bindPoint+=n*(forearm*(.004*tension+.003*action.z)+.005*support*(calf+.68*thigh));
+   bindPoint.y+=collar*.0037*life.x;
    bindPoint.z+=.003*collar*flex*sin(63.*p.x);
    float blade=smoothstep(.035,.082,p.z)*(1.-smoothstep(.036,.091,abs(p.y-.096)))*(1.-smoothstep(.018,.069,abs(abs(p.x)-.083)));
    float crease=(1.-smoothstep(.006,.031,abs(p.y+.022)))*smoothstep(.195,.255,abs(p.x))*(1.-smoothstep(.04,.093,abs(p.z)));
@@ -1942,7 +1972,7 @@ void main(){
  float cheek=(1.-smoothstep(.013,.048,abs(p.y-faceRig.x+.033)))*(1.-smoothstep(.04,.106,abs(p.x)))*smoothstep(.045,.091,-p.z);
  float muzzle=cheek*(1.-smoothstep(.013,.036,abs(p.x)));
  // Nasal flare, raised cheek and lip tension share the attack breath.
- float flareNose=abs(tissue.z)*.58+action.x*.41+action.w*.26;
+ float flareNose=abs(tissue.z)*.58+action.x*.41+action.w*.26+.37*max(0.,life.x);
  bindPoint.x+=flank*muzzle*(.0027*life.x+.0037*flareNose)*faceRig.z;
  bindPoint.y+=cheek*.0036*flareNose*faceRig.z;
  bindPoint.z-=muzzle*.0029*flareNose*faceRig.z;
@@ -2417,7 +2447,11 @@ void main(){
    float chip=max(wound.x,max(wound.y,wound.z))*skinMask;
    float fault=abs(broad-.52+.21*(grain-.5)+.047*sin(P.x*162.+P.y*80.));
    float broken=1.-smoothstep(.012,.083,fault);
-   lit*=1.-chip*(.23+.64*broken);
+   // Bind-space scratches remain attached through turns and hit reactions.
+   float scrape=abs(fract(P.y*53.+P.x*23.+.19*grain)-.5);
+   float scoring=(1.-smoothstep(.018,.098,scrape))*smoothstep(.12,.49,broad);
+   lit*=1.-chip*(.21+.56*broken+.16*scoring);
+   lit+=spark*chip*scoring*(.22+.37*impactMarks.w);
    lit+=spark*chip*(1.-smoothstep(.0,.024,fault))*(.5+.31*fury.x);
  }
  lit+=spark*rim*impactMarks.w*.123;

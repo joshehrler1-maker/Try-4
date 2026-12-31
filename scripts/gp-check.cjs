@@ -1394,6 +1394,29 @@ for(let id=0;id<12;id++){
  assert(checks.join()==='Hit,Hit,Hit','impacts '+id+' '+checks);
 }
 assert.equal(casts,144);assert.equal(tails,324);assert.equal(bursts,792);assert.equal(pieces,2244)
+// Exercise each finish formation, panel and debris transform.
+const formations=new Set();
+for(let id=0;id<12;id++){
+ const points=[],ink=sentinels[id][1];
+ const shift=(b,x,y,z)=>{points.push([x,y,z]);return [x,y,z]};
+ signatureStorm(model,id,{finale:true},ink,[0,0,0],{h:0},.38,1,false,shift,()=>{});
+ assert(points.length>=8&&points.flat().every(Number.isFinite));
+ formations.add(JSON.stringify(points.slice(0,8)));
+ for(const kind of ['wall','shop','mural','hall','garden']){
+   for(let n=0;n<6;n++)facadePanel(model,id,kind,n)
+ }
+ footDust(model,id);windowShard(model,id);
+ const e={p:{x:0,z:0,angle:0},building:true,ground:0,H:32,id,seed:id,
+   source:[0,16,0],mark:{x:5,y:0,z:25,h:.4},breakAt:.21,hit:1.12};
+ for(const now of [.28,.59,1.12,1.6,2.7]){
+   parcelFX(model,e,now-e.breakAt,ink,false,true);
+   for(let j=0;j<21;j++){
+     const point=debrisPoint(e,j,now);
+     if(point)assert(point.every(Number.isFinite));
+   }
+ }
+}
+assert.equal(formations.size,12)
 
 
 
@@ -1635,7 +1658,13 @@ return 'skills and objectives passed'
    const strike=bossPose(pursuitSite(100,id,W.time),s,.12,W.time,k);
    assert(strike.feint>.9&&strike.lastStand>0);pose(strike,.12);
    assert(counterFire(k,3));assert(W.siege.dents[1]>.6);
-   assert(wireState(W).siege.dents[1]>.6)
+   assert(wireState(W).siege.dents[1]>.6);
+   W.siege.escape=-.92;W.siege.escapedAt=W.time;
+   const react=dt=>bossPose(pursuitSite(100,id,W.time+dt),s,.12+dt,W.time+dt,k);
+   assert(react(.12).startle>.4&&react(.12).frustrated===0);
+   assert(react(.45).frustrated>.35&&react(.45).startle<.001);
+   assert(react(2).dents[1]>.6&&react(2).frustrated===0);
+   pose(react(.13),.25);pose(react(.55),.67)
  }
  `)(assert,workshop)
 }

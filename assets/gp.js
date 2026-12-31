@@ -3662,6 +3662,9 @@ function bossPose(site,s,age,time,leader){
  const pulse=(at,d)=>at==null?0:ease01((time-at)/.12)*ease01(1-(time-at)/d);
  site.dents=b.dents;
  site.reachBack=(b.escape||0)*pulse(b.escapedAt,1.16);
+ const surprise=Math.abs(b.escape||0);
+ site.startle=surprise*pulse(b.escapedAt,.45);
+ site.frustrated=surprise*pulse((b.escapedAt??-10)+.19,1.22)*(.7+.06*Math.min(5,b.misses||0));
  site.followThrough=site.reachBack*sin(Math.max(0,time-(b.escapedAt??time))*6.1);
  site.read=s?.read||0;
  site.feint=s?.feint&&!s.interrupted?s.feint*ease01(age/.12)*ease01((.36-age)/.24):0;
@@ -10973,6 +10976,8 @@ function updateDemolition(history,buildings,art){
 }
 // One deterministic ballistic arc per piece, then two progressively shorter
 // bounces along the road plane. Only the marked core causes gameplay damage.
+// Consumed synchronously by place before the next fragment.
+const chipPose=new Float64Array(6);
 function debrisPoint(e,j,now){
  const {source:A,mark:B,breakAt,hit,id,seed}=e;
  const [,twist,lift,spread,spin]=demolitionStyles[id];
@@ -11004,9 +11009,24 @@ function debrisPoint(e,j,now){
  if(id===10)y+=v*(1-f)*14;
  if(id===11)y+=swirl*cos(arc);
  y+=bounce(dt,.38)+bounce(dt-.38,.19)-ease01((dt-1.6)/.64)*2.5;
- return [x,y,z,a+spin*(Math.min(t,flight)+.23*skid),sin(a)*spin*t*(1-ease01(dt/.67)),a+.57*skid]
+ chipPose[0]=x;chipPose[1]=y;chipPose[2]=z;
+ chipPose[3]=a+spin*(Math.min(t,flight)+.23*skid);
+ chipPose[4]=sin(a)*spin*t*(1-ease01(dt/.67));chipPose[5]=a+.57*skid;
+ return chipPose
 }
 // Breakaway street furniture is confined to the struck parcel.
+function windowShard(model,id){
+ return model('pane109/'+id,()=>{
+   quad([-.6,-.17,0],[.41,-.32,0],[.61,.21,.05],[-.29,.36,.09],'#bce6f7',[0,0,1]);
+   quad([-.29,.36,.09],[.61,.21,.05],[.41,-.32,0],[-.6,-.17,0],cityColors[id][2],[0,0,-1])
+ })
+}
+function footDust(model,id){
+ return model('heel109/'+id,()=>{
+   const tint=id===6?'#ccdff4':id===4?'#855841':id===7?'#897755':'#a99b87';
+   for(let i=0;i<4;i++)orb(i*1.6-2.4,.42*sin(i*2),.9*cos(i*3),1.35,.75+.34*(i%2),1.16,tint,6,4)
+ })
+}
 function parcelFX(model,e,dt,ink,low,animate){
  const {p,ground,H,building,seed,id}=e,style=(id+seed)%5;
  const theta=p.angle??p.h??seed,edge=building?13:6;
@@ -11046,8 +11066,25 @@ function parcelFX(model,e,dt,ink,low,animate){
      for(let j=-3;j<=3;j++)block(2*j,.72,-6.84,.76,.62,.17,j%2?ink:'#dcefff')
    });
    for(let n=0;n<4;n++){
-     const f=ease01((dt-.08*n)/.79);
-     place(slab,p.x+n*f,ground+H*(.19+.18*n)*(1-f)+n*.35,p.z,theta,.07*n*f,.09*sin(n)*f)
+     const drop=H*(.19+.18*n),lag=.056*n;
+     const elapsed=Math.max(0,dt-lag),fallTime=Math.sqrt(2*drop/68);
+     const f=lim(elapsed/fallTime,0,1),load=f*f;
+     const shock=Math.max(0,elapsed-fallTime),bounce=shock<.18?13*shock*(.18-shock):0;
+     const buckle=sin(Math.PI*f)*(.07+.035*n),sign=n%2?1:-1;
+     place(slab,p.x+cos(theta)*sign*load*2,ground+drop*(1-load)+n*.49+bounce,
+       p.z-sin(theta)*sign*load*2,theta+.09*sign*f,buckle*sign,.067*load+sign*buckle*.7)
+   }
+ }
+ // Burst the window rows in sequence. Glass stays cosmetic.
+ if(dt<1.45&&(building||p.kind==='shop'||p.kind==='hall')){
+   const glass=windowShard(model,id),span=building?7.3:4.2;
+   const ca=cos(theta),sa=sin(theta);
+   for(let n=0;n<18;n++){
+     const row=n%3,age=dt-.05*row-.012*(n%5);if(age<0)continue;
+     const along=span*((n%6-2.5)*.35)+age*3*sin(seed+n*5);
+     const away=-(span+age*(4+3*cos(n*3)));
+     const y=H*(.28+.23*row)+age*(4+3*sin(n))-30*age*age;
+     if(y>0)place(glass,p.x+along*ca+away*sa,ground+y,p.z-along*sa+away*ca,theta+n+7*age,9*age,n*age)
    }
  }
  const dust=model('plume85/'+style,()=>{
@@ -11117,6 +11154,25 @@ function guardianContact(model,e,age,ink){
    place(piece,p.x+d*cos(a),ground+y-7*ease01((u-.81)/.19),p.z+d*sin(a),-a,pitch,roll)
  }
 }
+function facadePanel(model,id,kind,n){
+ const building=kind==='wall',shop=kind==='shop',poster=kind==='mural'||kind==='hall';
+ const [wall,roof,trim]=cityColors[id],stone=building?wall:trim,col=n%3,row=Math.floor(n/3);
+ return model('facade/'+id+'/'+kind+'/'+n,()=>{
+   const w=building?3.25:shop?1.94:poster?2.14:1.1;
+   const b=building?2.48:shop?2.4:poster?1.65:.87;
+   block(0,0,0,w,b,.26,stone,.94);
+   if(shop||poster){
+     for(const [u,v] of [[0,0],[1,0],[1,1],[0,0],[1,1],[0,1]]){
+       const U=(col+u)/3,V=(row+v)/2;
+       if(shop)mesh.push((u*2-1)*w,(v*2-1)*b,-.29,0,0,-1,(id%4+.009+U*.982)/4,(Math.floor(id/4)+.991-V*.982)/4,-4);
+       else mesh.push(0,0,0,(u*2-1)*w,(v*2-1)*b,1,(id%3+.012+.976*U)/3,(kind==='mural'?.5:0)+(Math.floor(id/3)+.988-.976*V)/8,-3)
+     }
+   }else{
+     block(0,.17,-.32,w*.72,b*.64,.09,roof);
+     block(0,-.53*b,-.39,w,.11,.22,trim)
+   }
+ });
+}
 function guardianWreckage(model,k,t){
  if(W.bowl||W.trial||!loopStage?.run)return;
  const history=ruinState(),id=W.id,ink=sentinels[id][1];
@@ -11150,21 +11206,7 @@ function guardianWreckage(model,k,t){
        const keep=n===0||n===5;
        if(!keep&&dt>=1.35)continue;
        const col=n%3,row=Math.floor(n/3);
-       const fragment=model('facade/'+id+'/'+(building?'wall':p.kind)+'/'+n,()=>{
-         const w=building?3.25:shop?1.94:poster?2.14:1.1;
-         const b=building?2.48:shop?2.4:poster?1.65:.87;
-         block(0,0,0,w,b,.26,stone,.94);
-         if(shop||poster){
-           for(const [u,v] of [[0,0],[1,0],[1,1],[0,0],[1,1],[0,1]]){
-             const U=(col+u)/3,V=(row+v)/2;
-             if(shop)mesh.push((u*2-1)*w,(v*2-1)*b,-.29,0,0,-1,(id%4+.009+U*.982)/4,(Math.floor(id/4)+.991-V*.982)/4,-4);
-             else mesh.push(0,0,0,(u*2-1)*w,(v*2-1)*b,1,(id%3+.012+.976*U)/3,(p.kind==='mural'?.5:0)+(Math.floor(id/3)+.988-.976*V)/8,-3)
-           }
-         }else{
-           block(0,.17,-.32,w*.72,b*.64,.09,roof);
-           block(0,-.53*b,-.39,w,.11,.22,trim)
-         }
-       });
+       const fragment=facadePanel(model,id,building?'wall':p.kind,n);
        const f=lim(dt/(.67+.06*n),0,1),a=seed+n*2.4;
        const rise=demolitionStyles[id][2]*4*f*(1-f);
        const turn=demolitionStyles[id][1]*f;
@@ -11177,12 +11219,13 @@ function guardianWreckage(model,k,t){
      }
    }
    if(dt>3.5)continue;
-   const count=21;
-   for(let j=0;j<count;j++){
-     const pose=debrisPoint(e,j,W.time);if(!pose)continue;
-     const kind=j===0?0:1+j%4;
+   // Batch all 21 fragments by geometry for instancing.
+   for(let kind=0;kind<=4;kind++){
      const chunk=gridDebris(model,id,building,kind);
-     place(chunk,...pose)
+     for(let j=kind===0?0:kind===1?4:kind-1;j<21;j+=kind?4:21){
+       const pose=debrisPoint(e,j,W.time);
+       if(pose)place(chunk,pose[0],pose[1],pose[2],pose[3],pose[4],pose[5])
+     }
    }
    if(low||dt>1.12)continue;
    const fleck=model('breach/'+id,()=>orb(0,0,0,.68,.9,.67,ink,5,3));
@@ -11207,7 +11250,7 @@ function guardianWreckage(model,k,t){
    }
  }
 }
-function trackGuardianSteps(model,runner,k){
+function trackGuardianSteps(model,runner,k,animate){
  if(!loopStage?.run||W.bowl||W.trial)return;
  let log=stepHistory.get(path);
  if(!log||log.time>W.time){log={time:W.time,last:-1,prints:new Map()};stepHistory.set(path,log)}
@@ -11223,6 +11266,17 @@ function trackGuardianSteps(model,runner,k){
  }
  if(!log.prints.size)return;
  const H=loopStage.site.size;
+ if(animate&&runner?.contact&&runner.lift<5&&runner.weight>.15){
+   const foot=log.prints.get(log.last),age=runner.phase/Math.PI-log.last;
+   if(foot&&age>=0&&age<.82&&dist(foot,k)<440){
+     const dust=footDust(model,W.id),u=age/.82;
+     const radius=H*(.036+.095*u);
+     for(let i=0;i<8;i++){
+       const a=i*TAU/8+foot.face,x=foot.x+radius*cos(a),z=foot.z+radius*sin(a);
+       place(dust,x,height(x,z)-7+.98*sin(Math.PI*u)-1.5*ease01((u-.56)/.44),z,-a+1.57,.12*sin(i),.13*u)
+     }
+   }
+ }
  const imprint=model('stored-print-'+W.id,()=>{
    const snow=W.id===6;
    orb(0,0,0,H*.049,.55,H*.084,snow?'#8eabc3':'#473832',10,4);
@@ -11501,6 +11555,8 @@ function throwSection(model,e,s,A,B,age,f,low){
     case 11: // Weightless orbit, then a steep fall.
      up+=swing*55;side+=v*19*sin(7*t+alpha);twist+=6*u;forward=sling;break
    }
+   const hinge=(i-impact)*H*.16*sin(Math.PI*lim(u/.36,0,1));
+   roll+=hinge*.037;side+=hinge;up-=Math.abs(hinge)*.42;
    const x=p.x+dx*forward+dz*side/L,z=p.z+dz*forward-dx*side/L;
    const y=mid+(B[1]-mid)*forward+up*force;
    // Break up before reaching a kart. Only the advertised core can hit.
@@ -11836,9 +11892,36 @@ function signatureStorm(model,id,s,ink,B,p,f,t,low,shift,beam){
    const n=low?2:4;
    for(let i=0;i<n;i++)for(const side of [-1,1]){
      const angle=i*1.33+id*.71+f*4;
-     const spread=side*(7.6+3*i+4*sin(angle))*(1-.76*converge);
-     const rise=(1-converge)*(5+i*4+4*cos(angle));
-     const edge=shift(B,spread,rise+1,(1-f)*(18+6*i));
+     // Keep the road center clear while the closing silhouettes form.
+     const arc=i*TAU/n,beat=Math.PI*f,tail=1-converge;
+     let spread=9+i*3,rise=6+i*4,depth=18+6*i;
+     switch(id){
+       case 0: // Clockwork pinwheels
+         spread=16+8*cos(arc+beat*2);rise=12+8*sin(arc+beat*2);break;
+       case 1: // Tail fans
+         spread=8+4*i+3*sin(beat+arc);rise=4+i*i*2;depth+=side*9;break;
+       case 2: // Breaking wave
+         spread=10+3*i;rise=3+23*Math.max(0,sin(beat+.61*i))**2;depth=9+12*i;break;
+       case 3: // Sonic arcs
+         spread=8+16*Math.abs(sin(beat*2+i));rise=7+5*cos(beat*2+i);depth=6+14*i;break;
+       case 4: // Meteor descent
+         rise=5+(.63+.12*i)*64*(1-f*f);depth=12+14*sin(i*3);break;
+       case 5: // Eclipse
+         spread=8+13*sin((i+.5)*Math.PI/n);rise=17+14*cos((i+.5)*Math.PI/n);depth=18;break;
+       case 6: // Ice ridges
+         spread=8+3*i;rise=2+(4+i*4)*ease01((f-.06*(3-i))/.29);depth=5+11*i;break;
+       case 7: // Roots
+         spread=9+i*4;rise=1+(9+4*i)*ease01((f-.1*i)/.28);depth=6+7*i;break;
+       case 8: // Wing currents
+         spread=10+4*i;rise=12+8*sin(beat*2+side*.6+i);depth=24-7*i;break;
+       case 9: // Targeting brackets
+         spread=11+6*(i%2);rise=4+14*Math.floor(i/2)+25*(1-f);depth=i%2?32:8;break;
+       case 10: // Forked lightning
+         spread=9+3*i+(i%2?4:0);rise=6+11*i;depth=16+4*sin(i+beat);break;
+       case 11: // Comet trails
+         spread=14+6*cos(arc+side*beat*2);rise=14+11*sin(arc+side*beat*2);depth=32+19*cos(arc);break
+     }
+     const edge=shift(B,side*spread*(1-.82*converge),rise*tail+1,depth*(1-f));
      place(token,...edge,p.h+side*angle,side*f*2,angle);
      if(!low&&i===0&&id%3===1)beam(edge,shift(B,side*4,0,0),true)
    }
@@ -14383,7 +14466,7 @@ const speed=lim(k.v/MAX,0,1),subdued=calm()||!!photo,intro=subdued?0:lim((-W.tim
  if(W.bowl&&!W.site)floorReflections(k,model,false);
  if(W.bowl)stadiumCrowd(model);
  if(!W.bowl&&!replay&&!photo){
-   trackGuardianSteps(model,runner,k);visualPass(groupPieces,guardianWreckage,model,k,subdued?0:W.time)
+   groupPieces(trackGuardianSteps,model,runner,k,!subdued);visualPass(groupPieces,guardianWreckage,model,k,subdued?0:W.time)
  }
  visualPass(drawSentinel,k,model,subdued?0:W.time);parade(k,model,subdued?0:Math.max(0,W.time));circuitShow(k,model);
  GPScenery.animated(venueScene,still.matches||$('subtle').checked?0:Math.max(0,W.time),height,(kind,x,y,z,h,roll)=>{
@@ -14436,7 +14519,9 @@ const speed=lim(k.v/MAX,0,1),subdued=calm()||!!photo,intro=subdued?0:lim((-W.tim
      const cast=W.volley&&!W.volley.result?ease01((W.time-W.volley.time-.27)/.28)*ease01((W.volley.time+1.11-W.time)/.54):0;
      const downwash=typeof GuardianWorkshop!=='undefined'?GuardianWorkshop.downwash?.(W.id,W.time)||0:0;
      const pressure=ease01((620-dist(center,runner))/480)*runner.weight;
-     const gust=pressure*(.13*runner.landing+.06*(runner.lastStand||0))+.116*cast+.115*downwash*runner.weight+.12*runner.weight*Math.pow(Math.max(0,cos(runner.phase*2-dist(center,runner)*.013)),6);
+     const wave=runner.phase*2-dist(center,runner)*.013;
+     const bend=Math.max(0,cos(wave))**6-.32*Math.max(0,cos(wave-1.27))**6;
+     const gust=pressure*(.13*runner.landing+.06*(runner.lastStand||0)+.16*bend)+.116*cast+.115*downwash*runner.weight;
      gl.uniform4f(u.stride,gust,-1,cos(runner.face),-sin(runner.face))
    }
    placePatch(p,damage?.broken);
@@ -15529,6 +15614,7 @@ render.warmGrid=async(ticket,progress)=>{
          const target={p:{x:p.x+21,z:p.z,angle:0,t:0},ground:p.y,H:id===9?40:17,id,seed:1,split:true,strike:1,source:[p.x+21,p.y+10,p.z]};
          guardianStrike(model,id,s,origin,.74,1,false,target)
        }
+       if(move===3)guardianStrike(model,id,{...s,finale:true},origin,1.07,1,false);
        if(!move)impactCrown(model,id,sentinels[id][1],p,.32,true);
        if(G?.previewMotion&&G.prepare&&G.animate){
          const a=G.previewMotion(id,'Throw',0,move,guardianMoves[id],.54);
@@ -15536,13 +15622,19 @@ render.warmGrid=async(ticket,progress)=>{
        }
      }finally{gl.disable(gl.SCISSOR_TEST);gl.useProgram(program)}
    });
+   for(const kind of new Set(['wall',...exhibits.map(o=>o.kind)]))task('Preparing breakaway panels',()=>{
+     for(let n=0;n<6;n++)facadePanel(model,id,kind,n)
+   });
    for(const building of [true,false])task('Preparing debris',()=>{
      for(let n=-1;n<=4;n++)gridDebris(model,id,building,n)
    });
    for(let seed=0;seed<5;seed++)task('Preparing impact effects',()=>{
      const e={p:{x:0,z:0,angle:0},ground:0,H:17,building:true,id,seed};
      parcelFX(model,e,.25,sentinels[id][1],false,true);
-     if(!seed)guardianContact(model,e,.25,sentinels[id][1])
+     if(!seed){
+       guardianContact(model,e,.25,sentinels[id][1]);
+       footDust(model,id);windowShard(model,id)
+     }
    });
    for(const t of types)task('Preparing breakable buildings',()=>{
      const e={p:{t,angle:0,x:0,z:0},id,H:(id===9?40:17)+t%5*6,ground:0,seed:0,strike:1};
