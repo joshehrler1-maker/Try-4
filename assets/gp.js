@@ -3829,6 +3829,11 @@ function observeLeader(k,front){
  const blend=continuous?1-Math.exp(-dt*.85):1;
  const line=lim(lane,-7,7),speed=k.v/MAX,weave=Math.abs(drift);
  const brake=continuous&&k.v<prev.v-dt*6?1:0;
+ // Filter lane acceleration across steering changes, ignoring branch transitions.
+ const follow=continuous?1-Math.exp(-dt*7):1;
+ const accel=continuous?lim((drift-prev.drift)/dt,-24,24):0;
+ sample.sideAccel=accel+((sample.sideAccel||0)-accel)*(1-follow);
+ sample.slowing=brake+((sample.slowing||0)-brake)*(1-follow);
  sample.line=line+((sample.line??line)-line)*(1-blend);
  sample.speed=speed+((sample.speed??speed)-speed)*(1-blend);
  sample.weave=weave+((sample.weave??weave)-weave)*(1-blend);
@@ -3843,7 +3848,8 @@ function planMove(k,front,lap,count,last,sample){
  const {lane,drift,bias,line,speed,weave,brake}=sample;
  const reversal=W.time-(sample.turnAt??-1)<.18;
  const traits=guardianTraits[W.id];
- const lead=drift*(reversal ? .065 :.16+.052*lap)*traits[4];
+ const horizon=reversal?.065:(.16+.052*lap)*(k.driftSide?1.12:1);
+ const lead=(drift+.5*horizon*(sample.sideAccel||0))*horizon*traits[4];
  // A feint moves the shoulders only. The warning and damage area stay fixed.
  const feint=Math.abs(bias)>.68&&lap>0&&count%2===1?Math.sign(bias):0;
  // Short-term habits belong to a racer. Changing leader never transfers a bias.
@@ -3991,6 +3997,7 @@ function guardLoop(){
    speed+=(v+projection.v)/16;
    projection.boost=Math.max(0,projection.boost-flight/8)
  }
+ if(!finale)speed-=Math.min(7,speed*.08)*sample.slowing;
  let stop=start+run-lap*length+speed*flight;
  if(finale){
    // Telegraph over the final approach, but land on a clear section.
@@ -6071,9 +6078,9 @@ function filterSurface(){
 // Treat brief spikes and steady overload differently. Wait for headroom
 // before increasing resolution, since reallocating a canvas can stall a frame.
 let underLoad=0,spareTime=0,resizeWait=0;
-function tuneResolution(dt){
+function tuneResolution(dt,impact=false){
  frameCount++;
- if(photo||frameCount<3)return;
+ if(photo||frameCount<3||impact)return;
  avg+=(dt*1000-avg)*(1-Math.exp(-dt*4));
  // Never raise a settled scale during the initial benchmark.
  if(frameCount===24&&avg>24&&!resizeWait&&scale>.94){scale=.94;resizeWait=.8;underLoad=0}
@@ -8269,7 +8276,8 @@ function planRoofClearance(run,structures,id){
  for(let i=0;i<route.length;i++)route[i].roof=rise[i%count]
 }
 let courseProps=[];
-function buildPatches(){lots=cityLots();
+let patchBytes=0;
+function buildPatches(){patchBytes=0;lots=cityLots();
  // Index fixed locations once, then animate the gates only within draw range.
  courseProps=[];
  if(!W.bowl)for(let i=0;i<N;i++){
@@ -10317,10 +10325,13 @@ function animateKart(a,dt,y,h,pitch,roll,yaw){
  slot.angle=(slot.angle+advance*((slot.speed??a.v)+a.v)*.5/r)%TAU;
  slot.speed=a.v;slot.t=t;
  const speed=lim(Math.abs(a.v)/MAX,0,1);
+ const shockTime=t-(a.giantAt??-10);
+ const compression=sw&&!W.bowl&&!a.air&&shockTime>=0&&shockTime<.7?
+   .16*Math.exp(-7*shockTime)*sin(shockTime*(a.c===4?22:29)):0;
  const suspension=sw*[.78,1.05,1.13,.95,1.28,.82,.72,.89][a.c]*(.022*Math.max(0,-(a.dive||0))+.003*sin(t*(29+a.c*2)+a.slot)*speed+.009*speed*sin(t*10.5+a.slot*.73)+.028*sin(t*5)*Math.abs(a.turn)-.027*Math.max(0,a.dive||0)-(a.stun?.07:0)-(W.bowl?arenaLanding(a,t,W.fx):.034*Math.max(0,a.dive||0)+.58*arenaLanding(a,t,W.fx)));
  const pressure=W.bowl&&a.flat?Math.min(1,a.flat*2.4):0;
  gl.uniform1f(u.tireLoss,pressure);
- gl.uniform4f(u.motion,.001+sw*speed,slot.angle,sw*(a.turn+(a.stun?.7*sin(t*35):0)),suspension-pressure*r*.33);
+ gl.uniform4f(u.motion,.001+sw*speed,slot.angle,sw*(a.turn+(a.stun?.7*sin(t*35):0)),suspension-compression-pressure*r*.33);
  const ride=contactRide(a,y,h,pitch,roll,yaw,.38*sw*(a.turn+(a.stun?.7*sin(t*35):0)));
  gl.uniform4f(u.contactFrame,rideFrame[0],rideFrame[1],rideFrame[2],rideFrame[3]);
  gl.uniform4f(u.ride,ride[0],ride[1],ride[2],ride[3]);
@@ -10936,7 +10947,7 @@ const demolitionStyles=[
 ];
 function ruinState(){
  let state=guardianRuins.get(path);
- if(!state||W.time<state.time){
+ if(!state||W.time<state.time-(replay?0:.45)){
    state={time:W.time,events:new Map(),broken:new Map(),claimed:new Set()};
    guardianRuins.set(path,state)
  }
@@ -10945,7 +10956,13 @@ function ruinState(){
 }
 function updateDemolition(history,buildings,art){
  const s=W.volley;
+ // Resolve a missed break even if the next snapshot already changed volley.
+ const pending=history.pending;
+ if(pending&&pending!==history.events.get(s?.time)&&W.time>=pending.breakAt){
+   history.broken.set(pending.p,pending);history.pending=null
+ }
  if(s?.interrupted){
+   if(history.pending===history.events.get(s.time))history.pending=null;
    const aborted=history.events.get(s.time);
    if(aborted&&!history.broken.has(aborted.p)){history.claimed.delete(aborted.p);history.events.delete(s.time)}
    return
@@ -11007,7 +11024,8 @@ function updateDemolition(history,buildings,art){
      lifted,breakAt:lifted?s.time+.025:s.time+.54+(s.flight-.54)*.26,source:[p.x,contact,p.z],wide:s.flank!=null};
    history.events.set(key,e);history.claimed.add(p)
  }
- if(W.time>=e.breakAt)history.broken.set(e.p,e)
+ if(W.time>=e.breakAt){history.broken.set(e.p,e);history.pending=null}
+ else history.pending=e
 }
 // One deterministic ballistic arc per piece, then two progressively shorter
 // bounces along the road plane. Only the marked core causes gameplay damage.
@@ -11288,11 +11306,11 @@ function guardianWreckage(model,k,t){
 function trackGuardianSteps(model,runner,k,animate){
  if(!loopStage?.run||W.bowl||W.trial)return;
  let log=stepHistory.get(path);
- if(!log||log.time>W.time){log={time:W.time,last:-1,prints:new Map()};stepHistory.set(path,log)}
+ if(!log||log.time>W.time+(replay?0:.45)){log={time:W.time,last:-1,prints:new Map()};stepHistory.set(path,log)}
  log.time=W.time;
  if(runner?.contact){
    const count=Math.floor(runner.phase/Math.PI);
-   if(count<log.last)log.last=-1;
+   if(count<log.last)log.last=count-1;
    for(let n=log.last+1;n<=count;n++){
      const foot=runner.contact(n*Math.PI,(n%2?-1:1)*(W.id===5?.19:.092),0);
      if(!foot.leap&&n>0)log.prints.set(n,foot)
@@ -14264,18 +14282,24 @@ function gridPatch(p){
    }
    starts.push(mesh.length/9)
  });
- p.starts=starts
+ p.starts=starts;
+ patchBytes+=p.m.bytes
 }
 function placePatch(p,broken){
  if(!broken?.size){place(p.m);return}
- let first=0;
- for(let i=0;i<p.group.length;i++){
-   if(!broken.has(p.group[i]))continue;
-   if(p.starts[i]>first)place({...p.m,first,n:p.starts[i]-first});
-   first=p.starts[i+1]
+ // Only rebuild draw ranges after a new fracture or a race rewind.
+ if(p.damage!==broken||p.count!==broken.size){
+   const spans=[];let first=0;
+   for(let i=0;i<p.group.length;i++){
+     if(!broken.has(p.group[i]))continue;
+     if(p.starts[i]>first)spans.push({...p.m,first,n:p.starts[i]-first});
+     first=p.starts[i+1]
+   }
+   if(!first)spans.push(p.m);
+   else if(first<p.m.n)spans.push({...p.m,first,n:p.m.n-first});
+   p.spans=spans;p.damage=broken;p.count=broken.size
  }
- if(!first)place(p.m);
- else if(first<p.m.n)place({...p.m,first,n:p.m.n-first})
+ for(const span of p.spans)place(span)
 }
 function gridDebris(model,id,building,kind){
  const [wall,roof,trim]=cityColors[id],stone=building?wall:trim,ink=sentinels[id][1];
@@ -14301,6 +14325,9 @@ function gridDebris(model,id,building,kind){
  return chunk
 }
 function render(k,w,h){
+ const frameBegin=performance.now();
+ const hitAge=W.time-(k.giantAt??-10);
+ const busyStrike=!W.bowl&&((hitAge>=0&&hitAge<.8)||!!(W.volley&&W.time<W.volley.time+(W.volley.flight||1.5)+.55));
  pieceDraws=pieceCopies=0;
  if(!lost&&gl?.isContextLost()){lost=true;lostAt=performance.now()}
  if(lost||depthFaults>=6)retryLostDevice();
@@ -14331,7 +14358,7 @@ function render(k,w,h){
  }
  if(!wakeRing.length)throw Error('Particle buffer allocation failed');
  comicBuffer=null;stadiumBeamBuffer=null;stadiumMaterialsUploaded=false;models.clear();dance.warmed=false;road=make(build);buildPatches();buildShow();lastPath=path;updateStadiumBoard.event=null;updateStadiumBoard.last=-1;stadiumBoardFrame=-1;wheelSpin=[];arenaPitch=[];arenaEye=null;chaseBoost=landed=0;wasFlying=false;camPitch=guardPan=guardZoom=0;lastKartX=lastKartZ=undefined;heading=k.h;let id=W.bowl?8:W.id;sky.style.backgroundPosition=(id%3*50)+'% '+Math.floor(id/3)*100/3+'%';$('play').style.background=colors[id];}
- tuneResolution(dt);
+ tuneResolution(dt,busyStrike);
  const renderQuality=detail===3?'ultra':'high';
  if($('play').dataset.renderQuality!==renderQuality)$('play').dataset.renderQuality=renderQuality;
  const maxPixels=detail===3?2460000:1580000;
@@ -14370,11 +14397,13 @@ const speed=lim(k.v/MAX,0,1),subdued=calm()||!!photo,intro=subdued?0:lim((-W.tim
  // through lead changes without turning the vehicle or changing its input.
  const focus=chaseView&&k.slot===runner.leaderSlot&&!subdued&&!k.fall&&k.cutT==null?chaseView:0;
  const offsetAngle=focus?wrap(angle(k,runner)-heading):0;
- const response=resetView?1:1-Math.exp(-dt*4.7);
+ const warningAge=W.time-(W.volley?.time??-10);
+ const anticipation=focus&&W.volley&&!W.volley.result?ease01(warningAge/.4)*ease01((W.volley.flight-warningAge)/.5):0;
+ const response=resetView?1:1-Math.exp(-dt*(4.7+anticipation));
  if(!runner||subdued){guardPan=guardZoom=0}
  else {
-   guardPan+=(focus*lim(offsetAngle*.27,-.121,.121)-guardPan)*response;
-   guardZoom+=(focus*ease01((850-dist(k,runner))/355)-guardZoom)*response
+   guardPan+=(focus*(1-.36*Math.abs(k.turn||0))*lim(offsetAngle*.27,-.121,.121)-guardPan)*response;
+   guardZoom+=(focus*lim(ease01((850-dist(k,runner))/355)+anticipation*.19,0,1)-guardZoom)*response
  }
  const spread=liftView&&loopStage.site?liftView*lim((720-dist(k,loopStage.site))/1040+.055,0,.285):0;
  // Ramp out of the wider framing before touchdown. Keep photo mode independent.
@@ -14565,12 +14594,23 @@ const speed=lim(k.v/MAX,0,1),subdued=calm()||!!photo,intro=subdued?0:lim((-W.tim
    if(fade>0)gl.uniform1f(u.veil,0)
  }
  if(runner)gl.uniform4f(u.stride,0,0,0,0);
+ const limit=(gpSmall?16:48)*1048576;
+ let aheadPatch=null,nearest=630,coldPatch=null,farthest=950;
+ const stream=!busyStrike&&!W.bowl&&!paused&&!photo&&!replay&&!gridLoad&&W.time>0;
  for(const p of patches){
-   const {center,radius,group}=p;
-   if(dist(center,k)>radius+240||outside(center.x,height(center.x,center.z)+11,center.z,radius))continue;
-   if(damage?.broken.size&&group.every(o=>damage.broken.has(o)))continue;
+   const {center,radius}=p;
+   const dx=center.x-k.x,dz=center.z-k.z,range=Math.sqrt(dx*dx+dz*dz);
+   if(range>radius+240){
+     if(stream){
+       const gap=range-radius;
+       if(p.m&&gap>farthest){coldPatch=p;farthest=gap}
+       if(!p.m&&gap<nearest&&dx*sn+dz*cs>range*.42){aheadPatch=p;nearest=gap}
+     }
+     continue
+   }
+   if(outside(center.x,height(center.x,center.z)+11,center.z,radius))continue;
    gridPatch(p);
-   if(runner&&!subdued&&dist(center,k)<180){
+   if(runner&&!subdued&&range<180){
      const cast=W.volley&&!W.volley.result?ease01((W.time-W.volley.time-.27)/.28)*ease01((W.volley.time+1.11-W.time)/.54):0;
      const downwash=typeof GuardianWorkshop!=='undefined'?GuardianWorkshop.downwash?.(W.id,W.time)||0:0;
      const pressure=ease01((620-dist(center,runner))/480)*runner.weight;
@@ -14795,6 +14835,14 @@ const speed=lim(k.v/MAX,0,1),subdued=calm()||!!photo,intro=subdued?0:lim((-W.tim
     throw Error('WebGL '+issue)
    }
    $('play').dataset.rendererStatus='webgl';sceneValidated=true;render.retry=null;replaced=false
+ }
+ // At most one optional upload or eviction, never on an impact frame.
+ if(stream&&coldPatch&&patchBytes>limit){
+   freeMesh(coldPatch.m);patchBytes-=coldPatch.m.bytes;
+   coldPatch.m=coldPatch.starts=coldPatch.spans=coldPatch.damage=null
+ }else if(stream&&aheadPatch&&patchBytes<limit&&render.frames%4===0&&performance.now()-frameBegin<7){
+   if(layoutAPI)layoutAPI.bindVertexArrayOES(null);
+   try{gridPatch(aheadPatch)}catch(e){mesh=[];visualWarning('Scenery prefetch',e)}
  }
  render.copies=pieceCopies;render.commands=pieceDraws;
  render.frames=(render.frames||0)+1;
@@ -15610,6 +15658,7 @@ gl.uniform3f(u.climate,0,0,calm()?0:performance.now()*.001%90);gl.uniform4f(u.ac
   place({b:m.b,first:m.split,n:m.n-m.split},x*cos(yaw),1.11*sin(entry*Math.PI)-.37*entry,-x*sin(yaw),yaw,0,-.21*sin(entry*Math.PI))
  }else place(m,0,0,0,yaw)
 }gl.uniform4f(u.motion,0,0,0,0);out.getContext('2d').drawImage(canvas,0,0);return true}catch{return false}};// Reuse the main canvas while the grid overlay covers it. Never create another GL context.
+render.breakSite=time=>guardianRuins.get(path)?.events.get(time);
 render.warmGrid=async(ticket,progress)=>{
  if(!gl||!frustum||lost||dead||restoring3D||lastPath!==path)return;
  const selected=path,id=W.id,k=W.k[me],jobs=[],device=gl;
@@ -18310,6 +18359,8 @@ patches.targetLock=[bell(1046,0,.105,.32),bell(1568,.065,.13,.27),zap(660,1320,.
 patches.upshift=[bass(181,.105,.54),air(1230,360,.115,.28),bell(423,.032,.067,.08)];
 patches.spool=[zap(344,1570,.39,0,.23),air(744,3300,.44,.33)];
 patches.release=[air(3780,590,.32,.51),zap(1340,297,.2,.025,.17)];
+patches.collapse=[bass(122,.55,.78),air(560,110,.68,.55),crack(),bass(87,.35,.39,.19),air(1570,230,.44,.28,.14)];
+patches.scatter=[air(2440,530,.19,.47),bass(166,.12,.42),air(3200,630,.12,.35,.085),bass(190,.1,.28,.17),air(1800,570,.16,.26,.21)];
 patches.damper=[bass(92,.18,.73),air(682,208,.127,.33),bass(152,.09,.22,.11)];
 patches.misfire=[bass(142,.13,.65),air(1410,105,.11,.39),bass(103,.085,.42,.144)];
 [296,783,116,1407,2088,391,988,196,494,147].forEach((f,j)=>{
@@ -18607,6 +18658,14 @@ const pitMixer=(()=>{
    if(!d.played){nextTake[d.id]^=1;d.played=true}
  }
  let titanAudio={};
+ function siteCue(key,site,k,gain,reach){
+   const d=dist(k,site);
+   if(d>=reach)return;
+   const camera=fxCamera&&!fxCamera.flat?fxCamera:null;
+   const right=camera?(site.x-camera.x)*camera.cs-(site.z-camera.z)*camera.sn:
+     (site.x-k.x)*cos(k.h)-(site.z-k.z)*sin(k.h);
+   cue(key,gain*lim((reach-d)/(reach*.75),0,1),lim(right/Math.max(20,d),-1,1))
+ }
  function titanTick(k){
    if(W.bowl||W.trial||!loopStage?.run||W.time<0||W.done)return;
    if(titanAudio.path!==path||W.time<titanAudio.time)titanAudio={path,time:W.time,at:-4};
@@ -18622,6 +18681,17 @@ const pitMixer=(()=>{
    }
    const range=dist(k,a),pan=lim(sin(angle(k,a)-k.h)*1.12,-1,1),volume=lim((1330-range)/810,0,1);
    const step=Math.floor(a.phase/Math.PI),s=W.volley;
+   const event=s&&!s.interrupted&&race3D.breakSite(s.time);
+   if(event){
+     const age=W.time-event.breakAt,land=W.time-event.hit;
+     if(age>=0&&age<.35&&f.fracture!==s.time){
+       f.fracture=s.time;
+       siteCue(event.building?'collapse':'scatter',event.p,k,event.building?.42:.32,520)
+     }
+     if(land>=0&&land<.3&&f.debris!==s.time){
+       f.debris=s.time;siteCue('scatter',event.mark,k,.23,210)
+     }
+   }
    const b=W.siege;
    if(b&&b.turn>=0&&f.taunt!==b.turn&&W.time-b.turn<.3){
      f.taunt=b.turn;cue('beast-call'+W.id,.24*volume,pan)
@@ -18657,7 +18727,9 @@ const pitMixer=(()=>{
    }
    if(f.step!=null&&step!==f.step&&W.time-f.at>.31&&volume>0&&a.weight>.5){
      const air=a.fly||a.lift>25;
-     cue((air?'beast-air':'beast-foot')+W.id,volume*(air?.17:.27),pan);
+     const foot=!air&&a.contact?.(step*Math.PI,(step%2?-1:1)*(W.id===5?.19:.092),0);
+     if(foot&&!foot.leap)siteCue('beast-foot'+W.id,foot,k,.27,1330);
+     else cue((air?'beast-air':'beast-foot')+W.id,volume*(air?.17:.27),pan);
      f.at=W.time
    }
    f.step=step

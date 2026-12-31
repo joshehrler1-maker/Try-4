@@ -65,12 +65,6 @@ jobs:
         run: node tests/gp-battle-duration.cjs
       - name: Arena wall collision and bot checks
         run: node tests/gp-arena-collision.cjs
-      - name: Browser test dependencies
-        run: npm install --no-save --package-lock=false --ignore-scripts playwright@1.57.0 peer@1.0.2 peerjs@1.5.5
-      - name: Focused arena review
-        run: node scripts/gp-arena-review.cjs
-      - name: Multiplayer browser test
-        run: node scripts/gp-browser-check.cjs
       - name: Grand Prix simulation checks
         run: |
           node tests/gp-stadium.test.cjs
@@ -134,3 +128,27 @@ jobs:
         run: gradle --no-daemon -p android :app:compileDebugJavaWithJavac
       # No artifact uploads, cache uploads, APK distribution, release signing or deployment.
 
+
+  browser:
+    if: github.event.repository.private == false
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        suite: [arena, menus, network, tracks-0, tracks-4, tracks-8]
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - name: Browser test dependencies
+        run: npm install --no-save --package-lock=false --ignore-scripts playwright@1.57.0 peer@1.0.2 peerjs@1.5.5
+      - name: Browser checks
+        env:
+          SUITE: ${{ matrix.suite }}
+        run: |
+          if [ "$SUITE" = arena ]; then
+            node scripts/gp-arena-review.cjs
+          else
+            node scripts/gp-browser-check.cjs "$SUITE"
+          fi

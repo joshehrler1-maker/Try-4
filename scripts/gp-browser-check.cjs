@@ -1,96 +1,9 @@
 const {chromium}=require('playwright'),{PeerServer}=require('peer'),http=require('http'),fs=require('fs'),assert=require('assert');
-(async()=>{PeerServer({alive_timeout:60000,port:9010,path:'/'});http.createServer((req,res)=>{let p=req.url.slice(1).split("?")[0];if(!/^assets\/guardian-voices\/(hw|xo|oga)\/[a-zA-Z-]+\/[a-zA-Z0-9]+\.ogg$/.test(p)&&!/^assets\/gp-giants\/atlas-[0-2]\.txt$/.test(p)&&!/^assets\/gp-(drivers|vehicles)\/pair-[0-3]\.txt$/.test(p)&&p!=='assets/gp-title.webp'&&!Array.from({length:13},(_,i)=>'assets/gp-vistas/'+i+'.webp').includes(p)&&p!=='assets/gp-decor/heroes.jpg'&&!Array.from({length:13},(_,i)=>'assets/gp-music/'+i+'.mp3').includes(p)&&!Array.from({length:13},(_,i)=>'assets/gp-decor/venue-'+i+'.webp').includes(p)&&!['assets/gp-stadium/crests.webp','assets/gp-decor/halls.webp','pawtopia-grand-prix.html','assets/gp.js','assets/gp-guardian-workshop.js','assets/gp-battle-decks.js','assets/gp-stadium/audience-v1.webp','assets/gp-stadium/materials-v1.webp','assets/gp-props.jpg','assets/gp-world.jpg','assets/gp-karts.jpg'].includes(p)){res.writeHead(404);return res.end()}res.setHeader('Content-Type',p.endsWith('.txt')?'text/plain':p.endsWith('ogg')?'audio/ogg':p.endsWith('mp3')?'audio/mpeg':p.endsWith('js')?'application/javascript':p.endsWith('html')?'text/html':p.endsWith('webp')?'image/webp':'image/jpeg');res.end(fs.readFileSync(p))}).listen(9011);
-let b=await chromium.launch({channel:'chrome',args:['--renderer-process-limit=4','--enable-unsafe-swiftshader','--use-angle=swiftshader','--disable-background-timer-throttling','--disable-renderer-backgrounding']}),pages=[],errors=[],context=await b.newContext({viewport:{width:640,height:360},hasTouch:true});for(let i=0;i<12;i++){let p=await context.newPage();p.setDefaultTimeout(65000);p.on('pageerror',e=>{if(errors.length<3)console.error('pageerror',e.message);errors.push(e.message)});p.on('console',m=>{if(m.type()==='warning'&&/Error|shader/i.test(m.text()))console.error(m.text().slice(0,256))});await p.goto('http://localhost:9011/pawtopia-grand-prix.html'+(i?'?lite=1':''));await p.waitForFunction(()=>ready&&bg.naturalWidth);await p.evaluate(i=>{if(detail!==3||$('gpQuality').options.length!==2)throw Error('Expected Ultra, including legacy links');if(i){wantMusic=false;wantEffects=false}},i);await p.addScriptTag({path:'node_modules/peerjs/dist/peerjs.min.js'});await p.evaluate(()=>{let C=window.Peer;window.Peer=class extends C{constructor(id){super(id,{host:'localhost',port:9010,secure:false,config:{iceServers:[]}})}}});if(i===0){
- await p.evaluate(async()=>{
- if(document.getElementById('hearDriver')||typeof voiceCue==='function'||typeof speechSynthesis!=='undefined'&&speechSynthesis.speaking)throw Error('unexpected voice preview');if(new Set(cheers.map((_,i)=>passPose(i,.39).join())).size!==8)throw Error('duplicate pose');
-
-
-
-
-
-
-
-
-
-
- const sheet=document.createElement('canvas');sheet.width=8*110;sheet.height=330;const g=sheet.getContext('2d');
- g.fillStyle='#0c1937';g.fillRect(0,0,880,330);
- for(let d=0;d<8;d++){
-   const driver={slot:d,d,turn:.7};
-   const joy=expression({...driver,boost:1},{time:4}),hit=expression(driver,{time:4,fx:[[1,3.93,'hit',1,d,0]]});
-   if(joy.joy<.5||hit.hurt<.6||joy.mouth===hit.mouth)throw Error('acting '+d);
-   [expression(driver,{time:4}),joy,hit].forEach((a,i)=>drawFace(g,d,a,55+110*d,55+110*i,50));
- }
- window.castProof=sheet.toDataURL('image/jpeg',.92).split(',')[1]
-});console.log('CAST_'+await p.evaluate(()=>window.castProof));
-
-
-
-
-
-
-
-
-
- await p.evaluate(()=>document.querySelector('.cover').decode());console.log('MENU0_'+(await p.screenshot({type:'jpeg',quality:78})).toString('base64'));
- await p.setViewportSize({width:360,height:640});await p.tap('#opt');await p.selectOption('#level',{index:2});await p.locator('#optionsPanel [data-back]').first().tap();await p.tap('#enter');await p.waitForSelector('#homePanel');
- for(let mode of [0,1,3]){
-   await p.tap('[data-play="'+Number(mode>=2)+'"]');
-   assert.equal(await p.locator('#gpEvents [data-format]').count(),mode>=2?3:6);
-   await p.tap('#gpEvents [data-format="'+(mode%2?2:0)+'"]');
-   await p.tap('[data-pace="2"]');await p.waitForSelector('#driversPanel');
- if(!mode){
-   for(let d=0;d<8;d++){await p.locator('#gpRoster button').nth(d).tap();assert.equal(await p.locator('#gpName').textContent(),await p.evaluate(d=>names[d],d))}
-   await p.tap('#gpNext');assert.equal(await p.evaluate(()=>val('driver')),0);
-   await p.keyboard.press('ArrowLeft');assert.equal(await p.evaluate(()=>val('driver')),7);
-   assert.equal(await p.locator('#hearDriver').count(),0);
- }
- await p.locator('#gpRoster button').nth(3).tap();
- if(!mode){await p.waitForFunction(()=>[0,1,2,3].every(k=>driverArt[k]?.naturalWidth===1254));await p.waitForTimeout(450);console.log('DRIVER_SHOT_'+(await p.screenshot({type:'jpeg',quality:82})).toString('base64'))}
- await p.tap('#gpConfirm');await p.waitForSelector('#fleetPanel');
- if(await p.evaluate(m=>gpBattleStats!==!!(m%2),mode))await p.tap('#fleetMode');
-for(let j=0;j<8;j++){await p.locator('#samples button').nth(j).tap();assert(await p.evaluate(([j,battle])=>highlight===j&&$('modelClass').textContent.includes(handling[j].feel)&&$('specs').textContent.includes(Math.round(brakeRate(handling[j],battle))+' m/s²')&&$('modelName').textContent===cars[j]&&$('specs').textContent.includes(Math.round((battle?37+.65*j:cruise(j))/MPH)+' mph'),[j,!!(mode%2)]))}await p.tap('#rightCar');assert.equal(await p.evaluate(()=>highlight),0);await p.keyboard.press('ArrowRight');assert.equal(await p.evaluate(()=>highlight),1);await p.tap('#rightCar');if(!mode){await p.waitForFunction(()=>[0,1,2,3].every(k=>driverArt[k]?.naturalWidth===1254&&window.gpMotorSheets?.[k]?.naturalWidth===1536));await p.waitForTimeout(150);console.log('STUDIO0_'+(await p.locator('#fleetPanel').screenshot({type:'jpeg',quality:90})).toString('base64'))}await p.tap('#take');
- await p.waitForSelector('#venuePanel');
- assert((await p.locator('#pitChoices button').count())>=(mode%2?6:12));
- await p.locator('#pitChoices button').nth(mode?0:4).tap();
- await p.tap('#pitReady');await p.waitForSelector('#setupPanel');
- assert.equal(await p.evaluate(()=>val('driver')),3);assert.equal(await p.evaluate(()=>val('car')),2);
- assert.equal(await p.locator('#private').isVisible(),mode>=2);
- await p.locator('#setupPanel [data-options]').first().tap();assert.equal(await p.evaluate(()=>val('level')),2);await p.goBack();await p.waitForSelector('#setupPanel');
- assert.equal(await p.evaluate(()=>val('driver')),3);if(!mode)assert.equal(await p.evaluate(()=>val('track')),4);
-
-
-
-
-
-
- if(mode<2){await p.tap('#start');
- // Race setup waits for the audio pipeline before entering the grid.
- await p.waitForFunction(()=>active&&!arming);
- assert(await p.evaluate(b=>active&&W.bowl===b,!!mode));
- // Poll audio independently of costly software-rendered frames.
- await p.waitForFunction(()=>musicOn&&playing>=0&&!music.paused&&music.currentTime>0&&pitMixer.status().enabled&&pitMixer.status().context==='running',null,{polling:50}).catch(async err=>{
-   console.error('Grid audio',await p.evaluate(()=>JSON.stringify({active,paused,musicOn,playing,track:music.currentSrc,position:music.currentTime,stopped:music.paused,ready:music.readyState,error:music.error?.message,mixer:pitMixer.status()})));
-   throw err
- });
- if(!mode){
-   await p.tap('#sound');assert(await p.evaluate(()=>!pitMixer.status().enabled));
-
-
-
-
-
-
-
-   await p.tap('#musicRace');
-   assert(await p.evaluate(()=>!pitMixer.status().enabled&&!musicOn&&music.paused));
-   // Player preferences persist between events. Restore both for the battle audio check.
-   await p.tap('#sound');
-   await p.tap('#musicRace');
-   assert(await p.evaluate(()=>wantEffects&&wantMusic));
-   const priorSize=p.viewportSize();
-   await p.setViewportSize({width:640,height:360});
-   for(let id=0;id<12;id++){
+const suite=process.argv[2]||'';
+async function tracks(p,first,count){
+ await p.setViewportSize({width:640,height:360});
+ await p.evaluate(()=>{active=false});
+   for(let id=first;id<first+count;id++){
  await p.evaluate(async id=>{
    await loadGiant(id);
    if(!giants.has(id))throw Error('missing giant family '+id);
@@ -164,6 +77,10 @@ for(let j=0;j<8;j++){await p.locator('#samples button').nth(j).tap();assert(awai
    put(index);W.time=26;
    bossStep(k,index);W.siege.dents=[.78,.56,.74];
    for(let i=0;i<5;i++){W.time+=.032;draw()}
+   const initial=race3D.frames;
+   k.giantAt=W.time;
+   for(const t of [.045,.14,.73]){W.time=k.giantAt+t;draw()}
+   if(!Number.isFinite(initial)||race3D.frames!==initial+3)throw Error('stalled on hit '+id);
    if(best<=0||fxCamera.flat||$('gp-depth').getContext('webgl').getError())throw Error('guardian intercept '+id);
  },id);
  if([2,4,10].includes(id))console.log('GUARD88_'+id+'_'+(await p.screenshot({type:'jpeg',quality:88})).toString('base64'));
@@ -180,11 +97,111 @@ for(let j=0;j<8;j++){await p.locator('#samples button').nth(j).tap();assert(awai
    console.log('GRIP'+age+'_'+(await p.screenshot({type:'jpeg',quality:88})).toString('base64'))
  }
 }
+}
+(async()=>{PeerServer({alive_timeout:60000,port:9010,path:'/'});http.createServer((req,res)=>{let p=req.url.slice(1).split("?")[0];if(!/^assets\/guardian-voices\/(hw|xo|oga)\/[a-zA-Z-]+\/[a-zA-Z0-9]+\.ogg$/.test(p)&&!/^assets\/gp-giants\/atlas-[0-2]\.txt$/.test(p)&&!/^assets\/gp-(drivers|vehicles)\/pair-[0-3]\.txt$/.test(p)&&p!=='assets/gp-title.webp'&&!Array.from({length:13},(_,i)=>'assets/gp-vistas/'+i+'.webp').includes(p)&&p!=='assets/gp-decor/heroes.jpg'&&!Array.from({length:13},(_,i)=>'assets/gp-music/'+i+'.mp3').includes(p)&&!Array.from({length:13},(_,i)=>'assets/gp-decor/venue-'+i+'.webp').includes(p)&&!['assets/gp-stadium/crests.webp','assets/gp-decor/halls.webp','pawtopia-grand-prix.html','assets/gp.js','assets/gp-guardian-workshop.js','assets/gp-battle-decks.js','assets/gp-stadium/audience-v1.webp','assets/gp-stadium/materials-v1.webp','assets/gp-props.jpg','assets/gp-world.jpg','assets/gp-karts.jpg'].includes(p)){res.writeHead(404);return res.end()}res.setHeader('Content-Type',p.endsWith('.txt')?'text/plain':p.endsWith('ogg')?'audio/ogg':p.endsWith('mp3')?'audio/mpeg':p.endsWith('js')?'application/javascript':p.endsWith('html')?'text/html':p.endsWith('webp')?'image/webp':'image/jpeg');res.end(fs.readFileSync(p))}).listen(9011);
+let b=await chromium.launch({channel:'chrome',args:['--renderer-process-limit=4','--enable-unsafe-swiftshader','--use-angle=swiftshader','--disable-background-timer-throttling','--disable-renderer-backgrounding']}),pages=[],errors=[],context=await b.newContext({viewport:{width:640,height:360},hasTouch:true});for(let i=0;i<12;i++){let p=await context.newPage();p.setDefaultTimeout(65000);p.on('pageerror',e=>{if(errors.length<3)console.error('pageerror',e.message);errors.push(e.message)});p.on('console',m=>{if(m.type()==='warning'&&/Error|shader/i.test(m.text()))console.error(m.text().slice(0,256))});await p.goto('http://localhost:9011/pawtopia-grand-prix.html'+(i?'?lite=1':''));await p.waitForFunction(()=>ready&&bg.naturalWidth);await p.evaluate(i=>{if(detail!==3||$('gpQuality').options.length!==2)throw Error('Expected Ultra, including legacy links');if(i){wantMusic=false;wantEffects=false}},i);await p.addScriptTag({path:'node_modules/peerjs/dist/peerjs.min.js'});await p.evaluate(()=>{let C=window.Peer;window.Peer=class extends C{constructor(id){super(id,{host:'localhost',port:9010,secure:false,config:{iceServers:[]}})}}});if(i===0){
+ await p.evaluate(async()=>{
+ if(document.getElementById('hearDriver')||typeof voiceCue==='function'||typeof speechSynthesis!=='undefined'&&speechSynthesis.speaking)throw Error('unexpected voice preview');if(new Set(cheers.map((_,i)=>passPose(i,.39).join())).size!==8)throw Error('duplicate pose');
+
+
+
+
+
+
+
+
+
+
+ const sheet=document.createElement('canvas');sheet.width=8*110;sheet.height=330;const g=sheet.getContext('2d');
+ g.fillStyle='#0c1937';g.fillRect(0,0,880,330);
+ for(let d=0;d<8;d++){
+   const driver={slot:d,d,turn:.7};
+   const joy=expression({...driver,boost:1},{time:4}),hit=expression(driver,{time:4,fx:[[1,3.93,'hit',1,d,0]]});
+   if(joy.joy<.5||hit.hurt<.6||joy.mouth===hit.mouth)throw Error('acting '+d);
+   [expression(driver,{time:4}),joy,hit].forEach((a,i)=>drawFace(g,d,a,55+110*d,55+110*i,50));
+ }
+ window.castProof=sheet.toDataURL('image/jpeg',.92).split(',')[1]
+});console.log('CAST_'+await p.evaluate(()=>window.castProof));
+
+
+
+
+
+
+
+
+
+ await p.evaluate(()=>document.querySelector('.cover').decode());console.log('MENU0_'+(await p.screenshot({type:'jpeg',quality:78})).toString('base64'));
+ await p.setViewportSize({width:360,height:640});await p.tap('#opt');await p.selectOption('#level',{index:2});await p.locator('#optionsPanel [data-back]').first().tap();await p.tap('#enter');await p.waitForSelector('#homePanel');
+ if(suite.startsWith('tracks-')){
+   await tracks(p,Number(suite.slice(7)),4);
+   assert.deepStrictEqual(errors,[]);await b.close();process.exit(0)
+ }
+ if(suite!=='network'){
+ for(let mode of [0,1,3]){
+   await p.tap('[data-play="'+Number(mode>=2)+'"]');
+   assert.equal(await p.locator('#gpEvents [data-format]').count(),mode>=2?3:6);
+   await p.tap('#gpEvents [data-format="'+(mode%2?2:0)+'"]');
+   await p.tap('[data-pace="2"]');await p.waitForSelector('#driversPanel');
+ if(!mode){
+   for(let d=0;d<8;d++){await p.locator('#gpRoster button').nth(d).tap();assert.equal(await p.locator('#gpName').textContent(),await p.evaluate(d=>names[d],d))}
+   await p.tap('#gpNext');assert.equal(await p.evaluate(()=>val('driver')),0);
+   await p.keyboard.press('ArrowLeft');assert.equal(await p.evaluate(()=>val('driver')),7);
+   assert.equal(await p.locator('#hearDriver').count(),0);
+ }
+ await p.locator('#gpRoster button').nth(3).tap();
+ if(!mode){await p.waitForFunction(()=>[0,1,2,3].every(k=>driverArt[k]?.naturalWidth===1254));await p.waitForTimeout(450);console.log('DRIVER_SHOT_'+(await p.screenshot({type:'jpeg',quality:82})).toString('base64'))}
+ await p.tap('#gpConfirm');await p.waitForSelector('#fleetPanel');
+ if(await p.evaluate(m=>gpBattleStats!==!!(m%2),mode))await p.tap('#fleetMode');
+for(let j=0;j<8;j++){await p.locator('#samples button').nth(j).tap();assert(await p.evaluate(([j,battle])=>highlight===j&&$('modelClass').textContent.includes(handling[j].feel)&&$('specs').textContent.includes(Math.round(brakeRate(handling[j],battle))+' m/s²')&&$('modelName').textContent===cars[j]&&$('specs').textContent.includes(Math.round((battle?37+.65*j:cruise(j))/MPH)+' mph'),[j,!!(mode%2)]))}await p.tap('#rightCar');assert.equal(await p.evaluate(()=>highlight),0);await p.keyboard.press('ArrowRight');assert.equal(await p.evaluate(()=>highlight),1);await p.tap('#rightCar');if(!mode){await p.waitForFunction(()=>[0,1,2,3].every(k=>driverArt[k]?.naturalWidth===1254&&window.gpMotorSheets?.[k]?.naturalWidth===1536));await p.waitForTimeout(150);console.log('STUDIO0_'+(await p.locator('#fleetPanel').screenshot({type:'jpeg',quality:90})).toString('base64'))}await p.tap('#take');
+ await p.waitForSelector('#venuePanel');
+ assert((await p.locator('#pitChoices button').count())>=(mode%2?6:12));
+ await p.locator('#pitChoices button').nth(mode?0:4).tap();
+ await p.tap('#pitReady');await p.waitForSelector('#setupPanel');
+ assert.equal(await p.evaluate(()=>val('driver')),3);assert.equal(await p.evaluate(()=>val('car')),2);
+ assert.equal(await p.locator('#private').isVisible(),mode>=2);
+ await p.locator('#setupPanel [data-options]').first().tap();assert.equal(await p.evaluate(()=>val('level')),2);await p.goBack();await p.waitForSelector('#setupPanel');
+ assert.equal(await p.evaluate(()=>val('driver')),3);if(!mode)assert.equal(await p.evaluate(()=>val('track')),4);
+
+
+
+
+
+
+ if(mode<2){await p.tap('#start');
+ // Race setup waits for the audio pipeline before entering the grid.
+ await p.waitForFunction(()=>active&&!arming);
+ assert(await p.evaluate(b=>active&&W.bowl===b,!!mode));
+ // Poll audio independently of costly software-rendered frames.
+ await p.waitForFunction(()=>musicOn&&playing>=0&&!music.paused&&music.currentTime>0&&pitMixer.status().enabled&&pitMixer.status().context==='running',null,{polling:50}).catch(async err=>{
+   console.error('Grid audio',await p.evaluate(()=>JSON.stringify({active,paused,musicOn,playing,track:music.currentSrc,position:music.currentTime,stopped:music.paused,ready:music.readyState,error:music.error?.message,mixer:pitMixer.status()})));
+   throw err
+ });
+ if(!mode){
+   await p.tap('#sound');assert(await p.evaluate(()=>!pitMixer.status().enabled));
+
+
+
+
+
+
+
+   await p.tap('#musicRace');
+   assert(await p.evaluate(()=>!pitMixer.status().enabled&&!musicOn&&music.paused));
+   // Player preferences persist between events. Restore both for the battle audio check.
+   await p.tap('#sound');
+   await p.tap('#musicRace');
+   assert(await p.evaluate(()=>wantEffects&&wantMusic));
+   const priorSize=p.viewportSize();
+   await p.setViewportSize({width:640,height:360});
+   if(!suite)await tracks(p,0,12);
 
    await p.setViewportSize(priorSize);
    await p.evaluate(()=>{active=true});
  }
  await p.evaluate(()=>exit('test'))}else assert(await p.locator('#start').isDisabled());await p.evaluate(()=>openPanel('home',false));await p.waitForSelector('#homePanel')}
+ }
+ if(suite==='menus'){assert.deepStrictEqual(errors,[]);await b.close();process.exit(0)}
  await p.setViewportSize({width:640,height:360});
 }else {await p.setViewportSize({width:480,height:300});await p.tap('#enter');}
  await p.tap('[data-play="1"]');await p.tap('#gpEvents [data-format="0"]');await p.tap('[data-pace="1"]');await p.locator('#gpRoster button').nth(i%8).tap();
