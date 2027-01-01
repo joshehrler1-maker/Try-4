@@ -5,23 +5,12 @@ on:
 permissions:
   contents: read
 jobs:
-  render:
+  network:
     runs-on: ubuntu-latest
-    timeout-minutes: 45
+    timeout-minutes: 18
     steps:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
-      - run: |
-          sudo apt-get update -qq
-          sudo apt-get install -y --no-install-recommends fluidsynth fluid-soundfont-gm
-          pip install imageio-ffmpeg mido numpy
-          export FF=$(python -c 'import imageio_ffmpeg as f;print(f.get_ffmpeg_exe())')
-          python scripts/mix135.py
-          "$FF" -i mix.wav -af ebur128=peak=true -f null - 2>&1 | tail -14
-          "$FF" -loglevel error -i mix.wav -b:a 192k mix.m4a
-      - uses: actions/upload-artifact@v4
-        with:
-          name: race-mix
-          path: mix.m4a
-          retention-days: 5
+      - run: npm install --no-save --package-lock=false --ignore-scripts playwright@1.57.0 peer@1.0.2 peerjs@1.5.5
+      - run: node scripts/gp-browser-check.cjs network

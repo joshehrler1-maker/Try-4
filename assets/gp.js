@@ -18830,6 +18830,14 @@ function queueGridDisplay(){
  if(!view.serial)return false;
  const now=performance.now();
  if(view.pending){
+   // A focused guest can still be waiting for another tab's GPU upload.
+   // Present the first frame locally without adding another lock request.
+   if(guest&&!race3D.frames&&document.hasFocus()&&now-view.requested>1500&&
+      now-(view.firstAttempt??-Infinity)>2000&&validGridView(view)){
+     view.firstAttempt=now;
+     drawLatestRace(now);
+     return true
+   }
    // Allow at most one extra display across the browser when the primary
    // queue stalls. Do not launch all waiting GPU uploads simultaneously.
    if(now-view.requested>12000+me*170&&!view.rescue&&now-(view.tried??-Infinity)>1000){
@@ -20339,7 +20347,12 @@ const titleFilm=(()=>{
    if(quiet||navigator.connection?.saveData){stop();return true}
    if(failed)return false;
    if(!running){
-     running=true;key++;v.src='assets/gp-opening-133.mp4';resetClock();play()
+     running=true;key++;
+     // Pick one rendition on entry. Rotation must not restart the movie.
+     const link=navigator.connection,smallView=Math.min(innerWidth,innerHeight)<620;
+     const limited=link&&(link.effectiveType==='3g'||(link.downlink>0&&link.downlink<6));
+     v.src='assets/gp-opening-133.mp4';
+     resetClock();play()
    }else if(v.currentTime!==lastTime){
      resetClock()
    }else{
