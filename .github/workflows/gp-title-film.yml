@@ -3,52 +3,29 @@ on:
   push:
     branches: [gp-trailer-production-133]
 permissions:
-  contents: write
-  actions: read
+  contents: read
 jobs:
   render:
     runs-on: ubuntu-latest
     timeout-minutes: 45
     steps:
       - uses: actions/checkout@v4
-      - uses: actions/download-artifact@v4
         with:
-          run-id: 53214960088
-          github-token: ${{github.token}}
-          pattern: shot-*
-          merge-multiple: true
-      - uses: actions/download-artifact@v4
-        with:
-          run-id: 53215128149
-          github-token: ${{github.token}}
-          name: race-mix
+          persist-credentials: false
       - run: |
-          npm install --prefix "$RUNNER_TEMP/cine" playwright-core serve-handler
-          pip install imageio-ffmpeg numpy pillow
-          export NODE_PATH="$RUNNER_TEMP/cine/node_modules"
-          export FF=$(python -c 'import imageio_ffmpeg as f;print(f.get_ffmpeg_exe())')
-          node -e "require('http').createServer((req,res)=>require('serve-handler')(req,res,{cleanUrls:false})).listen(9011,'127.0.0.1')" >/tmp/server 2>&1 &
-
-          for i in {0..14}; do test -s "clip$i.mp4"; echo "file clip$i.mp4" >> list;done
-          out=assets/gp-opening-135.mp4
-          mobile=assets/gp-opening-135-720.mp4
-          "$FF" -v error -f concat -safe 0 -i list -i mix.m4a -map 0:v -map 1:a -c copy master.mp4
-          "$FF" -v error -i master.mp4 -vf 'fps=1,scale=192:108,tile=5x9' -frames:v 1 -q:v 6 sheet.jpg
-          echo "SHEET_$(base64 -w0 sheet.jpg)"
-          "$FF" -v error -i master.mp4 -c:v libx264 -preset medium -crf 18 -maxrate 12300k -bufsize 16000k -g 120 -pix_fmt yuv420p -c:a copy -movflags +faststart "$out"
-          "$FF" -v error -i master.mp4 -vf scale=1280:720:flags=lanczos -c:v libx264 -preset medium -crf 20 -maxrate 3750k -bufsize 5100k -g 120 -pix_fmt yuv420p -c:a copy -movflags +faststart "$mobile"
-          for f in "$out" "$mobile"; do
-            test "$(stat -c %s "$f")" -lt 99000000
-            "$FF" -nostats -xerror -i "$f" -f null - 2>&1 | grep -E 'Duration|Stream #|frame='
-            ls -lh "$f"
+          origin=https://joshehrler1-maker.github.io/Try-4
+          for n in {1..22};do
+            if curl -fsS --max-time 25 "$origin/pawtopia-grand-prix.html?v=film-135&check=$n" -o /tmp/home && cmp /tmp/home pawtopia-grand-prix.html;then break;fi
+            sleep 10
           done
-          node scripts/checkfilm.cjs
-          node scripts/film-regress.cjs
-          git config user.name 'github-actions[bot]'
-          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
-          git add "$out" "$mobile"
-          git commit -m 'Master original Grand Prix title sequence'
-          git rev-parse HEAD
-          echo "FILM_$(git rev-parse HEAD:$out)"
-          echo "SMALL_$(git rev-parse HEAD:$mobile)"
-          git push origin HEAD:gp-trailer-production-133
+          cmp /tmp/home pawtopia-grand-prix.html
+          curl -fsS "$origin/assets/gp.js?v=film-135" -o /tmp/gp
+          cmp /tmp/gp assets/gp.js
+          for movie in gp-opening-135.mp4 gp-opening-135-720.mp4;do
+            curl -fsS --retry 2 "$origin/assets/$movie" -o /tmp/movie
+            cmp /tmp/movie "assets/$movie"
+            curl -fsS --range 0-127 -D - "$origin/assets/$movie" -o /tmp/chunk | grep -iE 'HTTP|content-type|content-range'
+            test "$(wc -c </tmp/chunk)" -eq 128
+            echo "PASS $movie"
+          done
+          echo "Live page, script and both movies match"
