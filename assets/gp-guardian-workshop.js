@@ -1537,7 +1537,12 @@ function animate(shape,id,a,yaw,time,age,aim,pointing,emotion,terrain,quiet){
    // Follow the escaping kart, then recoil through the shoulders.
    const snatch=(a.reachBack||0)*idle,overrun=(a.followThrough||0)*idle;
    const frustration=Math.abs(snatch);
-   if(n==='hips'){dx+=.012*overrun;dy-=.008*frustration}
+   const missRecoil=(a.recoil||0)*idle;
+   if(n==='hips'){dx+=.012*overrun-.009*missRecoil;dy-=.008*frustration}
+   if(n==='spine')z-=.16*missRecoil;
+   if(n==='head')z+=.12*missRecoil;
+   if(n.startsWith('brow'))dy+=.006*s*missRecoil;
+   if(n==='jaw'&&!a.speech)x+=.09*Math.abs(missRecoil);
    if(n==='spine'){y-=.31*snatch;z+=.14*overrun;x-=.09*frustration}
    if(n==='head'){y-=.24*snatch;x+=.17*frustration-.07*overrun}
    if(n.startsWith('brow')){dy-=.009*frustration;z+=s*.25*frustration}
@@ -2065,7 +2070,10 @@ void main(){
  float muscle119=chest+.66*bicep+.39*lowerFlex;
  q+=turn(joints[a],n)*muscle119*.006*wave119*sin(travel119*74.-action.y*24.);
  float fracture119=smoothstep(.55,1.,impactMarks.y)*bicep*step(1.5,finishPart);
- q.y-=fracture119*.005;
+ q.y-=fracture119*.008;
+ float ripple120=sin(48.*travel119-action.y*17.)*wave119;
+ q.y+=.0035*ripple120*muscle119*(1.-flexion);
+ q.xz-=p.xz*(.021*fracture119+.014*lowerFlex*flexion);
  float folds=sin(292.*p.y+8.*sin(31.*p.x))*flexion*bicep;
  q+=turn(joints[a],n)*(.00155*folds*faceRig.w);
  float noseBreath=(1.-smoothstep(.02,.065,abs(p.x)))*smoothstep(.17,.22,p.y)*(1.-smoothstep(-.14,-.04,p.z));
@@ -2532,6 +2540,7 @@ void main(){
    float plate119=smoothstep(.56,.91,max(wound.x,max(wound.y,wound.z)))*smoothstep(.16,.57,metal);
    lit*=1.-.81*plate119*broken;
    lit+=plate119*scoring*vec3(.26,.17,.09);
+ lit+=plate119*broken*rim*vec3(.23,.16,.085)*(1.-.6*atmosphere119.x);
    lit+=spark*chip*scoring*(.22+.37*impactMarks.w);
    lit+=spark*chip*(1.-smoothstep(.0,.024,fault))*(.5+.31*fury.x);
  }
