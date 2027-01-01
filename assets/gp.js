@@ -20296,6 +20296,47 @@ function earnLeague(k,rank,badge){
 
 $('titlePanel').insertAdjacentHTML('beforeend','<canvas hidden id="pitDemo" width="960" height="540" aria-hidden="true"></canvas>');
 
+
+// The menu owns playback. No call here participates in grid or boot readiness.
+const titleFilm=(()=>{
+ const root=$('titlePanel'),v=document.createElement('video'),sound=document.createElement('button');
+ v.id='gpFilm';v.preload='none';v.loop=v.muted=v.defaultMuted=v.playsInline=true;
+ v.disablePictureInPicture=true;v.setAttribute('aria-hidden','true');
+ sound.id='gpFilmSound';sound.type='button';sound.hidden=true;
+ root.append(v,sound);
+ let failed=false,running=false,key=0;
+ const label=()=>{sound.textContent=v.muted?'Sound off':'Sound on';sound.setAttribute('aria-pressed',String(!v.muted))};
+ const clear=()=>{root.classList.remove('playingFilm');sound.hidden=true};
+ const stop=()=>{
+   if(!running)return;
+   key++;running=false;clear();v.pause();v.muted=true;v.removeAttribute('src');v.load()
+ };
+ const error=()=>{if(running){failed=true;stop()}};
+ const play=()=>{
+   const id=key;
+   try{v.play()?.catch(()=>{if(id===key&&!document.hidden)error()})}catch{error()}
+ };
+ v.onplaying=()=>{
+   if(!running)return;
+   $('pitDemo').hidden=true;root.classList.add('playingFilm');sound.hidden=false;label()
+ };
+ v.onerror=()=>{if(v.error)error()};
+ sound.onclick=()=>{v.muted=!v.muted;label();if(v.paused)play()};
+ document.addEventListener('visibilitychange',()=>{
+   if(!running)return;
+   if(document.hidden){key++;v.pause()}else if(panel==='title'&&!calm())play();else stop()
+ });
+ window.addEventListener('pagehide',stop);
+ return {stop,show(quiet){
+   if(quiet||navigator.connection?.saveData){stop();return true}
+   if(failed)return false;
+   if(!running){
+     running=true;key++;v.src='assets/gp-opening-133.mp4';play()
+   }
+   return !failed
+ }}
+})();
+
 // Festival previews use the shared menu clock and stop completely on grid load.
 const festInk=['#5dffb0','#47cfff','#ff9d3e','#ff446f'],festRoutes=[],festCourts=[];
 let titleRetry=0;
@@ -20535,7 +20576,7 @@ function festFrame(now){
  festDraw=now;const t=quiet?1.68:now*.001;
  if(panel==='title'){
   const c=$('pitDemo');
-  if(quiet||now<titleRetry){c.hidden=true;return}
+  if(titleFilm.show(quiet)||now<titleRetry){c.hidden=true;return}
   // Keep the poster until the first complete frame. Never toggle it between laps.
   try{c.hidden=!festTitle(c,age)}
   catch(err){
@@ -20715,6 +20756,7 @@ function venues(){
  choose(bowl?venueChoice:careerRun&&cup?Math.min(2,tour.career||0):bonusRun&&items.length>11+bonusRun?11+bonusRun:Math.floor(val('track')/step))
 }
 function clubPanel(to){
+ if(to!=='title')titleFilm.stop();
  festPanel(to);if(to==='setup')$('raceRibbon').textContent=mode%2?'READY TO BATTLE!':'READY TO RACE!';
  $('pitDemo').hidden=true;
  if(to!=='options'&&to!=='setup'){nextHeat=false;clearStandings()}
