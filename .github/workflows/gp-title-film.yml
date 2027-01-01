@@ -13,19 +13,9 @@ jobs:
         with:
           persist-credentials: false
       - run: |
-          origin=https://joshehrler1-maker.github.io/Try-4
-          for n in {1..22};do
-            if curl -fsS --max-time 25 "$origin/pawtopia-grand-prix.html?v=film-135&check=$n" -o /tmp/home && cmp /tmp/home pawtopia-grand-prix.html;then break;fi
-            sleep 10
-          done
-          cmp /tmp/home pawtopia-grand-prix.html
-          curl -fsS "$origin/assets/gp.js?v=film-135" -o /tmp/gp
-          cmp /tmp/gp assets/gp.js
-          for movie in gp-opening-135.mp4 gp-opening-135-720.mp4;do
-            curl -fsS --retry 2 "$origin/assets/$movie" -o /tmp/movie
-            cmp /tmp/movie "assets/$movie"
-            curl -fsS --range 0-127 -D - "$origin/assets/$movie" -o /tmp/chunk | grep -iE 'HTTP|content-type|content-range'
-            test "$(wc -c </tmp/chunk)" -eq 128
-            echo "PASS $movie"
-          done
-          echo "Live page, script and both movies match"
+          npm install --prefix "$RUNNER_TEMP/cine" playwright-core serve-handler
+          export NODE_PATH="$RUNNER_TEMP/cine/node_modules"
+          node -e "require('http').createServer((req,res)=>require('serve-handler')(req,res,{cleanUrls:false})).listen(9011,'127.0.0.1')" &
+          pip install imageio-ffmpeg
+          export FF=$(python -c 'import imageio_ffmpeg as f;print(f.get_ffmpeg_exe())')
+          node scripts/menu-audit.cjs
