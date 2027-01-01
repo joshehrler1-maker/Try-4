@@ -12,11 +12,11 @@ if(window.cam){
  gl.uniform2f(u.horizon,cos(roll),sin(roll));
 }
 gl.uniform3f(u.eye,fxCamera.x`)}));
-await p.goto('http://127.0.0.1:9011/pawtopia-grand-prix.html');
+console.log("started");await p.goto('http://127.0.0.1:9011/pawtopia-grand-prix.html',{waitUntil:'domcontentloaded'});console.log('page');
 await p.evaluate(async()=>{
  panel='off';$('play').hidden=false;$('menu').hidden=true;
  window.setupFilm=async id=>{
- begin(id,false,1);await gridAssets(id);W.time=7;
+ begin(id,false,1);await Promise.race([gridAssets(id),new Promise(r=>setTimeout(r,9000))]);W.time=7;
  console.log(JSON.stringify([N,path[0].width,dist(path[0],path[1]),loopStage?.end,path.findIndex(o=>o.type==='loop'),path.filter(o=>o.type==='loop').length,path.findIndex(o=>o.lip),names]));
  };
  window.shoot=(t,w=960)=>{
@@ -26,7 +26,7 @@ await p.evaluate(async()=>{
  let i=Math.floor(q),j=trackIndex(i),m=q-i,A=path[j],B=path[(j+1)%N],head=A.h+wrap(B.h-A.h)*m;
  Object.assign(o,offset({x:A.x+(B.x-A.x)*m,z:A.z+(B.z-A.z)*m,h:head},l),{q:i,h:head,lane:l,v:MAX,railT:stunt(A)?m:null,air:0,boost:0,slide:0,turn:0});
  }
- W.time=10+t;W.k.forEach((o,i)=>place(o,-1-i,(i%2?1:-1)*2));
+ W.time=10+t;W.k[1].c=1;W.k.forEach((o,i)=>place(o,-1-i,(i%2?1:-1)*2));
  if(shot===0){b=9;y=.7;H=1.3;s=2;a=pi}
  if(shot===1){b=2.6;y=1.7;H=1.65}
  if(shot===2){a=2;b=3;y=.48;H=.68}
@@ -41,7 +41,7 @@ await p.evaluate(async()=>{
  if(shot===9){place(W.k[1],-1,2);b=8;s=2;a=pi;y=1}
  window.cam={a:k.h+a,b,y,s,p:Math.atan2(H-y,b),f,r};
  if(!race3D(k,w,h))throw Error('render '+race3D.problem);
- const c=window.frame||(window.frame=document.createElement('canvas'));c.width=w;c.height=h;
+ const c=window.filmFrame||(window.filmFrame=document.createElement('canvas'));c.width=w;c.height=h;
  const ctx=c.getContext('2d');ctx.drawImage($('gp-depth'),0,0,w,h);
  return c.toDataURL('image/jpeg',.95).split(',')[1]
  }
