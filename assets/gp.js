@@ -3835,6 +3835,7 @@ function observeLeader(k,front){
  if(escaped?.slot===k.slot&&escaped.result&&escaped.time!==sample.observedShot){
    const side=escaped.result==='Dodged'?Math.sign(escaped.escape||lane-escaped.lane):0;
    sample.repeat=side&&side===sample.evadeSide?Math.min(3,(sample.repeat||0)+1):0;
+   sample.escapeTrend=.42*(sample.escapeTrend||0)+.58*side;
    sample.evadeSide=side;sample.observedShot=escaped.time
  }
  sample.branch=k.cutT!=null;
@@ -3868,7 +3869,8 @@ function planMove(k,front,lap,count,last,sample){
  // Each guardian commits to its own prediction before the warning appears.
  const pursuitStyle=[1.06,.87,1.17,.96,1.23,.83,.92,1.09,.79,1.13,.99,1.19][W.id];
  const horizon=reversal?.065:pursuitStyle*(.16+.052*lap)*(k.driftSide?1.12:1);
- const lead=(drift+.5*horizon*(sample.sideAccel||0))*horizon*traits[4];
+ const memory=reversal?0:(sample.escapeTrend||0)*Math.exp(-Math.max(0,W.time-(sample.observedShot??0))/16);
+ const lead=(drift+.5*horizon*(sample.sideAccel||0))*horizon*traits[4]+memory*(.13+.11*lap)*pursuitStyle;
  // A feint moves the shoulders only. The warning and damage area stay fixed.
  const feint=Math.abs(bias)>.68&&lap>0&&count%2===1?Math.sign(bias):0;
  // Short-term habits belong to a racer. Changing leader never transfers a bias.
@@ -3887,7 +3889,9 @@ function planMove(k,front,lap,count,last,sample){
  const sequence=[1,2,0,2,1,0,2,1,0,1,0,2][W.id];
  const punish=lap===2&&last?.result==='Dodged'&&Math.abs(sample.evadeSide||0)>0;
  const followup=last?.move==null?-1:(last.move+sequence+lap)%3;
- const rank=i=>(punish&&i===(counter+1)%3?.64:0)+(i===followup&&lap>0?.23+.38*read:0)+(last?.result==='Dodged'&&i===counter?.56+.17*lap:0)+((habitual||merge>.25)&&i===1?.64:0)+(i===breachMove[W.id]?read*2.15:0)+(i===traits[2]?(count===0?1.8:.32):0)+(wide?1:-1)*guardianMoves[W.id][i][3]+.34*((i+lap+W.id)%3)+(k.v>MAX*.9&&i===2?.28:0);
+ // Aggressive guardians cut across a drift, patient ones wait for braking.
+ const tactic=pursuitStyle>1.1?(Math.abs(drift)>2?1:0):pursuitStyle<.94?(brake>.25?0:2):(weave>.35?2:1);
+ const rank=i=>(i===tactic?.19+.17*Math.abs(memory):0)+(punish&&i===(counter+1)%3?.64:0)+(i===followup&&lap>0?.23+.38*read:0)+(last?.result==='Dodged'&&i===counter?.56+.17*lap:0)+((habitual||merge>.25)&&i===1?.64:0)+(i===breachMove[W.id]?read*2.15:0)+(i===traits[2]?(count===0?1.8:.32):0)+(wide?1:-1)*guardianMoves[W.id][i][3]+.34*((i+lap+W.id)%3)+(k.v>MAX*.9&&i===2?.28:0);
  const move=count%4===ultimate?3:options.filter(i=>i!==3).sort((a,b)=>
    rank(b)-rank(a)+8*((a===last?.move?1:0)-(b===last?.move?1:0)))[0]??0;
  return {move,feint,read,used:used|1<<move,lane:lane+lim((sample.evadeSide||0)*(sample.repeat||0)*(reversal?.08:lap===2?.34:.24)+intercept+lead*(1+.22*read)*(1-.42*brake)+bias*(reversal?.15:.48+.24*lap+(habitual?.23:0))+read*lim((line-lane)*.24,-.72,.72),-1.75,1.75)}
@@ -6229,7 +6233,7 @@ void main(){
      depression*=.46;
    }
    float aftershock119=sin(.28*front)*(1.-smoothstep(0.,33.,abs(front+15.)));
-   point.y+=heelPulse.w*(2.4*ridge-3.1*depression+.49*aftershock119);
+   point.y+=heelPulse.w*(2.4*ridge-3.1*depression+.49*aftershock119+.34*cos(front*.36)*exp(-.055*abs(front)));
    normal.xz+=radial*(.006*heelPulse.w*(ridge-depression));
  }
  if(bridgeRise<1.)point.y=.075+(point.y-.075)*bridgeRise;
@@ -6585,7 +6589,10 @@ void main(){
    float bounce=1.-smoothstep(25.,max(26.,guardianField.z),spillRadius);
    shade+=castInk.rgb*guardianField.w*bounce*bounce*(.5+.5*abs(n.y));
    float reflected=1.-smoothstep(4.,46.,min(arm,foot));
-   shade+=castInk.rgb*reflected*guardianField.w*(.27+.56*clamp(climate.x,0.,1.));
+   float wet124=clamp(climate.x,0.,1.);
+   float ripples124=.5+.5*sin(surfaceXZ.y*1.8+sin(surfaceXZ.x*.71+climate.z*4.)+climate.z*2.);
+   shade*=1.-.19*movingShade119*(1.-smoothstep(.2,6.,foot));
+   shade+=castInk.rgb*reflected*guardianField.w*(.27+wet124*(.32+.48*ripples124));
  }
  if(col.b< -12.5){shade=norm;tex=col;if(col.b< -15.5)mirrorRay=reflect(-sight,n);}
  if(col.b== -18.){
@@ -11141,13 +11148,15 @@ function debrisPoint(e,j,now){
  const [,twist,lift,spread,spin]=demolitionStyles[id];
  const a=j*2.39996+seed*1.713,r=.5+.5*sin(j*19.13+seed);
  const duration=hit-breakAt,delay=j===0?0:.084*r;
- const flight=duration-delay+(j===0?0:.19*sin(a));
+ const flight=Math.max(.015,duration-delay+(j===0?0:.19*sin(a)));
  const t=now-breakAt-delay;if(t<0)return null;
  const f=lim(t/flight,0,1),v=4*f*(1-f),dt=Math.max(0,t-flight);
  const across=j===0?0:cos(a)*(1.8+3.8*r),along=j===0?0:sin(a)*spread;
  const bounce=(d,b)=>d>=0&&d<b?22*d*(b-d):0;
  const skid=(1-Math.exp(-((j%4===2?4.8:3.35)+.36*sin(a))*dt))*(j===0?3:1.3+4*r);
- const sideways=across+skid*cos(a),forward=along+skid*sin(a);
+ const dx124=B.x-A[0],dz124=B.z-A[2],carry=skid/Math.max(1,Math.hypot(dx124,dz124));
+ const sideways=across+skid*.52*cos(a)+carry*(dx124*cos(B.h)-dz124*sin(B.h)),
+   forward=along+skid*.52*sin(a)+carry*(dx124*sin(B.h)+dz124*cos(B.h));
  const bx=B.x+cos(B.h)*sideways+sin(B.h)*forward,bz=B.z-sin(B.h)*sideways+cos(B.h)*forward;
  const material=j%4;
  const radius=j===0?.77:material===2?.064:material===3?.105:.14+.28*r;
@@ -11168,10 +11177,11 @@ function debrisPoint(e,j,now){
  if(id===10)y+=v*(1-f)*14;
  if(id===11)y+=swirl*cos(arc);
  const spring=j===0?1:material===2?.31:material===3?1.23:material===1?.65:.81;
- y+=spring*(bounce(dt,.38)+bounce(dt-.38,.19))-ease01((dt-1.6)/.64)*2.5;
+ const hop=.21+.17*spring;
+ y+=spring*(bounce(dt,hop)+bounce(dt-hop,hop*.5))-ease01((dt-1.6)/.64)*2.5;
  chipPose[0]=x;chipPose[1]=y;chipPose[2]=z;
  chipPose[3]=a+spin*(Math.min(t,flight)+.23*skid);
- chipPose[4]=sin(a)*spin*t*(1-ease01(dt/.67));chipPose[5]=a+.57*skid;
+ chipPose[4]=sin(a)*spin*t*(1-ease01(dt/.67));chipPose[5]=a+.57*skid+.37*spring*sin(dt*23)*Math.exp(-dt*5);
  return chipPose
 }
 // Breakaway street furniture is confined to the struck parcel.
@@ -11371,18 +11381,21 @@ function guardianWreckage(model,k,t){
    // Facade sections preserve the source mural / storefront atlas coordinates.
    if(!low&&(dt<1.35||dist(k,p)<260)){
      const shop=p.kind==='shop',poster=p.kind==='mural'||p.kind==='hall';
+     const blastX=e.mark.x-p.x,blastZ=e.mark.z-p.z,reach=Math.max(1,Math.hypot(blastX,blastZ));
+     const fallX=blastX/reach,fallZ=blastZ/reach;
      const extent=building?9:shop?5.8:poster?p.size*.48:Math.min(5,H*.3);
      for(let n=0;n<6;n++){
        const keep=n===0||n===5;
        if(!keep&&dt>=1.35)continue;
        const col=n%3,row=Math.floor(n/3);
        const fragment=facadePanel(model,id,building?'wall':p.kind,n);
-       const delay=building?.086*(1-row)+.045*Math.abs(1-col)+.023*(1+sin(seed+n)):.014*n;
+       const delay=building?.086*(1-row)+.045*Math.abs(1-col)+.038*(1+(col-1)*fallX)+.023*(1+sin(seed+n)):.014*n;
        const fallTime=Math.max(0,dt-delay);
        const f=lim(fallTime/(.67+.06*n),0,1),a=seed+n*2.4;
        const rise=demolitionStyles[id][2]*4*f*(1-f);
        const turn=demolitionStyles[id][1]*f;
-       const x=p.x+(col-1)*extent*.68+sin(a+turn)*f*8,z=p.z+cos(a+turn)*f*8;
+       const travel=f*f*extent*(.77+.53*row);
+       const x=p.x+(col-1)*extent*.68+sin(a+turn)*f*4+fallX*travel,z=p.z+cos(a+turn)*f*4+fallZ*travel;
        const after=Math.max(0,fallTime-(.67+.06*n));
        const settle=keep?ease01((f-.64)/.36):0;
        const rebound=after<.35?sin(Math.PI*after/.35)*.56:after<.55?.14*sin(Math.PI*(after-.35)/.2):0;
@@ -11468,10 +11481,11 @@ function trackGuardianSteps(model,runner,k,animate){
  if(runner?.contact){
    const count=Math.floor(runner.phase/Math.PI);
    if(count<log.last)log.last=count-1;
-   for(let n=log.last+1;n<=count;n++){
+   for(let n=Math.max(log.last+1,count-23);n<=count;n++){
      const foot=runner.contact(n*Math.PI,(n%2?-1:1)*(W.id===5?.19:.092),0);
      if(!foot.leap&&n>0)log.prints.set(n,foot)
    }
+   while(log.prints.size>24)log.prints.delete(log.prints.keys().next().value);
    log.last=count
  }
  if(!log.prints.size)return;
@@ -11480,7 +11494,7 @@ function trackGuardianSteps(model,runner,k,animate){
    const foot=log.prints.get(log.last),age=runner.phase/Math.PI-log.last;
    if(foot&&age>=0&&age<.82&&dist(foot,k)<440){
      const dust=footDust(model,W.id),u=age/.82;
-     const radius=H*(.036+.095*u);
+     const radius=H*(.036+.095*(1-(1-u)**2))*(.9+.18*runner.weight);
      for(let i=0;i<8;i++){
        const a=i*TAU/8+foot.face,x=foot.x+radius*cos(a),z=foot.z+radius*sin(a);
        place(dust,x,height(x,z)-7+.98*sin(Math.PI*u)-1.5*ease01((u-.56)/.44),z,-a+1.57,.12*sin(i),.13*u)
@@ -13743,7 +13757,8 @@ function chassisWake(a,local,px,py,pz,h,pitch,roll,yaw,low,quiet=false){
    if(a.brakeHeat>.1)for(const depth of [rear,front])glow(at(hub+side*width*.55,radius,depth),radius*.86,[1,.21,.035],a.brakeHeat*.8);
    if(a.rain>.2&&speed>.16)for(let n=0;n<(low?2:6);n++){
     const f=(t*2+n*.38+.1*side)%1;
-    glow(at(hub+side*f*.64,.14+f*(1-f)*1.8,rear-.26-speed*f*3),.2+f*.51,[.74,.9,1],a.rain*(1-f)*.7,true)
+    const slip=lim(a.driftSide||0,-1,1),spray=f*(.43+.37*speed+.22*a.rain);
+    glow(at(hub+side*spray-slip*f*f*.91,.14+f*(1-f)*(1+speed*1.25),rear-.26-speed*f*3),.2+f*.51,[.74,.9,1],a.rain*(1-f)*(.64+.14*side*slip),true)
    }
    if(a.draft>.12)line([hub,.45,front],[hub+side*.36,.6,tail-1.8],.034,[.5,.95,1],a.draft*.65)
   }
@@ -14574,7 +14589,7 @@ function render(k,w,h){
  lastKartX=k.x;lastKartZ=k.z;
  if(!tourBend)heading+=wrap(viewH-heading)*(resetView?1:follow);
 const speed=lim(k.v/MAX,0,1),subdued=calm()||!!photo,intro=subdued?0:lim((-W.time-START_COUNT)/GRID_INTRO,0,1),travel=intro*intro*(3-2*intro),cut=replay&&!subdued?lim((W.time-film[0].time)/Math.max(.01,film[film.length-1].time-film[0].time),0,1):0,
- orbit=replay&&replay.view? [0,0,1.32,Math.PI][replay.view]:photo?photo.angle:replay&&!subdued?(cut<.52?-.65+.8*cut:2.93-.88*cut):(1.28+(!W.bowl?.28*sin(Math.PI*intro):0))*sin(intro*Math.PI)*travel*(W.id%2?-1:1);
+ orbit=replay&&replay.view? [0,0,1.32,Math.PI][replay.view]:photo?photo.angle:replay&&!subdued?(-.65+2.7*ease01(cut)):(1.28+(!W.bowl?.28*sin(Math.PI*intro):0))*sin(intro*Math.PI)*travel*(W.id%2?-1:1);
  if(W.bowl&&!W.site&&!stadiumMaterialsUploaded&&stadiumMaterialsArt.naturalWidth){gl.activeTexture(gl.TEXTURE5);gl.bindTexture(gl.TEXTURE_2D,floorTextures[0]);gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,gl.RGBA,gl.UNSIGNED_BYTE,stadiumAtlas());gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_S,gl.CLAMP_TO_EDGE);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_T,gl.CLAMP_TO_EDGE);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,gl.LINEAR);for(const [unit,texture,index] of [[7,floorTextures[2],4],[6,floorTextures[1],5]]){gl.activeTexture(gl.TEXTURE0+unit);gl.bindTexture(gl.TEXTURE_2D,texture);gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,gl.RGBA,gl.UNSIGNED_BYTE,stadiumTile(index));gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_S,gl.REPEAT);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_T,gl.REPEAT);gl.generateMipmap(gl.TEXTURE_2D);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,gl.LINEAR_MIPMAP_LINEAR);}gl.activeTexture(gl.TEXTURE0);stadiumMaterialsUploaded=true;}
  const wet=weatherOn&&[8,9].includes(W.id)&&!W.bowl, mist=weatherOn&&[2,3,5,6,8,10].includes(W.id);
  gl.uniform3f(u.climate,W.bowl&&detail&&(W.site===4||W.site===1)?.65:wet?.28+.72*raceWeather():0,mist?.61+.32*raceWeather():0,subdued?0:W.time%90);
@@ -14608,7 +14623,7 @@ const speed=lim(k.v/MAX,0,1),subdued=calm()||!!photo,intro=subdued?0:lim((-W.tim
  // Ramp out of the wider framing before touchdown. Keep photo mode independent.
  const glideFrame=k.air===2&&!replay&&!subdued?lim(Math.min((19-k.vy)/6,k.airY/12),0,1):0;
  const glideEase=glideFrame*glideFrame*(3-2*glideFrame);
- const closeCall=!subdued&&!W.bowl&&W.volley?.slot===k.slot&&W.volley.finale?
+ const closeCall=!subdued&&!W.bowl&&W.volley?.slot===k.slot&&(W.volley.finale||W.volley.escape)?
    ease01(1-Math.abs(W.time-(W.volley.time+W.volley.flight))/.84):0;
  const extraBack=.87*closeCall+.56*Math.abs(slipPast)+glideEase*lim(1.8*h/w,1.55,3.4);
  const windRoll=!subdued&&!W.bowl&&weatherOn&&(W.id===5||W.id===10||W.id===8)?
@@ -14617,7 +14632,7 @@ const speed=lim(k.v/MAX,0,1),subdued=calm()||!!photo,intro=subdued?0:lim((-W.tim
    W.volley.escape*ease01(1-Math.abs(W.time-W.volley.impact-.125)/.125):0;
  const shake=subdued?0:W.bowl?(k.stun?.016:0)+(k.boost?.0035:0)+comicShake(k):(runner&&!runner.fly&&runner.lift<4?(.0038+(W.id===4||W.id===7?.0024:0)+.006*runner.landing)*runner.weight*ease01((880-dist(k,runner))/625)*Math.max(0,cos(runner.phase*2-.21))**10:0)+(approach>0&&approach<19&&!W.trial?.012*Math.max(0,cos(W.time*6))**12:0)+.005*Math.abs(passKick)+.004*closeCall+.007*ease01((k.stun||0)/.16)+.002*chaseBoost+(W.volley?.slot===k.slot&&W.volley.result&&W.volley.result!=='Miss'?(W.volley.move===3?.017:.008)*ease01(1-(W.time-W.volley.impact)/.42):0)+.011*ease01(1-(W.time-(k.scrapeAt??-10))/.26),
    view=(tourBend?angle(k,tourBend.fans[3]):heading)+orbit+guardPan+windRoll-.044*slipPast+shake*sin(W.time*(W.bowl?69:29));
- let sn=sin(view),cs=cos(view),g=grade(k.x,k.z,view),back=photo?photo.distance:7.3+(!subdued&&!W.bowl?.56*speed*speed:0)+extraBack+travel*18+(replay&&!subdued?(cut<.52?2:-1.4):0),F=Math.min(h*.84,w*.93)*(1-spread-.135*chaseView-.104*guardZoom)*(subdued?1:1-.093*speed*speed-.055*chaseBoost),high=(photo?photo.lift:h*(.34-.088*glideEase)*back/F+travel*3.1)-(subdued?0:(W.bowl?landed*sin(landed*21):.094*ease01(landed/.28)*sin(Math.PI*(1-landed/.28))));
+ let sn=sin(view),cs=cos(view),g=grade(k.x,k.z,view),back=photo?photo.distance:7.3+(!subdued&&!W.bowl?.56*speed*speed:0)+extraBack+travel*18+(replay&&!subdued?(2-3.4*ease01(cut)):0),F=Math.min(h*.84,w*.93)*(1-spread-.135*chaseView-.104*guardZoom)*(subdued?1:1-.093*speed*speed-.055*chaseBoost),high=(photo?photo.lift:h*(.34-.088*glideEase)*back/F+travel*3.1)-(subdued?0:(W.bowl?landed*sin(landed*21):.094*ease01(landed/.28)*sin(Math.PI*(1-landed/.28))));
  let own=displayPose(k),desired=(k.air?-.105:own.pitch)+g*cos(own.pitch);
  if(!W.bowl&&k.air){
    // Look down the flight path, then ease toward the landing surface.
@@ -14807,7 +14822,7 @@ const speed=lim(k.v/MAX,0,1),subdued=calm()||!!photo,intro=subdued?0:lim((-W.tim
  }
  if(runner)gl.uniform4f(u.stride,0,0,0,0);
  const limit=(gpSmall?16:48)*1048576;
- let aheadPatch=null,nearest=lim(520+Math.abs(k.v)*1.95,560,830),coldPatch=null,farthest=1060;
+ let builtDuringStrike=false,aheadPatch=null,nearest=lim(610+Math.abs(k.v)*2.15,620,950),coldPatch=null,farthest=1060;
  const stream=!busyStrike&&!W.bowl&&!paused&&!photo&&!replay&&!gridLoad&&W.time>0;
  for(const p of patches){
    const {center,radius}=p;
@@ -14821,6 +14836,10 @@ const speed=lim(k.v/MAX,0,1),subdued=calm()||!!photo,intro=subdued?0:lim((-W.tim
      continue
    }
    if(outside(center.x,height(center.x,center.z)+11,center.z,radius))continue;
+   if(busyStrike&&!p.m&&range>radius+135){
+     if(builtDuringStrike||performance.now()-frameBegin>8)continue;
+     builtDuringStrike=true
+   }
    gridPatch(p);
    if(runner&&!subdued&&range<180){
      const cast=W.volley&&!W.volley.result?ease01((W.time-W.volley.time-.27)/.28)*ease01((W.volley.time+1.11-W.time)/.54):0;
@@ -14843,7 +14862,7 @@ const speed=lim(k.v/MAX,0,1),subdued=calm()||!!photo,intro=subdued?0:lim((-W.tim
          const tree=p.group.find(o=>o.kind==='garden'&&!damage?.broken.has(o));
          if(tree){
            const f=fall/.55,l=tree.size*5,dx=cos(runner.face)*f*l,dz=-sin(runner.face)*f*l;
-           if(!busyStrike&&!p.branch)p.branch=make(()=>{
+           if(!busyStrike&&!p.branch)p.branch=model('gardenTwig/'+W.id,()=>{
              block(0,0,0,1.3,.085,.085,'#734631',.64);
              for(let i=0;i<5;i++)orb(.36+i*.2,.2*sin(i*3),.15*cos(i*4),.25,.14,.19,gardens[W.id][1],6,3)
            });
@@ -17015,10 +17034,18 @@ function recordFinish(now){
 function playFilm(now){
  const start=film[0].time,dt=Math.min(.1,(now-(replay.last??now))*.001);replay.last=now;
  const cursor=replay.cursor??start;
- const duel=film.find(f=>f.volley?.slot===me&&f.volley.result&&(f.volley.finale||f.volley.escape))?.volley;
+ if(replay.clip!==film){
+   replay.clip=film;replay.duel=null;
+   for(const frame of film){
+     const v=frame.volley;
+     if(v?.slot!==me||!v.result||!(v.finale||v.escape)||!(v.impact>=start&&v.impact<=film[film.length-1].time))continue;
+     if(!replay.duel||Number(!!v.finale)>=Number(!!replay.duel.finale))replay.duel=v
+   }
+ }
+ const duel=replay.duel;
  const beat=duel?.impact??(replay.finish?replay.escapeAt:null);
  const near=beat==null?0:ease01(1-Math.abs(cursor-beat)/(duel?.finale?.62:.46));
- const at=replay.cursor=cursor+(replay.still?0:dt*(Math.min(1-.76*near,cursor>replay.mark-.48?.36:1)));
+ const at=replay.cursor=cursor+(replay.still?0:dt*(Math.min(1-.78*near,1-.64*ease01(1-Math.abs(cursor-replay.mark)/.72))));
  $('filmTime').value=1000*(at-start)/Math.max(.001,film[film.length-1].time-start);
  if(!replay.still&&at>=(replay.right||film[film.length-1].time)){
    if(replay.loop){replay.cursor=replay.left||start;return}
@@ -17529,7 +17556,7 @@ async function loadGridAssets(ticket){
  // On a slow link, optional art can finish after all twelve seats are ready.
  const large=ticket.largeGrid||ticket.count>=4;
  const body=Promise.resolve().then(()=>id<12&&typeof GuardianWorkshop!=='undefined'?GuardianWorkshop.waitForBody?.(id):null);
- await loadLimit(Promise.allSettled([assets,body]),large?7000:id===12?12000:11000);
+ await loadLimit(Promise.allSettled([assets,body]),large?1750:id===12?12000:11000);
 }
 async function warmStartingGrid(ticket){
  const live=()=>!ticket.stopWarm&&gridLoad===ticket;
@@ -17563,7 +17590,11 @@ function gridInvite(ticket){
  return {prepareGrid:ticket.id,site:ticket.site,loadNumber:ticket.number,stageGrid:true,largeGrid:ticket.count>=4,bonus:ticket.bonus||0}
 }
 function sendGridScene(c,ticket){
- if(c.metadata?.stageGrid&&ticket.built&&!ticket.hostWarming)send(c,{...W,gpStage:ticket.number})
+ if(!c.metadata?.stageGrid||!ticket.built||ticket.hostWarming)return;
+ const sent=ticket.sceneSent??=new WeakMap(),now=performance.now();
+ if(now-(sent.get(c)??-Infinity)<900)return;
+ const scene=ticket.snapshot??={...W,gpStage:ticket.number};
+ if(send(c,scene))sent.set(c,now)
 }
 function remoteAssets(m,link){
  if(gridLoad?.remote&&gridLoad.number===m.loadNumber){
@@ -17591,7 +17622,7 @@ async function remoteScene(m,link){
  try{
    await ticket.assets;
    if(gridLoad!==ticket||up!==link)return;
-   if(me>1&&!ticket.largeGrid)await new Promise(resolve=>setTimeout(resolve,100*(me-1)));
+   if(me>1)await new Promise(resolve=>setTimeout(resolve,(ticket.largeGrid?65:100)*(me-1)));
    if(gridLoad!==ticket||up!==link)return;
    loadProgress('Building the course',62);
    circuit(m.id,m.bowl,m.site,m.bonus||0);W=m;old=null;ticket.scene=path;ticket.built=true;
@@ -18529,17 +18560,17 @@ function broadcastFrame(now){
 // browser callback. Scene time measures CPU submission, not GPU execution.
 const frameMeter={
  path:null,last:0,phase:0,draw:0,scene:0,
- counts:new Uint32Array(3),slow:new Uint32Array(3),peak:new Float64Array(3),
+ intervals:new Uint32Array(3*251),counts:new Uint32Array(3),slow:new Uint32Array(3),peak:new Float64Array(3),
  work:new Float64Array(3),view:new Float64Array(3),until:0,label:''
 };
 function recordPacing(m,course,now,cost,phase){
  if(m.path!==course){
    m.path=course;m.last=m.until=m.stalls=m.worst=0;m.reason='';m.label='';
-   m.counts.fill(0);m.slow.fill(0);m.peak.fill(0);m.work.fill(0);m.view.fill(0)
+   m.relief=0;m.intervals.fill(0);m.counts.fill(0);m.slow.fill(0);m.peak.fill(0);m.work.fill(0);m.view.fill(0)
  }
  if(m.last&&now>m.last){
    const gap=now-m.last,i=m.phase;
-   m.counts[i]++;
+   m.counts[i]++;m.intervals[251*i+Math.min(250,Math.ceil(gap))]++;
    if(cost>24||gap>44)m.relief=now+1100;
    if(gap>34)m.slow[i]++;
    if(gap>100){
@@ -18564,7 +18595,9 @@ function pacingReport(m){
  const rows=[];
  if(m.stalls)rows.push(m.stalls+' over 100 ms · worst '+m.reason);
  for(let i=0;i<3;i++)if(m.counts[i]){
-   rows.push(['Driving','Attack','Player hit'][i]+' · '+m.slow[i]+'/'+m.counts[i]+' over 34 ms · longest '+Math.round(m.peak[i])+' ms · peak update '+Math.round(m.work[i])+' ms · peak 3D '+Math.round(m.view[i])+' ms')
+   let p95=0,total=0;
+   while(p95<250&&(total+=m.intervals[251*i+p95])<.95*m.counts[i])p95++;
+   rows.push(['Driving','Attack','Player hit'][i]+' · p95 '+p95+(p95===250?'+':'')+' ms'+' · '+m.slow[i]+'/'+m.counts[i]+' over 34 ms · longest '+Math.round(m.peak[i])+' ms · peak update '+Math.round(m.work[i])+' ms · peak 3D '+Math.round(m.view[i])+' ms')
  }
  return rows.join('\n')
 }
@@ -18600,7 +18633,7 @@ function frame(now){
 }
 // Local interpolation reads only the last fixed tick. Reuse its records
 // across frames without aliasing live karts or network snapshots.
-let lastBackgroundDraw=-Infinity;
+let lastBackgroundDraw=-Infinity,backgroundCourse=null,backgroundStart=0;
 const previousTick={path:null,time:0,shots:[],k:[]};
 function capturePrevious(){
  const t=previousTick;t.path=path;t.time=W.time;
@@ -18640,7 +18673,8 @@ function advanceRace(now){let elapsed=Math.max(0,(now-prev)/1000),dt=Math.min(.1
  if(document.hidden)return;
  // Keep network and simulation at normal cadence in unfocused windows.
  if(guest&&W.k.length===12&&!document.hasFocus()&&!photo){
-   if(now-lastBackgroundDraw<250)return;
+   if(backgroundCourse!==path){backgroundCourse=path;backgroundStart=now+me*82}
+   if(now<backgroundStart||now-lastBackgroundDraw<320)return;
    lastBackgroundDraw=now
  }
  const from=guest?old:prior?.path===path?prior:null;

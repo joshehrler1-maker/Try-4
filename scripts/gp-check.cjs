@@ -377,7 +377,9 @@ return 'menu tests passed'
    recordPacing(m,course,263,5,0);
    assert(m.slow[0]===0&&m.slow[1]===1&&m.peak[2]===98);
    assert(pacingReport(m).includes('Player hit')&&m.label==='Hit 98 ms');
-   recordPacing(m,{},1000,4,0);assert(!m.peak[2]&&m.last===1000&&!m.label)
+   assert(pacingReport(m).includes('Attack · p95 49 ms'));
+   assert(pacingReport(m).includes('Player hit · p95 98 ms'));
+   recordPacing(m,{},1000,4,0);assert(!m.peak[2]&&m.last===1000&&!m.label&&!m.intervals.some(Boolean))
  `)(assert);
  const network=simulation+section('const validDriver=','let quickRoom=')+
    section('let gpSequence=','function gpRosterStatus')+section('function netDue(','function frame(now)')+

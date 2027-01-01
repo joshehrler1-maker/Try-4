@@ -162,7 +162,8 @@ function preload(id){
      return load('assets/guardians/body-'+id+'.glb?v=70')
    }).then(body=>{
      bodies.set(id,body);
-     if(bodies.size>3)bodies.delete([...bodies.keys()].find(key=>key!==previous&&key!==id));
+     const capacity=typeof navigator!=='undefined'&&navigator.deviceMemory<=4?2:3;
+     if(bodies.size>capacity)bodies.delete([...bodies.keys()].find(key=>key!==previous&&key!==id));
      return true
    }).catch(e=>{console.warn('Using local guardian geometry',id,e.message);return false})
    .finally(()=>{clearTimeout(timer);pending.delete(id)});
@@ -1549,15 +1550,20 @@ function animate(shape,id,a,yaw,time,age,aim,pointing,emotion,terrain,quiet){
    if(n==='jaw')x+=.27*frustration;
    if(n.startsWith('arm')){x+=.41*Math.max(0,s*snatch);z+=.18*overrun}
    if(n.startsWith('wing'))z+=s*.21*frustration-.17*overrun;
-   if(n==='eyes')dx-=.007*snatch;
+   if(n==='eyes'){
+     dx-=.007*snatch+.003*side*snapBack;
+     dy+=.003*shock-.0025*scowl+.0018*lastLap*sin(beat)
+   }
    // Surprise precedes the scowl. Give recorded dialogue priority over the jaw.
    if(n.startsWith('brow')){
      dy+=.011*shock-.006*scowl+.005*delight*(s===side?1:.45);
-     z+=s*(.17*scowl-.12*shock+.085*focusLoad);
+     z+=s*(.17*scowl-.12*shock+.085*focusLoad+.046*lastLap)+.052*side*delight;
    }
    if(n==='head'){x+=.09*shock-.068*scowl+.029*breath*effort;z+=.074*delight*side}
-   if(n==='jaw'&&!a.speech)x+=.21*shock+.042*effort*Math.max(0,-breath);
-   if(n==='spine'){x+=.023*breath*effort;dy+=.0027*breath}
+   if(n==='jaw'&&!a.speech)x+=.21*shock+.042*effort*Math.max(0,-breath)+.083*Math.max(0,snapBack)+.056*lastLap*Math.max(0,breath);
+   if(n==='spine'){x+=.023*breath*effort+.052*snapBack+.024*inertia;dy+=.0027*breath-.17*compression}
+   if(n==='hips'){x-=.027*snapBack;dz+=.006*inertia}
+   if(n.startsWith('hand'))x+=.117*snapBack;
    if(n==='hips'){dy-=compression;y+=entry*.58;z+=retreat*.38}
    if(n==='spine'){y+=entry*.42+retreat*.6;x+=(a.exitBow||0)*idle}
    if(n==='head'){y-=entry*.49;z+=retreat*.36;x+=.09*flourish}
@@ -1587,6 +1593,9 @@ function animate(shape,id,a,yaw,time,age,aim,pointing,emotion,terrain,quiet){
      const thumb=n.startsWith('thumb');
      if(cast||style==='lift'){
        const delay=thumb?.048:n.startsWith('index')?.023:0;
+       const release=idle*ease((age-.535-delay)/.066)*ease((.89+delay-age)/.21);
+       x+=release*(thumb?.098:.19);
+       y+=s*release*(thumb?.15:n.startsWith('index')?-.081:.042);
        const squeeze=grip*ease((age-(tower?.18:.06)-delay)/.105);
        const tension=squeeze*ease((age-.25-delay)/.12)*ease((.55-age)/.065);
        if(a.mode==='Grab'||a.mode==='Uproot')y-=s*.092*tension;
@@ -1951,6 +1960,8 @@ void main(){
    float shoulders=smoothstep(.07,.18,abs(p.x))*(1.-smoothstep(.055,.16,abs(p.y-.11)));
    bindPoint.y+=.032*crestGrowth*fury.x;
    bindPoint+=n*.009*shoulders*fury.x*(1.-.55*fury.y);
+   float mantle124=shoulders*smoothstep(.35,1.2,fury.x);
+   bindPoint.xy+=vec2(sign(p.x)*.013,.016)*mantle124;
  }
  float digit=fract(j.x)*8.;
  if(digit>5.5){
@@ -1960,6 +1971,7 @@ void main(){
  }else if(digit>.5){
    float bend=(.18+.084*digit+.09*sin(action.y*2.+digit))*(1.-life.w*2.)*smoothstep(.193,.232,-p.z);
    bend+=smoothstep(.17,.231,-p.z)*action.z*(.21+.053*digit);
+   bend+=smoothstep(.211,.243,-p.z)*action.z*action.z*(.13+.019*digit);
    bindPoint.yz=vec2(-.163,-.199)+mat2(cos(bend),-sin(bend),sin(bend),cos(bend))*(p.yz-vec2(-.163,-.199));
  }
  if(finishPart>6.5&&faceRig.x>.16){
@@ -2073,6 +2085,8 @@ void main(){
  q.y-=fracture119*.008;
  float ripple120=sin(48.*travel119-action.y*17.)*wave119;
  q.y+=.0035*ripple120*muscle119*(1.-flexion);
+ float strain124=bicep*flexion*(.0038+.002*action.z);
+ q+=turn(joints[a],n)*(strain124+.0023*muscle119*wave119*sin(37.*travel119-action.y*12.))*faceRig.w;
  q.xz-=p.xz*(.021*fracture119+.014*lowerFlex*flexion);
  float folds=sin(292.*p.y+8.*sin(31.*p.x))*flexion*bicep;
  q+=turn(joints[a],n)*(.00155*folds*faceRig.w);
@@ -2541,6 +2555,9 @@ void main(){
    lit*=1.-.81*plate119*broken;
    lit+=plate119*scoring*vec3(.26,.17,.09);
  lit+=plate119*broken*rim*vec3(.23,.16,.085)*(1.-.6*atmosphere119.x);
+   float flake124=smoothstep(.25,.96,chip)*smoothstep(.31,.68,grain);
+   lit*=1.-.33*flake124*scoring;
+   lit+=spark*flake124*broken*(.23+.38*smoothstep(.4,1.3,fury.x));
    lit+=spark*chip*scoring*(.22+.37*impactMarks.w);
    lit+=spark*chip*(1.-smoothstep(.0,.024,fault))*(.5+.31*fury.x);
  }
@@ -2548,7 +2565,10 @@ void main(){
  float coat119=atmosphere119.x*(1.-optic)*smoothstep(-.52,.85,N.y);
  if(abs(id-6.)<.5||abs(id-10.)<.5)lit=mix(lit,vec3(.75,.88,.97),.41*coat119*smoothstep(.38,.78,grain));
  else if(abs(id-8.)<.5||abs(id-9.)<.5||abs(id-2.)<.5)
-   lit=lit*(1.-.17*coat119)+sky*coat119*(.13*rim+.54*pow(NoH,42.));
+   {
+     float runoff124=smoothstep(.71,.95,sin(P.x*189.+grain*2.))*smoothstep(.4,.93,sin(P.y*52.+t*6.+grain));
+     lit=lit*(1.-.17*coat119)+sky*coat119*(.13*rim+.54*pow(NoH,42.)+.23*runoff124);
+   }
  else lit+=coat119*(.04+.11*grain)*spark;
  // Roll bright highlights off gently to retain surface detail.
  vec3 excess=max(lit-.79,vec3(0.));
