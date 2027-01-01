@@ -17668,6 +17668,7 @@ let gridLoad=null,loadNumber=0;
 function stopGridLoad(){
  const ticket=gridLoad;gridLoad=null;
  ticket?.release?.();clearTimeout(ticket?.timeout);clearInterval(ticket?.probe);
+ if(ticket?.retries){for(const handle of ticket.retries.values())clearTimeout(handle);ticket.retries.clear()}
  if(ticket?.remote&&ticket.ready&&ticket.scene===path)$('play').dataset.guestGrid=String(ticket.number);
  if(ticket&&!active){$('play').hidden=true;$('menu').hidden=false}
  $('gridPortrait').hidden=true;
@@ -17740,11 +17741,29 @@ function gridInvite(ticket){
  return {prepareGrid:ticket.id,site:ticket.site,loadNumber:ticket.number,stageGrid:true,largeGrid:ticket.count>=4,bonus:ticket.bonus||0}
 }
 function sendGridScene(c,ticket){
- if(!c.metadata?.stageGrid||!ticket.built||ticket.hostWarming)return;
+ if(!c.metadata?.stageGrid||!ticket.built||gridLoad!==ticket||!c.open)return;
  const sent=ticket.sceneSent??=new WeakMap(),now=performance.now();
  if(now-(sent.get(c)??-Infinity)<900)return;
  const scene=ticket.snapshot??={...W,gpStage:ticket.number};
- if(send(c,scene))sent.set(c,now)
+ if(send(c,scene)){
+   sent.set(c,now);
+   ticket.retries?.delete(c);
+   return
+ }
+ // The ordered channel can be full during the initial roster broadcast.
+ // Retry only failed sends, never a completed or cancelled scene.
+ const retries=ticket.retries??=new Map();
+ if(!ticket.waiting.has(c)||retries.has(c))return;
+ const count=ticket.attempts??=new WeakMap();
+ const n=count.get(c)||0;
+ if(n>=5)return;
+ count.set(c,n+1);
+ const handle=setTimeout(()=>{
+   if(retries.get(c)!==handle)return;
+   retries.delete(c);
+   if(gridLoad===ticket&&ticket.waiting.has(c)&&c.open)sendGridScene(c,ticket)
+ },160*Math.min(8,2**n));
+ retries.set(c,handle)
 }
 function remoteAssets(m,link){
  if(gridLoad?.remote&&gridLoad.number===m.loadNumber){
@@ -17770,9 +17789,8 @@ async function remoteScene(m,link){
  if(!ticket?.remote||ticket.number!==m.gpStage||ticket.id!==(m.bowl?12:m.id)||ticket.staging)return;
  ticket.staging=true;
  try{
-   await ticket.assets;
-   if(gridLoad!==ticket||up!==link)return;
-   if(me>1)await new Promise(resolve=>setTimeout(resolve,(ticket.largeGrid?65:100)*(me-1)));
+   const stagger=me>1?new Promise(resolve=>setTimeout(resolve,(ticket.largeGrid?65:100)*(me-1))):null;
+   await Promise.all([ticket.assets,stagger]);
    if(gridLoad!==ticket||up!==link)return;
    loadProgress('Building the course',62);
    circuit(m.id,m.bowl,m.site,m.bonus||0);W=m;old=null;ticket.scene=path;ticket.built=true;
@@ -17930,8 +17948,11 @@ async function launch(resumeData=null){
  openGrid(ticket);
  try{
    if(ticket.waiting.size)all(gridInvite(ticket));
+   // Let the course build and the guests' downloads overlap the host's assets.
+   ticket.assets=loadGridAssets(ticket);
    await paintLoad();if(!current())return;
-   await loadGridAssets(ticket);if(!current())return;
+   if(ticket.count<4)await ticket.assets;
+   if(!current())return;
    loadProgress(id===12?'Building arena':'Building course',62);
    await paintLoad();if(!current())return;
    gpLastResult=null;   inputs=[];stamp=[];endFilm();acc=0;prior=null;gridFrame=true;begin(settings.id+round,settings.bowl,settings.level,settings.site,settings.rule,settings.bonus);W.gridRun=ticket.number;W.career=settings.career;W.k[0].hiddenPilot=settings.pilot;W.cup=!!settings.cup;if(W.cup&&round)W.cupBoard=settings.board;W.practice=!!settings.practice;if(W.practice)W.k.length=1;W.trial=!!settings.trial;if(W.trial){W.k.length=1;boxes=[];W.cool=[]}resetTiming();const entering=!active;
@@ -17940,16 +17961,18 @@ async function launch(resumeData=null){
    toggleGear(false);clear();
    ticket.built=true;
    if(ticket.count){
-     // Let guests fetch assets in parallel, but start the host GPU before
-     // releasing the guest builds. Shared devices no longer stall the host.
+     // Deliver the scene before optional host uploads.
      ticket.dispatch=performance.now();
      // Dispatch before optional host graphics. Seat staggering spreads guest builds.
      for(const c of ticket.waiting)sendGridScene(c,ticket);
-     ticket.hostWarming=true;
-     try{await loadLimit(warmStartingGrid(ticket),14500)}
-     finally{ticket.stopWarm=true;ticket.hostWarming=false}
+     await ticket.assets;
      if(!current())return;
-     for(const c of ticket.waiting)sendGridScene(c,ticket)
+     if(ticket.count<4){
+       ticket.hostWarming=true;
+       try{await loadLimit(warmStartingGrid(ticket),14500)}
+       finally{ticket.stopWarm=true;ticket.hostWarming=false}
+       if(!current())return
+     }
    }else await warmStartingGrid(ticket);
    if(!current())return;
    if(!peer&&!guest&&!W.bowl&&mode===0){
@@ -18201,6 +18224,7 @@ async function network(join,pool=-1,attempt=0){
      trace('remove:'+i+':'+active);clients.delete(c);grid[i]=null;inputs[i]=null;
       if(seats.has(key))holds.set(key,clock()+45000);
       if((active||gridLoad?.built)&&W?.k[i]){
+        if(gridLoad)gridLoad.snapshot=null;
         const kart=W.k[i];kart.bot=true;
         if(!W.bowl&&seats.has(key)&&!c.gpLeaving)kart.rejoinUntil??=W.time+60
       }
@@ -18242,6 +18266,7 @@ async function network(join,pool=-1,attempt=0){
        if(active||gridLoad?.built){W.k[i].bot=false;delete W.k[i].rejoinUntil;W.k[i].botEscapeUntil=0;W.k[i].botStuck=0}
        send(c,{slot:i,keepAlive:1,soundtrack:active?(W.bowl?venueSong(W.site):W.id):selectedSong()});
        if(gridLoad){
+         gridLoad.snapshot=null;
          send(c,gridInvite(gridLoad));sendGridScene(c,gridLoad)
        }
        else if(active)send(c,wireState(W));
@@ -18688,7 +18713,7 @@ function pauseRace(v){
    const platform=/Android/i.test(navigator.userAgent)?'Android':'Browser';
    const size=surface?surface.width+' × '+surface.height:'';
    panel.textContent=$('gpFps').checked&&frameMeter.path===path?
-     platform+' · '+size+' · '+(detail===3?'Ultra':'High')+' · v130\n'+pacingReport(frameMeter):'';
+     platform+' · '+size+' · '+(detail===3?'Ultra':'High')+' · v131\n'+pacingReport(frameMeter):'';
    panel.hidden=!panel.textContent
  }
  clear();paused=v;$('gpBreak').hidden=!v;prev=performance.now();pitMixer.state(!v);

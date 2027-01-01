@@ -1799,3 +1799,21 @@ assert(gates>0&&changes>0);
 
  `)(assert)
 }
+
+// A congested channel must recover without a second guest invitation.
+{
+ const src=fs.readFileSync('assets/gp.js','utf8');
+ const sendScene=src.slice(src.indexOf('function sendGridScene('),src.indexOf('function remoteAssets('));
+ new Function('assert',sendScene+`
+ const c={open:true,metadata:{stageGrid:true}},W={k:[]},performance={now:()=>42};
+ let gridLoad=null,sent=0,ready=false;
+ const timers=[],setTimeout=fn=>{timers.push(fn);return timers.length};
+ const send=(peer,m)=>{assert(peer===c&&m.gpStage===9);sent++;return ready};
+ const ticket=()=>({number:9,built:true,waiting:new Set([c])});
+ gridLoad=ticket();sendGridScene(c,gridLoad);ready=true;timers.shift()();
+ assert.equal(sent,2);sendGridScene(c,gridLoad);assert.equal(sent,2);
+ ready=false;gridLoad=ticket();sendGridScene(c,gridLoad);gridLoad=null;timers.shift()();assert.equal(sent,3);
+ gridLoad=ticket();sendGridScene(c,gridLoad);gridLoad.waiting.clear();timers.shift()();assert.equal(sent,4);
+ gridLoad=ticket();sendGridScene(c,gridLoad);while(timers.length)timers.shift()();assert.equal(sent,10)
+ `)(assert)
+}
