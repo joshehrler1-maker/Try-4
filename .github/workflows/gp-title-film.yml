@@ -1,0 +1,20 @@
+name: Grand Prix title film
+on:
+  push:
+    branches: [gp-trailer-production-133]
+permissions:
+  contents: read
+jobs:
+  render:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - run: |
+          which blender ffmpeg google-chrome || true
+          ls assets | grep -Ei "gp-|guardian|voice"
+          ls assets/guardians | head -40
+          ls .github/workflows
+          nproc
