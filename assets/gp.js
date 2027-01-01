@@ -18542,7 +18542,7 @@ function pauseRace(v){
    const platform=/Android/i.test(navigator.userAgent)?'Android':'Browser';
    const size=surface?surface.width+' × '+surface.height:'';
    panel.textContent=$('gpFps').checked&&frameMeter.path===path?
-     platform+' · '+size+' · '+(detail===3?'Ultra':'High')+' · v125\n'+pacingReport(frameMeter):'';
+     platform+' · '+size+' · '+(detail===3?'Ultra':'High')+' · v126\n'+pacingReport(frameMeter):'';
    panel.hidden=!panel.textContent
  }
  clear();paused=v;$('gpBreak').hidden=!v;prev=performance.now();pitMixer.state(!v);
@@ -18649,27 +18649,29 @@ function frame(now){
 // Local interpolation reads only the last fixed tick. Reuse its records
 // across frames without aliasing live karts or network snapshots.
 let lastBackgroundDraw=-Infinity,backgroundCourse=null,backgroundStart=0;
-let uploadTurn=null,previousGridFrame=null;
-// Only tabs sharing a browser compete for this lock. Independent devices
-// upload concurrently. Never hold the graphics queue across a hidden tab.
-function allowGridUpload(now){
- if(!guest||W.time>=0||W.k.length<5||!navigator.locks?.request)return true;
- if(uploadTurn?.path!==path){
-   uploadTurn?.release?.();
-   const turn=uploadTurn={path,started:now,ready:false};
-   navigator.locks.request('gp-first-scene',{mode:'exclusive'},()=>{
-     if(turn!==uploadTurn||turn.path!==path||!active||document.hidden||turn.done)return;
-     turn.ready=true;
-     return new Promise(resolve=>{
-       turn.release=resolve;setTimeout(resolve,400)
-     })
-   }).catch(()=>{turn.ready=true})
- }
- if(uploadTurn.done)return true;
- if(!uploadTurn.ready&&now-uploadTurn.started<2200)return false;
- uploadTurn.done=true;
- // Queue release after this synchronous draw, even if it fails.
- uploadTurn.release?.();
+let previousGridFrame=null,gridDisplay=null;
+// Share the GPU fairly when several guests use the same browser. Keep only
+// one request per view. Resolve against the newest state when a turn begins.
+function queueGridDisplay(){
+ if(!guest||W.k.length<5||photo||!navigator.locks?.request)return false;
+ if(gridDisplay?.path!==path)gridDisplay={path,pending:false,serial:true};
+ const view=gridDisplay;
+ if(view.pending)return true;
+ if(!view.serial)return false;
+ view.pending=true;
+ const requested=performance.now();
+ navigator.locks.request('gp-first-scene',{mode:'exclusive'},()=>{
+   view.pending=false;
+   if(view!==gridDisplay||view.path!==path||!guest||gridLoad||!active||document.hidden||paused||replay||photo||reclaiming)return;
+   const start=performance.now();
+   drawLatestRace(start);
+   // Keep slow uploads ordered until the GPU catches up. A single fast
+   // client returns to direct rendering after its first uncontended frame.
+   view.serial=start-requested>24||performance.now()-start>42
+ }).catch(error=>{
+   view.pending=view.serial=false;
+   console.warn('Using direct race rendering',error)
+ });
  return true
 }
 const previousTick={path:null,time:0,shots:[],k:[]};
@@ -18715,7 +18717,10 @@ function advanceRace(now){let elapsed=Math.max(0,(now-prev)/1000),dt=Math.min(.1
    if(now<backgroundStart||now-lastBackgroundDraw<320)return;
    lastBackgroundDraw=now
  }
- if(!allowGridUpload(now))return;
+ if(queueGridDisplay())return;
+ drawLatestRace(now)
+}
+function drawLatestRace(now){
  // When interpolation has settled, the next authoritative packet moves
  // the stationary grid clock. Keep polling inputs and networking above.
  if(guest&&W.time<0&&!photo&&W.k.length>=5&&now-lastSnap>=netBlendMs){
@@ -18752,7 +18757,7 @@ window.addEventListener('keydown',e=>{
  }
 });
 function wakeRace(){
- if(!active||gridLoad||paused||document.hidden||replay?.still||guest&&reclaiming){progressAt=0;return}
+ if(!active||gridLoad||paused||document.hidden||replay?.still||guest&&(reclaiming||gridDisplay?.path===path&&gridDisplay.pending)){progressAt=0;return}
  const now=performance.now();
  // A running callback is not proof the WebGL scene has advanced.
  const frames=race3D.frames||0;
