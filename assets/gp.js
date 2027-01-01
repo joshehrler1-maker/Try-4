@@ -18713,7 +18713,7 @@ function pauseRace(v){
    const platform=/Android/i.test(navigator.userAgent)?'Android':'Browser';
    const size=surface?surface.width+' × '+surface.height:'';
    panel.textContent=$('gpFps').checked&&frameMeter.path===path?
-     platform+' · '+size+' · '+(detail===3?'Ultra':'High')+' · v131\n'+pacingReport(frameMeter):'';
+     platform+' · '+size+' · '+(detail===3?'Ultra':'High')+' · v132\n'+pacingReport(frameMeter):'';
    panel.hidden=!panel.textContent
  }
  clear();paused=v;$('gpBreak').hidden=!v;prev=performance.now();pitMixer.state(!v);
@@ -18824,43 +18824,52 @@ let previousGridFrame=null,gridDisplay=null;
 // Share the GPU fairly when several guests use the same browser. Keep only
 // one request per view. Resolve against the newest state when a turn begins.
 function queueGridDisplay(){
- if(!guest||W.k.length<5||photo||!navigator.locks?.request)return false;
+ if((!guest&&clients.size<4)||W.k.length<5||photo||!navigator.locks?.request)return false;
  if(gridDisplay?.path!==path)gridDisplay={path,pending:false,serial:true};
  const view=gridDisplay;
- if(view.pending){
-   // If another tab is stalled, grant one staggered emergency draw.
-   // Leave the queued turn intact instead of flooding the GPU from then on.
-   const now=performance.now();
-   if(now-view.requested<12000+me*170||now-(view.emergency??-Infinity)<12000)return true;
-   view.emergency=now;
-   return false
- }
  if(!view.serial)return false;
+ const now=performance.now();
+ if(view.pending){
+   // Allow at most one extra display across the browser when the primary
+   // queue stalls. Do not launch all waiting GPU uploads simultaneously.
+   if(now-view.requested>12000+me*170&&!view.rescue&&now-(view.tried??-Infinity)>1000){
+     view.tried=now;view.rescue=true;
+     const generation=view.generation;
+     navigator.locks.request('gp-scene-rescue',{ifAvailable:true},lock=>{
+       if(!lock||!view.pending||generation!==view.generation||!validGridView(view))return;
+       view.requested=performance.now();
+       drawLatestRace(view.requested);
+       return presentGridView()
+     }).catch(()=>{view.serial=view.pending=false}).finally(()=>{view.rescue=false})
+   }
+   return true
+ }
  view.pending=true;
- const requested=view.requested=performance.now();
+ const requested=view.requested=now;
+ view.generation=(view.generation||0)+1;
  navigator.locks.request('gp-first-scene',{mode:'exclusive'},()=>{
    if(!view.pending)return;
    view.pending=false;
-   if(view!==gridDisplay||view.path!==path||!guest||gridLoad||!active||document.hidden||paused||replay||photo||reclaiming)return;
+   if(!validGridView(view))return;
    const start=performance.now();
    drawLatestRace(start);
-   // Keep slow uploads ordered until the GPU catches up. A single fast
-   // client returns to direct rendering after its first uncontended frame.
    const cost=performance.now()-start;
    view.serial=start-requested>24||cost>42;
-   if(view.serial&&start-requested>24){
-     // Allow the compositor to consume the submission before the next
-     // contending tab uploads. Input and room updates keep running.
-     return new Promise(resolve=>{
-       const timer=setTimeout(resolve,80);
-       requestAnimationFrame(()=>{clearTimeout(timer);resolve()})
-     })
-   }
+   if(view.serial)return presentGridView()
  }).catch(error=>{
    view.pending=view.serial=false;
    console.warn('Using direct race rendering',error)
  });
  return true
+}
+function validGridView(view){
+ return view===gridDisplay&&view.path===path&&active&&!gridLoad&&!document.hidden&&!paused&&!replay&&!photo&&!reclaiming
+}
+function presentGridView(){
+ return new Promise(resolve=>{
+   const timer=setTimeout(resolve,80);
+   requestAnimationFrame(()=>{clearTimeout(timer);resolve()})
+ })
 }
 const previousTick={path:null,time:0,shots:[],k:[]};
 function capturePrevious(){
@@ -18945,11 +18954,11 @@ window.addEventListener('keydown',e=>{
  }
 });
 function wakeRace(){
- if(!active||gridLoad||paused||document.hidden||replay?.still||guest&&(reclaiming||gridDisplay?.path===path&&gridDisplay.pending&&performance.now()-gridDisplay.requested<12000+me*170)){progressAt=0;return}
+ if(!active||gridLoad||paused||document.hidden||replay?.still||guest&&reclaiming||gridDisplay?.path===path&&gridDisplay.pending&&performance.now()-gridDisplay.requested<12000+me*170){progressAt=0;return}
  const now=performance.now();
  // A running callback is not proof the WebGL scene has advanced.
  const frames=race3D.frames||0;
- if(!progressAt||frames!==observedFrames){observedFrames=frames;progressAt=now}
+ if(gridDisplay?.path===path&&gridDisplay.pending||!progressAt||frames!==observedFrames){observedFrames=frames;progressAt=now}
  else if(now-progressAt>3000&&now-repairedAt>30000){
    progressAt=now;repairView();return
  }
