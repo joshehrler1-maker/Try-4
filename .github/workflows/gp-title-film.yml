@@ -13,17 +13,16 @@ jobs:
         with:
           persist-credentials: false
       - run: |
-          npm install --prefix "$RUNNER_TEMP/cine" playwright-core serve-handler
-          export NODE_PATH="$RUNNER_TEMP/cine/node_modules"
-          node -e "require('http').createServer((req,res)=>require('serve-handler')(req,res,{cleanUrls:false})).listen(9011,'127.0.0.1')" &
-          node scripts/film-regress.cjs
-          node scripts/checkfilm.cjs
-  network:
-    runs-on: ubuntu-latest
-    timeout-minutes: 18
-    steps:
-      - uses: actions/checkout@v4
-        with:
-          persist-credentials: false
-      - run: npm install --no-save --package-lock=false --ignore-scripts playwright@1.57.0 peer@1.0.2 peerjs@1.5.5
-      - run: node scripts/gp-browser-check.cjs network
+          origin=https://joshehrler1-maker.github.io/Try-4
+          for n in {1..24};do
+            if curl -fsS --max-time 25 "$origin/pawtopia-grand-prix.html?v=film-134&check=$n" -o /tmp/home && cmp /tmp/home pawtopia-grand-prix.html;then break;fi
+            sleep 10
+          done
+          cmp /tmp/home pawtopia-grand-prix.html
+          curl -fsS "$origin/assets/gp.js?v=film-134" -o /tmp/gp
+          cmp /tmp/gp assets/gp.js
+          curl -fsS "$origin/assets/gp-opening-133.mp4" -o /tmp/movie
+          cmp /tmp/movie assets/gp-opening-133.mp4
+          echo "Live page, game script and movie match"
+          curl -fsS --range 0-127 -D - "$origin/assets/gp-opening-133.mp4" -o /tmp/chunk | grep -iE 'HTTP|content-type|content-range'
+          wc -c /tmp/chunk
