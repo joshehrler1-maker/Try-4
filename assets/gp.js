@@ -18847,13 +18847,19 @@ function queueGridDisplay(){
  view.pending=true;
  const requested=view.requested=now;
  view.generation=(view.generation||0)+1;
- navigator.locks.request('gp-first-scene',{mode:'exclusive'},()=>{
+ // Keep the host out of the guest upload queue. One slow background
+ // tab must not prevent the host from presenting its next frame.
+ navigator.locks.request(guest?'gp-first-scene':'gp-host-scene',{mode:'exclusive'},()=>{
    if(!view.pending)return;
    view.pending=false;
    if(!validGridView(view))return;
    const start=performance.now();
    drawLatestRace(start);
    const cost=performance.now()-start;
+   if(guest&&!document.hasFocus()&&start-requested>320){
+     // Leave room for foreground frames when several tabs share one GPU.
+     lastBackgroundDraw=performance.now()+Math.min(2400,(start-requested)*.5)
+   }
    view.serial=start-requested>24||cost>42;
    if(view.serial)return presentGridView()
  }).catch(error=>{

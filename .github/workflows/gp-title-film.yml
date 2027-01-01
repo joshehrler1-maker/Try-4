@@ -18,3 +18,12 @@ jobs:
           node -e "require('http').createServer((req,res)=>require('serve-handler')(req,res,{cleanUrls:false})).listen(9011,'127.0.0.1')" &
           node scripts/film-regress.cjs
           node scripts/checkfilm.cjs
+  network:
+    runs-on: ubuntu-latest
+    timeout-minutes: 18
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - run: npm install --no-save --package-lock=false --ignore-scripts playwright@1.57.0 peer@1.0.2 peerjs@1.5.5
+      - run: node scripts/gp-browser-check.cjs network

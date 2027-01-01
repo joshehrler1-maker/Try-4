@@ -268,8 +268,8 @@ await Promise.all(pages.map((p,i)=>p.waitForFunction(()=>active&&W.k.every(a=>!a
  console.error('Host on timeout',await host.evaluate(()=>({active,arming:!!arming,loading:!!gridLoad,built:gridLoad?.built,remaining:gridLoad?.waiting.size,hostWarm:gridLoad?.hostWarming,status:$('status').textContent})));
  console.error('Start timeout',i,await p.evaluate(()=>({active,connected,seat:me,loading:!!gridLoad,clients:clients.size,bots:W?.k?.filter(a=>a.bot).length,status:$('status').textContent})));throw err
 })));console.log('Full grid active ms',Date.now()-gridStart);await host.waitForFunction(()=>{let c=$('gp-depth');return !c.hidden&&c.width>300&&c.getContext('webgl').getError()===0});// Screenshots are taken by the track tests. Check live frame progression here.
-const before=await host.evaluate(()=>race3D.frames);
-await host.waitForFunction(before=>race3D.frames>=before+3,before,{timeout:120000,polling:250});
+const before=await host.evaluate(()=>race3D.frames);console.log('Host baseline',before);
+await host.waitForFunction(before=>race3D.frames>=before+3,before,{timeout:120000,polling:250}).catch(async e=>{console.log('Host stalled',await host.evaluate(()=>({hidden:document.hidden,paused,active,frames:race3D.frames,problem:race3D.problem,time:W.time,pending:gridDisplay?.pending,serial:gridDisplay?.serial})));throw e});
 console.log('All seats racing, host frames progressing',Date.now()-gridStart);
 // Background tabs may deliberately skip draws. Verify each player's view
 // in the foreground, with all twelve room connections still present.

@@ -25,9 +25,12 @@ else if(mode==='denied'||mode==='pending'){
 }else{
  await p.locator('#gpFilmSound').waitFor({state:'visible'});
  if(mode==='pause'||mode==='stall'){
-   if(mode==='pause')await p.evaluate(()=>$('gpFilm').pause());
-   await p.waitForTimeout(mode==='pause'?1600:9800);
-   assert(await p.evaluate(()=>!$('gpFilm').hasAttribute('src')||!$('gpFilm').paused&&$('gpFilm').currentTime>1),'movie stuck')
+   if(mode==='pause'){
+    const at=await p.evaluate(()=>{const v=$('gpFilm');v.pause();return v.currentTime});
+    await p.waitForFunction(at=>!$('gpFilm').paused&&$('gpFilm').currentTime>at+.25,at,{timeout:4000});
+   }
+   if(mode==='stall')await p.waitForTimeout(9800);
+   if(mode==='stall')assert(await p.evaluate(()=>!$('gpFilm').hasAttribute('src')),'movie stuck')
  }
  if(mode==='reduced'){
    await p.emulateMedia({reducedMotion:'reduce'});await p.waitForTimeout(1500);
