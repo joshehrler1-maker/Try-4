@@ -8,7 +8,7 @@ const p=await b.newPage({viewport:mode==='portrait'?{width:360,height:740}:mode=
 p.setDefaultTimeout(13000);
 const errors=[];p.on('pageerror',e=>errors.push(e.message));
 let req=0;
-await p.route('**/gp-opening-133.mp4',r=>{req++;if(mode==='pending')return;return r.continue()});
+await p.route('**/gp-opening-135*.mp4',r=>{req++;if(mode==='pending')return;return r.continue()});
 try{
 await p.addInitScript(mode=>{
  if(mode==='save')Object.defineProperty(navigator.connection,'saveData',{value:true});

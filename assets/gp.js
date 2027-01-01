@@ -20351,7 +20351,7 @@ const titleFilm=(()=>{
      // Pick one rendition on entry. Rotation must not restart the movie.
      const link=navigator.connection,smallView=Math.min(innerWidth,innerHeight)<620;
      const limited=link&&(link.effectiveType==='3g'||(link.downlink>0&&link.downlink<6));
-     v.src='assets/gp-opening-133.mp4';
+     v.src=smallView||limited?'assets/gp-opening-135-720.mp4':'assets/gp-opening-135.mp4';
      resetClock();play()
    }else if(v.currentTime!==lastTime){
      resetClock()
