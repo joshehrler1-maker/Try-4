@@ -1255,7 +1255,7 @@ function placeShops(id){
      const p=path[i];if(p.type||p.magnet)continue;
      const side=zone%2?1:-1,h=p.h+side*Math.PI/2;
      const site=offset(p,side*(13.5*p.width+19));
-     if(!clearSite(site,10)||exhibits.some(e=>dist(site,e)<10+e.r)||scenery.some(o=>dist(site,o)<10+o.ht*.5))continue;
+     if(!clearSite(site,10)||exhibits.some(e=>nearSite(site,e,10+e.r))||scenery.some(o=>nearSite(site,o,10+o.ht*.5)))continue;
      exhibits.push({...site,kind:'shop',size:12,r:10,i,h,seed:zone});
      const anchor=offset({...site,h},5.7);
      venueScene.pieces.push({...anchor,y:13,h,kind:'shop-'+shopSign[id],phase:zone*.93});
@@ -1279,7 +1279,7 @@ function placePromenade(id){
    for(let i=Math.floor(district*N/5);i<Math.floor((district+1)*N/5)&&count<9;i+=2){
      const a=path[i];if(a.type==='loop'||a.type==='screw'||a.type==='tunnel')continue;
      const side=(count+district)%2?1:-1,site=offset(a,side*(13.5*a.width+8+(i%3)*3));
-     if(!clearSite(site,4)||exhibits.some(o=>dist(o,site)<o.r+4)||scenery.some(o=>dist(o,site)<o.ht*.5+4))continue;
+     if(!clearSite(site,4)||exhibits.some(o=>nearSite(o,site,o.r+4))||scenery.some(o=>nearSite(o,site,o.ht*.5+4)))continue;
      put('promenade:'+id+':'+(count%2),site,a.h+side*.30,count*.7);
      count++;i+=4;
    }
@@ -1305,7 +1305,7 @@ function cityLots(){
  let h=(Math.imul(u,73856093)^Math.imul(v,19349663)^Math.imul(id+1,83492791))>>>0;
  sites.set(key,{x:u*40+(h%5)-2,z:v*40+((h>>>4)%5)-2,t:(h>>>8)%12,angle:(h%4)*Math.PI/2});
  }
- return [...sites.values()].filter(o=>(!W.bowl||Math.max(Math.abs(o.x),Math.abs(o.z))>140*GPStadium.scale+32)&&clearSite(o,30)&&!masksGiant(o)&&!exhibits.some(e=>dist(e,o)<24));
+ return [...sites.values()].filter(o=>(!W.bowl||Math.max(Math.abs(o.x),Math.abs(o.z))>140*GPStadium.scale+32)&&clearSite(o,30)&&!masksGiant(o)&&!exhibits.some(e=>nearSite(e,o,24)));
 }
 // Static road envelopes for scenery placement. Keep the exact segment test
 // after broad-phase rejection so intersections and alternate routes agree.
@@ -1357,8 +1357,16 @@ function supporterSites(id,c){
   if(roadRoom(o,4.8)){c.signs.push(o);break}
  }
 }
+function nearSite(a,b,r){
+ return Math.abs(a.x-b.x)<r&&Math.abs(a.z-b.z)<r&&dist(a,b)<r
+}
 function crowdClear(o,r){
- return courseTurns.every(c=>c.seats.every(q=>dist(o,q)>r+6.5)&&c.signs.every(q=>dist(o,q)>r+5))
+ const clear=(q,d)=>Math.abs(o.x-q.x)>d||Math.abs(o.z-q.z)>d||dist(o,q)>d;
+ for(const c of courseTurns){
+   for(const q of c.seats)if(!clear(q,r+6.5))return false;
+   for(const q of c.signs)if(!clear(q,r+5))return false
+ }
+ return true
 }
 function terraceVolume(k){
  let gain=0;
@@ -1366,9 +1374,9 @@ function terraceVolume(k){
  return gain*(k.driftSide?.133:.097)
 }
 function clearSite(o,r){
- if(!crowdClear(o,r))return false;
- if(venueScene.pieces.some(p=>!(o.kind==='shop'&&p.kind.startsWith('shop-')&&p.phase===o.seed*.93)&&dist(o,p)<r+({ship:40,planet:18,cherry:9,elderCap:10}[p.kind]||6)))return false;
- return roadRoom(o,r)
+ if(!roadRoom(o,r)||!crowdClear(o,r))return false;
+ if(venueScene.pieces.some(p=>!(o.kind==='shop'&&p.kind.startsWith('shop-')&&p.phase===o.seed*.93)&&nearSite(o,p,r+({ship:40,planet:18,cherry:9,elderCap:10}[p.kind]||6))))return false;
+ return true
 }
 function roadRoom(o,r){
  if(!siteIndex||siteIndex.path!==path)indexRoads();
@@ -1390,7 +1398,7 @@ function landscape(id,bowl){
    const base=13.5*p.width+r+Math.max(2,Math.abs(d)-r-15);
    for(const gap of [0,12,27,45]){
      const site=offset(p,Math.sign(d)*(base+gap));
-     if(!clearSite(site,r)||exhibits.some(o=>dist(site,o)<r+o.r))continue;
+     if(!clearSite(site,r)||exhibits.some(o=>nearSite(site,o,r+o.r)))continue;
      exhibits.push({...site,kind,size,i,seed,r});break
    }
  }
@@ -1956,7 +1964,7 @@ function paceNotes(id){
 function extraFork(path,id,sites){
  const N=path.length;
  // Put a fourth decision in the widest gap between existing junctions.
- const flight=path.filter(p=>p.glideZone),nearFlight=path.map(p=>flight.some(q=>dist(p,q)<125));
+ const flight=path.filter(p=>p.glideZone),nearFlight=path.map(p=>flight.some(q=>nearSite(p,q,125)));
  let extra=null,best=-1;
  for(let i=5;i<N-20;i++){
    const end=i+14+(id%4);
@@ -4147,6 +4155,20 @@ function lapMetres(line){
  }
  return n
 }
+// Preserve box order, including at the lap seam. Branch boxes have their own
+// coordinate system and are collected separately by collectBranch.
+let pickupSource=null,pickupWindow=[];
+function pickupRows(q){
+ if(pickupSource!==boxes){
+   pickupWindow=new Array(N);
+   for(let i=0;i<boxes.length;i++){
+     const b=boxes[i];if(b.branch!=null)continue;
+     for(let d=-4;d<=4;d++)(pickupWindow[trackIndex(b.at+d)]??=[]).push(i)
+   }
+   pickupSource=boxes
+ }
+ return pickupWindow[q]
+}
 function placeRaceRows(id){
  const length=path[path.length-1].floorMetres+dist(path[path.length-1],path[0]),stops=[],launch=[],choices=[];
  for(let j=0;j<N;j++){
@@ -5235,6 +5257,17 @@ function checkPasses(){
  }
  prior.set(progress)
 }
+// Match the stable leaderboard comparator without sorting for the HUD.
+function racePosition(k){
+ const finish=k.end??1e6,progress=raceProgress(k);
+ let rank=1,before=true;
+ for(const other of W.k){
+   if(other===k){before=false;continue}
+   const diff=(other.end??1e6)-finish||progress-raceProgress(other);
+   if(diff<0||(!diff&&before))rank++
+ }
+ return rank
+}
 function order(){return [...W.k].sort((a,b)=>W.bowl?battleRank(b)-battleRank(a)||b.score-a.score:(a.end??1e6)-(b.end??1e6)||raceProgress(b)-raceProgress(a))}
 function height(x,z){if(W.bowl)return 0;x/=2;z/=2;let i=W.id;return (10+i%4)*sin(x*.015+i)*cos(z*.011)+3.5*sin(z*.022+i*.7)}
 function grade(x,z,h){return (height(x+sin(h),z+cos(h))-height(x-sin(h),z-cos(h)))*.5}
@@ -5488,10 +5521,13 @@ function step(dt,inputs){
  if(!W.bowl&&!k.air)for(let i of [q,(q+1)%N]){let kind=feature(i);if(kind&&(kind==='gate'?hitsCourseHazard(k,i):dist(k,featurePos(i))<3)){if(kind==='pad')k.boost=Math.max(k.boost,.85);else if(!k.immune&&!k.shield){emitFX("bump",13,k);k.v*=.57;k.immune=1;k.stun=.28}}}
  if((!k.air||W.bowl&&W.site&&k.air===3)&&(W.bowl||k.item<0)&&!W.trial){
    const range2=k.mag?144:16;
-   for(let i=0;i<boxes.length;i++){
+   const nearby=W.bowl?null:pickupRows(q);
+   const candidates=W.bowl?boxes.length:(nearby?.length||0);
+   for(let j=0;j<candidates;j++){
+     const i=nearby?nearby[j]:j;
      const b=boxes[i],dx=k.x-b.x,dz=k.z-b.z;
      if(b.branch!=null||dx*dx+dz*dz>=range2||W.cool[i]>W.time)continue;
-     if(!W.bowl&&(Math.abs(poseRoad(k).y-((b.y||0)+deckLift(path[b.at])))>3.4||Math.min(trackIndex(q-b.at),trackIndex(b.at-q))>4))continue;
+     if(!W.bowl&&(Math.abs(poseRoad(k).y-((b.y||0)+deckLift(path[b.at])))>3.4))continue;
      if(W.bowl&&!rampPickup(k,b)&&(k.air||Math.abs((b.y||0)-(k.battleY||0))>=2))continue;
      if(W.bowl&&blocked(k,{...b,battleY:b.y||0}))continue;
      awardBox(k,i);break;
@@ -5500,7 +5536,19 @@ function step(dt,inputs){
  }
  if(W.bowl)for(const k of W.k)if(k.ram&&!k.down)for(const b of W.k)if(b!==k&&dist(k,b)<3.6&&Math.abs(b.battleY-k.battleY)<2&&!blocked(k,b))impact(b,{owner:k.slot,i:8,h:k.h,power:1.55,mode:1,effect:1});
   const prePush=W.bowl?W.k.map(k=>({x:k.x,z:k.z})):null;
- for(let k of W.k)for(let j=k.slot+1;j<W.k.length;j++){let b=W.k[j],d=dist(k,b);if(!k.down&&!b.down&&k.end==null&&b.end==null&&!k.fall&&!b.fall&&d<2.8&&Math.abs(poseRoad(k).y-poseRoad(b).y)<2.5){const v=(2.8-d)*.5,x=(d?(k.x-b.x)/d:cos(k.h))*v,z=(d?(k.z-b.z)/d:-sin(k.h))*v;k.x+=x;k.z+=z;b.x-=x;b.z-=z}}
+ for(const k of W.k){
+   if(k.down||k.end!=null||k.fall)continue;
+   for(let j=k.slot+1;j<W.k.length;j++){
+     const b=W.k[j];if(b.down||b.end!=null||b.fall)continue;
+     const dx=k.x-b.x,dz=k.z-b.z;
+     if(Math.abs(dx)>=2.8||Math.abs(dz)>=2.8)continue;
+     const d=Math.hypot(dx,dz);
+     if(d<2.8&&Math.abs(poseRoad(k).y-poseRoad(b).y)<2.5){
+       const v=(2.8-d)*.5,x=(d?dx/d:cos(k.h))*v,z=(d?dz/d:-sin(k.h))*v;
+       k.x+=x;k.z+=z;b.x-=x;b.z-=z
+     }
+   }
+ }
  // Resolve kart-to-kart pushes and segment changes before the next snapshot.
  if(W.bowl)for(let k of W.k)arenaDeck.resolve(k,prePush[k.slot]);else for(let k of W.k)roadEdge(k,trackIndex(k.q));
  if(W.bowl)moveArms(dt);else moveRaceShots(dt);
@@ -9169,7 +9217,7 @@ function make(fn){mesh=fn===build&&!W.bowl?courseBuffer():[];fn();
    extent=Math.max(extent,r)
  }
  const data=mesh.data?mesh.data.subarray(0,mesh.length):new Float32Array(mesh),n=data.length/9;mesh=[];
- const indexed=fn!==build&&frustum?indexedMesh(data):null;
+ const indexed=fn!==build&&frustum?indexedMesh(data,true):null;
  const b=gl.createBuffer();if(!b)throw Error("Vertex allocation failed");buffers.push(b);gl.bindBuffer(gl.ARRAY_BUFFER,b);
  gl.bufferData(gl.ARRAY_BUFFER,indexed?indexed.vertices:data,gl.STATIC_DRAW);
  let ib=null;
@@ -9179,10 +9227,22 @@ function make(fn){mesh=fn===build&&!W.bowl?courseBuffer():[];fn();
  }
  return {b,ib,n,bytes:indexed?indexed.vertices.byteLength+indexed.indices.byteLength:data.byteLength,radius:Math.sqrt(extent)+3}
 }
-function indexedMesh(data){
+function indexedMesh(data,reuse=false){
  const n=data.length/9;if(n<180||n>180000)return null;
- const src=new Uint32Array(data.buffer,data.byteOffset,data.length),mask=(1<<Math.ceil(Math.log2(2*n)))-1,slots=new Uint32Array(mask+1);
- const vertices=new Float32Array(Math.min(n,65535)*9),indices=new Uint16Array(n),dst=new Uint32Array(vertices.buffer);
+ const src=new Uint32Array(data.buffer,data.byteOffset,data.length),mask=(1<<Math.ceil(Math.log2(2*n)))-1;
+ // WebGL consumes these views synchronously. Keep one bounded workspace
+ // for repeated uploads and leave independently returned meshes unshared.
+ let pool;
+ if(reuse&&n<=16384){
+   pool=indexedMesh.pool;
+   if(!pool||pool.indices.length<n){
+     const capacity=1<<Math.ceil(Math.log2(n));
+     pool=indexedMesh.pool={slots:new Uint32Array(capacity*2),vertices:new Float32Array(capacity*9),indices:new Uint16Array(capacity)}
+   }else pool.slots.fill(0,0,mask+1)
+ }
+ const slots=pool?pool.slots:new Uint32Array(mask+1);
+ const vertices=pool?pool.vertices:new Float32Array(Math.min(n,65535)*9);
+ const indices=pool?pool.indices.subarray(0,n):new Uint16Array(n),dst=new Uint32Array(vertices.buffer);
  let count=0;
  for(let i=0,p=0;i<n;i++,p+=9){
    let key=0x811c9dc5;
@@ -9219,8 +9279,8 @@ function flushPieces(){
  if(n===1){
    gl.uniform3f(u.origin,pieces[0],pieces[1],pieces[2]);gl.uniform1f(u.roll,pieces[3]);
    gl.uniform4f(u.rot,pieces[4],pieces[5],pieces[6],pieces[7]);gl.uniform2f(u.localYaw,pieces[8],pieces[9]);
-   if(m.ib)gl.drawElements(gl.TRIANGLES,m.n,gl.UNSIGNED_SHORT,0);
-   else gl.drawArrays(gl.TRIANGLES,0,m.n);
+   if(m.ib)gl.drawElements(gl.TRIANGLES,m.n,gl.UNSIGNED_SHORT,(m.first||0)*2);
+   else gl.drawArrays(gl.TRIANGLES,m.first||0,m.n);
    return
  }
  gl.bindBuffer(gl.ARRAY_BUFFER,instanceBuffer);
@@ -9230,8 +9290,8 @@ function flushPieces(){
      gl.enableVertexAttribArray(i);gl.vertexAttribPointer(i,4,gl.FLOAT,false,48,(i-4)*16);
      instances.vertexAttribDivisorANGLE(i,1)
    }
-   if(m.ib)instances.drawElementsInstancedANGLE(gl.TRIANGLES,m.n,gl.UNSIGNED_SHORT,0,n);
-   else instances.drawArraysInstancedANGLE(gl.TRIANGLES,0,m.n,n)
+   if(m.ib)instances.drawElementsInstancedANGLE(gl.TRIANGLES,m.n,gl.UNSIGNED_SHORT,(m.first||0)*2,n);
+   else instances.drawArraysInstancedANGLE(gl.TRIANGLES,m.first||0,m.n,n)
  }finally{
    for(let i=4;i<=6;i++){instances.vertexAttribDivisorANGLE(i,0);gl.disableVertexAttribArray(i)}
    gl.vertexAttrib4f(6,0,0,0,1)
@@ -11034,6 +11094,16 @@ const stepHistory=new WeakMap();
 const guardianRuins=new WeakMap();
 const shadowData=new Float32Array(16),casterRange=new Float64Array(5),nearestLots=new Array(5);
 // Keep the fifth distance as the fade boundary, preserving equal-distance order.
+// Rebuild only after leaving the 80 m margin around the full 400 m view.
+let lotSource=null,lotX=0,lotZ=0;
+const localLots=[];
+function nearbyLots(lots,k){
+ if(lotSource!==lots||Math.abs(k.x-lotX)>80||Math.abs(k.z-lotZ)>80){
+   lotSource=lots;lotX=k.x;lotZ=k.z;localLots.length=0;
+   for(const o of lots)if(Math.abs(o.x-lotX)<=481&&Math.abs(o.z-lotZ)<=481)localLots.push(o)
+ }
+ return localLots
+}
 function nearCasters(lots,k,broken){
  casterRange.fill(118*118);nearestLots.fill(null);
  for(const o of lots){
@@ -14755,7 +14825,7 @@ const speed=lim(k.v/MAX,0,1),subdued=calm()||!!photo,intro=subdued?0:lim((-W.tim
    gl.uniform4f(u.castInk,...giantColors[W.id],1)
  }else gl.uniform4f(u.castGlow,0,0,0,0);
  if(detail&& !W.bowl){
-   const close=nearCasters(lots,k,damage?.broken),edge=Math.sqrt(casterRange[4]);
+   const close=nearCasters(nearbyLots(lots,k),k,damage?.broken),edge=Math.sqrt(casterRange[4]);
    for(let i=0;i<4&&close[i];i++){
      const o=close[i],j=i*4;
      shadowData[j]=o.x;shadowData[j+1]=o.z;
@@ -14789,7 +14859,7 @@ const speed=lim(k.v/MAX,0,1),subdued=calm()||!!photo,intro=subdued?0:lim((-W.tim
  const sight=runner&&k.slot===runner.leaderSlot&&!W.trial&&!photo&&!replay?runner:null;
  const focusLot=damage&&W.volley?damage.events.get(W.volley.time)?.p:null;
  const range=sight?dist(sight,fxCamera):0;
- for(const o of lots){
+ for(const o of nearbyLots(lots,k)){
    const limit=detail===3?400:340,dx=o.x-k.x,dz=o.z-k.z;
    const square=dx*dx+dz*dz;
    if(square>=limit*limit)continue;
@@ -14844,11 +14914,11 @@ const speed=lim(k.v/MAX,0,1),subdued=calm()||!!photo,intro=subdued?0:lim((-W.tim
    if(runner&&!subdued&&range<180){
      const cast=W.volley&&!W.volley.result?ease01((W.time-W.volley.time-.27)/.28)*ease01((W.volley.time+1.11-W.time)/.54):0;
      const downwash=typeof GuardianWorkshop!=='undefined'?GuardianWorkshop.downwash?.(W.id,W.time)||0:0;
-     const pressure=ease01((620-dist(center,runner))/480)*runner.weight;
-     const wave=runner.phase*2-dist(center,runner)*.013;
+     const separation=dist(center,runner),pressure=ease01((620-separation)/480)*runner.weight;
+     const wave=runner.phase*2-separation*.013;
      const bend=Math.max(0,cos(wave))**6-.32*Math.max(0,cos(wave-1.27))**6;
      const heelPhase=runner.phase/Math.PI;
-     const gustWave=(heelPhase-Math.floor(heelPhase))-dist(center,runner)/540;
+     const gustWave=(heelPhase-Math.floor(heelPhase))-separation/540;
      const tremor=runner.fly?0:.086*Math.exp(-gustWave*gustWave*39)*cos(21*gustWave);
      const gust=pressure*(tremor+.13*runner.landing+.06*(runner.lastStand||0)+.16*bend)+.116*cast+.115*downwash*runner.weight+(weatherOn?.041:0)*pressure*raceWeather()*sin(W.time*2.3+center.x*.014);
      gl.uniform4f(u.stride,gust,-1,cos(runner.face),-sin(runner.face))
@@ -16770,11 +16840,11 @@ function holdFor3D(){
  restoring3D=true;$('play').dataset.rendererStatus='restoring-3d';
  if(heldFrame&&heldPath===path)heldFrame.hidden=false
 }
-function overlay(fn,k,w,h){
+function overlay(fn,k,w,h,rank){
  ctx.save();
- try{fn(k,w,h)}catch(error){visualWarning(fn.name,error)}finally{ctx.restore()}
+ try{fn(k,w,h,rank)}catch(error){visualWarning(fn.name,error)}finally{ctx.restore()}
 }
-function drawWorld(k,w,h){
+function drawWorld(k,w,h,rank){
  const now=performance.now();
  if(now>=retryDepthAt){
    let rendered=false;
@@ -16793,7 +16863,7 @@ function drawWorld(k,w,h){
        overlay(broadcast,k,w,h);
        if(loopStage?.run&&k.q>=loopStage.first-6&&(trackIndex(k.q)<loopStage.end||W.volley?.slot===k.slot&&(!W.volley.result||W.time-W.volley.impact<1.2)))overlay(sentinelHUD,k,w,h);
        else overlay(reactionInset,k,w,h);
-       overlay(raceInfo,k,w,h)
+       overlay(raceInfo,k,w,h,rank)
      }
      return true
    }
@@ -16822,7 +16892,8 @@ function drawScene(){
    if($('district').dataset.cue!==guide[1])$('district').dataset.cue=guide[1];
  }else if($('district').dataset.cue)delete $('district').dataset.cue;
  if(W.bowl)district=(k.air===3?'Airborne · ':W.site?'':(k.battleY>27?'Rooftop deck':k.battleY>13?'Lower deck':'Courtyard')+' · ')+grounds[W.site];if($('district').textContent!==district)$('district').textContent=district;artwork(W.bowl?12:W.id);
- if(!drawWorld(k,w,h)||photo)return;
+ const rank=W.bowl||W.trial||W.practice||photo?0:racePosition(k);
+ if(!drawWorld(k,w,h,rank)||photo)return;
  const gauge=$('speedPod');
  hudFlag(gauge,'hidden',W.time<0||!!replay);
  if(!gauge.hidden){
@@ -16861,7 +16932,7 @@ function drawScene(){
  }
  const phantom=ghostPose();if(phantom){ctx.fillStyle='#53fff6';ctx.fillRect(mx+phantom.x*sc-3,my+phantom.z*sc-3,6,6)}for(let a of [...W.k.filter(a=>a!==k&&!a.down&&a.end==null),k]){ctx.fillStyle=a===k?'#ffce47':W.bowl?(allied(k,a)?'#4be5ff':tour.leagueColor?'#ffbf36':'#ff8065'):'#293043';ctx.beginPath();ctx.arc(mx+a.x*sc,my+a.z*sc,a===k?4:2,0,TAU);ctx.fill()}
  ctx.translate(mx+k.x*sc,my+k.z*sc);ctx.rotate(-k.h);ctx.fillStyle='#ffdb59';ctx.strokeStyle='#121827';ctx.lineWidth=1.4;ctx.beginPath();ctx.moveTo(0,8);ctx.lineTo(-5,-5);ctx.lineTo(0,-3);ctx.lineTo(5,-5);ctx.closePath();ctx.fill();ctx.stroke();ctx.restore();
- hudText($('hud'),W.practice?'Practice · Lap '+lim(1+Math.floor(k.q/N),1,3)+'/3':W.trial?'Time trial':W.bowl?eventsGP[W.rule]+' · '+battleClock(W.time):(order().indexOf(k)+1)+'/12 · Lap '+lim(1+Math.floor(k.q/N),1,3)+'/3');rackHUD(k);const signal=startSignal(W.time);if(signal===null)gridWelcome(w,h);
+ hudText($('hud'),W.practice?'Practice · Lap '+lim(1+Math.floor(k.q/N),1,3)+'/3':W.trial?'Time trial':W.bowl?eventsGP[W.rule]+' · '+battleClock(W.time):rank+'/12 · Lap '+lim(1+Math.floor(k.q/N),1,3)+'/3');rackHUD(k);const signal=startSignal(W.time);if(signal===null)gridWelcome(w,h);
  const gridCount=!W.bowl&&!calm()&&signal!==null&&signal>0;
  $('msg').classList.toggle('gridCount',gridCount);hudText($('msg'),signal===null?'':signal>0?(signal===1&&!W.bowl&&W.time>=-.48?'GAS!':signal):W.time<.65?'GO!':k.end?'Finished':!W.bowl&&W.playerFinish!=null&&W.time-W.playerFinish>=50?'Finish in '+Math.max(0,Math.ceil(60-W.time+W.playerFinish))+'s':k.spinUntil?'Double spin':k.charge>.55?'Mini-turbo ready':k.driftSide?'Powerslide':k.hop>0?'Hop':'');
 }
@@ -16997,7 +17068,8 @@ function endFilm(){$('filmDesk').hidden=true;replay=null;film=[];crossingFilm=[]
 $('gpSkip').onclick=()=>{if(replay){endFilm();finish()}};
 function recordFinish(now){
  if(peer||guest||W.bowl||calm()||detail===0)return false;
- if(!film.length||W.time-film[film.length-1].time>=.032||W.done){
+ if(crossingFilm.length>=10&&!W.done)return false;
+ if(crossingFilm.length<10&&(!film.length||W.time-film[film.length-1].time>=.032||W.done)){
    film.push({...W,siege:W.siege&&{...W.siege,dents:W.siege.dents?.slice()},volley:W.volley&&{...W.volley},k:W.k.map(k=>({...k})),shots:W.shots.map(s=>({...s})),fx:W.fx?.slice(),cool:W.cool.slice()});
    while(film.length>145)film.shift();
    if(!crossingFilm.length&&W.k[me].end==null){
@@ -17017,7 +17089,7 @@ function recordFinish(now){
    }
    if(!crossingFilm.length&&W.k[me].end!=null)crossingFilm=film.slice(-94);
  }
- if(!W.done||!W.k[me].end||film.length<10)return false;
+ if(!W.done||W.k[me].end==null||film.length<10)return false;
  const finishTime=W.k[me].end;
  // Retain the player's crossing even when the last bot finishes much later.
  if(crossingFilm.length>=10){film=crossingFilm;crossingFilm=[]}
@@ -17056,8 +17128,13 @@ function playFilm(now){
    if(replay.finish){film=replay.finish;replay.finish=null;replay.left=replay.right=replay.cursor=null;replay.start=now;return}
    endFilm();finish();return
  }
- const final=W,i=at>=film[film.length-1].time?film.length-1:Math.max(1,film.findIndex(f=>f.time>=at)),a=film[i-1],b=film[i],u=lim((at-a.time)/Math.max(.001,b.time-a.time),0,1);
- W={...a,time:at,shots:tweenShots(a.shots,b.shots,u),k:a.k.map((k,j)=>tweenKart(k,b.k[j],u))};
+ let lo=1,hi=film.length-1;
+ while(lo<hi){
+   const middle=(lo+hi)>>>1;
+   if(film[middle].time<at)lo=middle+1;else hi=middle
+ }
+ const final=W,a=film[lo-1],b=film[lo],u=lim((at-a.time)/Math.max(.001,b.time-a.time),0,1);
+ W=u>=1?{...b}:{...a,time:at,shots:tweenShots(a.shots,b.shots,u),k:a.k.map((k,j)=>tweenKart(k,b.k[j],u,b.time-a.time))};
  try{draw()}finally{W=final}
 }
 const val=id=>$(id).selectedIndex,choice=()=>({d:val('driver'),c:val('car')});
@@ -17742,7 +17819,7 @@ function forgetSolo(){
 }
 let pendingSave=false;
 function scheduleCheckpoint(now){
- if(!saveOwner||now<nextSave||pendingSave||W.time<0)return;
+ if(!saveOwner||now<nextSave||pendingSave||W.time<0||W.finish!=null||W.done||savedTrack!==path)return;
  if(typeof requestIdleCallback!=='function')return checkpoint(now);
  pendingSave=true;
  const owner=saveOwner;
@@ -18307,7 +18384,7 @@ function watchLap(){
    noticeUntil=W.time+3;
  }
 }
-function raceInfo(k){
+function raceInfo(k,w,h,hudRank){
  const bar=$('gpTiming');if(!k||W.time<0||replay){hudFlag(bar,'hidden',true);return}
  let parts=[];
  if(!W.bowl){
@@ -18321,7 +18398,7 @@ function raceInfo(k){
    const best=tour.times[W.bonus?'bonus'+W.bonus:(W.trial?'trial':'race')+W.id];if(best)parts.push('Best '+clockTime(best));
    if(W.time<noticeUntil)parts=[notice];
    else if(W.cup&&W.time<5)parts=[cups[W.id>>2]+' · Race '+(W.id%4+1)+'/4'];
-   if(!W.trial&&!W.practice){const rank=order().indexOf(k)+1;
+   if(!W.trial&&!W.practice){const rank=hudRank||racePosition(k);
      if(position&&rank!==position){positionNote=(position>rank?'▲ ':'▼ ')+Math.abs(rank-position);positionUntil=W.time+1.7}
      position=rank;if(positionUntil>W.time)parts.push(positionNote)
    }else if(ghostRun)parts.push('Ghost '+clockTime(ghostRun.time));
@@ -18542,7 +18619,7 @@ function pauseRace(v){
    const platform=/Android/i.test(navigator.userAgent)?'Android':'Browser';
    const size=surface?surface.width+' × '+surface.height:'';
    panel.textContent=$('gpFps').checked&&frameMeter.path===path?
-     platform+' · '+size+' · '+(detail===3?'Ultra':'High')+' · v127\n'+pacingReport(frameMeter):'';
+     platform+' · '+size+' · '+(detail===3?'Ultra':'High')+' · v128\n'+pacingReport(frameMeter):'';
    panel.hidden=!panel.textContent
  }
  clear();paused=v;$('gpBreak').hidden=!v;prev=performance.now();pitMixer.state(!v);

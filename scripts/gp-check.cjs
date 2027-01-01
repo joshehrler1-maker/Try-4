@@ -1593,6 +1593,11 @@ return peak;
      mesh=[];playKart({c,d:c},tier===2,false,tier);
      assert(geometryTier===0&&mesh.every(Number.isFinite),'vehicle detail');
      const data=new Float32Array(mesh),packed=indexedMesh(data);
+     for(let repeat=0;repeat<2;repeat++){
+       const reused=indexedMesh(data,true);
+       assert.deepStrictEqual(reused.indices,packed.indices);
+       assert.deepStrictEqual(reused.vertices,packed.vertices)
+     }
      assert(packed&&packed.indices.length*9===data.length);
      for(let i=0;i<packed.indices.length;i++)
        for(let j=0;j<9;j++)if(packed.vertices[9*packed.indices[i]+j]!==data[9*i+j])throw Error('changed geometry');
@@ -1720,4 +1725,30 @@ const late={fx:[]};mergeItemEvents(late,now+2000);if(late.fx.length)throw Error(
 if(mergeItemEvents({fx:[]},now,[77,3,'use',1,44,0])||itemInbox.size)throw Error('bad slot');
 return messages.length
 `)(),11);
+}
+
+// Keep rank, pickup order, and the complete Ultra draw radius identical.
+{
+ const source=fs.readFileSync('assets/gp.js','utf8');
+ const bounds=source.slice(source.indexOf('let lotSource='),source.indexOf('function nearCasters('));
+ new Function('assert',simulation+bounds+`
+ for(let id=0;id<12;id++){
+   begin(id,false,1);
+   const lots=cityLots();
+   for(let q=0;q<N;q++){
+     const reference=[];
+     boxes.forEach((b,i)=>{
+       if(b.branch==null&&Math.min(trackIndex(q-b.at),trackIndex(b.at-q))<=4)reference.push(i)
+     });
+     assert.deepStrictEqual(pickupRows(q)||[],reference);
+     const k=path[q],local=nearbyLots(lots,k);
+     if(q%7===0)for(const o of lots)if(dist(o,k)<400)assert(local.includes(o))
+   }
+   for(const [i,k] of W.k.entries()){
+     if(i%4===0)k.end=3;
+     else if(i%3===0)Object.assign(k,{q:0,x:path[0].x,z:path[0].z})
+   }
+   order().forEach((k,i)=>assert.equal(racePosition(k),i+1))
+ }
+ `)(assert)
 }
