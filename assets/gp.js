@@ -17219,7 +17219,7 @@ for(const node of [wheel,...buttons])node.onlostpointercapture=e=>{
  const id=e.pointerId;
  if(controlOwners.get(id)!==node)return;
  if(node===wheel?pointer!==id:!touch.has(id))return;
- if(e.pointerType==='touch'&&e.buttons===0){gpRelease(e);return}
+ // Lost capture is not a finger release. Window pointerup/cancel ends the hold.
  if(e.buttons===0&&e.pointerType==='mouse'){gpRelease(e);return}
  loosePointers.set(id,node)
 };
@@ -17375,7 +17375,7 @@ function input(now){
    return {sight:sightMask,s,g,d:held.has('Shift'),b:held.has('ArrowDown'),u:u||held.has(' ')||press(0),gun:held.has('KeyF')||press(2),...armPending}
  }
  return {s,g,d:held.has('Shift'),b:held.has('ArrowDown'),u}}
-function show(v){if(!v)clearRestore(true);if(v&&!active){stopClubMusic();race3D.salon.release()}if(!v){cancelAnimationFrame(castFrame);castFrame=requestAnimationFrame(drawCast)}if(photo)leavePhoto();$('speedPod').hidden=true;paused=false;$('gpBreak').hidden=true;$('gpPause').hidden=!!peer;$('gpTiming').hidden=true;if(active!==v){clear();active=v;pitMixer.state(v);if(!v)musicStop()}$('play').hidden=!v;$('menu').hidden=v;if(v&&panel!=='setup')openPanel('setup',false);}
+function show(v){if(!v)clearRestore(true);if(v&&!active){stopClubMusic();race3D.salon.release()}if(!v){cancelAnimationFrame(castFrame);castFrame=requestAnimationFrame(drawCast)}if(photo)leavePhoto();$('speedPod').hidden=true;paused=false;$('gpBreak').hidden=true;$('gpPause').hidden=!!peer;$('gpTiming').hidden=true;if(active!==v){clear();active=v;if(v&&W)battleLayout(!!W.bowl);pitMixer.state(v);if(!v)musicStop()}$('play').hidden=!v;$('menu').hidden=v;if(v&&panel!=='setup')openPanel('setup',false);}
 // PeerJS JSON channels carry ordered packets. Keep each fragment below 16 KiB.
 let gpSequence=0,gpRecover=null,gpLastProbe=0;
 let gpStopRoom=null,gpLastResult=null;

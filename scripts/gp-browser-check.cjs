@@ -144,7 +144,9 @@ let b=await chromium.launch({channel:'chrome',args:['--renderer-process-limit=4'
  if(suite==='touch'){
    await p.setViewportSize({width:640,height:360});
    await p.evaluate(()=>{begin(0,true,1);W.k[0].bot=false;W.time=1;show(true)});
-   await touchChecks(p);assert.deepStrictEqual(errors,[]);await b.close();process.exit(0)
+   try{await touchChecks(p)}catch(err){
+     console.error('Touch state',await p.evaluate(()=>({pointer,analog,reach,mid,held:[...touch],pausedInput,hidden:document.hidden,layout:$('deck').className,targets:['wheel','drift','gas'].map(id=>{const r=$(id).getBoundingClientRect();return [id,r.x,r.y,document.elementFromPoint(r.x+r.width/2,r.y+r.height/2)?.id]})})));throw err
+   }assert.deepStrictEqual(errors,[]);await b.close();process.exit(0)
  }
  if(suite.startsWith('tracks-')){
    await tracks(p,Number(suite.slice(7)),4);
