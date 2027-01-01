@@ -16736,6 +16736,8 @@ function visualWarning(name,error){
  if(!reportedVisuals.has(name)){reportedVisuals.add(name);console.warn(name,error)}
 }
 function rememberScene(now){
+ // Don't force twelve WebGL-to-2D readbacks during grid uploads.
+ if(peer&&W.time< -3&&W.k.length>=5)return;
  // Never copy the WebGL drawing buffer during a throw or its debris burst.
  if(heldPath===path&&now<nextCopy)return;
  if(!W.bowl&&W.volley&&W.time<W.volley.time+(W.volley.flight||1.5)+3.5)return;
@@ -16749,9 +16751,11 @@ function rememberScene(now){
  }
  const c=heldFrame.getContext('2d');
  if(!c)return;
- if(heldFrame.width!==layer.width)heldFrame.width=layer.width;
- if(heldFrame.height!==layer.height)heldFrame.height=layer.height;
- c.globalCompositeOperation='copy';c.drawImage(layer,0,0);
+ const factor=Math.min(1,Math.sqrt(921600/(layer.width*layer.height)));
+ const width=Math.max(1,Math.round(layer.width*factor)),height=Math.max(1,Math.round(layer.height*factor));
+ if(heldFrame.width!==width)heldFrame.width=width;
+ if(heldFrame.height!==height)heldFrame.height=height;
+ c.globalCompositeOperation='copy';c.drawImage(layer,0,0,width,height);
  heldPath=path;nextCopy=now+Math.min(9000,2400+Math.max(0,performance.now()-now)*170)
 }
 function clearRestore(release=false){
@@ -17821,9 +17825,11 @@ async function launch(resumeData=null){
    if(clients.size&&!guest){
      // A staged client can expose its validated grid even while the first
      // full snapshot is backpressured. Never predict a start before release.
-     all({startGridNumber:ticket.number});all(wireState(W))
+     all({startGridNumber:ticket.number});
+     // Use the same compact per-protocol packet cache as normal racing.
+     lastNet=performance.now();broadcastFrame(lastNet)
    }
-   if(entering)raceAudio();else try{pitMixer.startGrid();score();if(playing>=0)pitMixer.gridIntro();warmCup()}catch(err){gpAudioFallback(err)}lastNet=0
+   if(entering)raceAudio();else try{pitMixer.startGrid();score();if(playing>=0)pitMixer.gridIntro();warmCup()}catch(err){gpAudioFallback(err)}if(!clients.size||guest)lastNet=0
  }catch(error){
    console.error('Grid preparation failed',error);
    if(current()){
@@ -18135,7 +18141,12 @@ async function network(join,pool=-1,attempt=0){
           stopGridLoad();old=null;show(true);toggleGear(false);resetTiming();
           lastSnap=clock();gpLastProbe=0;
           if(entering)raceAudio();
-          send(link,{resync:true})
+          // Start packets are followed by an ordered snapshot. Ask again
+          // only if that snapshot and the regular updates both fail.
+          const stagedWorld=W;
+          setTimeout(()=>{
+            if(active&&!gridLoad&&up===link&&W===stagedWorld)send(link,{resync:true})
+          },900)
         }
         if(m.startGridNumber!=null)return
       }
@@ -18527,7 +18538,11 @@ function pauseRace(v){
  if(gridLoad||!active||peer||replay)return;
  if(v){
    const panel=$('gpPacing');
-   panel.textContent=$('gpFps').checked&&frameMeter.path===path?pacingReport(frameMeter):'';
+   const surface=$('gp-depth');
+   const platform=/Android/i.test(navigator.userAgent)?'Android':'Browser';
+   const size=surface?surface.width+' × '+surface.height:'';
+   panel.textContent=$('gpFps').checked&&frameMeter.path===path?
+     platform+' · '+size+' · '+(detail===3?'Ultra':'High')+' · v125\n'+pacingReport(frameMeter):'';
    panel.hidden=!panel.textContent
  }
  clear();paused=v;$('gpBreak').hidden=!v;prev=performance.now();pitMixer.state(!v);
@@ -18539,8 +18554,8 @@ document.addEventListener('visibilitychange',()=>{if(document.hidden&&active&&!p
 window.addEventListener('keydown',e=>{if(active&&!peer&&!e.repeat&&(e.key==='Escape'||e.code==='KeyP')){e.preventDefault();pauseRace(!paused)}});
 // Keep the network clock independent of the display refresh rate.
 // After a stall skip missed deadlines instead of sending a backlog.
-function netDue(now){
- const interval=guest?1000/30:50;
+function netDue(now,stationary=false){
+ const interval=guest?1000/30:stationary?100:50;
  if(lastNet&&now+.5<lastNet+interval)return false;
  lastNet=!lastNet||now-lastNet>=2*interval?now:lastNet+interval;
  return true
@@ -18634,6 +18649,29 @@ function frame(now){
 // Local interpolation reads only the last fixed tick. Reuse its records
 // across frames without aliasing live karts or network snapshots.
 let lastBackgroundDraw=-Infinity,backgroundCourse=null,backgroundStart=0;
+let uploadTurn=null,previousGridFrame=null;
+// Only tabs sharing a browser compete for this lock. Independent devices
+// upload concurrently. Never hold the graphics queue across a hidden tab.
+function allowGridUpload(now){
+ if(!guest||W.time>=0||W.k.length<5||!navigator.locks?.request)return true;
+ if(uploadTurn?.path!==path){
+   uploadTurn?.release?.();
+   const turn=uploadTurn={path,started:now,ready:false};
+   navigator.locks.request('gp-first-scene',{mode:'exclusive'},()=>{
+     if(turn!==uploadTurn||turn.path!==path||!active||document.hidden||turn.done)return;
+     turn.ready=true;
+     return new Promise(resolve=>{
+       turn.release=resolve;setTimeout(resolve,400)
+     })
+   }).catch(()=>{turn.ready=true})
+ }
+ if(uploadTurn.done)return true;
+ if(!uploadTurn.ready&&now-uploadTurn.started<2200)return false;
+ uploadTurn.done=true;
+ // Queue release after this synchronous draw, even if it fails.
+ uploadTurn.release?.();
+ return true
+}
 const previousTick={path:null,time:0,shots:[],k:[]};
 function capturePrevious(){
  const t=previousTick;t.path=path;t.time=W.time;
@@ -18660,7 +18698,7 @@ function advanceRace(now){let elapsed=Math.max(0,(now-prev)/1000),dt=Math.min(.1
  if(W.time<0){const waiting=Math.min(elapsed,-W.time);step(waiting,inputs);dt=Math.min(.12,elapsed-waiting)}
  acc+=dt;while(acc>=1/60){if(acc<2/60)prior=capturePrevious();step(1/60,inputs);clients.forEach(i=>{const a=inputs[i];if(a){if(a.driftReleased)a.d=false;a.driftEdge=false}});watchLap();armPending={};queued=0;driftTap=false;acc-=1/60}if(W.time>=0&&recordFinish(now))return;if(W.done){finish();return}}
  if(!guest&&!W.bowl&&(!W.volley||W.time>W.volley.time+W.volley.flight+1.15))scheduleCheckpoint(now);
- if((guest||clients.size)&&netDue(now)){
+ if((guest||clients.size)&&netDue(now,clients.size>=4&&W.time< -3)){
    if(guest){
      if(up?.open&&!reclaiming&&send(up,drive)){armPending={};queued=0;driftTap=false}
    }else broadcastFrame(now)
@@ -18677,6 +18715,13 @@ function advanceRace(now){let elapsed=Math.max(0,(now-prev)/1000),dt=Math.min(.1
    if(now<backgroundStart||now-lastBackgroundDraw<320)return;
    lastBackgroundDraw=now
  }
+ if(!allowGridUpload(now))return;
+ // When interpolation has settled, the next authoritative packet moves
+ // the stationary grid clock. Keep polling inputs and networking above.
+ if(guest&&W.time<0&&!photo&&W.k.length>=5&&now-lastSnap>=netBlendMs){
+   if(previousGridFrame===W&&now-lastSnap<350)return;
+   previousGridFrame=W
+ }else previousGridFrame=null;
  const from=guest?old:prior?.path===path?prior:null;
  if(!from||guest&&now-lastSnap>=netBlendMs){draw();return}
  const next=W,u=lim(acc*60,0,1);
