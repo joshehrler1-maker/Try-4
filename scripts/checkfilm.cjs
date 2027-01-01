@@ -19,6 +19,17 @@ const {chromium}=require('playwright-core'),assert=require('node:assert/strict')
  await p.locator('#gpFilmSound').click();
  assert.equal(await p.locator('#gpFilm').evaluate(v=>v.muted),true);
  console.log('PIC'+mode+'_'+(await p.screenshot({type:'jpeg',quality:49})).toString('base64'))
+ if(mode==='desktop'){
+  const film=await p.evaluate(async()=>{
+    const v=document.querySelector('#gpFilm');
+    const waitFor=(event)=>new Promise(r=>v.addEventListener(event,r,{once:true}));
+    await Promise.race([new Promise((_,reject)=>setTimeout(()=>reject(Error('loop timeout')),14000)),(async()=>{
+     const seeked=waitFor('seeked');v.currentTime=29.72;await seeked;while(v.currentTime>1)await waitFor('timeupdate')
+    })()]);
+    return [v.duration,v.videoWidth,v.videoHeight,v.loop,v.paused]
+  });
+  console.log('LOOP',film);assert.deepEqual(film,[30,1152,648,true,false])
+ }
  }else if(mode==='reduced'){await p.waitForTimeout(600);assert.equal(req,0)}
  else await p.waitForFunction(()=>document.querySelector('#gpFilm').src||!document.querySelector('#pitDemo').hidden,null,{timeout:12000}).catch(()=>{});
  if(mode==='phone')await p.locator('#enter').tap();else await p.locator('#enter').click();

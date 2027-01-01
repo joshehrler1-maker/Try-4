@@ -3,21 +3,39 @@ on:
   push:
     branches: [gp-trailer-production-133]
 permissions:
-  contents: read
+  contents: write
+  actions: read
 jobs:
   render:
     runs-on: ubuntu-latest
     timeout-minutes: 45
     steps:
       - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
         with:
-          persist-credentials: false
+          run-id: 53211294630
+          github-token: ${{github.token}}
+          pattern: shot-*
+          merge-multiple: true
       - run: |
-          npm install --prefix "$RUNNER_TEMP/cine" playwright-core
+          npm install --prefix "$RUNNER_TEMP/cine" playwright-core serve-handler
           pip install imageio-ffmpeg numpy pillow
           export NODE_PATH="$RUNNER_TEMP/cine/node_modules"
           export FF=$(python -c 'import imageio_ffmpeg as f;print(f.get_ffmpeg_exe())')
-          python -m http.server 9011 --bind 127.0.0.1 >/tmp/server 2>&1 &
+          node -e "require('http').createServer((req,res)=>require('serve-handler')(req,res,{cleanUrls:false})).listen(9011,'127.0.0.1')" >/tmp/server 2>&1 &
           python scripts/mix.py
-          "$FF" -loglevel error -f lavfi -i color=c=blue:s=960x540:d=30 -i mix.wav -movflags +faststart assets/gp-opening-133.mp4
+          for i in {0..9}; do test -s "clip$i.mp4"; echo "file clip$i.mp4" >> list;done
+          out=assets/gp-opening-133.mp4
+          "$FF" -loglevel warning -f concat -safe 0 -i list -i mix.wav -map 0:v -map 1:a -c:v copy -c:a aac -b:a 160k -movflags +faststart "$out"
+          "$FF" -v error -i "$out" -vf 'fps=1,scale=192:108,tile=5x6' -frames:v 1 -q:v 5 sheet.jpg
+          echo "SHEET_$(base64 -w0 sheet.jpg)"
+          "$FF" -i "$out" -f null - 2>&1 | grep -E 'Duration|Stream #|frame='
+          ls -lh "$out"
           node scripts/checkfilm.cjs
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git add "$out"
+          git commit -m 'Master original Grand Prix title sequence'
+          git rev-parse HEAD
+          echo "FILM_$(git rev-parse HEAD:$out)"
+          git push origin HEAD:gp-trailer-production-133
