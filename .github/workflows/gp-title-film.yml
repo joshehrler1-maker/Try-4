@@ -13,16 +13,9 @@ jobs:
         with:
           persist-credentials: false
       - run: |
-          origin=https://joshehrler1-maker.github.io/Try-4
-          for n in {1..24};do
-            if curl -fsS --max-time 25 "$origin/pawtopia-grand-prix.html?v=film-134&check=$n" -o /tmp/home && cmp /tmp/home pawtopia-grand-prix.html;then break;fi
-            sleep 10
-          done
-          cmp /tmp/home pawtopia-grand-prix.html
-          curl -fsS "$origin/assets/gp.js?v=film-134" -o /tmp/gp
-          cmp /tmp/gp assets/gp.js
-          curl -fsS "$origin/assets/gp-opening-133.mp4" -o /tmp/movie
-          cmp /tmp/movie assets/gp-opening-133.mp4
-          echo "Live page, game script and movie match"
-          curl -fsS --range 0-127 -D - "$origin/assets/gp-opening-133.mp4" -o /tmp/chunk | grep -iE 'HTTP|content-type|content-range'
-          wc -c /tmp/chunk
+          npm install --prefix "$RUNNER_TEMP/cine" playwright-core
+          pip install imageio-ffmpeg numpy pillow
+          export NODE_PATH="$RUNNER_TEMP/cine/node_modules"
+          export FF=$(python -c 'import imageio_ffmpeg as f;print(f.get_ffmpeg_exe())')
+          python -m http.server 9011 --bind 127.0.0.1 >/tmp/server 2>&1 &
+          node scripts/cine.cjs
