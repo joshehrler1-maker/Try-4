@@ -33,6 +33,16 @@ for (const file of fs.readdirSync(root).filter(f => /\.(html|js|json|webmanifest
  }
  for (const match of source.matchAll(/(?:href|src)=["']([^"']+)["']/g)) {
   const ref = match[1];
+  // Studio constructs the download URL from the selected guardian index.
+  // Check each resolved binary instead of looking for a file named "rig-".
+  if (file === 'guardian-studio.html' && ref === 'assets/guardians/rig-' &&
+      source.startsWith("+id+'.glb?", match.index + match[0].length)) {
+   for (let id=0;id<12;id++) {
+    const model = ref + id + '.glb';
+    ok(known(model), file + ': missing local model ' + model);
+   }
+   continue;
+  }
   if (/^(#|https?:|data:|blob:|mailto:)/.test(ref)) continue;
   const target = decodeURIComponent(ref.split(/[?#]/)[0]);
   if (target) ok(known(target), `${file}: missing local link ${target}`);
