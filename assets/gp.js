@@ -16000,12 +16000,12 @@ render.warmGrid=async(ticket,progress)=>{
    }finally{preparingMeshes=false}
    completed++;
    const now=performance.now();
-   if(now>=nextPaint||completed===jobs.length){
+   if(completed<jobs.length&&now>=nextPaint){
      if(showcase&&!peer&&!calm()&&now-lastPose>100){
        pose(.15+(now-start)/1000,0);lastPose=now
      }
      gl.flush();progress(job.name,completed/jobs.length);
-     await paintLoad();nextPaint=performance.now()+8
+     if(ticket.remote&&W.bowl)await new Promise(resolve=>setTimeout(resolve,0));else await paintLoad();nextPaint=performance.now()+8
    }
  }
  if(valid()){
@@ -17461,7 +17461,7 @@ let gridLoad=null,loadNumber=0;
 function stopGridLoad(){
  const ticket=gridLoad;gridLoad=null;
  ticket?.release?.();clearTimeout(ticket?.timeout);clearInterval(ticket?.probe);
- if(ticket?.remote&&ticket.warmed&&ticket.scene===path)$('play').dataset.guestGrid=String(ticket.number);
+ if(ticket?.remote&&ticket.ready&&ticket.scene===path)$('play').dataset.guestGrid=String(ticket.number);
  if(ticket&&!active){$('play').hidden=true;$('menu').hidden=false}
  $('gridPortrait').hidden=true;
  $('gpLoad').hidden=true;$('menu').inert=false;$('play').inert=false
@@ -17505,7 +17505,11 @@ async function warmStartingGrid(ticket){
  const live=()=>!ticket.stopWarm&&gridLoad===ticket;
  // Hidden clients keep the authoritative simulation and decoded assets.
  // A visible client always renders the full scene.
- if(ticket.remote&&document.hidden)return;
+ // A synchronous WebGL upload cannot be cancelled by a JS timer.
+ // Large rooms stage decoded assets and world state first. Let the first
+ // live frame upload geometry after the start packet has been dispatched.
+ if(ticket.largeGrid||ticket.count>=4)return;
+ if(ticket.remote&&document.hidden&&ticket.id!==12)return;
  if(!live())return;
  delete $('play').dataset.gridWarm;
  loadProgress('Uploading track and vehicle textures',65);
@@ -17526,24 +17530,24 @@ async function warmStartingGrid(ticket){
  draw();await paintLoad()
 }
 function gridInvite(ticket){
- return {prepareGrid:ticket.id,site:ticket.site,loadNumber:ticket.number,stageGrid:true,bonus:ticket.bonus||0}
+ return {prepareGrid:ticket.id,site:ticket.site,loadNumber:ticket.number,stageGrid:true,largeGrid:ticket.count>=4,bonus:ticket.bonus||0}
 }
 function sendGridScene(c,ticket){
  if(c.metadata?.stageGrid&&ticket.built&&!ticket.hostWarming)send(c,{...W,gpStage:ticket.number})
 }
 function remoteAssets(m,link){
  if(gridLoad?.remote&&gridLoad.number===m.loadNumber){
-   if(gridLoad.warmed)send(link,{gridReady:m.loadNumber});
+   if(gridLoad.ready)send(link,{gridReady:m.loadNumber});
    return
  }
  if(gridLoad)stopGridLoad();
- const ticket=gridLoad={remote:true,id:m.prepareGrid,site:m.site||0,number:m.loadNumber,bonus:m.bonus||0,waiting:new Set()};
+ const ticket=gridLoad={remote:true,largeGrid:m.largeGrid===true,id:m.prepareGrid,site:m.site||0,number:m.loadNumber,bonus:m.bonus||0,waiting:new Set()};
  openGrid(ticket);
  ticket.assets=loadGridAssets(ticket).catch(err=>console.warn('Grid asset retry',err));
  // A lost stage packet must not leave an otherwise connected guest in setup.
  ticket.probe=setInterval(()=>{
    if(gridLoad!==ticket||up!==link){clearInterval(ticket.probe);return}
-   if(ticket.warmed){send(link,{gridReady:ticket.number});send(link,{resync:true})}
+   if(ticket.ready){send(link,{gridReady:ticket.number});send(link,{resync:true})}
    else if(!ticket.staging)send(link,{resync:true})
  },3500);
  ticket.timeout=setTimeout(()=>{if(gridLoad===ticket){
@@ -17557,17 +17561,21 @@ async function remoteScene(m,link){
  try{
    await ticket.assets;
    if(gridLoad!==ticket||up!==link)return;
-   if(me>0)await new Promise(resolve=>setTimeout(resolve,Math.min(2500,210*me)));
+   if(me>0&&!ticket.largeGrid)await new Promise(resolve=>setTimeout(resolve,Math.min(2500,210*me)));
    if(gridLoad!==ticket||up!==link)return;
    loadProgress('Building the course',62);
    circuit(m.id,m.bowl,m.site,m.bonus||0);W=m;old=null;ticket.scene=path;ticket.built=true;
    $('play').hidden=false;
-   await loadLimit(warmStartingGrid(ticket),9800)
+   // Stadium uploads can outlast the race grid on low-memory GPUs.
+   await loadLimit(warmStartingGrid(ticket),ticket.id===12?30000:14500)
  }catch(err){console.warn('Preparing the grid on arrival',err)}
  finally{
    if(gridLoad===ticket&&up===link){
      if(!ticket.built){ticket.staging=false;return}
-     ticket.stopWarm=true;ticket.warmed=true;loadProgress('Waiting for host',98);send(link,{gridReady:ticket.number})
+     ticket.stopWarm=true;
+     ticket.warmed=!!ticket.warm;
+     ticket.ready=true;
+     loadProgress('Waiting for host',98);send(link,{gridReady:ticket.number})
    }
  }
 }
@@ -17743,7 +17751,7 @@ async function launch(resumeData=null){
    }
    if(ticket.waiting.size){
      loadProgress('Waiting for other drivers',98);
-     await loadLimit(peers,Math.max(3500,17500-(performance.now()-ticket.dispatch)));if(!current())return
+     await loadLimit(peers,Math.max(3500,(ticket.id===12?38500:23000)-(performance.now()-ticket.dispatch)));if(!current())return
    }
    loadProgress('Ready to race',100);await paintLoad();if(!current())return;
    show(true);
