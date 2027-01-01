@@ -1752,3 +1752,50 @@ return messages.length
  }
  `)(assert)
 }
+
+// High-speed motion must stay continuous across refresh rates and delayed packets.
+{
+ const src=fs.readFileSync('assets/gp.js','utf8');
+ const camera=src.slice(src.indexOf('function followAngle('),src.indexOf('function render(k,w,h){'));
+ const scenery=src.slice(src.indexOf('function sceneryLead('),src.indexOf('let pendingScenery='));
+ new Function('assert',simulation+camera+scenery+`
+const start=3.05;
+for(const rate of [10,11,29]){
+ for(const hz of [30,60,90,120,144]){
+  let angle=start;
+  for(let i=1;i<=hz;i++)angle=followAngle(angle,wrap(start+i*1.8/hz),wrap(start+(i-1)*1.8/hz),1/hz,rate,false);
+  assert(Math.abs(angle-(start+1.8-1.8*(1-Math.exp(-rate))/rate))<1e-6,'camera drift')
+ }
+}
+let gates=0,changes=0,sections=0;
+for(let id=0;id<12;id++){
+ begin(id,false,2);
+ const k=W.k[0];
+ for(let q=0;q<N;q++){
+   const first=path[q],last=path[trackIndex(q+2)];
+   const look=sceneryLead({q},245+MAX*1.6);
+   assert(look&&Number.isFinite(look.x+look.z),'main lookahead');
+   sections++;
+   if(first.type||path[trackIndex(q+1)].type||last.type||dist(first,last)>MAX*.16)continue;
+   const b={...k,q,x:first.x,z:first.z,v:MAX,h:first.h,railT:null};
+   const a={...b,q:q+2,x:last.x,z:last.z,h:last.h};
+   let prev=b;
+   for(let i=1;i<=8;i++){
+     const mid=tweenKart(b,a,i/8,.16);
+     assert(dist(mid,prev)<=MAX*.16/8+.001,'speed jump');
+     assert(mid.q>=prev.q&&mid.q<=prev.q+1,'gate jump');
+     if(i===1)assert(mid.q===q,'early gate');
+     prev=mid;gates++
+   }
+ }
+ for(const [cutIndex,c] of shortcuts.entries()){
+   for(let t=0;t<c.pts.length;t+=4){
+     const p=sceneryLead({q:c.start,cutIndex,cutT:t},470);
+     assert(p&&Number.isFinite(p.x+p.z),'branch lookahead');changes++
+   }
+ }
+}
+assert(gates>0&&changes>0);
+
+ `)(assert)
+}

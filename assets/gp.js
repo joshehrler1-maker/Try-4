@@ -2729,20 +2729,32 @@ function displayPose(k){
  }
  return pose
 }
+// Locate the displayed kart between the two authoritative checkpoints.
+function blendGate(x,z,from,to){
+ let q=from;
+ const dir=to>from?1:-1;
+ for(let n=0;q!==to&&n<7;n++){
+   const gate=path[trackIndex(dir>0?q+1:q)];
+   const passed=(x-gate.x)*sin(gate.h)+(z-gate.z)*cos(gate.h);
+   if(dir>0?passed<0:passed>=0)break;
+   q+=dir
+ }
+ return q
+}
 function tweenKart(b,a,u,span=0){
  if(!b)return a;
  // A fast kart covers over 15 metres during a delayed network update.
  // Only extend the blend for plausible motion along the same road.
- const limit=!W.bowl&&span>0&&span<=.2&&!a.fall&&!b.fall&&Math.abs(a.q-b.q)<=3&&a.cutIndex===b.cutIndex&&
+ const delta=Math.abs(a.q-b.q);
+ const limit=!W.bowl&&span>0&&span<=.2&&!a.fall&&!b.fall&&delta<=7&&(a.cutT==null||a.cutIndex===b.cutIndex)&&
    (a.cutT==null)===(b.cutT==null)?Math.max(15,Math.min(MAX,Math.max(Math.abs(a.v||0),Math.abs(b.v||0)))*span+2):15;
  if(dist(a,b)>limit)return a;
  const h=b.h+wrap(a.h-b.h)*u;
- if((a.railT!=null)!==(b.railT!=null)&&!a.fall&&!b.fall&&Math.abs(a.q-b.q)===1){
+ if((a.railT!=null)!==(b.railT!=null)&&!a.fall&&!b.fall&&delta>=1&&delta<=7){
    // Crossing the first or last magnet: sample the side of the joint
    // occupied by the interpolated vehicle, including in reverse.
    const x=b.x+(a.x-b.x)*u,z=b.z+(a.z-b.z)*u;
-   const j=Math.max(a.q,b.q),edge=path[trackIndex(j)];
-   const q=(x-edge.x)*sin(edge.h)+(z-edge.z)*cos(edge.h)<0?j-1:j;
+   const q=blendGate(x,z,b.q,a.q);
    const sample={...a,x,z,h,q,railT:null};
    if(stunt(path[trackIndex(q)])){
      const {a:p,b:r,t}=segment(sample),angle=p.h+wrap(r.h-p.h)*t;
@@ -2779,10 +2791,9 @@ function tweenKart(b,a,u,span=0){
      if(Number.isFinite(b.vy)&&Number.isFinite(a.vy))sample.vy=b.vy+(a.vy-b.vy)*u
    }
    // Sample the crossing using the interpolated chassis, never the next segment's banking early.
-   if(!a.fall&&a.cutT==null&&b.cutT==null&&a.q===b.q+1&&b.air===a.air){
-     const q=path[trackIndex(a.q)];
-     if(gateDistance(sample,q)<0)sample.q=b.q
-   }else if(!a.fall&&a.cutT==null&&b.cutT==null&&a.q===b.q-1&&b.air===a.air&&gateDistance(sample,path[trackIndex(b.q)])>=0)sample.q=b.q;
+   if(!a.fall&&!b.fall&&a.cutT==null&&b.cutT==null&&delta>0&&delta<=7&&b.air===a.air){
+     sample.q=blendGate(sample.x,sample.z,b.q,a.q)
+   }
  }
  if(a.battleY!=null&&b.battleY!=null){sample.battleY=b.battleY+(a.battleY-b.battleY)*u;
    if(b.air&&u<1){
@@ -14543,6 +14554,48 @@ function gridKart(model,a,k){
 }
 // Preserve each exhibit's triangle range. Destruction changes draw ranges only,
 // including when a replay rewinds to a different set of broken exhibits.
+// Follow the racing line ahead rather than projecting the camera through a bend.
+function sceneryLead(k,distance){
+ const branch=k.cutT==null?null:shortcuts[k.cutIndex];
+ let index=trackIndex(k.q);
+ if(branch){
+   const line=branch.pts,last=line.length-1;
+   let at=Math.min(last,Math.max(0,Math.floor(k.cutT)));
+   const target=line[at].floorMetres+distance;
+   while(at<last&&line[at].floorMetres<target)at++;
+   if(at<last)return line[at];
+   distance=Math.max(0,target-line[last].floorMetres);
+   index=branch.end
+ }
+ const end=path[N-1];
+ let target=path[index].floorMetres+distance;
+ if(target>end.floorMetres){
+   target-=end.floorMetres+dist(end,path[0]);index=0
+ }
+ let high=N-1;
+ while(index<high){
+   const middle=(index+high)>>>1;
+   if(path[middle].floorMetres<target)index=middle+1;else high=middle
+ }
+ return path[index]
+}
+let pendingScenery=null;
+function preloadScenery(p,limit,fastFrame){
+ function upload(){
+   if(layoutAPI)layoutAPI.bindVertexArrayOES(null);
+   try{gridPatch(p)}catch(e){mesh=[];visualWarning('Scenery prefetch',e)}
+ }
+ if(fastFrame){upload();return}
+ if(pendingScenery||typeof requestIdleCallback!=='function')return;
+ const course=path,device=gl,collection=patches;
+ pendingScenery=requestIdleCallback(deadline=>{
+   pendingScenery=null;
+   if(deadline.timeRemaining()<6||path!==course||patches!==collection||gl!==device||lost||dead||
+      !active||gridLoad||paused||photo||replay||document.hidden||p.m||patchBytes>=limit||gl.isContextLost())return;
+   if(W.volley&&W.time<W.volley.time+(W.volley.flight||1.5)+.55||W.time-(W.k[me]?.giantAt??-10)<.8)return;
+   upload()
+ },{timeout:180})
+}
 function gridPatch(p){
  if(p.m)return;
  const starts=[];
@@ -14606,6 +14659,15 @@ function gridDebris(model,id,building,kind){
      });
  return chunk
 }
+let previousView=null,previousPitch=null;
+// Integrate a moving angle across the frame, including the +/- pi seam.
+function followAngle(current,target,previous,dt,rate,reset){
+ if(reset)return target;
+ const step=dt*rate,gain=-Math.expm1(-step);
+ const motion=previous==null?0:wrap(target-previous);
+ if(step<1e-6||Math.abs(motion)>.65)return current+wrap(target-current)*gain;
+ return current+wrap(target-current)*gain+motion*(1-gain/step-gain)
+}
 function render(k,w,h){
  const frameBegin=performance.now();
  const hitAge=W.time-(k.giantAt??-10);
@@ -14639,7 +14701,7 @@ function render(k,w,h){
    gl.bufferData(gl.ARRAY_BUFFER,wakeData.byteLength,gl.STREAM_DRAW)
  }
  if(!wakeRing.length)throw Error('Particle buffer allocation failed');
- comicBuffer=null;stadiumBeamBuffer=null;stadiumMaterialsUploaded=false;models.clear();dance.warmed=false;road=make(build);buildPatches();buildShow();lastPath=path;updateStadiumBoard.event=null;updateStadiumBoard.last=-1;stadiumBoardFrame=-1;wheelSpin=[];arenaPitch=[];arenaEye=null;chaseBoost=landed=0;wasFlying=false;camPitch=guardPan=guardZoom=0;lastKartX=lastKartZ=undefined;heading=k.h;let id=W.bowl?8:W.id;sky.style.backgroundPosition=(id%3*50)+'% '+Math.floor(id/3)*100/3+'%';$('play').style.background=colors[id];}
+ comicBuffer=null;stadiumBeamBuffer=null;stadiumMaterialsUploaded=false;models.clear();dance.warmed=false;road=make(build);buildPatches();buildShow();lastPath=path;updateStadiumBoard.event=null;updateStadiumBoard.last=-1;stadiumBoardFrame=-1;wheelSpin=[];arenaPitch=[];arenaEye=null;chaseBoost=landed=0;wasFlying=false;camPitch=guardPan=guardZoom=0;previousView=previousPitch=null;lastKartX=lastKartZ=undefined;heading=k.h;let id=W.bowl?8:W.id;sky.style.backgroundPosition=(id%3*50)+'% '+Math.floor(id/3)*100/3+'%';$('play').style.background=colors[id];}
  tuneResolution(dt,busyStrike);
  const renderQuality=detail===3?'ultra':'high';
  if($('play').dataset.renderQuality!==renderQuality)$('play').dataset.renderQuality=renderQuality;
@@ -14651,13 +14713,14 @@ function render(k,w,h){
  if(canvas.width!==X)canvas.width=X;
  if(canvas.height<Y)canvas.height=Y;
  gl.viewport(0,0,X,Y);gl.clearColor(0,0,0,0);gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT);
- let follow=1-Math.exp(-dt*10),baseH=chassisBearing(k);
+ const baseH=chassisBearing(k);
  const viewH=k.railT==null||k.fall?k.h+k.slide*.47:baseH+wrap(k.h+k.slide*.47-baseH)*cos(bankOf(k))*cos(poseRoad(k).pitch);
  const tourBend=photo&&photo.tour>=0?courseTurns[photo.tour]:null;
  // A respawn or jump in spectator time invalidates the previous camera.
  const resetView=!W.bowl&&!photo&&!replay&&(lastKartX==null||Math.hypot(k.x-lastKartX,k.z-lastKartZ)>85);
  lastKartX=k.x;lastKartZ=k.z;
- if(!tourBend)heading+=wrap(viewH-heading)*(resetView?1:follow);
+ if(!tourBend)heading=followAngle(heading,viewH,previousView,dt,10,resetView);
+ previousView=tourBend?null:viewH;
 const speed=lim(k.v/MAX,0,1),subdued=calm()||!!photo,intro=subdued?0:lim((-W.time-START_COUNT)/GRID_INTRO,0,1),travel=intro*intro*(3-2*intro),cut=replay&&!subdued?lim((W.time-film[0].time)/Math.max(.01,film[film.length-1].time-film[0].time),0,1):0,
  orbit=replay&&replay.view? [0,0,1.32,Math.PI][replay.view]:photo?photo.angle:replay&&!subdued?(-.65+2.7*ease01(cut)):(1.28+(!W.bowl?.28*sin(Math.PI*intro):0))*sin(intro*Math.PI)*travel*(W.id%2?-1:1);
  if(W.bowl&&!W.site&&!stadiumMaterialsUploaded&&stadiumMaterialsArt.naturalWidth){gl.activeTexture(gl.TEXTURE5);gl.bindTexture(gl.TEXTURE_2D,floorTextures[0]);gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,gl.RGBA,gl.UNSIGNED_BYTE,stadiumAtlas());gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_S,gl.CLAMP_TO_EDGE);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_T,gl.CLAMP_TO_EDGE);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,gl.LINEAR);for(const [unit,texture,index] of [[7,floorTextures[2],4],[6,floorTextures[1],5]]){gl.activeTexture(gl.TEXTURE0+unit);gl.bindTexture(gl.TEXTURE_2D,texture);gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,gl.RGBA,gl.UNSIGNED_BYTE,stadiumTile(index));gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_S,gl.REPEAT);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_T,gl.REPEAT);gl.generateMipmap(gl.TEXTURE_2D);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,gl.LINEAR_MIPMAP_LINEAR);}gl.activeTexture(gl.TEXTURE0);stadiumMaterialsUploaded=true;}
@@ -14729,7 +14792,9 @@ const speed=lim(k.v/MAX,0,1),subdued=calm()||!!photo,intro=subdued?0:lim((-W.tim
   photoPitch=Math.atan2(y+5-height(k.x,k.z)-own.y-high,dist(k,o)+back)-.08;
   F*=.83
  }
- if(!tourBend)camPitch+=wrap(desired-camPitch)*(resetView?1:1-Math.exp(-dt*(segment(k).a.type==="loop"?29:11)));let pitch=wrap(photo?photoPitch:camPitch*(1-travel)-travel*.78),co=cos(pitch),si=sin(pitch),roll=bankOf(k),side=-high*sin(roll);high*=cos(roll);let behind=back*co+high*si;gl.uniform2f(u.horizon,cos(roll),sin(roll));
+ if(!tourBend)camPitch=followAngle(camPitch,desired,previousPitch,dt,segment(k).a.type==="loop"?29:11,resetView);
+ previousPitch=tourBend?null:desired;
+ let pitch=wrap(photo?photoPitch:camPitch*(1-travel)-travel*.78),co=cos(pitch),si=sin(pitch),roll=bankOf(k),side=-high*sin(roll);high*=cos(roll);let behind=back*co+high*si;gl.uniform2f(u.horizon,cos(roll),sin(roll));
  const targetY=height(k.x,k.z)+own.y+(photo?hopHeight(k):0);
  fxCamera={x:k.x-sn*behind+cs*side,y:targetY+high*co-back*si,z:k.z-cs*behind-sn*side,sn,cs,si,co,F,roll};
  if(W.bowl&&!photo){
@@ -14894,6 +14959,7 @@ const speed=lim(k.v/MAX,0,1),subdued=calm()||!!photo,intro=subdued?0:lim((-W.tim
  const limit=(gpSmall?16:48)*1048576;
  let builtDuringStrike=false,aheadPatch=null,nearest=lim(610+Math.abs(k.v)*2.15,620,950),coldPatch=null,farthest=1060;
  const stream=!busyStrike&&!W.bowl&&!paused&&!photo&&!replay&&!gridLoad&&W.time>0;
+ const lead=stream&&k.v>55&&!k.fall?sceneryLead(k,245+1.6*k.v):null;
  for(const p of patches){
    const {center,radius}=p;
    const dx=center.x-k.x,dz=center.z-k.z,range=Math.sqrt(dx*dx+dz*dz);
@@ -14901,7 +14967,11 @@ const speed=lim(k.v/MAX,0,1),subdued=calm()||!!photo,intro=subdued?0:lim((-W.tim
      if(stream){
        const gap=range-radius;
        if(p.m&&gap>farthest){coldPatch=p;farthest=gap}
-       if(!p.m&&gap<nearest&&dx*sn+dz*cs>range*.32){aheadPatch=p;nearest=gap}
+       if(!p.m&&gap<nearest+100){
+         const onRoute=lead&&(center.x-lead.x)**2+(center.z-lead.z)**2<(radius+140)**2;
+         const priority=onRoute?gap-100:gap;
+         if(priority<nearest&&(onRoute||dx*sn+dz*cs>range*.32)){aheadPatch=p;nearest=priority}
+       }
      }
      continue
    }
@@ -15146,9 +15216,8 @@ const speed=lim(k.v/MAX,0,1),subdued=calm()||!!photo,intro=subdued?0:lim((-W.tim
  if(stream&&coldPatch&&patchBytes>limit){
    freeMesh(coldPatch.m);patchBytes-=coldPatch.m.bytes;
    coldPatch.m=coldPatch.starts=coldPatch.spans=coldPatch.damage=null
- }else if(stream&&aheadPatch&&patchBytes<limit&&render.frames%4===0&&performance.now()-frameBegin<7){
-   if(layoutAPI)layoutAPI.bindVertexArrayOES(null);
-   try{gridPatch(aheadPatch)}catch(e){mesh=[];visualWarning('Scenery prefetch',e)}
+ }else if(stream&&aheadPatch&&patchBytes<limit&&render.frames%(k.v>110?2:4)===0){
+   preloadScenery(aheadPatch,limit,performance.now()-frameBegin<7)
  }
  render.copies=pieceCopies;render.commands=pieceDraws;
  render.frames=(render.frames||0)+1;
@@ -18619,7 +18688,7 @@ function pauseRace(v){
    const platform=/Android/i.test(navigator.userAgent)?'Android':'Browser';
    const size=surface?surface.width+' × '+surface.height:'';
    panel.textContent=$('gpFps').checked&&frameMeter.path===path?
-     platform+' · '+size+' · '+(detail===3?'Ultra':'High')+' · v128\n'+pacingReport(frameMeter):'';
+     platform+' · '+size+' · '+(detail===3?'Ultra':'High')+' · v129\n'+pacingReport(frameMeter):'';
    panel.hidden=!panel.textContent
  }
  clear();paused=v;$('gpBreak').hidden=!v;prev=performance.now();pitMixer.state(!v);
