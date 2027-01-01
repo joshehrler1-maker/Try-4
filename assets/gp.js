@@ -18688,7 +18688,7 @@ function pauseRace(v){
    const platform=/Android/i.test(navigator.userAgent)?'Android':'Browser';
    const size=surface?surface.width+' × '+surface.height:'';
    panel.textContent=$('gpFps').checked&&frameMeter.path===path?
-     platform+' · '+size+' · '+(detail===3?'Ultra':'High')+' · v129\n'+pacingReport(frameMeter):'';
+     platform+' · '+size+' · '+(detail===3?'Ultra':'High')+' · v130\n'+pacingReport(frameMeter):'';
    panel.hidden=!panel.textContent
  }
  clear();paused=v;$('gpBreak').hidden=!v;prev=performance.now();pitMixer.state(!v);
@@ -18803,9 +18803,11 @@ function queueGridDisplay(){
  if(gridDisplay?.path!==path)gridDisplay={path,pending:false,serial:true};
  const view=gridDisplay;
  if(view.pending){
-   if(performance.now()-view.requested<12000)return true;
-   // A stalled tab must not prevent a different window from rendering.
-   view.pending=view.serial=false;
+   // If another tab is stalled, grant one staggered emergency draw.
+   // Leave the queued turn intact instead of flooding the GPU from then on.
+   const now=performance.now();
+   if(now-view.requested<12000+me*170||now-(view.emergency??-Infinity)<12000)return true;
+   view.emergency=now;
    return false
  }
  if(!view.serial)return false;
@@ -18819,7 +18821,16 @@ function queueGridDisplay(){
    drawLatestRace(start);
    // Keep slow uploads ordered until the GPU catches up. A single fast
    // client returns to direct rendering after its first uncontended frame.
-   view.serial=start-requested>24||performance.now()-start>42
+   const cost=performance.now()-start;
+   view.serial=start-requested>24||cost>42;
+   if(view.serial&&start-requested>24){
+     // Allow the compositor to consume the submission before the next
+     // contending tab uploads. Input and room updates keep running.
+     return new Promise(resolve=>{
+       const timer=setTimeout(resolve,80);
+       requestAnimationFrame(()=>{clearTimeout(timer);resolve()})
+     })
+   }
  }).catch(error=>{
    view.pending=view.serial=false;
    console.warn('Using direct race rendering',error)
@@ -18909,7 +18920,7 @@ window.addEventListener('keydown',e=>{
  }
 });
 function wakeRace(){
- if(!active||gridLoad||paused||document.hidden||replay?.still||guest&&(reclaiming||gridDisplay?.path===path&&gridDisplay.pending&&performance.now()-gridDisplay.requested<12000)){progressAt=0;return}
+ if(!active||gridLoad||paused||document.hidden||replay?.still||guest&&(reclaiming||gridDisplay?.path===path&&gridDisplay.pending&&performance.now()-gridDisplay.requested<12000+me*170)){progressAt=0;return}
  const now=performance.now();
  // A running callback is not proof the WebGL scene has advanced.
  const frames=race3D.frames||0;
