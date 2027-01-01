@@ -22,4 +22,6 @@ jobs:
           for dir in gp-joy gp-cadence gp-music guardian-voices gp-voices;do find assets/$dir -type f | sort | head -7;done
           for f in assets/gp-*.json; do echo "$f" "$(head -c 100 "$f")";done
           head -c 130 assets/gp-joy/0-0.json;echo;head -c 130 assets/gp-cadence/1-0.json;echo
-          timeout 170 node scripts/cine.cjs
+          python -c "import json; d=json.load(open('assets/gp-cast-0.json'));print([(k,str(v)[:50]) for k,v in d.items()][:6])"
+          find assets/guardian-voices -iname '*incoming*' | head -15
+          timeout 210 node scripts/cine.cjs
