@@ -18847,13 +18847,19 @@ function queueGridDisplay(){
  view.pending=true;
  const requested=view.requested=now;
  view.generation=(view.generation||0)+1;
- navigator.locks.request('gp-first-scene',{mode:'exclusive'},()=>{
+ // Keep the host out of the guest upload queue. One slow background
+ // tab must not prevent the host from presenting its next frame.
+ navigator.locks.request(guest?'gp-first-scene':'gp-host-scene',{mode:'exclusive'},()=>{
    if(!view.pending)return;
    view.pending=false;
    if(!validGridView(view))return;
    const start=performance.now();
    drawLatestRace(start);
    const cost=performance.now()-start;
+   if(guest&&!document.hasFocus()&&start-requested>320){
+     // Leave room for foreground frames when several tabs share one GPU.
+     lastBackgroundDraw=performance.now()+Math.min(2400,(start-requested)*.5)
+   }
    view.serial=start-requested>24||cost>42;
    if(view.serial)return presentGridView()
  }).catch(error=>{
@@ -20304,7 +20310,9 @@ const titleFilm=(()=>{
  v.disablePictureInPicture=true;v.setAttribute('aria-hidden','true');
  sound.id='gpFilmSound';sound.type='button';sound.hidden=true;
  root.append(v,sound);
- let failed=false,running=false,key=0;
+ let failed=false,running=false,key=0,lastTime=0,progressAt=0,retried=false;
+ // Sample the media clock from the existing menu loop. Ignore time spent in the background.
+ const resetClock=()=>{lastTime=v.currentTime;progressAt=performance.now();retried=false};
  const label=()=>{sound.textContent=v.muted?'Sound off':'Sound on';sound.setAttribute('aria-pressed',String(!v.muted))};
  const clear=()=>{root.classList.remove('playingFilm');sound.hidden=true};
  const stop=()=>{
@@ -20317,21 +20325,27 @@ const titleFilm=(()=>{
    try{v.play()?.catch(()=>{if(id===key&&!document.hidden)error()})}catch{error()}
  };
  v.onplaying=()=>{
-   if(!running)return;
+   if(!running||document.hidden||v.paused)return;
    $('pitDemo').hidden=true;root.classList.add('playingFilm');sound.hidden=false;label()
  };
  v.onerror=()=>{if(v.error)error()};
  sound.onclick=()=>{v.muted=!v.muted;label();if(v.paused)play()};
  document.addEventListener('visibilitychange',()=>{
    if(!running)return;
-   if(document.hidden){key++;v.pause()}else if(panel==='title'&&!calm())play();else stop()
+   if(document.hidden){key++;v.pause()}else if(panel==='title'&&!calm()){resetClock();play()}else stop()
  });
  window.addEventListener('pagehide',stop);
  return {stop,show(quiet){
    if(quiet||navigator.connection?.saveData){stop();return true}
    if(failed)return false;
    if(!running){
-     running=true;key++;v.src='assets/gp-opening-133.mp4';play()
+     running=true;key++;v.src='assets/gp-opening-133.mp4';resetClock();play()
+   }else if(v.currentTime!==lastTime){
+     resetClock()
+   }else{
+     const idle=performance.now()-progressAt;
+     if(idle>=8000)error();
+     else if(v.paused&&!retried&&idle>=600){retried=true;play()}
    }
    return !failed
  }}
