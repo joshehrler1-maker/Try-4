@@ -20321,6 +20321,7 @@ const titleFilm=(()=>{
  let failed=false,running=false,key=0,lastTime=0,progressAt=0,retried=false;
  // Sample the media clock from the existing menu loop. Ignore time spent in the background.
  const resetClock=()=>{lastTime=v.currentTime;progressAt=performance.now();retried=false};
+ sound.setAttribute('aria-label','Opening sound');
  const label=()=>{sound.textContent=v.muted?'Sound off':'Sound on';sound.setAttribute('aria-pressed',String(!v.muted))};
  const clear=()=>{root.classList.remove('playingFilm');sound.hidden=true};
  const stop=()=>{
@@ -20378,7 +20379,7 @@ function festPanel(to){
  festAt=performance.now();festDraw=-1;festChoice=-1;
  const node=$(to+'Panel');$('menu').classList.toggle('festQuiet',calm());
  if(to==='events'&&!gpSmall){loadGiant(0);window.gpWarmMotors?.().catch(()=>{})}
- if(to==='fleet'&&calm())spinOn=false;if(to==='pace')node.querySelectorAll('[data-pace]').forEach((b,i)=>{b.style.setProperty('--ink',festInk[i]);b.style.setProperty('--scene',['0% 0%','100% 33.333%','50% 33.333%','100% 66.667%'][i])});
+ if(to==='fleet'&&calm()){spinOn=false;$('spin').textContent='Rotate vehicle'}if(to==='pace')node.querySelectorAll('[data-pace]').forEach((b,i)=>{b.style.setProperty('--ink',festInk[i]);b.style.setProperty('--scene',['0% 0%','100% 33.333%','50% 33.333%','100% 66.667%'][i])});
  if(to==='setup'){$('raceRibbon').hidden=!!$('result').textContent||!!guest;$('rollIn').hidden=$('raceRibbon').hidden}
  if(!calm())node.querySelectorAll('.gpTiles button,.pitCards button,#pitChoices button').forEach((b,i)=>b.animate?.([{opacity:.3,transform:'perspective(550px) translateY(14px) rotateX(-12deg)'},{opacity:1,transform:'none'}],{duration:290,delay:Math.min(i,5)*33,fill:'backwards'}))
 }
@@ -20758,6 +20759,34 @@ function lineup(){
  }
 }
 function pitBadge(key){let n=tour.ribbons?.[key];return ['★ Gold','★ Silver','★ Bronze'][n]||''}
+// Make the complete track list reachable without horizontal scrolling.
+function venueRail(list){
+ if(!$('venueRail')){
+   const row=document.createElement('div');row.id='venueRail';list.before(row);
+   for(const dir of [-1,1]){
+     const b=document.createElement('button');
+     b.type='button';b.textContent=dir<0?'‹':'›';b.id=dir<0?'venuePrev':'venueNext';
+     b.setAttribute('aria-label',dir<0?'Previous venue':'Next venue');b.setAttribute('aria-controls','pitChoices');
+     b.onclick=()=>{
+       const cards=Array.from(list.children).filter(el=>!el.disabled);
+       if(!cards.length)return;
+       const i=cards.findIndex(el=>el.getAttribute('aria-pressed')==='true');
+       cards[(i+dir+cards.length)%cards.length].click()
+     };
+     row.append(b);if(dir<0)row.append(list)
+   }
+   if(typeof ResizeObserver!=='undefined')new ResizeObserver(()=>{
+     if(panel==='venue'&&list.clientWidth)centerVenue(list.querySelector('[aria-pressed=true]'))
+   }).observe(list)
+ }
+ const single=list.querySelectorAll('button:enabled').length<2;
+ $('venuePrev').disabled=$('venueNext').disabled=single
+}
+function centerVenue(card){
+ if(!card)return;
+ const list=card.parentElement;
+ list.scrollLeft=card.offsetLeft-(list.clientWidth-card.offsetWidth)/2
+}
 function venues(){
  const bowl=mode%2,cup=raceFormat===1,step=cup?4:1,items=bowl?grounds:cup?cups:[...courses,...(mode===0&&raceFormat===0?bonusNames.slice(1,1+Math.min(2,tour.career||0)):[])];
  const list=$('pitChoices');list.replaceChildren();
@@ -20769,7 +20798,7 @@ function venues(){
   if(bowl){venueChoice=i;preview()}else{bonusRun=i>=12?i-11:0;$('track').selectedIndex=bonusRun?[4,6][bonusRun-1]:i*step;$('track').dispatchEvent(new Event('change'))}
   saveGrid();festChoice=-1;festDraw=-1;festAt=performance.now();
   Array.from(list.children).forEach((b,j)=>b.setAttribute('aria-pressed',i===j));
-  const b=list.children[i];list.scrollLeft=b.offsetLeft-(list.clientWidth-b.offsetWidth)/2;
+  centerVenue(list.children[i]);
   $('pitReady').textContent=(bowl?'Review battle':raceFormat===4?'Review practice':raceFormat===3?'Review time trial':'Review grid')+'  →'
  }
  items.forEach((name,i)=>{
@@ -20780,6 +20809,7 @@ function venues(){
   if(careerRun&&cup&&i!==Math.min(2,tour.career||0))b.disabled=true;
   b.onclick=()=>choose(i);list.append(b)
  });
+ venueRail(list);
  choose(bowl?venueChoice:careerRun&&cup?Math.min(2,tour.career||0):bonusRun&&items.length>11+bonusRun?11+bonusRun:Math.floor(val('track')/step))
 }
 function clubPanel(to){
@@ -20906,7 +20936,7 @@ function pitAdjust(node,key){
  return false
 }
 function pitControls(root){
- return [...root.querySelectorAll('button:enabled,summary,select:enabled,input:enabled')].filter(b=>b.tabIndex>=0&&b.getClientRects().length&&!b.closest('[aria-hidden=true],#gpOrbit,#gpRoster,#samples,#gpPrev,#gpNext,#leftCar,#rightCar'))
+ return [...root.querySelectorAll('button:enabled,summary,select:enabled,input:enabled')].filter(b=>b.tabIndex>=0&&b.getClientRects().length&&!b.closest('[aria-hidden=true],#gpOrbit button[aria-pressed],#gpRoster,#samples,#gpPrev,#gpNext,#leftCar,#rightCar,#venuePrev,#venueNext')&&!(b.parentElement?.closest('details:not([open])')&&b.tagName!=='SUMMARY'))
 }
 function pitDefault(nodes){
  const byId={title:'enter',drivers:'gpConfirm',fleet:'take',venue:'pitReady',setup:$('start').disabled?(guest||pending?'':gpInvited?'join':'host'):'start',options:'gpPads'};

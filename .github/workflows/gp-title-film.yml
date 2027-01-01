@@ -19,3 +19,28 @@ jobs:
           pip install imageio-ffmpeg
           export FF=$(python -c 'import imageio_ffmpeg as f;print(f.get_ffmpeg_exe())')
           node scripts/menu-audit.cjs
+  navigation:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - run: |
+          npm install --prefix "$RUNNER_TEMP/cine" playwright-core serve-handler
+          export NODE_PATH="$RUNNER_TEMP/cine/node_modules"
+          node -e "require('http').createServer((req,res)=>require('serve-handler')(req,res,{cleanUrls:false})).listen(9011,'127.0.0.1')" &
+          pip install imageio-ffmpeg
+          export FF=$(python -c 'import imageio_ffmpeg as f;print(f.get_ffmpeg_exe())')
+          node scripts/menu-navigation.cjs
+          node scripts/checkfilm.cjs
+          node scripts/film-regress.cjs
+  menus:
+    runs-on: ubuntu-latest
+    timeout-minutes: 18
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - run: npm install --no-save --package-lock=false --ignore-scripts playwright@1.57.0 peer@1.0.2 peerjs@1.5.5
+      - run: node scripts/gp-browser-check.cjs menus
