@@ -271,7 +271,19 @@ await Promise.all(pages.map((p,i)=>p.waitForFunction(()=>active&&W.k.every(a=>!a
 const before=await host.evaluate(()=>race3D.frames);
 await host.waitForFunction(before=>race3D.frames>=before+3,before,{timeout:120000,polling:250});
 console.log('All seats racing, host frames progressing',Date.now()-gridStart);
-await Promise.all(pages.map(p=>p.waitForFunction(()=>race3D.frames>0&&!$('gp-depth').hidden,null,{timeout:120000,polling:500})));
+// Background tabs may deliberately skip draws. Verify each player's view
+// in the foreground, with all twelve room connections still present.
+for(const [index,page] of pages.entries()){
+ await page.bringToFront();
+ try{
+   await page.waitForFunction(()=>active&&race3D.frames>0&&!$('gp-depth').hidden,null,{timeout:120000,polling:500});
+   console.log('View rendered',index,Date.now()-gridStart)
+ }catch(error){
+   console.error('Missing view',index,await page.evaluate(()=>({active,hidden:document.hidden,connected,me,paused,reclaiming,loading:!!gridLoad,rendered:race3D.frames,pending:gridDisplay?.pending,renderer:$('play').dataset.rendererStatus,problem:race3D.problem,time:W.time})));
+   throw error
+ }
+}
+await host.bringToFront();
 console.log('All 12 views rendered ms',Date.now()-gridStart);await host.evaluate(()=>{W.k[0].item=1;fire(W.k[0])});await last.waitForFunction(()=>W.fx?.some(e=>e[2]==="use"&&e[3]===1));await last.bringToFront();await last.keyboard.down("ArrowUp");await host.waitForFunction(()=>inputs[11]?.g===1&&W.k[11].v>2);await last.keyboard.up("ArrowUp");await host.waitForFunction(()=>inputs[11]?.g===0);let box=await last.locator('#wheel').boundingBox();await last.mouse.move(box.x+box.width*.5+await last.evaluate(()=>{measureWheel();return reach*.56}),box.y+box.height*.5);await last.mouse.down();await host.waitForFunction(()=>inputs[11]?.s>.2&&inputs[11].s<.7&&W.k[11].turn>.15);await last.mouse.up();await host.waitForFunction(()=>inputs[11]?.s===0);await host.evaluate(()=>W.done=true);await last.waitForFunction(()=>!active&&$('result').textContent);await host.bringToFront();await host.tap('#switchRoom');await host.locator('#start').scrollIntoViewIfNeeded();await host.tap('#start');await Promise.all(pages.map(p=>p.waitForFunction(()=>active&&W.bowl))).catch(async e=>{console.error(errors.slice(0,3),await host.evaluate(()=>[active,W.bowl,$('status').textContent,clients.size]),await Promise.all(pages.map(q=>q.evaluate(()=>({active,bowl:W.bowl,connected,time:W.time,rejected:$('play').dataset.rejectedFrames})))));throw e});await last.evaluate(()=>exit('test'));await host.waitForFunction(()=>W.k[11].bot);
 // Release the ten clients from the completed full-grid test before Quick Match.
 await Promise.all(pages.slice(1,11).map(p=>p.close()));

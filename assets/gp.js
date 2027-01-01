@@ -18542,7 +18542,7 @@ function pauseRace(v){
    const platform=/Android/i.test(navigator.userAgent)?'Android':'Browser';
    const size=surface?surface.width+' × '+surface.height:'';
    panel.textContent=$('gpFps').checked&&frameMeter.path===path?
-     platform+' · '+size+' · '+(detail===3?'Ultra':'High')+' · v126\n'+pacingReport(frameMeter):'';
+     platform+' · '+size+' · '+(detail===3?'Ultra':'High')+' · v127\n'+pacingReport(frameMeter):'';
    panel.hidden=!panel.textContent
  }
  clear();paused=v;$('gpBreak').hidden=!v;prev=performance.now();pitMixer.state(!v);
@@ -18656,11 +18656,17 @@ function queueGridDisplay(){
  if(!guest||W.k.length<5||photo||!navigator.locks?.request)return false;
  if(gridDisplay?.path!==path)gridDisplay={path,pending:false,serial:true};
  const view=gridDisplay;
- if(view.pending)return true;
+ if(view.pending){
+   if(performance.now()-view.requested<12000)return true;
+   // A stalled tab must not prevent a different window from rendering.
+   view.pending=view.serial=false;
+   return false
+ }
  if(!view.serial)return false;
  view.pending=true;
- const requested=performance.now();
+ const requested=view.requested=performance.now();
  navigator.locks.request('gp-first-scene',{mode:'exclusive'},()=>{
+   if(!view.pending)return;
    view.pending=false;
    if(view!==gridDisplay||view.path!==path||!guest||gridLoad||!active||document.hidden||paused||replay||photo||reclaiming)return;
    const start=performance.now();
@@ -18757,7 +18763,7 @@ window.addEventListener('keydown',e=>{
  }
 });
 function wakeRace(){
- if(!active||gridLoad||paused||document.hidden||replay?.still||guest&&(reclaiming||gridDisplay?.path===path&&gridDisplay.pending)){progressAt=0;return}
+ if(!active||gridLoad||paused||document.hidden||replay?.still||guest&&(reclaiming||gridDisplay?.path===path&&gridDisplay.pending&&performance.now()-gridDisplay.requested<12000)){progressAt=0;return}
  const now=performance.now();
  // A running callback is not proof the WebGL scene has advanced.
  const frames=race3D.frames||0;
