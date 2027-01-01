@@ -132,11 +132,11 @@ jobs:
   browser:
     if: github.event.repository.private == false
     runs-on: ubuntu-latest
-    timeout-minutes: ${{ matrix.suite == 'network' && 30 || 15 }}
+    timeout-minutes: ${{ matrix.suite == 'network' && 30 || 22 }}
     strategy:
       fail-fast: false
       matrix:
-        suite: [arena, menus, network, reconnect, cups, tracks-0, tracks-4, tracks-8]
+        suite: [arena, menus, touch, network, reconnect, cups, tracks-0, tracks-4, tracks-8]
     steps:
       - uses: actions/checkout@v6
         with:

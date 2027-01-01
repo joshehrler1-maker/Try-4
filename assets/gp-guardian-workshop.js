@@ -1464,12 +1464,14 @@ function animate(shape,id,a,yaw,time,age,aim,pointing,emotion,terrain,quiet){
    if(n==='spine'){
      x+=.31*fallBack-.37*loss+.07*(a.rage||0)*wind;
      z+=.19*(a.stumble||0)+.1*(a.hurtSide||0);
+     x+=.13*idle*Math.abs(a.catchStep||0);
      y+=.16*(a.challengeTurn||0)
    }
    if(n==='head'){x+=.23*fallBack-.48*loss+.16*(a.celebrate||0);z+=.12*loss*sin(time*5+id)}
    if(n==='jaw')x+=.32*(a.challengeTurn||0)+(.19+temperament)*(a.celebrate||0);
    if(n.startsWith('arm')){
      x-=.27*fallBack+.24*loss;
+     z+=s*.31*idle*Math.abs(a.catchStep||0)*free;
      if(a.mode==='Twin slam'||a.mode==='Grab')x+=.48*wind+.31*snap;
      if(a.mode==='Sweep')y+=side*(.57*wind-.62*snap);
      if(a.mode==='Uproot'||a.mode==='Salvage')x-=.44*wind;
@@ -1582,6 +1584,7 @@ function animate(shape,id,a,yaw,time,age,aim,pointing,emotion,terrain,quiet){
        const delay=thumb?.048:n.startsWith('index')?.023:0;
        const squeeze=grip*ease((age-(tower?.18:.06)-delay)/.105);
        const tension=squeeze*ease((age-.25-delay)/.12)*ease((.55-age)/.065);
+       if(a.mode==='Grab'||a.mode==='Uproot')y-=s*.092*tension;
        x-=tension*(thumb?.14:n.startsWith('index')?.075:.17);
        z+=s*(thumb?.09:-.054)*tension;
        const open=idle*ease((age-.04)/.09)*ease((.31-age)/.12);
@@ -1920,6 +1923,7 @@ uniform vec3 offset;
 uniform vec4 lens;
 uniform mediump vec4 action;
 uniform mediump vec4 tissue,finish;
+uniform mediump vec2 atmosphere119;
 uniform mediump vec4 faceRig;
 varying mediump vec3 color,normal,ray,object;
 varying mediump float mist,finishPart;
@@ -1999,6 +2003,10 @@ void main(){
  bindPoint+=n*.0018*browBand*sin(590.*p.y+7.*abs(p.x))*(action.x+abs(tissue.z));
  float lipBand=(1.-smoothstep(.004,.014,abs(p.y-faceRig.x+.054)))*(1.-smoothstep(.012,.042,abs(p.x)))*smoothstep(.084,.115,-p.z);
  bindPoint.y+=lipBand*(.005*tissue.z+.002*life.x-.006*action.w);
+ // Small tongue displacement inside the moving lower jaw. Enamel stays rigid.
+ float tongue119=lipBand*step(c.g*1.65,c.r)*step(c.b*1.5,c.r);
+ bindPoint.z-=tongue119*(.004*action.w+.002*action.x);
+ bindPoint.y+=tongue119*.0028*faceRig.w*sin(action.y*13.);
  bindPoint.z-=lipBand*.004*action.w;
  if(abs(finish.z-1.)<.5&&p.y>.37){
    bindPoint.x+=.024*sign(p.x)*smoothstep(.37,.48,p.y)*pow(max(0.,sin(action.y*3.3+sign(p.x))),9.)*faceRig.w;
@@ -2052,6 +2060,12 @@ void main(){
  q+=turn(joints[a],n)*(bicep*flexion*(.011-.002*flexion)+tendonRelief)*faceRig.w;
  float chest=(1.-smoothstep(.08,.18,abs(p.x)))*(1.-smoothstep(.06,.14,abs(p.y-.08)));
  q.xz+=chest*life.x*p.xz*.047;
+ float wave119=atmosphere119.y;
+ float travel119=length(p.xy-vec2(.0,.074));
+ float muscle119=chest+.66*bicep+.39*lowerFlex;
+ q+=turn(joints[a],n)*muscle119*.006*wave119*sin(travel119*74.-action.y*24.);
+ float fracture119=smoothstep(.55,1.,impactMarks.y)*bicep*step(1.5,finishPart);
+ q.y-=fracture119*.005;
  float folds=sin(292.*p.y+8.*sin(31.*p.x))*flexion*bicep;
  q+=turn(joints[a],n)*(.00155*folds*faceRig.w);
  float noseBreath=(1.-smoothstep(.02,.065,abs(p.x)))*smoothstep(.17,.22,p.y)*(1.-smoothstep(-.14,-.04,p.z));
@@ -2098,6 +2112,7 @@ vec3 sampleSky(vec3 r){
  return texture2D(skyProbe,coord).rgb;
 }
 uniform vec4 finish,faceLight;
+uniform mediump vec2 atmosphere119;
 uniform vec4 eyeMotion;
 uniform mediump vec4 action;
 float hash(vec2 p){
@@ -2468,7 +2483,7 @@ void main(){
    lensXY.x+=.078*action.x+.029*sin(t*3.7+sign(P.x)*.55);
    // The left and right halves of the atlas mirror one another.
    lensXY.x+=sign(P.x)*eyeMotion.x*.42+eyeMotion.z*.068;
-   lensXY.y+=.046*life.x+eyeMotion.y*.37;
+   lensXY.y+=.046*life.x+eyeMotion.y*.37+.017*sin(4.1*t+sign(P.x)*1.8);
    float lid=smoothstep(.27,.78,eyeMotion.w);
    float rho=length(lensXY);
    float angle=atan(lensXY.y,lensXY.x+.0001);
@@ -2514,10 +2529,18 @@ void main(){
    float scrape=abs(fract(P.y*53.+P.x*23.+.19*grain)-.5);
    float scoring=(1.-smoothstep(.018,.098,scrape))*smoothstep(.12,.49,broad);
    lit*=1.-chip*(.21+.56*broken+.16*scoring);
+   float plate119=smoothstep(.56,.91,max(wound.x,max(wound.y,wound.z)))*smoothstep(.16,.57,metal);
+   lit*=1.-.81*plate119*broken;
+   lit+=plate119*scoring*vec3(.26,.17,.09);
    lit+=spark*chip*scoring*(.22+.37*impactMarks.w);
    lit+=spark*chip*(1.-smoothstep(.0,.024,fault))*(.5+.31*fury.x);
  }
  lit+=spark*rim*impactMarks.w*.123;
+ float coat119=atmosphere119.x*(1.-optic)*smoothstep(-.52,.85,N.y);
+ if(abs(id-6.)<.5||abs(id-10.)<.5)lit=mix(lit,vec3(.75,.88,.97),.41*coat119*smoothstep(.38,.78,grain));
+ else if(abs(id-8.)<.5||abs(id-9.)<.5||abs(id-2.)<.5)
+   lit=lit*(1.-.17*coat119)+sky*coat119*(.13*rim+.54*pow(NoH,42.));
+ else lit+=coat119*(.04+.11*grain)*spark;
  // Roll bright highlights off gently to retain surface detail.
  vec3 excess=max(lit-.79,vec3(0.));
  lit=min(lit,vec3(.79))+excess/(1.+excess*4.9);
@@ -2536,7 +2559,7 @@ function bind(gl){
  }
  ;['p','n','c','j'].forEach((k,i)=>gl.bindAttribLocation(pr,i,k));gl.linkProgram(pr);
  if(!gl.getProgramParameter(pr,gl.LINK_STATUS))throw Error(gl.getProgramInfoLog(pr));
- for(const k of ['joints[0]','tissue','faceRig','rotation','offset','view','lens','spark','haze','finish','faceLight','eyeMotion','fury','impactMarks','sun','action','life','reliefMap','grainMap','useProbe','skyProbe','palmLight','blockers[0]'])loc[k]=gl.getUniformLocation(pr,k);
+ for(const k of ['joints[0]','tissue','faceRig','rotation','offset','view','lens','spark','haze','finish','faceLight','eyeMotion','fury','impactMarks','atmosphere119','sun','action','life','reliefMap','grainMap','useProbe','skyProbe','palmLight','blockers[0]'])loc[k]=gl.getUniformLocation(pr,k);
  shader=pr
 }
 function prepare(gl,id,lod){
@@ -2632,6 +2655,7 @@ function draw(gl,main,cam,bounds,id,lod,a,rig,time,age,aim,point,emotion,terrain
    gl.uniform4f(loc.action,drive,now,grasp,quiet?0:a.speech?.[0]||0);
    gl.uniform2f(loc.fury,Math.min(1.36,(a.rage||0)+.36*(a.ascend||0)),a.stagger||0);
    const marks=a.dents;
+   gl.uniform2f(loc.atmosphere119,a.weather||0,quiet?0:a.reactionWave||0);
    gl.uniform4f(loc.impactMarks,marks?.[0]||0,marks?.[1]||0,marks?.[2]||0,quiet?0:Math.max(a.guard||0,a.lastStand||0,a.landing||0));
    gl.uniform4f(loc.tissue,quiet?0:a.phase||0,quiet?0:a.weight||0,quiet?0:emotion,quiet?0:a.bank||0);
    gl.uniform4f(loc.life,shape.breath,sin((a.phase||0)*2-.7)*(a.weight||0)-drive,quiet?0:sin((a.phase||0)*2)*(a.weight||0),.46*ease(age/.54));
