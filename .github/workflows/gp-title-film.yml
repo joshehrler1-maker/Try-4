@@ -3,33 +3,26 @@ on:
   push:
     branches: [gp-trailer-production-133]
 permissions:
-  contents: write
-  actions: read
+  contents: read
 jobs:
   render:
     runs-on: ubuntu-latest
     timeout-minutes: 45
     steps:
       - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
       - run: |
-          npm install --prefix "$RUNNER_TEMP/cine" playwright-core serve-handler
-          pip install imageio-ffmpeg numpy pillow
-          export NODE_PATH="$RUNNER_TEMP/cine/node_modules"
-          export FF=$(python -c 'import imageio_ffmpeg as f;print(f.get_ffmpeg_exe())')
-          node -e "require('http').createServer((req,res)=>require('serve-handler')(req,res,{cleanUrls:false})).listen(9011,'127.0.0.1')" >/tmp/server 2>&1 &
-          out=assets/gp-opening-133.mp4
-          cp "$out" "$RUNNER_TEMP/source.mp4"
-          "$FF" -y -loglevel warning -i "$RUNNER_TEMP/source.mp4" -c:v libx264 -preset slow -crf 21 -maxrate 4400k -bufsize 6100k -pix_fmt yuv420p -c:a copy -movflags +faststart "$out"
-          "$FF" -i "$out" -i "$RUNNER_TEMP/source.mp4" -lavfi ssim -f null - 2>&1 | tail -2
-          "$FF" -v error -i "$out" -vf 'fps=1,scale=192:108,tile=5x6' -frames:v 1 -q:v 5 sheet.jpg
-          echo "SHEET_$(base64 -w0 sheet.jpg)"
-          "$FF" -i "$out" -f null - 2>&1 | grep -E 'Duration|Stream #|frame='
-          ls -lh "$out"
-          node scripts/checkfilm.cjs
-          git config user.name 'github-actions[bot]'
-          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
-          git add "$out"
-          git commit -m 'Master original Grand Prix title sequence'
-          git rev-parse HEAD
-          echo "FILM_$(git rev-parse HEAD:$out)"
-          git push origin HEAD:gp-trailer-production-133
+          origin=https://joshehrler1-maker.github.io/Try-4
+          for n in {1..12};do
+            if curl -fsS --max-time 25 "$origin/pawtopia-grand-prix.html?v=film-133&check=$n" -o /tmp/home && cmp /tmp/home pawtopia-grand-prix.html;then break;fi
+            sleep 10
+          done
+          cmp /tmp/home pawtopia-grand-prix.html
+          curl -fsS "$origin/assets/gp.js?v=film-133" -o /tmp/gp
+          cmp /tmp/gp assets/gp.js
+          curl -fsS "$origin/assets/gp-opening-133.mp4" -o /tmp/movie
+          cmp /tmp/movie assets/gp-opening-133.mp4
+          echo "Live page, game script and movie match"
+          curl -fsS --range 0-127 -D - "$origin/assets/gp-opening-133.mp4" -o /tmp/chunk | grep -iE 'HTTP|content-type|content-range'
+          wc -c /tmp/chunk
