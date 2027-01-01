@@ -12,7 +12,7 @@ await p.route('**/gp-opening-133.mp4',r=>{req++;if(mode==='pending')return;retur
 try{
 await p.addInitScript(mode=>{
  if(mode==='save')Object.defineProperty(navigator.connection,'saveData',{value:true});
- if(mode==='denied')HTMLVideoElement.prototype.play=()=>Promise.reject(new DOMException('blocked','NotAllowedError'));
+ if(mode==='denied')HTMLVideoElement.prototype.play=function(){window.blockCount=(window.blockCount||0)+1;return Promise.reject(new DOMException('blocked','NotAllowedError'))};
  if(mode==='stall')Object.defineProperty(HTMLVideoElement.prototype,'currentTime',{get(){return 1}});
 },mode);
 await p.goto('http://127.0.0.1:9011/pawtopia-grand-prix.html',{waitUntil:'domcontentloaded'});
@@ -21,7 +21,7 @@ await start.waitFor({state:'visible'});
 if(mode==='save'){await p.waitForTimeout(650);assert.equal(req,0)}
 else if(mode==='denied'||mode==='pending'){
  await p.waitForTimeout(mode==='pending'?9800:1100);
- assert(req>0);assert(await p.evaluate(()=>!$('gpFilm').hasAttribute('src')),'did not release failed download')
+ if(mode==='denied')assert.equal(await p.evaluate(()=>window.blockCount),1);else assert(req>0);assert(await p.evaluate(()=>!$('gpFilm').hasAttribute('src')),'did not release failed download')
 }else{
  await p.locator('#gpFilmSound').waitFor({state:'visible'});
  if(mode==='pause'||mode==='stall'){

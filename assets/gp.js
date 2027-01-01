@@ -20304,7 +20304,9 @@ const titleFilm=(()=>{
  v.disablePictureInPicture=true;v.setAttribute('aria-hidden','true');
  sound.id='gpFilmSound';sound.type='button';sound.hidden=true;
  root.append(v,sound);
- let failed=false,running=false,key=0;
+ let failed=false,running=false,key=0,lastTime=0,progressAt=0,retried=false;
+ // Sample the media clock from the existing menu loop. Ignore time spent in the background.
+ const resetClock=()=>{lastTime=v.currentTime;progressAt=performance.now();retried=false};
  const label=()=>{sound.textContent=v.muted?'Sound off':'Sound on';sound.setAttribute('aria-pressed',String(!v.muted))};
  const clear=()=>{root.classList.remove('playingFilm');sound.hidden=true};
  const stop=()=>{
@@ -20317,21 +20319,27 @@ const titleFilm=(()=>{
    try{v.play()?.catch(()=>{if(id===key&&!document.hidden)error()})}catch{error()}
  };
  v.onplaying=()=>{
-   if(!running)return;
+   if(!running||document.hidden||v.paused)return;
    $('pitDemo').hidden=true;root.classList.add('playingFilm');sound.hidden=false;label()
  };
  v.onerror=()=>{if(v.error)error()};
  sound.onclick=()=>{v.muted=!v.muted;label();if(v.paused)play()};
  document.addEventListener('visibilitychange',()=>{
    if(!running)return;
-   if(document.hidden){key++;v.pause()}else if(panel==='title'&&!calm())play();else stop()
+   if(document.hidden){key++;v.pause()}else if(panel==='title'&&!calm()){resetClock();play()}else stop()
  });
  window.addEventListener('pagehide',stop);
  return {stop,show(quiet){
    if(quiet||navigator.connection?.saveData){stop();return true}
    if(failed)return false;
    if(!running){
-     running=true;key++;v.src='assets/gp-opening-133.mp4';play()
+     running=true;key++;v.src='assets/gp-opening-133.mp4';resetClock();play()
+   }else if(v.currentTime!==lastTime){
+     resetClock()
+   }else{
+     const idle=performance.now()-progressAt;
+     if(idle>=8000)error();
+     else if(v.paused&&!retried&&idle>=600){retried=true;play()}
    }
    return !failed
  }}

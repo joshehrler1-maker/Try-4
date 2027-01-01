@@ -17,3 +17,4 @@ jobs:
           export NODE_PATH="$RUNNER_TEMP/cine/node_modules"
           node -e "require('http').createServer((req,res)=>require('serve-handler')(req,res,{cleanUrls:false})).listen(9011,'127.0.0.1')" &
           node scripts/film-regress.cjs
+          node scripts/checkfilm.cjs
