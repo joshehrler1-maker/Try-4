@@ -12,6 +12,8 @@ const {chromium}=require('playwright-core'),assert=require('node:assert/strict')
  if(mode==='desktop'||mode==='phone'){
  try{await p.waitForFunction(()=>document.querySelector('#gpFilm')?.currentTime>.16,null,{timeout:20000})}
  catch(e){console.log(await p.evaluate(()=>[typeof panel,document.querySelector('#gpFilm')?.error?.message,document.querySelector('#titlePanel')?.outerHTML.slice(-400)]),errors);throw e}
+ const rect=await p.locator('#gpFilmSound').boundingBox();console.log('sound rect',rect);assert(rect.width<180&&rect.height<75);
+ const start=await p.locator('#enter').boundingBox();console.log('start rect',start);assert(start.y>=0&&start.y+start.height<=p.viewportSize().height+1);
  await p.locator('#gpFilmSound').click();
  assert.equal(await p.locator('#gpFilm').evaluate(v=>v.muted),false);
  await p.locator('#gpFilmSound').click();
