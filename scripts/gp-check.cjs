@@ -555,7 +555,7 @@ assert.equal(layouts.size,5)
  for(const quality of [2,3])assert(new Function('detail','photo',tier+'return selectGuardianTier(4,1500)')(quality,null)===quality);
  assert(new Function(simulation+view+`
 const play={dataset:{}},depth={width:820,height:410},cv={before(){}},document={createElement:()=>({style:{},getContext:()=>ctx})},screen={style:{setProperty(){},getPropertyValue(){return ''}}},$=id=>id==='play'?play:id==='gp-depth'?depth:screen;
-const peer=null,gridLoad=null,clear=()=>{};
+const frameMeter={draw:0,scene:0},peer=null,gridLoad=null,clear=()=>{};
 let fxCamera,now=0,count=0,photo=false,restored=false;
 const performance={now:()=>now},ctx=new Proxy({}, {get:()=> (...args)=>{if(args.some(x=>typeof x==='number'&&!Number.isFinite(x)))throw Error('invalid coordinate');count++}});
 const noop=()=>{},atmosphere=noop,raceLighting=noop,effects=noop,broadcast=noop,sentinelHUD=noop,reactionInset=noop,raceInfo=noop;
@@ -1695,4 +1695,27 @@ return 'skills and objectives passed'
    assert(next.feint===1&&Math.abs(next.lane-memory.lane)<=1.751);
  }
  `)(assert,workshop)
+}
+
+// Item events must arrive even if the matching full snapshot was skipped.
+{
+ const source=fs.readFileSync('assets/gp.js','utf8');
+ const bridge=source.slice(source.indexOf('const itemInbox='),source.indexOf('function gpRosterStatus('));
+ assert.equal(new Function(simulation+`
+const slotOK=x=>Number.isInteger(x)&&x>=0&&x<12,clients=new Map(),guest=false,active=true,now=100;
+let messages=[];const send=(c,m)=>messages.push(JSON.parse(JSON.stringify(m)));
+${bridge}
+grid=Array.from({length:12},(_,i)=>({d:i%8,c:0}));
+for(let i=1;i<=11;i++)clients.set({open:true},i);
+begin(0,false,1);W.gridRun=123;W.time=3;
+const missing=wireState(W);W.k[0].item=1;fire(W.k[0]);const snapshot=wireState(W);
+if(messages.length!==11||snapshot.k[0].shield!==7)throw Error('missing dispatch');
+mergeItemEvents(missing,now,messages[0].useEvent);mergeItemEvents(missing,now,messages[0].useEvent);
+if(missing.fx.length!==1)throw Error('duplicate');
+mergeItemEvents(snapshot,now+100);
+if(snapshot.fx.length!==1)throw Error('duplicate snapshot');
+const late={fx:[]};mergeItemEvents(late,now+2000);if(late.fx.length)throw Error('old event replayed');
+if(mergeItemEvents({fx:[]},now,[77,3,'use',1,44,0])||itemInbox.size)throw Error('bad slot');
+return messages.length
+`)(),11);
 }

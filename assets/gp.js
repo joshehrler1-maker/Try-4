@@ -4613,7 +4613,10 @@ function begin(id,bowl,difficulty,site=0,rule=0,bonus=0){
  if(bowl){W.teams=[0,0];W.flags=[-1,-1];W.barrage=5;W.salvo=0;W.leg=0}
 }
 function target(k){let best=null,s=Infinity;for(let a of W.k)if(a!==k&&!allied(k,a)&&!a.down&&a.end==null&&(!W.bowl||Math.abs((a.battleY||0)-(k.battleY||0))<3)){let n=dist(k,a)*(W.bowl||Math.abs(wrap(angle(k,a)-k.h))<1.5?1:4);if(n<s){best=a;s=n}}return best}
-function emitFX(kind,item,k,owner=k.slot){if(kind==="land")k.touchAt=W.time;if(kind==="launch")k.liftAt=W.time;let list=W.fx||(W.fx=[]);W.fxId=(W.fxId||0)+1;if(list.length>=32)list.shift();list.push([W.fxId,W.time,kind,item,k.slot,owner])}
+let publishItemUse=null;
+function emitFX(kind,item,k,owner=k.slot){if(kind==="land")k.touchAt=W.time;if(kind==="launch")k.liftAt=W.time;let list=W.fx||(W.fx=[]);W.fxId=(W.fxId||0)+1;if(list.length>=32)list.shift();const event=[W.fxId,W.time,kind,item,k.slot,owner];list.push(event);
+ if(kind==='use'&&publishItemUse)publishItemUse(event)
+}
 // Short, world-space records keep distant clients and the local view in sync.
 function comicEvent(kind,id,m,p,heading=0){
  const list=W.pops||(W.pops=[]);
@@ -11696,7 +11699,7 @@ function drawSentinel(k,model,t){
      if(sculpted)origin.socket=GuardianWorkshop.animate(shape,id,start,origin.yaw,t?shot.time+release:0,release,0,0,0,height,!t)
    }else {origin=giantPose(id,stage,release,bearing);if(sculpted)origin.socket=GuardianWorkshop.animate(shape,id,stage.site,origin.yaw,t?shot.time+release:0,release,0,0,0,height,!t)}
  }
- if(sculpted&&shot.move!=null)return guardianStrike(model,id,shot,origin,age,t,false);
+ if(sculpted&&shot.move!=null)return guardianStrike(model,id,shot,origin,age,t,performance.now()<frameMeter.relief);
  const [ox,oy,oz]=origin.socket;
  const flight=f=>[ox+(tx-ox)*f,oy+(ty-oy)*f+(id===10?49:224)*f*(1-f),oz+(tz-oz)*f];
  const [X,Y,Z]=flight(u0);
@@ -12257,7 +12260,7 @@ function impactCrown(model,id,ink,p,dt,moving){
    const x=r*cos(a),z=r*sin(a)*cos(b)-y*sin(b);
    return [p.x+x*cos(h)+z*sin(h),p.y+y*cos(b)+r*sin(a)*sin(b),p.z-x*sin(h)+z*cos(h)]
  };
- const n=moving?22:10;
+ const n=moving?(performance.now()<frameMeter.relief?12:22):10;
  const shard=model('burst-'+id+ink,()=>{
    const len=id===10?5:id===3||id===6?3:1.65;
    for(let j=0;j<5;j++){
@@ -14840,11 +14843,11 @@ const speed=lim(k.v/MAX,0,1),subdued=calm()||!!photo,intro=subdued?0:lim((-W.tim
          const tree=p.group.find(o=>o.kind==='garden'&&!damage?.broken.has(o));
          if(tree){
            const f=fall/.55,l=tree.size*5,dx=cos(runner.face)*f*l,dz=-sin(runner.face)*f*l;
-           if(!p.branch)p.branch=make(()=>{
+           if(!busyStrike&&!p.branch)p.branch=make(()=>{
              block(0,0,0,1.3,.085,.085,'#734631',.64);
              for(let i=0;i<5;i++)orb(.36+i*.2,.2*sin(i*3),.15*cos(i*4),.25,.14,.19,gardens[W.id][1],6,3)
            });
-           place(p.branch,tree.x+dx,height(tree.x,tree.z)+l*(1-f*f),tree.z+dz,runner.face,f*4,f*5)
+           if(p.branch)place(p.branch,tree.x+dx,height(tree.x,tree.z)+l*(1-f*f),tree.z+dz,runner.face,f*4,f*5)
          }
        }
      }
@@ -14910,7 +14913,7 @@ const speed=lim(k.v/MAX,0,1),subdued=calm()||!!photo,intro=subdued?0:lim((-W.tim
  const deposit=W.bowl&&W.site&&detail&&(a.coating||0)>.02;const patina=!W.bowl&&detail&&((a.grime||0)>.08||a.scrapeAt>=0||a.giantAt!=null);const afflicted=giantTime(a)>0;
  if(afflicted){const left=giantTime(a);gl.uniform2f(u.residue,W.id+1,subdued?1:ease01((giantSeconds-left)/.38)*ease01(left/.48))}else if(deposit)gl.uniform2f(u.residue,[0,7,5,2,3,12][W.site],a.coating*.48);else if(patina)gl.uniform2f(u.residue,a.giantAt!=null?14:a.scrapeAt>=0?13:W.id===6?7:13,Math.min(.92,(a.grime||0)+(a.scrapeAt>=0?.38:0)+(a.giantAt!=null?.41:0)));
  gl.uniform4f(u.kartAura,...(afflicted?giantColors[W.id]:vehicleThemes[a.c].ink),afflicted?.32:subdued?0:a.boost?1:a.shield?.58:a.charge?.36:0);
- if((a===k||wakeSize<54*2300)&&(!subdued||afflicted)&&!a.fall&&W.time>=0&&(a===k||dist(a,k)<64))chassisWake(a,a===k,px,lifted,pz,surfaceH,tilt,bodyRoll,spin,a!==k&&wakeSize>54*1050,subdued);
+ if((a===k||wakeSize<54*2300)&&(!subdued||afflicted)&&!a.fall&&W.time>=0&&(a===k||dist(a,k)<64))chassisWake(a,a===k,px,lifted,pz,surfaceH,tilt,bodyRoll,spin,(busyStrike&&(a!==k||performance.now()<frameMeter.relief))||a!==k&&wakeSize>54*1050,subdued);
  animateKart(a,dt,py,surfaceH,tilt,bodyRoll,spin);place(gridKart(model,a,k),px,lifted,pz,surfaceH,tilt,bodyRoll,spin);if(afflicted||patina||deposit)gl.uniform2f(u.residue,0,0);gl.uniform4f(u.kartAura,0,0,0,0);gl.uniform4f(u.motion,0,0,0,0);if(W.bowl){
    mounted(a,model,px,lifted,pz,surfaceH,tilt,bodyRoll,spin,false);
 
@@ -15031,7 +15034,7 @@ const speed=lim(k.v/MAX,0,1),subdued=calm()||!!photo,intro=subdued?0:lim((-W.tim
    if(dx*dx+dz*dz<reach*reach)prop(featurePos(i),kind,p.h)
  }
  if(W.bowl&&W.site&&!subdued)stadiumAir(k,Math.max(0,W.time),false);
- if(!subdued&&weatherOn)guardianPlumes(runner,k);
+ if(!subdued&&weatherOn&&!(busyStrike&&performance.now()<frameMeter.relief))guardianPlumes(runner,k);
  if(runner&&bridgePalm?.path===path&&bridgePalm.t===W.time)bridgeCatch(runner,bridgePalm,W.k[runner.leaderSlot]||k);
  drawWakes();
  if(W.bowl&&detail&&!stadiumVisual.quiet)visualPass(recordStadiumPlay,canvas);
@@ -16715,8 +16718,9 @@ function visualWarning(name,error){
 }
 function rememberScene(now){
  // Never copy the WebGL drawing buffer during a throw or its debris burst.
- if(heldPath===path&&(now<nextCopy||W.volley&&W.time<W.volley.time+(W.volley.flight||1.5)+3.5))return;
- if(!W.bowl&&W.time-(W.k[me]?.giantAt??-20)<1&&W.k[me]?.giantAt!=null)return;
+ if(heldPath===path&&now<nextCopy)return;
+ if(!W.bowl&&W.volley&&W.time<W.volley.time+(W.volley.flight||1.5)+3.5)return;
+ if(!W.bowl&&W.time-(W.k[me]?.giantAt??-20)<3.5&&W.k[me]?.giantAt!=null)return;
  const layer=$('gp-depth');
  if(!layer.width||!layer.height)return;
  if(!heldFrame){
@@ -17442,6 +17446,32 @@ const say=s=>$('status').textContent=s,send=(c,m)=>{if(!c?.open)return false;
    else c.send(m);
    return true
  }catch(err){console.warn('Could not send room update',err);return false}},all=m=>clients.forEach((i,c)=>send(c,m));
+// Send a compact event immediately on the ordered host connection. The
+// regular snapshots carry inventory, projectiles and authoritative physics.
+const itemInbox=new Map();
+let itemCourse=null;
+publishItemUse=event=>{
+ if(!W.gridRun||guest||!active||!clients.size)return;
+ const packet={useEvent:event,gridRun:W.gridRun};
+ for(const [c,slot] of clients)if(grid[slot]&&c.open)send(c,packet)
+};
+function mergeItemEvents(world,now,event){
+ if(itemCourse!==path){itemCourse=path;itemInbox.clear()}
+ if(event){
+   const [id,time,kind,item,slot,owner]=event;
+   if(event.length!==6||kind!=='use'||!Number.isSafeInteger(id)||id<1||
+      !Number.isFinite(time)||!slotOK(slot)||!slotOK(owner)||!Number.isInteger(item)||
+      !(item>=0&&item<10||world.bowl&&techArms.includes(item)))return;
+   if(itemInbox.size>=32)itemInbox.delete(itemInbox.keys().next().value);
+   itemInbox.set(id,{event,expires:now+1250})
+ }
+ for(const [id,entry] of itemInbox){
+   if(now>entry.expires){itemInbox.delete(id);continue}
+   const list=world.fx??=[];
+   if(list.some(f=>f[0]===id))continue;
+   if(list.length<32)list.push(entry.event)
+ }
+}
 function gpRosterStatus(count,event){
  $('gpSeats').hidden=false;
  $('gpSeats').textContent=count+'/12 players · '+(12-count)+' CPU · '+event
@@ -17495,11 +17525,11 @@ async function loadGridAssets(ticket){
  const assets=gridAssets(id,(f,label)=>{
    if(gridLoad===ticket&&!ticket.built)loadProgress(label,Math.round(60*f))
  },site).catch(err=>console.warn('Optional race assets delayed',err));
- await loadLimit(assets,id===12?12000:11000);
- if(gridLoad===ticket&&id<12&&typeof GuardianWorkshop!=='undefined'){
-   // Finish the same in-flight skeleton request before building the mesh.
-   await loadLimit(GuardianWorkshop.waitForBody?.(id),9000)
- }
+ // Start the body request with other assets and share one deadline.
+ // On a slow link, optional art can finish after all twelve seats are ready.
+ const large=ticket.largeGrid||ticket.count>=4;
+ const body=Promise.resolve().then(()=>id<12&&typeof GuardianWorkshop!=='undefined'?GuardianWorkshop.waitForBody?.(id):null);
+ await loadLimit(Promise.allSettled([assets,body]),large?7000:id===12?12000:11000);
 }
 async function warmStartingGrid(ticket){
  const live=()=>!ticket.stopWarm&&gridLoad===ticket;
@@ -17561,7 +17591,7 @@ async function remoteScene(m,link){
  try{
    await ticket.assets;
    if(gridLoad!==ticket||up!==link)return;
-   if(me>0&&!ticket.largeGrid)await new Promise(resolve=>setTimeout(resolve,Math.min(2500,210*me)));
+   if(me>1&&!ticket.largeGrid)await new Promise(resolve=>setTimeout(resolve,100*(me-1)));
    if(gridLoad!==ticket||up!==link)return;
    loadProgress('Building the course',62);
    circuit(m.id,m.bowl,m.site,m.bonus||0);W=m;old=null;ticket.scene=path;ticket.built=true;
@@ -17723,7 +17753,7 @@ async function launch(resumeData=null){
    await loadGridAssets(ticket);if(!current())return;
    loadProgress(id===12?'Building arena':'Building course',62);
    await paintLoad();if(!current())return;
-   gpLastResult=null;   inputs=[];stamp=[];endFilm();acc=0;prior=null;gridFrame=true;begin(settings.id+round,settings.bowl,settings.level,settings.site,settings.rule,settings.bonus);W.career=settings.career;W.k[0].hiddenPilot=settings.pilot;W.cup=!!settings.cup;if(W.cup&&round)W.cupBoard=settings.board;W.practice=!!settings.practice;if(W.practice)W.k.length=1;W.trial=!!settings.trial;if(W.trial){W.k.length=1;boxes=[];W.cool=[]}resetTiming();const entering=!active;
+   gpLastResult=null;   inputs=[];stamp=[];endFilm();acc=0;prior=null;gridFrame=true;begin(settings.id+round,settings.bowl,settings.level,settings.site,settings.rule,settings.bonus);W.gridRun=ticket.number;W.career=settings.career;W.k[0].hiddenPilot=settings.pilot;W.cup=!!settings.cup;if(W.cup&&round)W.cupBoard=settings.board;W.practice=!!settings.practice;if(W.practice)W.k.length=1;W.trial=!!settings.trial;if(W.trial){W.k.length=1;boxes=[];W.cool=[]}resetTiming();const entering=!active;
    // Expose the render surface behind the overlay without starting the race clock or accepting input.
    if(entering){$('play').hidden=false;$('menu').hidden=true}
    toggleGear(false);clear();
@@ -18084,6 +18114,11 @@ async function network(join,pool=-1,attempt=0){
        heartbeat=m.keepAlive===1;gpLastProbe=0;lastNet=0;old=null;trace('slot:'+m.slot);me=m.slot;pending=reclaiming=false;connected=true;attempts=0;lastSnap=performance.now();$('driver').disabled=$('car').disabled=true;$('msg').textContent='';if(active){say('Reconnected')}else say('Seat #'+(me+1)+' · waiting for host');return
      }
      if(!connected)return;
+     if(m.useEvent){
+       if(active&&!gridLoad&&W?.gridRun&&m.gridRun===W.gridRun&&Array.isArray(m.useEvent))
+         mergeItemEvents(W,clock(),m.useEvent);
+       return
+     }
      if(Number.isInteger(m.roster)&&m.roster>0&&m.roster<=12&&typeof m.event==='string'){
        gpRosterStatus(m.roster,m.event.slice(0,90));return
      }
@@ -18110,6 +18145,7 @@ async function network(join,pool=-1,attempt=0){
      const staged=gridLoad?.remote&&gridLoad.scene===path&&W?.id===m.id&&W.site===m.site&&W.bowl===m.bowl&&W.bonus===m.bonus;
      if(gridLoad?.remote)stopGridLoad();
      const entering=!active,changed=entering||staged||m.site!==W.site||m.rule!==W.rule||m.id!==W.id||m.bowl!==W.bowl||m.bonus!==W.bonus;
+     if(!changed&&itemInbox.size)mergeItemEvents(m,performance.now());
      const received=performance.now();gpLastProbe=0;
      if(changed){netBlendMs=54;venueChoice=m.site;ruleChoice=m.rule;if(!m.bowl)loadGiant(m.id);mode=m.bowl?3:2;
      raceFormat=m.cup?1:0;if(!m.bowl)$('track').selectedIndex=m.cup?m.id-m.id%4:m.id;$('eventMode').selectedIndex=m.bowl?2:raceFormat;if(!staged)circuit(m.id,m.bowl,m.site,m.bonus||0);W=m;show(true);old=null}else{
@@ -18496,7 +18532,7 @@ function recordPacing(m,course,now,cost,phase){
  if(m.last&&now>m.last){
    const gap=now-m.last,i=m.phase;
    m.counts[i]++;
-   if((i||phase)&&(cost>24||gap>44))m.relief=now+550;
+   if(cost>24||gap>44)m.relief=now+1100;
    if(gap>34)m.slow[i]++;
    if(gap>100){
      m.stalls++;
@@ -18556,6 +18592,7 @@ function frame(now){
 }
 // Local interpolation reads only the last fixed tick. Reuse its records
 // across frames without aliasing live karts or network snapshots.
+let lastBackgroundDraw=-Infinity;
 const previousTick={path:null,time:0,shots:[],k:[]};
 function capturePrevious(){
  const t=previousTick;t.path=path;t.time=W.time;
@@ -18581,7 +18618,7 @@ function advanceRace(now){let elapsed=Math.max(0,(now-prev)/1000),dt=Math.min(.1
  // Use host wall time for the stationary intro and lights, even on slow renderers.
  if(W.time<0){const waiting=Math.min(elapsed,-W.time);step(waiting,inputs);dt=Math.min(.12,elapsed-waiting)}
  acc+=dt;while(acc>=1/60){if(acc<2/60)prior=capturePrevious();step(1/60,inputs);clients.forEach(i=>{const a=inputs[i];if(a){if(a.driftReleased)a.d=false;a.driftEdge=false}});watchLap();armPending={};queued=0;driftTap=false;acc-=1/60}if(W.time>=0&&recordFinish(now))return;if(W.done){finish();return}}
- if(!guest)scheduleCheckpoint(now);
+ if(!guest&&!W.bowl&&(!W.volley||W.time>W.volley.time+W.volley.flight+1.15))scheduleCheckpoint(now);
  if((guest||clients.size)&&netDue(now)){
    if(guest){
      if(up?.open&&!reclaiming&&send(up,drive)){armPending={};queued=0;driftTap=false}
@@ -18593,6 +18630,11 @@ function advanceRace(now){let elapsed=Math.max(0,(now-prev)/1000),dt=Math.min(.1
 
  // Background peers keep networking and simulation alive without competing for the GPU.
  if(document.hidden)return;
+ // Keep network and simulation at normal cadence in unfocused windows.
+ if(guest&&W.k.length===12&&!document.hasFocus()&&!photo){
+   if(now-lastBackgroundDraw<250)return;
+   lastBackgroundDraw=now
+ }
  const from=guest?old:prior?.path===path?prior:null;
  if(!from||guest&&now-lastSnap>=netBlendMs){draw();return}
  const next=W,u=lim(acc*60,0,1);
@@ -18627,7 +18669,7 @@ function wakeRace(){
  const now=performance.now();
  // A running callback is not proof the WebGL scene has advanced.
  const frames=race3D.frames||0;
- if(!progressAt||frames!==observedFrames||now-lastRaceTick>850){observedFrames=frames;progressAt=now}
+ if(!progressAt||frames!==observedFrames){observedFrames=frames;progressAt=now}
  else if(now-progressAt>3000&&now-repairedAt>30000){
    progressAt=now;repairView();return
  }
@@ -18750,11 +18792,17 @@ const pitMixer=(()=>{
  let echo,crowd,rival,rivalGain,panNode;let field,tones,locked=false;let ac,master,bus,engine,motor,wind,tyres,enabled=false,track=null,last=0,count=null,lap=0,flags={},version=0,preview=false;
  let motorWaves=[],motorIndex=-1;
  const buffers=new Map(),effectSources=new Set(),volume=$('mixVolume');
+ let sampleNode=null,sampleTimer=0,previewCount=0;
+ function endSample(source){
+   if(!source||sampleNode!==source)return;
+   clearTimeout(sampleTimer);sampleNode=null;preview=false;
+   effectSources.delete(source);levels();sleep()
+ }
  try{let v=localStorage.getItem('gp.volume');if(v!==null)volume.value=v}catch{}
  function smooth(param,v,t=.045){param.setTargetAtTime(v,ac.currentTime,t)}
  function levels(){if(ac)smooth(master.gain,!document.hidden&&(enabled||preview||(!active&&wantEffects))?Number(volume.value)/100:0,.012)}
  volume.oninput=()=>{levels();if(spoken)locateVoice();try{localStorage.setItem('gp.volume',volume.value)}catch{}};
- function stop(){silenceVoice();for(let s of effectSources){s.stop();effectSources.delete(s)}preview=false;if(ac){locked=false;for(let n of [field,motor,wind.g,tyres.g,crowd.g,rivalGain])smooth(n.gain,0,.01)}levels()}
+ function stop(){clearTimeout(sampleTimer);sampleNode=null;silenceVoice();for(let s of effectSources){s.stop();effectSources.delete(s)}preview=false;if(ac){locked=false;for(let n of [field,motor,wind.g,tyres.g,crowd.g,rivalGain])smooth(n.gain,0,.01)}levels()}
  function init(){
   try{buildMixer()}catch(err){
    // Discard partially initialized nodes so Start and visibility handlers can run silently.
@@ -18810,14 +18858,18 @@ const pitMixer=(()=>{
   let s=ac.createBufferSource(),g=ac.createGain(),p=ac.createStereoPanner?.();s.buffer=buffers.get(key);
   if(active&&key.startsWith('guardian'))s.playbackRate.value=[1,1.058,.925,.74][W.volley?.move??0]||1;
   g.gain.value=level;s.connect(g);if(p){p.pan.value=pan;g.connect(p);p.connect(bus)}else g.connect(bus);
-  effectSources.add(s);s.onended=()=>{effectSources.delete(s);s.disconnect();g.disconnect();p?.disconnect();if(!effectSources.size){preview=false;levels();sleep()}};s.start();
+  if(preview&&priority&&!sampleNode){
+    sampleNode=s;previewCount++;
+    sampleTimer=setTimeout(()=>{if(sampleNode===s){s.stop();endSample(s)}},Math.ceil(s.buffer.duration*1000)+350)
+  }
+  effectSources.add(s);s.onended=()=>{endSample(s);effectSources.delete(s);s.disconnect();g.disconnect();p?.disconnect();if(!effectSources.size){preview=false;levels();sleep()}};s.start();
  }
  function sleep(){if(ac&&!introSource&&!(musicLobby&&wantEffects&&!active&&!document.hidden)&&(!enabled||!active||document.hidden)&&!effectSources.size&&!preview&&ac.state==='running')ac.suspend().catch(()=>{})}
  function labels(){for(let el of [$('sound'),$('garageSound')]){el.textContent=enabled?'Sound on':'Sound off';el.setAttribute('aria-pressed',String(enabled))}}
  async function unlock(sample){let token=++version;try{
   if(!ac)init();if(!sample&&enabled){enabled=false;stop();labels();sleep();return}
   await ac.resume();if(token!==version||document.hidden)return;
-  if(sample){stop();preview=true;levels();cue(sample,.44,0,true)}else{enabled=true;labels();levels();cue('ready')}
+  if(sample){stop();preview=true;levels();cue(sample,.44,0,true);if(!sampleNode){preview=false;levels();sleep()}}else{enabled=true;labels();levels();cue('ready')}
  }catch{enabled=false;labels();$('garageSound').textContent='Audio unavailable'}}
  $('sound').onclick=$('garageSound').onclick=()=>{wantEffects=!enabled;unlock(null)};
  const titles={deflect:'Guardian · shield deflect',pad:'Loop boost',loop:'Loop cleared',wing:'Wings open',land:'Touchdown',block:'Shield block',ready:'Drift ready',tick:'Countdown',go:'Start',bump:'Cone contact'};
@@ -19168,7 +19220,7 @@ const pitMixer=(()=>{
    g.gain.setValueAtTime(.0001,at);g.gain.linearRampToValueAtTime((rev<0?.034:.071)/n,at+.013);g.gain.exponentialRampToValueAtTime(.0001,at+dur);
    o.connect(g);g.connect(enabled?bus:master);o.start(at);o.stop(at+dur+.01)
   }
- } return {menu,prepareRaceAudio,speechPose,introBeat:()=>introSource?(ac.currentTime-introStart)*2:null,state,primeAudio,raceSound,startGrid,finishEffects,gridIntro,fadeIntro,introLevel,finish:()=>{if(enabled)unlock('finish')},status:()=>({enabled,magneticGain:field?.gain.value||0,effects:effectSources.size,context:ac?.state,loaded:buffers.size,intro:!!introSource})}
+ } return {menu,prepareRaceAudio,speechPose,introBeat:()=>introSource?(ac.currentTime-introStart)*2:null,state,primeAudio,raceSound,startGrid,finishEffects,gridIntro,fadeIntro,introLevel,finish:()=>{if(enabled)unlock('finish')},status:()=>({enabled,preview,previewCount,magneticGain:field?.gain.value||0,effects:effectSources.size,context:ac?.state,loaded:buffers.size,intro:!!introSource})}
 })();
 const cupColors=['#ffdb75','#6cfac5','#daacff'];
 const cups=['Pawprint Cup','Wildlight Cup','Starlight Cup'],meters=courses.map((_,i)=>{let ps=routePoints(i,false);return ps.reduce((v,p,j)=>v+Math.hypot(dist(p,ps[(j+1)%ps.length]),(ps[(j+1)%ps.length].y||0)-(p.lip?0:p.y||0)),0)});
