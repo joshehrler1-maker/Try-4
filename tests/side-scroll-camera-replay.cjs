@@ -70,7 +70,7 @@ window.qa={
  for(let f=0;f<19000;f++){
   const k=player,atBoss=k.x>finish&&boss.health>0;
   if(k.x>best+10){best=k.x;last=f}
-  if(f-last>1600)break;
+  if(escape===null&&f-last>1600)break;
   seen.add(chapter);
   if(k.on)landed++;else landed=0;
   const harborFight=index===12&&atBoss;
@@ -88,6 +88,17 @@ window.qa={
   if(index===6){
     if(f-jumpAt<hold[chapter])keys.add('action');else keys.delete('action');
   }
+  if(index===11){
+    if(f-jumpAt===[70,48,20,70,20,48][chapter])action();
+    if(k.wall&&!k.on)jump();
+  }
+  if(index===14){
+    if(f%34===0)action();
+    if(!k.morphed)useTechnique();
+  }
+  if(index===20&&escape!==null){
+    keys.delete('right');keys.add('left');
+  }
   minY=Math.min(k.y,minY);
   step(tick);
   if(k.y+cameraRise(k.y)<71.99)throw Error('hero above view');
@@ -104,6 +115,11 @@ return r.abort()});
 
 
 const routes={
+ 3:[Array(6).fill(0),Array(6).fill(75)],
+ 4:[[12,0,4,0,12,0],[75,75,75,46,75,22]],
+ 11:[Array(6).fill(0),[100,31,100,100,13,100]],
+ 14:[[3,0,9,3,18,0],[43,75,75,33,75,75]],
+ 20:[Array(6).fill(0),[75,46,22,8,8,46]],
  12:[[0,0,0,20,28,5],[46,75,46,120,22,30]],
  5:[[4,0,0,0,0,0],[120,75,75,46,75,75]],
  6:[[0,0,4,8,0,0],[120,75,120,120,46,75]],
@@ -125,7 +141,7 @@ for(let i=0;i<25;i++){
    assert.ok(r.ok&&r.hp>0&&r.chapter===5&&r.seen===6&&r.boss===0);
  }
 }
-assert.equal(count,96);
+assert.equal(count,177);
 assert.deepEqual(errors,[]);
 console.log('PASS 25 camera checks at six heights and',count,'render and isolated landing checks');
 }finally{await b.close()}

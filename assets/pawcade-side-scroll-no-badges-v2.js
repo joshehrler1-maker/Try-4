@@ -1144,6 +1144,45 @@
     // Local alternate routes. Replace the generic set piece before the
     // optional landing pass so subsequent clearance checks see the new path.
     const balcony={
+      3:{
+        0:[[754,180,246,'belt'],[1132,126,215],[1530,175,294,'belt']],
+        1:[[883,124,186,'belt'],[1212,150,154],[1528,112,238,'belt']],
+        2:[[835,145,204],[1190,113,182],[1500,187,136]],
+        4:[[902,176,231],[1260,154,214],[1628,161,208]]
+      },
+      4:{
+        0:[[821,177,149,'barrel'],[1057,139,139],[1305,111,174]],
+        1:[[937,132,106],[1114,161,119],[1296,212,116]],
+        3:[[750,191,137],[951,145,133],[1175,102,111],[1360,129,134]],
+        4:[[973,114,113],[1139,169,107]],
+        5:[[614,129,130],[822,162,134]]
+      },
+      11:{
+        0:[[1022,111,124],[1224,87,114,'lift'],[1448,125,134]],
+        1:[[1075,102,117],[1264,76,111],[1434,137,126,'lift']],
+        4:[[1000,89,110],[1197,137,85],[1357,98,112,'lift']],
+        5:[[935,117,97],[1103,90,117],[1311,82,112]]
+      },
+      14:{
+        1:[[909,131,167],[1153,96,117],[1330,158,206]],
+        3:[[908,173,150,'lift'],[1148,118,105],[1365,94,166,'lift']],
+        4:[[761,147,161],[1052,106,183],[1437,161,174,'current']],
+        5:[[896,147,132],[1102,101,154],[1342,113,137],[1564,151,142]]
+      },
+      18:{
+        1:[[914,149,133],[1129,110,105],[1317,170,128]],
+        2:[[814,179,128],[1026,136,115],[1230,92,127],[1450,163,145]],
+        4:[[869,157,121],[1072,119,122],[1288,97,132],[1492,148,127]],
+        5:[[858,173,130],[1071,127,103],[1270,95,87],[1441,161,142]]
+      },
+      20:{
+        0:[[704,181,260,'belt'],[1108,136,242,'belt'],[1529,186,305,'belt']],
+        1:[[897,171,216],[1170,118,178],[1527,169,228]],
+        2:[[700,156,193,'belt'],[1048,126,229],[1469,183,240,'belt']],
+        4:[[743,158,219,'belt'],[1109,123,245,'belt'],[1553,182,307,'belt']],
+        5:[[808,142,194],[1170,98,182],[1514,151,219]]
+      },
+
       5:{
         0:[[810,134,148],[1084,101,159],[1400,158,198]],
         1:[[906,156,159,'lift'],[1180,115,143,'lift'],[1434,107,158]],
@@ -1759,6 +1798,8 @@
   })) : [];
   for(const wall of walls) {
     platforms.push({x:wall.x,y:wall.top,w:20,kind:'floor'});
+    // Cloud City already has stage-specific footholds around each wall.
+    if(index===11)continue;
     platforms.push({x:wall.x-225,y:wall.top+126,w:105,kind:'floor'});
     platforms.push({x:wall.x-160,y:wall.top+62,w:145,kind:'floor'});
     platforms.push({x:wall.x+24,y:wall.top+49,w:106,kind:'floor'});
@@ -1774,7 +1815,7 @@
     8:[[3,'spring',1294,239,1294,188]],
     9:[[3,'lift',1293,206,1293,124]],
     10:[[3,'lift',1381,203,1381,119]],
-    11:[[3,'spring',715,224,563,154],[0,'lift',1407,215,1407,138],[3,'spring',1346,239,1346,152]],
+    11:[[3,'spring',715,224,563,154],[3,'spring',1346,239,1346,152]],
     12:[[0,'pogo',1067,280,1067,185]],
     15:[[2,'lift',1420,213,1420,143],[5,'lift',1368,213,1368,119]],
     20:[[3,'spring',1067,304,975,164],[3,'spring',1307,239,1307,207]],
@@ -1789,7 +1830,7 @@
   // Let the canopy beetles guard the approach instead of covering the
   // barrel centers. Shift the narrow nest guard onto the preceding branch.
   if(index===4){
-    for(const [stage,origin,y,left,right] of [[0,423,235,367,386],[1,619,162,609,621],[2,1302,238,1189,1244],[5,561,303,359,429]]){
+    for(const [stage,origin,y,left,right] of [[0,423,235,367,386],[1,619,162,609,621],[2,1302,238,1189,1244],[4,956,226,1023,1038],[5,561,303,359,429]]){
       const start=stageStarts[stage];
       const beetle=enemies.find(e=>e.x===start+origin && e.y===y);
       if(!beetle) continue;
@@ -6005,6 +6046,82 @@
     ctx.restore();
   }
   function drawBalcony({x,y,w}){
+    if(index===3 || index===4 || index===11 || index===14 || index===18 || index===20){
+      ctx.save();
+      ctx.translate(x,y);
+      const time=reducedMotion?0:clock;
+      const ellipse=(u,v,a,b,color,angle=0)=>{
+        ctx.fillStyle=color;ctx.beginPath();ctx.ellipse(u,v,a,b,angle,0,Math.PI*2);ctx.fill();
+      };
+      const panel=(rim,mid,shade)=>{
+        const g=ctx.createLinearGradient(0,6,0,23);
+        g.addColorStop(0,rim);g.addColorStop(.32,mid);g.addColorStop(1,shade);
+        ctx.fillStyle=g;ctx.fillRect(1,6,w-2,17);
+      };
+      ctx.lineWidth=2;
+      if(index===3){
+        // Clocktower escapement and paired brass pinions.
+        panel('#ffdb84','#854934','#352038');
+        ctx.fillStyle='#321d32';ctx.fillRect(5,10,w-10,10);
+        for(let u=24;u<w-25;u+=13){
+          ctx.fillStyle='#deb75f';ctx.fillRect(u,10,7,4);
+        }
+        for(const u of [14,w-14]){
+          ctx.save();ctx.translate(u,16);ctx.rotate(time*(u===14?1:-1));
+          ctx.fillStyle='#df9139';
+          for(let j=0;j<8;j++){ctx.fillRect(-2,-12,4,5);ctx.rotate(Math.PI/4);}
+          ellipse(0,0,9,9,'#ffd277');ellipse(0,0,6,6,'#6c3d32');ellipse(0,0,3,3,'#fff1bb');
+          ctx.restore();
+        }
+      }else if(index===4){
+        // Seed pods held under plaited vines.
+        panel('#e8e883','#548737','#16392d');
+        ctx.strokeStyle='#9bbe51';
+        for(let u=12;u<w-8;u+=28){
+          ctx.beginPath();ctx.moveTo(u-10,8);ctx.quadraticCurveTo(u-6,31,u+12,10);ctx.stroke();
+          ellipse(u,20,7,10,'#74372d');ellipse(u,18,5,8,'#eb9f4b');
+          ellipse(u-2,16,1.5,3,'#fff3ab');ellipse(u+5,12,9,4,'#b5dc53',-.6);
+        }
+      }else if(index===11){
+        // Wind-cut crystal facets.
+        panel('#ffeaff','#987acb','#3d417f');
+        const n=Math.ceil(w/28),s=(w-4)/n;
+        for(let j=0;j<n;j++){
+          const u=2+j*s;
+          ctx.fillStyle=j%2?'#dbefff':'#86d2ef';
+          ctx.beginPath();ctx.moveTo(u,7);ctx.lineTo(u+s,7);ctx.lineTo(u+s*.38,24);ctx.fill();
+          ctx.fillStyle='#6381d1';ctx.beginPath();ctx.moveTo(u+s*.38,24);ctx.lineTo(u+s,7);ctx.lineTo(u+s*.65,10);ctx.fill();
+        }
+      }else if(index===14){
+        // Orbital instruments with elliptical satellite paths.
+        panel('#94e6da','#254c62','#14182e');
+        for(let u=18;u<w-12;u+=38){
+          const a=time+u;
+          ellipse(u,16,8,8,'#743c95');ellipse(u-2,14,5,5,'#d99af8');
+          ctx.strokeStyle='#85ffe7';ctx.beginPath();ctx.ellipse(u,16,15,4,-.38,0,2*Math.PI);ctx.stroke();
+          ellipse(u+14*Math.cos(a),16-5*Math.cos(a)+4*Math.sin(a),2,2,'#fffacf');
+        }
+      }else if(index===18){
+        // Recessed sandstone arches and turquoise keystones.
+        panel('#ffda88','#bd6037','#6d3541');
+        const n=Math.floor(w/30),s=(w-6)/n;
+        for(let u=3+s/2;u<w-3;u+=s){
+          ctx.fillStyle='#49263b';ctx.beginPath();ctx.arc(u,23,10,Math.PI,Math.PI*2);ctx.fill();
+          ctx.fillStyle='#7cd8bc';ctx.fillRect(u-3,8,6,6);
+          ctx.fillStyle='#fbe097';ctx.fillRect(u-2,8,4,2);
+        }
+      }else{
+        // Reverse the circuit indicators on the escape leg.
+        panel('#8b59c4','#272451','#10132f');
+        const direction=escape===null?1:-1;
+        for(let u=14;u<w-9;u+=21){
+          ctx.strokeStyle=Math.cos(u*.08-direction*time*4)>.35?'#fff59b':direction>0?'#4af9ed':'#ff69bd';
+          ctx.lineWidth=3;ctx.beginPath();ctx.moveTo(u-direction*5,9);ctx.lineTo(u+direction*3,15);ctx.lineTo(u-direction*5,21);ctx.stroke();
+        }
+      }
+      ctx.restore();return;
+    }
+
     if(index===5||index===6||index===12||index===23)return drawCrossing({x,y,w});
     ctx.save();ctx.translate(x,y);
     const [light,shade]=index===1?['#8ff7ff','#284477']:
@@ -7681,7 +7798,7 @@
   }
   // Ease into a vertical follow band on high jumps. Move the world
   // together, leaving the sky and controls still and the jump arc intact.
-  const highJumpCamera=[1,5,6,12,13,17,21,22,23].includes(index);
+  const highJumpCamera=[1,3,4,5,6,11,12,13,14,17,18,20,21,22,23].includes(index);
   function cameraRise(y){
     if(!highJumpCamera || y>=120)return 0;
     if(y<=24)return 72-y;
@@ -7819,6 +7936,30 @@
     }
     for (const wall of walls) {
       if (wall.x<camera-20 || wall.x>camera+width) continue;
+      // Show the entire collision face, even before texture atlases load.
+      if(index===11 || index===1){
+        ctx.save();ctx.translate(wall.x,wall.top);
+        const span=ground-wall.top,cloud=index===11;
+        const glass=ctx.createLinearGradient(0,0,20,0);
+        glass.addColorStop(0,cloud?'#e0feff':'#ffe395');
+        glass.addColorStop(.18,cloud?'#69c3ea':'#af6a32');
+        glass.addColorStop(.38,cloud?'#4563ac':'#653438');
+        glass.addColorStop(.83,cloud?'#262547':'#321b31');
+        glass.addColorStop(1,cloud?'#b596e2':'#e29643');
+        ctx.fillStyle='#141631';ctx.fillRect(-1,0,22,span);
+        ctx.fillStyle=glass;ctx.fillRect(0,0,20,span);
+        for(let y=12;y<span-12;y+=24){
+          if(cloud){
+            ctx.strokeStyle='#adfdff';ctx.lineWidth=2;ctx.beginPath();
+            ctx.moveTo(4,y+7);ctx.lineTo(10,y);ctx.lineTo(16,y+7);ctx.stroke();
+          }else{
+            ctx.fillStyle='#3c2531';ctx.fillRect(0,y,20,7);
+            ctx.fillStyle='#ffc361';ctx.fillRect(0,y+1,20,3);
+            ctx.fillStyle='#ffefb3';ctx.fillRect(8,y,4,5);
+          }
+        }
+        ctx.restore();continue;
+      }
       if(atlasSprite(terrainArt,4,15,wall.x+10,(wall.top+ground)/2,20,ground-wall.top)) continue;
       ctx.fillStyle='#3f5d80';ctx.fillRect(wall.x,wall.top,20,ground-wall.top);
       ctx.fillStyle='#a6d3f6';ctx.fillRect(wall.x,wall.top,3,ground-wall.top);

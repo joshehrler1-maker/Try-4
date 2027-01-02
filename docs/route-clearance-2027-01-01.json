@@ -1,0 +1,1505 @@
+[
+  {
+    "index": 0,
+    "name": "Ember Foundry",
+    "reference": "Super Mario World",
+    "stageWidths": [
+      3170,
+      2390,
+      3300,
+      3110,
+      3075,
+      2520,
+      3420,
+      3160,
+      3310,
+      3100,
+      3030,
+      3500,
+      3205,
+      3140,
+      2980,
+      3310,
+      3680,
+      3250
+    ],
+    "platforms": 282,
+    "enemies": 122,
+    "conflicts": [
+      [
+        1,
+        420,
+        "floor",
+        326,
+        "floor",
+        301,
+        20
+      ],
+      [
+        1,
+        2170,
+        "floor",
+        326,
+        "floor",
+        326,
+        30
+      ],
+      [
+        2,
+        2170,
+        "floor",
+        326,
+        "floor",
+        312,
+        30
+      ],
+      [
+        2,
+        808,
+        "floor",
+        201,
+        "floor",
+        210,
+        21
+      ],
+      [
+        2,
+        850,
+        "floor",
+        201,
+        "floor",
+        191,
+        94
+      ],
+      [
+        2,
+        965,
+        "floor",
+        201,
+        "floor",
+        172,
+        94
+      ],
+      [
+        3,
+        2170,
+        "floor",
+        326,
+        "floor",
+        326,
+        30
+      ],
+      [
+        4,
+        1117,
+        "floor",
+        246,
+        "floor",
+        240,
+        126
+      ],
+      [
+        4,
+        1292,
+        "floor",
+        246,
+        "floor",
+        218,
+        32
+      ],
+      [
+        4,
+        1452,
+        "floor",
+        280,
+        "floor",
+        238,
+        150
+      ],
+      [
+        4,
+        2170,
+        "floor",
+        326,
+        "floor",
+        317,
+        30
+      ],
+      [
+        4,
+        2664,
+        "floor",
+        280,
+        "floor",
+        239,
+        92
+      ],
+      [
+        5,
+        1425,
+        "floor",
+        243,
+        "current",
+        245,
+        163
+      ],
+      [
+        5,
+        2170,
+        "floor",
+        326,
+        "floor",
+        326,
+        30
+      ],
+      [
+        6,
+        1064,
+        "floor",
+        254,
+        "floor",
+        289,
+        125
+      ],
+      [
+        6,
+        1242,
+        "floor",
+        218,
+        "floor",
+        252,
+        106
+      ],
+      [
+        6,
+        1520,
+        "floor",
+        218,
+        "floor",
+        178,
+        78
+      ],
+      [
+        6,
+        2170,
+        "floor",
+        326,
+        "floor",
+        312,
+        30
+      ],
+      [
+        7,
+        1228,
+        "floor",
+        245,
+        "floor",
+        214,
+        83
+      ],
+      [
+        7,
+        2170,
+        "floor",
+        326,
+        "floor",
+        326,
+        30
+      ],
+      [
+        8,
+        1121,
+        "floor",
+        283,
+        "lift",
+        275,
+        88
+      ],
+      [
+        8,
+        2170,
+        "floor",
+        326,
+        "floor",
+        317,
+        30
+      ],
+      [
+        9,
+        2170,
+        "floor",
+        326,
+        "floor",
+        326,
+        30
+      ],
+      [
+        10,
+        1285,
+        "belt",
+        264,
+        "belt",
+        271,
+        164
+      ],
+      [
+        10,
+        1463,
+        "belt",
+        264,
+        "belt",
+        259,
+        43
+      ],
+      [
+        10,
+        1564,
+        "floor",
+        292,
+        "belt",
+        259,
+        115
+      ],
+      [
+        10,
+        2170,
+        "floor",
+        326,
+        "floor",
+        312,
+        30
+      ],
+      [
+        11,
+        1054,
+        "floor",
+        285,
+        "floor",
+        261,
+        85
+      ],
+      [
+        11,
+        2170,
+        "floor",
+        326,
+        "floor",
+        326,
+        30
+      ],
+      [
+        12,
+        1130,
+        "floor",
+        238,
+        "floor",
+        264,
+        50
+      ],
+      [
+        12,
+        1260,
+        "floor",
+        264,
+        "floor",
+        264,
+        24
+      ],
+      [
+        12,
+        1305,
+        "floor",
+        264,
+        "floor",
+        242,
+        144
+      ],
+      [
+        12,
+        1465,
+        "floor",
+        264,
+        "floor",
+        262,
+        115
+      ],
+      [
+        12,
+        2170,
+        "floor",
+        326,
+        "floor",
+        317,
+        30
+      ],
+      [
+        13,
+        2170,
+        "floor",
+        326,
+        "floor",
+        326,
+        30
+      ],
+      [
+        14,
+        1160,
+        "lift",
+        232,
+        "lift",
+        275,
+        37
+      ],
+      [
+        14,
+        1267,
+        "lift",
+        232,
+        "lift",
+        218,
+        48
+      ],
+      [
+        14,
+        2170,
+        "floor",
+        326,
+        "floor",
+        312,
+        30
+      ],
+      [
+        15,
+        1093,
+        "floor",
+        259,
+        "floor",
+        273,
+        99
+      ],
+      [
+        15,
+        2170,
+        "floor",
+        326,
+        "floor",
+        326,
+        30
+      ],
+      [
+        16,
+        1339,
+        "floor",
+        249,
+        "current",
+        233,
+        196
+      ],
+      [
+        16,
+        2170,
+        "floor",
+        326,
+        "floor",
+        317,
+        30
+      ],
+      [
+        17,
+        2170,
+        "floor",
+        326,
+        "floor",
+        326,
+        30
+      ],
+      [
+        18,
+        1331,
+        "floor",
+        242,
+        "floor",
+        242,
+        144
+      ],
+      [
+        18,
+        1491,
+        "floor",
+        242,
+        "floor",
+        262,
+        51
+      ],
+      [
+        18,
+        1590,
+        "floor",
+        280,
+        "floor",
+        262,
+        80
+      ],
+      [
+        18,
+        2170,
+        "floor",
+        326,
+        "floor",
+        312,
+        30
+      ]
+    ]
+  },
+  {
+    "index": 1,
+    "name": "Moonlit Library",
+    "reference": "Mega Man X",
+    "stageWidths": [
+      2200,
+      2278,
+      1903,
+      2195,
+      3750,
+      2191
+    ],
+    "platforms": 98,
+    "enemies": 53,
+    "conflicts": [
+      [
+        1,
+        504,
+        "floor",
+        316,
+        "floor",
+        326,
+        76
+      ],
+      [
+        1,
+        540,
+        "shelf",
+        225,
+        "floor",
+        262,
+        80
+      ],
+      [
+        1,
+        700,
+        "lift",
+        195,
+        "floor",
+        200,
+        20
+      ],
+      [
+        2,
+        500,
+        "ice",
+        290,
+        "floor",
+        326,
+        80
+      ],
+      [
+        2,
+        540,
+        "ice",
+        290,
+        "floor",
+        262,
+        145
+      ],
+      [
+        2,
+        778,
+        "floor",
+        246,
+        "floor",
+        249,
+        52
+      ],
+      [
+        2,
+        700,
+        "shelf",
+        221,
+        "floor",
+        200,
+        20
+      ],
+      [
+        2,
+        630,
+        "shelf",
+        221,
+        "floor",
+        262,
+        55
+      ],
+      [
+        2,
+        724,
+        "shelf",
+        221,
+        "floor",
+        249,
+        20
+      ],
+      [
+        3,
+        552,
+        "lift",
+        234,
+        "floor",
+        262,
+        133
+      ],
+      [
+        4,
+        475,
+        "floor",
+        326,
+        "floor",
+        326,
+        105
+      ],
+      [
+        4,
+        802,
+        "floor",
+        279,
+        "floor",
+        249,
+        28
+      ],
+      [
+        4,
+        594,
+        "shelf",
+        222,
+        "floor",
+        262,
+        91
+      ],
+      [
+        5,
+        1717,
+        "floor",
+        326,
+        "belt",
+        285,
+        305
+      ],
+      [
+        5,
+        475,
+        "floor",
+        326,
+        "floor",
+        326,
+        105
+      ],
+      [
+        5,
+        540,
+        "belt",
+        278,
+        "floor",
+        262,
+        89
+      ],
+      [
+        5,
+        700,
+        "belt",
+        233,
+        "floor",
+        200,
+        20
+      ],
+      [
+        5,
+        724,
+        "belt",
+        233,
+        "floor",
+        249,
+        106
+      ],
+      [
+        6,
+        475,
+        "floor",
+        326,
+        "floor",
+        326,
+        105
+      ],
+      [
+        6,
+        588,
+        "lift",
+        245,
+        "floor",
+        262,
+        97
+      ],
+      [
+        6,
+        724,
+        "lift",
+        245,
+        "floor",
+        249,
+        81
+      ]
+    ]
+  },
+  {
+    "index": 2,
+    "name": "Coral Courier",
+    "reference": "Ecco the Dolphin",
+    "stageWidths": [
+      2200,
+      3300,
+      2613,
+      2819,
+      2613,
+      2819
+    ],
+    "platforms": 40,
+    "enemies": 37,
+    "conflicts": [
+      [
+        1,
+        1120,
+        "current",
+        206,
+        "current",
+        204,
+        121
+      ],
+      [
+        2,
+        1093,
+        "floor",
+        170,
+        "current",
+        180,
+        107
+      ],
+      [
+        2,
+        1470,
+        "current",
+        228,
+        "current",
+        233,
+        104
+      ],
+      [
+        3,
+        1054,
+        "floor",
+        230,
+        "current",
+        192,
+        160
+      ],
+      [
+        5,
+        1106,
+        "floor",
+        217,
+        "current",
+        180,
+        100
+      ],
+      [
+        6,
+        1067,
+        "floor",
+        226,
+        "current",
+        192,
+        80
+      ]
+    ]
+  },
+  {
+    "index": 3,
+    "name": "Clocktower Relay",
+    "reference": "Sonic the Hedgehog 2",
+    "stageWidths": [
+      2200,
+      2249,
+      2299,
+      2225,
+      2571,
+      1879
+    ],
+    "platforms": 53,
+    "enemies": 30,
+    "conflicts": [
+      [
+        1,
+        300,
+        "floor",
+        326,
+        "spring",
+        293,
+        230
+      ],
+      [
+        4,
+        319,
+        "floor",
+        326,
+        "spring",
+        302,
+        80
+      ],
+      [
+        4,
+        1539,
+        "spring",
+        205,
+        "floor",
+        166,
+        39
+      ]
+    ]
+  },
+  {
+    "index": 4,
+    "name": "Seed Garden",
+    "reference": "Donkey Kong Country 2",
+    "stageWidths": [
+      2200,
+      1450,
+      2200,
+      1710,
+      1375,
+      1050
+    ],
+    "platforms": 70,
+    "enemies": 39,
+    "conflicts": []
+  },
+  {
+    "index": 5,
+    "name": "Waterfall Climb",
+    "reference": "Rayman Legends",
+    "stageWidths": [
+      2200,
+      2200,
+      2200,
+      2200,
+      2200,
+      2200
+    ],
+    "platforms": 57,
+    "enemies": 31,
+    "conflicts": [
+      [
+        6,
+        370,
+        "floor",
+        326,
+        "spring",
+        283,
+        150
+      ]
+    ]
+  },
+  {
+    "index": 6,
+    "name": "Lantern Festival",
+    "reference": "Kirby Super Star",
+    "stageWidths": [
+      2200,
+      2200,
+      2200,
+      2200,
+      2200,
+      2200
+    ],
+    "platforms": 59,
+    "enemies": 43,
+    "conflicts": []
+  },
+  {
+    "index": 7,
+    "name": "Crystal Polarity",
+    "reference": "VVVVVV",
+    "stageWidths": [
+      2200,
+      2200,
+      2200,
+      2200,
+      2200,
+      2200
+    ],
+    "platforms": 33,
+    "enemies": 15,
+    "conflicts": [
+      [
+        5,
+        1116,
+        "floor",
+        326,
+        "floor",
+        289,
+        132
+      ]
+    ]
+  },
+  {
+    "index": 8,
+    "name": "Stage Beat",
+    "reference": "Geometry Dash",
+    "stageWidths": [
+      2200,
+      2200,
+      2200,
+      2200,
+      2200,
+      2200
+    ],
+    "platforms": 24,
+    "enemies": 19,
+    "conflicts": [
+      [
+        4,
+        1054,
+        "floor",
+        326,
+        "spring",
+        304,
+        104
+      ]
+    ]
+  },
+  {
+    "index": 9,
+    "name": "Quarry Rescue",
+    "reference": "Bionic Commando",
+    "stageWidths": [
+      2200,
+      2200,
+      2200,
+      2200,
+      2200,
+      2200
+    ],
+    "platforms": 42,
+    "enemies": 33,
+    "conflicts": []
+  },
+  {
+    "index": 10,
+    "name": "Sunset Wind Sail",
+    "reference": "Klonoa: Door to Phantomile",
+    "stageWidths": [
+      2200,
+      2200,
+      2200,
+      2200,
+      2200,
+      2200,
+      2390,
+      2670,
+      2480,
+      2890,
+      2540,
+      3050
+    ],
+    "platforms": 152,
+    "enemies": 69,
+    "conflicts": [
+      [
+        1,
+        1104,
+        "floor",
+        234,
+        "floor",
+        252,
+        71
+      ],
+      [
+        1,
+        1279,
+        "floor",
+        263,
+        "floor",
+        230,
+        130
+      ],
+      [
+        1,
+        1439,
+        "floor",
+        263,
+        "floor",
+        250,
+        156
+      ],
+      [
+        2,
+        1080,
+        "floor",
+        196,
+        "floor",
+        214,
+        60
+      ],
+      [
+        2,
+        1620,
+        "floor",
+        253,
+        "floor",
+        296,
+        129
+      ],
+      [
+        3,
+        1260,
+        "floor",
+        232,
+        "floor",
+        240,
+        22
+      ],
+      [
+        3,
+        1331,
+        "floor",
+        232,
+        "floor",
+        218,
+        116
+      ],
+      [
+        3,
+        1491,
+        "floor",
+        232,
+        "floor",
+        238,
+        19
+      ],
+      [
+        6,
+        1124,
+        "floor",
+        163,
+        "floor",
+        190,
+        96
+      ],
+      [
+        6,
+        1550,
+        "floor",
+        230,
+        "floor",
+        272,
+        145
+      ]
+    ]
+  },
+  {
+    "index": 11,
+    "name": "Cloud City",
+    "reference": "Celeste",
+    "stageWidths": [
+      2200,
+      2200,
+      2200,
+      2200,
+      2200,
+      2200
+    ],
+    "platforms": 82,
+    "enemies": 36,
+    "conflicts": []
+  },
+  {
+    "index": 12,
+    "name": "Thunder Harbor",
+    "reference": "Shovel Knight",
+    "stageWidths": [
+      2200,
+      2200,
+      2200,
+      2200,
+      2200,
+      2200
+    ],
+    "platforms": 62,
+    "enemies": 33,
+    "conflicts": []
+  },
+  {
+    "index": 13,
+    "name": "Autumn Trail",
+    "reference": "Yoshi’s Island",
+    "stageWidths": [
+      2200,
+      2200,
+      2202,
+      2200,
+      1238,
+      1928
+    ],
+    "platforms": 60,
+    "enemies": 48,
+    "conflicts": [
+      [
+        1,
+        282,
+        "floor",
+        326,
+        "floor",
+        284,
+        232
+      ]
+    ]
+  },
+  {
+    "index": 14,
+    "name": "Inverted Observatory",
+    "reference": "Super Metroid",
+    "stageWidths": [
+      2200,
+      2200,
+      2200,
+      2200,
+      2200,
+      2200
+    ],
+    "platforms": 48,
+    "enemies": 33,
+    "conflicts": []
+  },
+  {
+    "index": 15,
+    "name": "Bamboo Village",
+    "reference": "Ori and the Blind Forest",
+    "stageWidths": [
+      2200,
+      2200,
+      2200,
+      2200,
+      2200,
+      2200
+    ],
+    "platforms": 69,
+    "enemies": 32,
+    "conflicts": [
+      [
+        1,
+        1064,
+        "floor",
+        222,
+        "floor",
+        265,
+        102
+      ],
+      [
+        1,
+        1368,
+        "floor",
+        156,
+        "lift",
+        189,
+        104
+      ],
+      [
+        1,
+        1520,
+        "floor",
+        156,
+        "floor",
+        140,
+        30
+      ],
+      [
+        4,
+        1067,
+        "floor",
+        211,
+        "floor",
+        190,
+        47
+      ],
+      [
+        4,
+        1580,
+        "floor",
+        234,
+        "floor",
+        272,
+        128
+      ],
+      [
+        5,
+        1093,
+        "floor",
+        229,
+        "ice",
+        202,
+        140
+      ],
+      [
+        5,
+        1333,
+        "ice",
+        263,
+        "ice",
+        249,
+        175
+      ],
+      [
+        5,
+        1583,
+        "ice",
+        263,
+        "ice",
+        284,
+        47
+      ],
+      [
+        5,
+        1720,
+        "floor",
+        326,
+        "ice",
+        284,
+        28
+      ]
+    ]
+  },
+  {
+    "index": 16,
+    "name": "Steamworks",
+    "reference": "Cuphead",
+    "stageWidths": [
+      3020,
+      3270,
+      3020,
+      3460,
+      3220,
+      3020
+    ],
+    "platforms": 51,
+    "enemies": 45,
+    "conflicts": []
+  },
+  {
+    "index": 17,
+    "name": "Snow Village",
+    "reference": "Disney’s Aladdin",
+    "stageWidths": [
+      2200,
+      2200,
+      2200,
+      2200,
+      2200,
+      2200
+    ],
+    "platforms": 53,
+    "enemies": 32,
+    "conflicts": [
+      [
+        4,
+        1438,
+        "floor",
+        229,
+        "spring",
+        239,
+        46
+      ],
+      [
+        4,
+        1565,
+        "floor",
+        229,
+        "floor",
+        190,
+        179
+      ]
+    ]
+  },
+  {
+    "index": 18,
+    "name": "Canyon Crossing",
+    "reference": "Prince of Persia",
+    "stageWidths": [
+      2200,
+      2200,
+      2200,
+      2200,
+      2200,
+      2200
+    ],
+    "platforms": 50,
+    "enemies": 29,
+    "conflicts": []
+  },
+  {
+    "index": 19,
+    "name": "Submarine Dock",
+    "reference": "Contra III: The Alien Wars",
+    "stageWidths": [
+      2200,
+      2200,
+      2200,
+      2200,
+      2200,
+      2200
+    ],
+    "platforms": 45,
+    "enemies": 53,
+    "conflicts": []
+  },
+  {
+    "index": 20,
+    "name": "Neon Circuit",
+    "reference": "Pizza Tower",
+    "stageWidths": [
+      2200,
+      2200,
+      2200,
+      2200,
+      2200,
+      2200
+    ],
+    "platforms": 46,
+    "enemies": 35,
+    "conflicts": [
+      [
+        1,
+        270,
+        "floor",
+        326,
+        "belt",
+        288,
+        451
+      ],
+      [
+        1,
+        1344,
+        "floor",
+        326,
+        "belt",
+        286,
+        587
+      ],
+      [
+        4,
+        358,
+        "floor",
+        326,
+        "spring",
+        286,
+        191
+      ],
+      [
+        4,
+        1610,
+        "floor",
+        208,
+        "floor",
+        190,
+        121
+      ]
+    ]
+  },
+  {
+    "index": 21,
+    "name": "Marble Temple",
+    "reference": "Castlevania: Rondo of Blood",
+    "stageWidths": [
+      2200,
+      2200,
+      2200,
+      2200,
+      2200,
+      2200
+    ],
+    "platforms": 60,
+    "enemies": 44,
+    "conflicts": [
+      [
+        6,
+        1103,
+        "floor",
+        326,
+        "floor",
+        289,
+        132
+      ],
+      [
+        6,
+        1407,
+        "floor",
+        208,
+        "lift",
+        215,
+        23
+      ],
+      [
+        6,
+        1500,
+        "floor",
+        250,
+        "lift",
+        215,
+        39
+      ]
+    ]
+  },
+  {
+    "index": 22,
+    "name": "Swamp Ferry",
+    "reference": "Disney’s DuckTales",
+    "stageWidths": [
+      2200,
+      2200,
+      2200,
+      2200,
+      2200,
+      2200
+    ],
+    "platforms": 58,
+    "enemies": 34,
+    "conflicts": [
+      [
+        1,
+        1340,
+        "floor",
+        245,
+        "pogo",
+        227,
+        117
+      ],
+      [
+        2,
+        1093,
+        "floor",
+        236,
+        "floor",
+        273,
+        99
+      ],
+      [
+        2,
+        1388,
+        "floor",
+        192,
+        "floor",
+        205,
+        109
+      ],
+      [
+        3,
+        1054,
+        "pogo",
+        244,
+        "pogo",
+        280,
+        34
+      ],
+      [
+        4,
+        1320,
+        "ice",
+        285,
+        "ice",
+        249,
+        60
+      ],
+      [
+        4,
+        1430,
+        "floor",
+        248,
+        "ice",
+        249,
+        65
+      ],
+      [
+        4,
+        1570,
+        "floor",
+        248,
+        "ice",
+        284,
+        140
+      ],
+      [
+        6,
+        1067,
+        "pogo",
+        240,
+        "floor",
+        249,
+        71
+      ],
+      [
+        6,
+        1207,
+        "pogo",
+        240,
+        "floor",
+        214,
+        54
+      ],
+      [
+        6,
+        1405,
+        "floor",
+        211,
+        "floor",
+        181,
+        38
+      ]
+    ]
+  },
+  {
+    "index": 23,
+    "name": "Sunflower Flight",
+    "reference": "Kirby’s Epic Yarn",
+    "stageWidths": [
+      2200,
+      2200,
+      2200,
+      2200,
+      2200,
+      2200
+    ],
+    "platforms": 60,
+    "enemies": 31,
+    "conflicts": []
+  },
+  {
+    "index": 24,
+    "name": "Starship Cargo",
+    "reference": "Metal Slug",
+    "stageWidths": [
+      2200,
+      2200,
+      2200,
+      2200,
+      2200,
+      2200
+    ],
+    "platforms": 46,
+    "enemies": 51,
+    "conflicts": []
+  }
+]

@@ -51,7 +51,7 @@ window.qa={beatReplay(){
  }
  return count;
 },paths(){
-const crossings=platforms.filter(p=>p.balcony&&['lift','pogo'].includes(p.kind)).map(p=>{const stage=stageAt(p.x);return [stage,p.kind,null,null,p.x-stageStarts[stage],p.y]});
+const crossings=platforms.filter(p=>p.balcony&&['lift','pogo','barrel'].includes(p.kind)).map(p=>{const stage=stageAt(p.x);return [stage,p.kind,null,null,p.x-stageStarts[stage],p.y]});
 return [...(launchLanes[index]||[]),...crossings].map(([stage,kind,,,u,y])=>{
  const x=stageStarts[stage]+u,pad=platforms.find(p=>p.x===x&&p.y===y&&p.kind===kind);
  if(!pad)throw Error([name,stage,kind,u,y].join(' '));
@@ -98,9 +98,9 @@ for(const a of d.paths)assert.ok(a[4]!==false,d.name+' pad '+a.join(','));
 out.push(d);
 }
 assert.deepEqual(errors,[]);
-assert.equal(out.reduce((n,g)=>n+g.drops,0),988);
-console.log('PASS 247 launch surfaces at four patrol times');
-assert.equal(out.flatMap(g=>g.paths).length,29);
-console.log('PASS',out.length,'games,',out.flatMap(g=>g.probes).length,'checkpoint jumps and 29 local launches');
+assert.equal(out.reduce((n,g)=>n+g.drops,0),972);
+console.log('PASS 243 launch surfaces at four patrol times');
+assert.equal(out.flatMap(g=>g.paths).length,34);
+console.log('PASS',out.length,'games,',out.flatMap(g=>g.probes).length,'checkpoint jumps and 34 local launches');
 }finally{await b.close()}
 })().catch(e=>{console.error(e);process.exit(1)})
