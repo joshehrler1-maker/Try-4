@@ -240,13 +240,16 @@ if(T>=39&&T<42)for(let i=0;i<6;i++)sparks(80+rand(i+29)*640,34+rand(i+3)*62,(T-3
  gradeFilm(ctx,w,window.cam.t);return c.toDataURL('image/jpeg',.97).split(',')[1]
  }
 });
-
-let prev;
-for(const t of [1.42,2.92,6.05,6.77,7.48,11.3,16,19,22,43]){
- let id=[0,0,0,0,0,1,5,8,4,4,4,4,0,0,0][Math.floor(t/3)];
- if(prev!==id){await p.evaluate(id=>setupFilm(id),id);prev=id}
- const frame=await p.evaluate(t=>shoot(t,800),t);
- console.log("LOOK"+t+"@"+cp.execFileSync(process.env.FF,['-loglevel','error','-i','-','-frames:v','1','-q:v','4','-f','mjpeg','-'],{input:Buffer.from(frame,'base64')}).toString('base64'));
+const part=+process.env.PART,offset=part*3,fps=60;
+await p.evaluate(id=>setupFilm(id),[0,0,0,0,0,1,5,8,4,4,4,4,0,0,0][part]);
+const enc=cp.spawn(process.env.FF,['-v','error','-f','image2pipe','-framerate',String(fps),'-vcodec','mjpeg','-i','-','-c:v','libx264','-threads','2','-pix_fmt','yuv420p','-crf','16','-preset','fast','-movflags','+faststart','clip'+part+'.mp4'],{stdio:['pipe','inherit','inherit']});
+const done=new Promise((res,rej)=>enc.on('exit',n=>n?rej(Error('ffmpeg '+n)):res()));
+for(let i=0;i<3*fps;i++){
+ 
+ const frame=await p.evaluate(t=>shoot(t,1920),(part*180+i)/fps);
+ if(!enc.stdin.write(Buffer.from(frame,'base64')))await new Promise(r=>enc.stdin.once('drain',r));
+ if(i%12===0)console.log('FRAME',part,i,frame.length)
 }
+enc.stdin.end();await done;
 }finally{await b.close()}
 })()

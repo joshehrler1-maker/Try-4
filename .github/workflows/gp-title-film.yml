@@ -6,6 +6,12 @@ permissions:
   contents: read
 jobs:
   render:
+    strategy:
+      fail-fast: false
+      matrix:
+        part: [0,1,2,3,4,5,6,7,8,9,10,11,12,13,14]
+    env:
+      PART: ${{matrix.part}}
     runs-on: ubuntu-latest
     timeout-minutes: 55
     steps:
@@ -19,3 +25,8 @@ jobs:
           export FF=$(python -c 'import imageio_ffmpeg as f;print(f.get_ffmpeg_exe())')
           python -m http.server 9011 --bind 127.0.0.1 >/tmp/server 2>&1 &
           node scripts/cine.cjs
+      - uses: actions/upload-artifact@v4
+        with:
+          name: shot-${{matrix.part}}
+          path: clip*.mp4
+          retention-days: 5
