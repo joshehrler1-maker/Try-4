@@ -2007,6 +2007,17 @@ function reverseCircuit(line,id){
      const a=back[j];a.y=0;
      if(flight){a.type='';a.landingLight=false}
    }
+   if(!flight){
+     let clear=0;
+     for(let j=end+1;j<n&&clear<295;j++){
+       const x=back[j];if(x.bend!=null||x.type||x.glideZone||x.runway||x.gridZone||x.magnet||x.detour!=null||x.extraEnd!=null)break;
+       clear+=dist(back[j-1],x)
+     }
+     if(clear<260){
+       for(let j=i;j<=end;j++){const a=back[j];a.type='';a.y=Math.min(3,high*.4)*sin(Math.PI*(j-i)/Math.max(1,end-i))**2}
+       i=end;continue
+     }
+   }
    const lip=flight?Math.min(first+12,end):end;
    for(let j=first;j<=lip;j++){
      const p=back[j],u=(j-first)/Math.max(1,lip-first);
@@ -2014,9 +2025,20 @@ function reverseCircuit(line,id){
    }
    if(flight){
      for(let j=lip+1;j<=end;j++)back[j].landingLight=(j-lip)%4===0;
-     for(let j=end+1,d=0;d<230&&j<n;j++){back[j].glideExit=true;d+=dist(back[j],back[(j+1)%n])}
+     for(let j=end+1,d=0;d<230&&j<n;j++){back[j].glideExit=true;back[j].width=Math.max(back[j].width,1+1.55*(1-ease01(d/230)));d+=dist(back[j],back[(j+1)%n])}
    }
    i=end
+ }
+ // Shape the touchdown apron over the final portion of the flight corridor.
+ const exit=back.findIndex(p=>p.glideExit);
+ if(exit>20){
+   for(let pass=0;pass<20;pass++){
+     const copy=back.slice();
+     for(let j=exit-15;j<=Math.min(n-2,exit+5);j++){
+       const p=copy[j];if(p.gridZone||p.bend!=null||p.type||p.magnet||p.runway)continue;
+       back[j]={...p,x:.5*p.x+.25*(copy[j-1].x+copy[j+1].x),z:.5*p.z+.25*(copy[j-1].z+copy[j+1].z)}
+     }
+   }
  }
  back.original=line;return back
 }
@@ -2589,6 +2611,9 @@ function driveSpeed(k,a,dt,top,off){
  return throttle;
 }
 function routeReward(k,c){
+ if(c.tight&&k.v>0&&k.routeStamp===k.cutBase&&k.turboRoute!==k.cutBase&&!W.trial){
+   k.turboRoute=k.cutBase;k.boost=Math.max(k.boost,.78);emitFX('use',0,k)
+ }
  if(c.extraRows&&k.v>0&&k.routeStamp===k.cutBase&&k.rewardLap!==k.cutBase){
    k.rewardLap=k.cutBase;k.shield=Math.max(k.shield,3.5);emitFX('use',1,k)
  }
@@ -2674,7 +2699,7 @@ function raceGuide(k,district){
        return [(slow?'Brake':'Merge')+' · '+arrow+' '+Math.round(turn.speed/MPH)+' MPH · '+metres(d),'warn']
      }
    }
-   if(m<lim(v*1.7,74,200))return [m>22?'Merge · '+metres(m):'Merge now','merge'];
+   if(m<lim(v*2.3,85,335))return [m>22?'Merge · '+metres(m):'Merge now','merge'];
    return [c.name+' · '+c.reward,'fork'];
  }
  if(k.assist)return ['Magnetic grip · '+(a.type==='screw'||a.magnet==='screw'?signatures[W.id]:'Sky loop'),'flight'];
@@ -2689,7 +2714,7 @@ function raceGuide(k,district){
   if(v>c.speed*1.08&&!k.driftSide)return [arrow+' Brake or drift · '+Math.round(c.speed/MPH)+' MPH','warn'];
   return [arrow+' '+c.name+' · '+(k.driftSide?'Drifting':Math.round(c.speed/MPH)+' MPH'),'merge']
  }
- const range=lim(2.12*v,98,263);
+ const range=lim(2.5*v,125,390);
  let nearest=null,delta=Infinity;
  for(const c of shortcuts){
    const d=path[c.start].floorMetres-m;
@@ -2706,7 +2731,7 @@ function raceGuide(k,district){
    const p=path[i],d=p.floorMetres-m;
    if(p.runway||p.magnet)return ['Magnet pad · '+metres(d),'flight'];
    if(p.type&&labels[p.type])return [(p.type==='hairpin'?'Hairpin':labels[p.type])+' · '+metres(d),p.type==='hairpin'?'merge':''];
-   if(feature(i)==='gate'&&d<Math.min(150,range))return ['Moving obstacle · '+metres(d),'warn']
+   if(feature(i)==='gate'&&d<range)return ['Moving obstacle · '+metres(d),'warn']
  }
  return [district,'']
 }
@@ -4168,7 +4193,7 @@ function circuit(id,bowl,site=0,bonus=0){arenaDeck=courtyard(bowl?site:0);arenaC
      // Feature layout is deterministic; circuit() runs before the new race state is assigned.
      if(feature(i,id)!=='gate')continue;
      let j=i,metres=0;
-     while(metres<135){const prev=(j+N-1)%N;metres+=dist(path[j],path[prev]);j=prev}
+     while(metres<325){const prev=(j+N-1)%N;metres+=dist(path[j],path[prev]);j=prev}
      const p=path[j];if(p.type==='loop'||p.type==='screw')continue;
      for(const side of [-1,1]){
        const o=offset(p,side*(13.5*p.width+3.4));
@@ -4194,7 +4219,7 @@ function circuit(id,bowl,site=0,bonus=0){arenaDeck=courtyard(bowl?site:0);arenaC
    c.tight=c.pts.filter((p,j)=>j&&Math.abs(wrap(p.h-c.pts[j-1].h))>.012*dist(p,c.pts[j-1])).length>=10;
    c.nextTurn=courseTurns.find(t=>t.entry>=path[c.end].floorMetres);
    c.extraRows=ratio>1;
-   c.reward=ratio>1?'Shield':'Shorter';
+   c.reward=ratio>1?(c.tight?'Shield + turbo':'Shield'):c.tight?'Cut + turbo':'Shorter';
    c.label=(c.tight?'Technical':'Flow')+' · '+c.reward;
    for(const at of ratio>1?[25,47]:[36]){
      const p=c.pts[at];
@@ -4206,7 +4231,7 @@ function circuit(id,bowl,site=0,bonus=0){arenaDeck=courtyard(bowl?site:0);arenaC
  }
  if(!bowl){
    function brakeStripes(road,shift,turn){
-     for(const distance of [200,150,100,50]){
+     for(const distance of [300,250,200,150,100,50]){
        const at=turn.entry-shift-distance;
        const j=road.findIndex(p=>p.floorMetres>at);
        if(j>0&&!road[j-1].pad&&!stunt(road[j-1]))road[j-1].brakeMark=distance
@@ -15126,7 +15151,7 @@ const speed=lim(k.v/MAX,0,1),subdued=calm()||!!photo,intro=subdued?0:lim((-W.tim
  if(W.bowl&&W.time<0&&!models.has('gear-28'))for(const id of armTypes)model('gear-'+id,()=>armMesh(id));
  leagueScene(model,k,subdued?0:W.time);
  function visible(a){let dx=a.x-k.x,dz=a.z-k.z;return (photo||intro||gridView||Math.abs(pitch)>.6||dx*sn+dz*cs> -5)&&dx*dx+dz*dz<170*170}
- function prop(a,type,h=0,dy=0){if(visible(a)||(type==='gate'&&dist(a,k)<300))place(model(type,()=>object(type)),a.x,height(a.x,a.z)+dy,a.z,h,grade(a.x,a.z,h),grade(a.x,a.z,h+Math.PI/2))}
+ function prop(a,type,h=0,dy=0){if(visible(a)||(type==='gate'&&dist(a,k)<430))place(model(type,()=>object(type)),a.x,height(a.x,a.z)+dy,a.z,h,grade(a.x,a.z,h),grade(a.x,a.z,h+Math.PI/2))}
  wakeSize=0;
  for(let a of W.k)if((a.end==null||a===k)&&visible(a)&&(!W.bowl||a===k||!outside(a.x,(a.battleY||0)+1,a.z,6))){let surfaceH=chassisBearing(a),yaw=wrap(a.h-surfaceH),pose=displayPose(a),py=height(a.x,a.z)+pose.y,tilt=pose.pitch+grade(a.x,a.z,surfaceH)*cos(pose.pitch),
    roadRoll=bankOf(a)+grade(a.x,a.z,surfaceH+Math.PI/2),
@@ -15293,7 +15318,7 @@ const speed=lim(k.v/MAX,0,1),subdued=calm()||!!photo,intro=subdued?0:lim((-W.tim
    const y=s.i===4?base+.07:s.y;
    place(model('sky-shot-'+s.i,()=>GPItemArt.battleModel(s.i,{orb,quad},false)),s.x,y,s.z,s.h,0,spin);
  }if(!W.bowl){itemTrails(k,model);itemBursts(k,model)}if(W.bowl){comicPass(k,subdued);if(!W.site){stadiumLasers(model);leagueProjections(model)}}if(!W.bowl)for(const {i,kind,p} of courseProps){
-   const dx=p.x-k.x,dz=p.z-k.z,reach=kind==='gate'?308:178;
+   const dx=p.x-k.x,dz=p.z-k.z,reach=kind==='gate'?430:178;
    if(dx*dx+dz*dz<reach*reach)prop(featurePos(i),kind,p.h)
  }
  if(W.bowl&&W.site&&!subdued)stadiumAir(k,Math.max(0,W.time),false);
