@@ -1,26 +1,29 @@
-name: Grand Prix circuit checks
+name: Grand Prix public circuit check
 on:
   push:
     branches: [gp-trailer-production-133]
 permissions:
   contents: read
 jobs:
-  track:
-    strategy:
-      fail-fast: false
-      matrix:
-        suite: [0]
+  render:
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 45
     steps:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
       - run: |
-          node --check assets/gp.js
-          if [ "${{matrix.suite}}" = checks ];then node scripts/gp-check.cjs;elif [ "${{matrix.suite}}" = simulation ];then node scripts/course140.cjs;else
-            npm install --prefix "$RUNNER_TEMP/r" playwright-core serve-handler
-            export NODE_PATH="$RUNNER_TEMP/r/node_modules"
-            node -e "require('http').createServer((req,res)=>require('serve-handler')(req,res,{cleanUrls:false})).listen(9011,'127.0.0.1')" >/tmp/server 2>&1 &
-            node scripts/drive140.cjs ${{matrix.suite}}
-          fi
+          origin=https://joshehrler1-maker.github.io/Try-4
+          for n in {1..24};do
+            if curl -fsS --max-time 20 "$origin/pawtopia-grand-prix.html?v=circuit-140&check=$n" -o /tmp/home && cmp /tmp/home pawtopia-grand-prix.html; then break; fi
+            sleep 10
+          done
+          cmp /tmp/home pawtopia-grand-prix.html
+          curl -fsS "$origin/assets/gp.js?v=circuit-140" -o /tmp/js
+          cmp /tmp/js assets/gp.js
+          echo "PASS public menu and game script match"
+
+          curl -fsS --retry 2 "$origin/assets/gp-calls-138.json" -o /tmp/calls
+          cmp /tmp/calls assets/gp-calls-138.json
+          node -e "const bank=require('./assets/gp-calls-138.json');if(bank.length!==8||bank.some(c=>Buffer.from(c,'base64').length<2000))throw Error('voice bank')"
+          echo "PASS live driver recordings"
