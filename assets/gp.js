@@ -2402,7 +2402,7 @@ function roadSample(k,p,q){
  return {u,h,lane};
 }
 function routeOpen(c,k){
- return W.trial||W.practice||c.restLap!==tourLap(k)
+ return W.trial||W.practice||c.restLap!==Math.min(2,k.laps||0)
 }
 function bridgeLane(lap,id){
  const d=targetLane(lap,id);
@@ -15235,7 +15235,7 @@ function render(k,w,h){
  if(!tourBend)heading=followAngle(heading,viewH,previousView,dt,10,resetView);
  previousView=tourBend?null:viewH;
 const speed=lim(k.v/MAX,0,1),subdued=calm()||!!photo,intro=subdued?0:lim((-W.time-START_COUNT)/GRID_INTRO,0,1),travel=intro*intro*(3-2*intro),cut=replay&&!subdued?lim((W.time-film[0].time)/Math.max(.01,film[film.length-1].time-film[0].time),0,1):0,
- orbit=replay&&replay.view? [0,0,1.32,Math.PI][replay.view]:photo?photo.angle:replay&&!subdued?(-.65+2.7*ease01(cut)):(1.28+(!W.bowl?.28*sin(Math.PI*intro):0))*sin(intro*Math.PI)*travel*(W.id%2?-1:1);
+ orbit=replay&&replay.view? [0,0,1.32,Math.PI][replay.view]:photo?photo.angle:replay&&!subdued?([-1.1,.9,-.62,1.2,-1.6,.44,-.95,1.55,-.52,1.8,-1.3,.72][W.id]+(W.id%2?-1:1)*(1.8+.27*(W.id%5))*ease01(cut)):(1.28+(!W.bowl?.28*sin(Math.PI*intro):0))*sin(intro*Math.PI)*travel*(W.id%2?-1:1);
  if(W.bowl&&!W.site&&!stadiumMaterialsUploaded&&stadiumMaterialsArt.naturalWidth){gl.activeTexture(gl.TEXTURE5);gl.bindTexture(gl.TEXTURE_2D,floorTextures[0]);gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,gl.RGBA,gl.UNSIGNED_BYTE,stadiumAtlas());gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_S,gl.CLAMP_TO_EDGE);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_T,gl.CLAMP_TO_EDGE);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,gl.LINEAR);for(const [unit,texture,index] of [[7,floorTextures[2],4],[6,floorTextures[1],5]]){gl.activeTexture(gl.TEXTURE0+unit);gl.bindTexture(gl.TEXTURE_2D,texture);gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,gl.RGBA,gl.UNSIGNED_BYTE,stadiumTile(index));gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_S,gl.REPEAT);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_T,gl.REPEAT);gl.generateMipmap(gl.TEXTURE_2D);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,gl.LINEAR_MIPMAP_LINEAR);}gl.activeTexture(gl.TEXTURE0);stadiumMaterialsUploaded=true;}
  const wet=weatherOn&&!W.clearSky&&[1,2,6,8,9].includes(W.id)&&!W.bowl, mist=weatherOn&&!W.clearSky&&[2,3,5,6,8,10].includes(W.id),storm=W.bowl?0:localRain(path[trackIndex(k.q)]);
  gl.uniform3f(u.climate,W.bowl&&detail&&(W.site===4||W.site===1)?.65:wet?.28+.72*storm:0,mist?.61+.32*storm:0,subdued?0:W.time%90);
@@ -15271,7 +15271,7 @@ const speed=lim(k.v/MAX,0,1),subdued=calm()||!!photo,intro=subdued?0:lim((-W.tim
  const glideEase=glideFrame*glideFrame*(3-2*glideFrame);
  const closeCall=!subdued&&!W.bowl&&W.volley?.slot===k.slot&&(W.volley.finale||W.volley.escape)?
    ease01(1-Math.abs(W.time-(W.volley.time+W.volley.flight))/.84):0;
- const extraBack=.87*closeCall+.56*Math.abs(slipPast)+glideEase*lim(1.8*h/w,1.55,3.4);
+ const extraBack=(replay&&!replay.view&&!subdued&&!W.bowl?(1+W.id%4)*sin(Math.PI*cut):0)+.87*closeCall+.56*Math.abs(slipPast)+glideEase*lim(1.8*h/w,1.55,3.4);
  const windRoll=!subdued&&!W.bowl&&weatherOn&&(W.id===5||W.id===10||W.id===8)?
    .009*speed*raceWeather()*sin(1.81*W.time+W.id)*cos(k.h):0;
  const passKick=!subdued&&W.volley?.slot===k.slot&&W.volley.escape?
@@ -17509,6 +17509,7 @@ function drawScene(){
  if(!W.bowl){
    for(const [index,route] of shortcuts.entries()){
      const active=k.cutT!=null&&k.cutIndex===index,near=route.start===approaching;
+     if(!active&&(!routeOpen(route,k)||route.hiddenCut&&!W.trial&&!((k.foundCuts|routeLog(W.id,W.bonus))&(1<<index))))continue;
      ctx.strokeStyle=active?'#ffdd67':near?'#ffffff':'#54efdc';
      ctx.lineWidth=active||near?2.45:1.35;ctx.beginPath();
      drawMapLine(route.pts,mx,my,sc,false);
@@ -17633,7 +17634,16 @@ function circuitCard(id){
  const routes=makeCut(id,false,pts),length=lapMetres(pts),size=(length/1609.344).toFixed(2)+' mi';
  el.querySelector('span').firstChild.nodeValue=size+' per lap · '+(weatherOn?atmospheres[id]:'Clear')+' · '+stageNames[id];
  el.querySelector('canvas').setAttribute('aria-label',courses[id]+', '+size+' per lap. Five hard turns marked in gold. Turquoise cuts distance. Amber routes grant a shield. '+routes.map(c=>c.name).join(', '));
- const all=pts.concat(...routes.map(c=>c.pts));
+ const singles=routes.filter(c=>!routes.some(o=>o!==c&&o.start===c.start));
+ const secret=singles[id%singles.length];if(secret)secret.hiddenCut=true;
+ for(const c of routes)if(!singles.includes(c))c.restLap=c.side<0?1:2;
+ const log=routeLog(id,bonusRun);
+ if($('gpBook'))$('gpBook').routes=routes;
+
+ if($('routeBook'))$('routeBook').textContent='Route log · '+((log&31).toString(2).split('1').length-1)+'/5'+(log===63?' ★':'');
+ const visibleRoutes=routes.filter((c,i)=>!c.hiddenCut||log&(1<<i)||raceFormat===3);
+ el.querySelector('canvas').setAttribute('aria-label',courses[id]+', '+size+' per lap. '+visibleRoutes.map(c=>c.name).join(', '));
+ const all=pts.concat(...visibleRoutes.map(c=>c.pts));
  const x=all.map(p=>p.x),z=all.map(p=>p.z),l=Math.min(...x),r=Math.max(...x),a=Math.min(...z),b=Math.max(...z),scale=Math.min(192/(r-l),98/(b-a));
  c.clearRect(0,0,220,120);c.save();c.translate(110,60);
  const X=p=>(p.x-(l+r)/2)*scale,Y=p=>(p.z-(a+b)/2)*scale;
@@ -17642,9 +17652,9 @@ function circuitCard(id){
    c.lineWidth=w;c.strokeStyle=ink;c.stroke()
  };
  c.lineJoin=c.lineCap='round';
- for(const route of routes)line(route.pts,5.5,'#06102b');
+ for(const route of visibleRoutes)line(route.pts,5.5,'#06102b');
  line(pts,8.5,'#06102b');line(pts,5.4,colors[id]);line(pts,2.85,'#fffbef');
- for(const route of routes){lapMetres(route.pts);line(route.pts,2.6,route.pts[route.pts.length-1].floorMetres>pts[route.end].floorMetres-pts[route.start].floorMetres?'#ffb447':'#51ffe7')}
+ for(const route of visibleRoutes){lapMetres(route.pts);line(route.pts,2.6,route.pts[route.pts.length-1].floorMetres>pts[route.end].floorMetres-pts[route.start].floorMetres?'#ffb447':'#51ffe7')}
  for(const p of pts)if(p.pivot){
    c.beginPath();c.arc(X(p),Y(p),3.8,0,TAU);c.fillStyle='#ffdc4a';c.fill();c.strokeStyle='#281736';c.lineWidth=1.5;c.stroke()
  }
@@ -18947,7 +18957,7 @@ const tour=(()=>{
   for(const field of ['times','sectors','standings','mastery','ribbons','pilotStarts','pilotWins']){
    for(const [id,v] of Object.entries(result[field]))if(!Number.isFinite(v)||v<0)delete result[field][id]
   }
-  if(!record(result.pick))delete result.pick;
+  if(!record(result.atlas))result.atlas={};if(!record(result.pick))delete result.pick;
   return result
  }catch{return fresh}
 })();
@@ -18980,9 +18990,49 @@ function ghostPose(){
  const [x,z,y,h,pitch,roll,q]=a.map(lerp);
  return {x,z,y,h,pitch,roll,q};
 }
+function atlasKey(id,bonus){return (bonus>=3?'r':bonus?'m':'f')+id}
+function routeLog(id,bonus){
+ const n=tour.atlas?.[atlasKey(id,bonus)];
+ return Number.isInteger(n)?n&63:0
+}
+function collectStamp(k){
+ if(W.bowl||W.practice||W.trial||!k||k.bot||(!k.foundCuts&&k.archMask!==7))return 0;
+ const key=atlasKey(W.id,W.bonus),old=routeLog(W.id,W.bonus),next=old|(k.foundCuts&31)|(k.archMask===7?32:0);
+ if(old===next)return 0;
+ tour.atlas??={};tour.atlas[key]=next;
+ const prize=next===63?100+5*W.id:0;
+ if(prize){
+   tour.xp+=prize;
+   const name=(W.bonus>=3?'Reverse ':W.bonus?'Mirror ':'')+sentinels[W.id][0]+' • Master';
+   if(!tour.badges.includes(name))tour.badges.push(name)
+ }
+ const saved=persistTour();
+ notice=prize?'Circuit mastered • +'+prize+' XP':next&32&&!(old&32)?'All three arches!':'New route • '+((next&31).toString(2).split('1').length-1)+'/5';
+ if(!saved)notice+=' • Session only';
+ noticeUntil=W.time+2.4;
+ return prize
+}
+function showRouteBook(){
+ const id=val('track'),log=routeLog(id,bonusRun),routes=$('gpBook').routes;
+ if(!routes)return;
+ const page=$('gpBookBody');page.replaceChildren();
+ function line(tag,str,color){
+   const el=document.createElement(tag);el.textContent=str;el.style.cssText='margin:8px 0;color:'+color;page.append(el)
+ }
+ line('h2',courses[id]+(bonusRun>=3?' · Reverse':''),'#fff5c9');
+ line('p',courseSurfaces[id]+'  /  '+circuitActs[id][0],'#99e5ff');
+ for(const [i,c] of routes.entries()){
+   const found=log&(1<<i);
+   line('div',(found?'✓  ':'○  ')+(c.hiddenCut&&!found?'Secret route · Look for a gold spark':c.name)+(c.restLap!=null?' · Closed on lap '+(c.restLap+1):''),found?'#68ffce':'#e6edff')
+ }
+ line('div',(log&32?'✓  ':'○  ')+'Hit the boost arch on all three laps in one race',log&32?'#68ffce':'#e6edff');
+ line('p',log===63?'★ '+sentinels[id][0]+' • Master':'Complete all five routes across races and the arch challenge for the '+sentinels[id][0]+' badge and '+(100+id*5)+' XP.','#ffcc65');
+ gpOpenDialog($('gpBook'))
+}
 function watchLap(){
  const k=W.k[me];if(W.time<0||replay||W.practice)return;
  if(!W.bowl&&k.q>=0){
+ collectStamp(k);
  const n=Math.floor(k.q*3/N);
  if(n>splitIndex&&n<=9){
   const key=(W.bonus?'mirror'+W.bonus:W.id)+'/'+(W.trial?'T':'R')+'/'+splitIndex%3;
@@ -19102,7 +19152,7 @@ function awardResult(rows,trial=false){
  if(peer&&!trial)rows.forEach((r,i)=>{if(!r.bot&&r.done)tour.standings[r.d]=(tour.standings[r.d]||0)+12-i});
  if(finished&&!trial&&rank<3){let key=W.bowl?'arena'+W.site:W.cup?(W.bonus>=3?'reverseCup':'cup')+(W.id>>2):W.bonus?'bonus'+W.bonus:'track'+W.id;
  if(!guest){tour.ribbons??={};tour.ribbons[key]=Math.min(tour.ribbons[key]??3,rank)}}
- if(finished)earnLeague(W.k[me],rank,badge);const saved=persistTour();clubSummary();rankList=rows;
+ if(finished){collectStamp(W.k[me]);earnLeague(W.k[me],rank,badge)}const saved=persistTour();clubSummary();rankList=rows;
  $('gpCeremony').hidden=false;
  $('gpAward').textContent=(W.bowl?eventsGP[W.rule]+' • ':'')+(trial?(finished?'Time trial complete':'Trial ended'):finished?'Place '+(rank+1)+' of '+rows.length:'Did not finish')+'  ·  +'+xp+' XP'+(saved?'':' · Session only');
  $('gpRibbon').textContent=finished&&tour.xp>=120&&tour.xp-xp<120?'Unlocked  ·  Grand Touring edition + Lagoon pearl':trial?notice:W.bowl?'MOST HITS WINS • '+(W.k[player.slot]?.score||0)+' HITS • '+(rank===0?'ARENA CHAMPION':'READY FOR A REMATCH?'):tour.medals.join('  /  ')+'   gold · silver · bronze';
@@ -19117,6 +19167,32 @@ function podiumFrame(now){
  if(active||panel!=='setup'||$('gpCeremony').hidden||!rankList.length)return;
  const c=$('gpWinners'),g=c.getContext('2d'),t=calm()?4:(now-podiumStart)/1000;
  g.clearRect(0,0,720,245);
+ if(!W.bowl){
+   const id=W.id,ink=circuitActs[id][4],stage=lim(t/3.5,0,1),a=stage*(2-stage);
+   g.save();
+   const bg=g.createLinearGradient(0,0,0,245);
+   bg.addColorStop(0,'#0a1434');bg.addColorStop(.75,ink);bg.addColorStop(1,'#102247');
+   g.fillStyle=bg;g.fillRect(0,0,720,245);
+   if(panorama?.naturalWidth){
+     g.globalAlpha=.63;
+     const width=840+96*a,dx=(id%2?-1:1)*60*(a-.5);
+     g.drawImage(panorama,1,1,766,158,360-width/2+dx,0,width,214);g.globalAlpha=1
+   }
+   for(let i=0;i<16;i++){
+     const u=i*2.4+id,r=38+30*sin(u),x=(i%2?615:105)+r*cos(u+a),y=68+45*sin(u+a);
+     g.save();g.translate(x,y);g.rotate(u+a*3);g.fillStyle=i%2?ink:'#ffefaf';
+     g.beginPath();
+     for(let j=0;j<2*(3+id%6);j++){
+       const h=j*Math.PI/(3+id%6),v=j%2?3:8;
+       g.lineTo(v*cos(h),v*sin(h))
+     }
+     g.fill();g.restore()
+   }
+   g.fillStyle='#09132ce0';g.fillRect(0,0,720,29);g.fillStyle='#fff4d3';
+   g.font='900 16px system-ui';g.textAlign='center';g.fillText(courses[id].toUpperCase()+(W.bonus>=3?'   /   REVERSE':'')+'    ★    '+signatures[id].toUpperCase(),360,21,685);
+   g.restore()
+ }
+
  if(W.bowl){
   g.save();
   if(teamArt.naturalWidth){
@@ -21455,10 +21531,14 @@ function centerVenue(card){
  list.scrollLeft=card.offsetLeft-(list.clientWidth-card.offsetWidth)/2
 }
 $('venueTitle').insertAdjacentHTML('afterend','<button id="gpDirection" hidden type="button" aria-pressed="false" style="margin:4px 0 8px;min-height:44px;background:#102446;color:#85ffef;border:2px solid currentColor;padding:6px 16px;border-radius:24px"></button>');
+$('gpDirection').insertAdjacentHTML('afterend','<button type="button" id="routeBook" hidden style="background:#113752;color:#fff2b1;border:2px solid #6ff0ff;border-radius:26px;min-height:44px;margin:4px;padding:6px 14px">Route log</button>');
+ document.body.insertAdjacentHTML('beforeend','<dialog id="gpBook" style="background:linear-gradient(150deg,#123b5f,#080d24);border:2px solid #66e3ef;border-radius:18px;max-width:min(92vw,440px);max-height:86dvh;overflow:auto;padding:16px;color:#fff;font:600 15px system-ui"><button id="bookClose" type="button" style="float:right;color:#fff;background:#134763;border:1px solid #85f5fb;border-radius:20px;padding:10px">Close</button><div id="gpBookBody"></div></dialog>');
+ $('bookClose').onclick=()=>gpCloseDialog($('gpBook'));
+ $('routeBook').onclick=showRouteBook;
 function venues(){
  const bowl=mode%2,cup=raceFormat===1,step=cup?4:1,items=bowl?grounds:cup?cups:[...courses,...(mode===0&&raceFormat===0?bonusNames.slice(1,1+Math.min(2,tour.career||0)):[])];
  const direction=$('gpDirection'),canReverse=(mode===0||mode===2)&&!careerRun&&(raceFormat===0||raceFormat===1);
- direction.hidden=!canReverse;
+ direction.hidden=!canReverse;$('routeBook').hidden=!!bowl||cup||raceFormat!==0;
  const reverse=canReverse&&bonusRun>=3;
  if(reverse)items.splice(12);
  direction.textContent=reverse?'↶ Reverse · switch to forward':'↷ Forward · switch to reverse';

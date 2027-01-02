@@ -9,7 +9,12 @@ try{
  await p.goto('http://127.0.0.1:9011/pawtopia-grand-prix.html',{waitUntil:'domcontentloaded'});
  await p.locator('#enter').click();
  const start=+process.argv[2];
- if(start===0){
+ if(start===4){
+ for(const selector of ['[data-play="0"]','#gpEvents [data-format="0"]','[data-pace="1"]','#gpConfirm','#take','#routeBook'])await p.locator(selector).click();
+ if(!await p.locator('#gpBook').isVisible())throw Error('log missing');
+ console.log('PASS log',await p.locator('#gpBookBody').innerText());await p.locator('#bookClose').click()
+}
+if(start===0){
  for(const selector of ['[data-play="0"]','#gpEvents [data-format="1"]:not([data-career])','[data-pace="1"]','#gpConfirm','#take','#gpDirection']){console.log("STEP",selector);await p.locator(selector).click()}
  const list=p.locator('#pitChoices button');if(await list.count()!==3)throw Error("direction total "+await list.count());
  await p.evaluate(()=>{const all=document.querySelectorAll('#pitChoices button');for(let j=0;j<3;j++){all[j].click();if(val('track')!==4*j||bonusRun!==3+4*j)throw Error('wrong track '+j)}});
@@ -32,6 +37,12 @@ try{
  }
  },id);
  console.log('PASS rendered',id);
+ await p.evaluate(id=>{
+ const k=W.k[0];k.bot=false;k.foundCuts=31;k.archMask=7;
+ if(collectStamp(k)!==100+5*id||collectStamp(k)!==0)throw Error("mastery");
+ if(routeLog(id,id+3)!==63||routeLog(id,0)!==0)throw Error("route log");
+ rankList=W.k.slice(0,3).map(k=>({...k,done:true}));panel="setup";$('gpCeremony').hidden=false;podiumStart=performance.now()-4200;podiumFrame(performance.now());$('gpCeremony').hidden=true
+ },id);
  console.log("LOOK"+id+"@"+(await p.screenshot({type:'jpeg',quality:70})).toString('base64'))
  }
  if(errors.length)throw Error(errors.join(','))
