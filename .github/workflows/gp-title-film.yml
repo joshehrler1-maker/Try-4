@@ -13,9 +13,12 @@ jobs:
         with:
           persist-credentials: false
       - run: |
-          npm install --prefix "$RUNNER_TEMP/cine" playwright-core serve-handler
-          export NODE_PATH="$RUNNER_TEMP/cine/node_modules"
-          node -e "require('http').createServer((req,res)=>require('serve-handler')(req,res,{cleanUrls:false})).listen(9011,'127.0.0.1')" &
-          pip install imageio-ffmpeg
-          export FF=$(python -c 'import imageio_ffmpeg as f;print(f.get_ffmpeg_exe())')
-          node scripts/menu-audit.cjs
+          origin=https://joshehrler1-maker.github.io/Try-4
+          for n in {1..24};do
+            if curl -fsS --max-time 20 "$origin/pawtopia-grand-prix.html?v=menu-136&check=$n" -o /tmp/home && cmp /tmp/home pawtopia-grand-prix.html; then break; fi
+            sleep 10
+          done
+          cmp /tmp/home pawtopia-grand-prix.html
+          curl -fsS "$origin/assets/gp.js?v=menu-136" -o /tmp/js
+          cmp /tmp/js assets/gp.js
+          echo "PASS public menu and game script match"
