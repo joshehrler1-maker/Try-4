@@ -2780,7 +2780,7 @@ function raceGuide(k,district){
  let nearest=null,delta=Infinity;
  for(const c of shortcuts){
    const d=path[c.start].floorMetres-m;
-   if(routeOpen(c,k)&&(!c.hiddenCut||W.trial||k.foundCuts&(1<<c.slot))&&d>=-20&&d<delta){nearest=c;delta=d}
+   if(routeOpen(c,k)&&(!c.hiddenCut||W.trial||(k.foundCuts|(typeof knownCuts==='number'&&k.slot===me?knownCuts:0))&(1<<c.slot))&&d>=-20&&d<delta){nearest=c;delta=d}
  }
  if(nearest&&delta<range){
    const paired=shortcuts.some(c=>c!==nearest&&routeOpen(c,k)&&c.start===nearest.start);
@@ -9410,7 +9410,16 @@ function build(){contactDeck.clear();contactKey=null;if(!W.bowl)foundation();
      groundFace(pt(p,s*27,-.42),pt(q,s*27,-.42),pt(q,s*48,-1),pt(p,s*48,-1));
      groundFace(pt(p,s*48,-1),pt(q,s*48,-1),pt(q,s*55,-8.5),pt(p,s*55,-8.5));
    }
-   continue}strip(p,q,s*11.6,s*11.8,.026,.026,white);if(i%2===0&&(!roundBend||.34*cuts>j))strip(p,mix(roundBend?Math.min(1,.34*cuts-j):.34),s*12.32,s*12.51,.265,.265,'#60fffc');
+   continue}
+ // A dashed taper replaces the barrier only where the shuttle joins or exits.
+ if(path.transit&&a.spanT!=null&&s===(W.id===4?-1:1)&&(a.spanT<.3||a.spanT>.64)){
+   strip(p,q,s*11.6,s*14.2,.027,.027,'#23395c');
+   strip(p,mix(.62),s*11.62,s*11.86,.066,.066,'#ffdc69');
+   strip(p,q,s*19.32,s*19.32,.1,1.04,deep);
+   strip(p,q,s*19.31,s*19.31,.87,1.11,accent);
+   continue
+ }
+ strip(p,q,s*11.6,s*11.8,.026,.026,white);if(i%2===0&&(!roundBend||.34*cuts>j))strip(p,mix(roundBend?Math.min(1,.34*cuts-j):.34),s*12.32,s*12.51,.265,.265,'#60fffc');
  let paint=roadFinishes[W.id][2],n=roundBend?Math.max(1,Math.min(3,Math.round(lengthXZ*2/(9*cuts)))):Math.max(2,Math.min(6,2*Math.round(dist(p,q)/9)));
  for(let m=0;m<n;m++){let u=mix(m/n),v=mix((m+1)/n),c=(m+(roundBend?j*n:0))%2?white:paint;strip(u,v,s*11.92,s*12.25,.035,.24,c);strip(u,v,s*12.25,s*13.4,.24,.21,c);strip(u,v,s*12.25,s*12.32,.25,.25,'#e3f4ff');strip(u,v,s*13.4,s*13.4,.21,-.08,deep)}
  const barrierStart=mesh.length;
@@ -10766,7 +10775,7 @@ function festival(k,model){
        }
        continue
      }
-     if(c.hiddenCut&&!W.trial&&!(k.foundCuts&(1<<c.slot))){
+     if(c.hiddenCut&&!W.trial&&!((k.foundCuts|(typeof knownCuts==='number'?knownCuts:0))&(1<<c.slot))){
        if(start)at(model('secret spark',()=>{
          orb(0,0,0,.44,.79,.44,'#fff4a7',4,2)
        }),c.pts[5],0,1.88+.3*sin(t*3),0,t);
@@ -10782,7 +10791,7 @@ function festival(k,model){
      }
    }
  }
- // Traffic follows the bridge on segregated lanes outside the rails.
+ // A shuttle merges on one side. Decorative lanes remain outside the rails.
  if((id===0||id===4||id===9)&&mid&&dist(k,mid)<330){
    for(const s of [-1,1])for(let j=0;j<3;j++){
      const z=(t*.114+j/3)%1,f=(s<0?z:1-z)*22,i=Math.floor(f),a=festival.span[i],b=festival.span[i+1],u=f-i;
@@ -17603,7 +17612,7 @@ function circuitCard(id){
  const el=$('gpPreview'),bowl=id===12,pts=routePoints(bowl?8:id,bowl,!bowl&&bonusRun>=3),c=el.querySelector('canvas').getContext('2d');
  el.style.backgroundImage='linear-gradient(90deg,#080d24cb,#0d122dcf 65%,#0d122d66),url("assets/gp-vistas/'+(bowl?venueSky(venueChoice):id)+'.webp")';
  el.querySelector('small').textContent=bowl?'BATTLE ARENA':'CIRCUIT  '+String(id+1).padStart(2,'0');
- el.querySelector('strong').textContent=bowl?grounds[venueChoice]:bonusNames[bonusRun]||courses[id];
+ el.querySelector('strong').textContent=bowl?grounds[venueChoice]:bonusRun>=3?courses[id]+' · Reverse':bonusNames[bonusRun]||courses[id];
  el.querySelector('span').textContent=bowl?(venueChoice?worldStyles[venueChoice][0]+' · ':'')+eventsGP[ruleChoice]+' · '+courtTips[venueChoice]:(weatherOn?atmospheres[id]:'Clear')+' · 5 alternate routes';
  let crest=$('loopCrest');
  if(!crest){
@@ -18977,7 +18986,9 @@ function layoutStamp(){
  return (hash>>>0).toString(36)
 }
 let splitIndex=0,splitAt=0,splitText='',splitUntil=0;
+let knownCuts=0;
 function resetTiming(){
+ knownCuts=W.bowl?0:routeLog(W.id,W.bonus)&31;
  splitIndex=splitAt=splitUntil=0;splitText='';
  trialLayout=W.trial?layoutStamp():'';
  sessionLap=0;tape=[];tapeAt=0;ghostRun=null;position=0;positionUntil=0;wrongSince=null;noticeUntil=0;

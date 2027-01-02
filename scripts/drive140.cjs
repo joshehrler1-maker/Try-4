@@ -12,7 +12,8 @@ try{
  if(start===4){
  for(const selector of ['[data-play="0"]','#gpEvents [data-format="0"]','[data-pace="1"]','#gpConfirm','#take','#routeBook'])await p.locator(selector).click();
  if(!await p.locator('#gpBook').isVisible())throw Error('log missing');
- console.log('PASS log',await p.locator('#gpBookBody').innerText());await p.locator('#bookClose').click()
+ console.log('PASS log',await p.locator('#gpBookBody').innerText());await p.locator('#bookClose').click();
+ await p.evaluate(()=>{const weather=$('gpWeather');weather.checked=false;weather.onchange();begin(8,false,2);W.time=2;if(raceWeather()!==0)throw Error('weather control');weather.checked=true;weather.onchange();if(!(raceWeather()>0))throw Error('weather restore')});console.log('PASS weather toggle')
 }
 if(start===0){
  for(const selector of ['[data-play="0"]','#gpEvents [data-format="1"]:not([data-career])','[data-pace="1"]','#gpConfirm','#take','#gpDirection']){console.log("STEP",selector);await p.locator(selector).click()}
@@ -29,6 +30,8 @@ if(start===0){
  active=false;await loadGiant(id);
  grid=[{d:0,c:0}];begin(id,false,2,0,0,id+3);me=0;show(true);active=false;W.time=45;
  const k=W.k[0];
+ resetTiming();
+ if(id===0||id===4||id===9){W.time=3;const a=trafficAt(path,id,3);Object.assign(k,{...offset(a,a.d),h:a.h,v:90,q:path.indexOf(path.transit[7])});checkTransit(k,a);if(k.v!==90*.84)throw Error('traffic contact');W.time=45}
  for(const i of [0,path.gates[0],courseTurns[0].j,shortcuts[0].start,path.findIndex(p=>p.spanT!=null)+7]){
  const j=trackIndex(i);
  Object.assign(k,{q:j+2*N,...offset(path[j],0),h:path[j].h,v:90,air:0,cutT:null,laps:2});
