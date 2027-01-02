@@ -15977,7 +15977,7 @@ const salon=(()=>{
  function venue(out,id,battle,t,u,ink){
   if(!start('venue'+battle+'/'+id+'/'+bonusRun,800,400,t))return false;
   camera(800,400,.61*sin(t*.47)+.47*(1-u),.55+.1*cos(t*.65),15,0,6.89+2.33*(1-u));
-  if(battle)court(id,t,ink);else{track(id,t,ink);if(raceFormat===1){const a=.61*sin(t*.47)+.47*(1-u);place(asset('gold cup',cup),4.88*cos(a),1.02+.12*sin(t*2),-4.88*sin(a),t*1.12)}}
+  if(battle)court(id,t,ink);else{track(id,t,ink);if(raceFormat===1){const a=.61*sin(t*.47)+.47*(1-u);place(asset('tour cup',cup,.82),5.13*cos(a)+1.72*sin(a),.28+.11*sin(t*2),-5.13*sin(a)+1.72*cos(a),t*1.12)}}
   copy(out,true);return true
  }
 
@@ -20738,7 +20738,7 @@ function festFrame(now){
   }
  }else if(panel==='venue')festVenue(quiet?0:age);
  else if(panel==='setup'){if(!$('rollIn').hidden&&!guest&&!$('result').textContent)festReady(age)}
- else if(panel==='fleet')festGarage(t);
+ else if(panel==='fleet'){if(spinOn||age<1.6||!ready||festGarage.last!==festAt){festGarage(t);festGarage.last=festAt}}
  else{
   const wave=quiet?0:Math.pow((1+cos(TAU*danceBeat(t)))/2,3);
   $(panel+'Panel').style.setProperty('--pulse',wave.toFixed(2));
@@ -20815,7 +20815,7 @@ $('podium').onpointerdown=e=>{
 $('podium').onpointermove=e=>{
  if(festDown?.[0]!==e.pointerId)return;
  let delta=e.clientX-festDown[1];if(Math.abs(delta)<3)return;
- spinOn=false;$('spin').textContent='Rotate vehicle';yaw=festDown[2]+TAU*delta/Math.max(110,e.target.clientWidth*.81);redrawStudio();festDraw=-1
+ spinOn=false;$('spin').textContent='Rotate vehicle';yaw=festDown[2]+TAU*delta/Math.max(110,e.target.clientWidth*.81);redrawStudio();festDraw=-1;festGarage.last=null
 };
 $('podium').onpointerup=$('podium').onpointercancel=$('podium').onlostpointercapture=()=>festDown=null;
 
@@ -20952,7 +20952,7 @@ function clubPanel(to){
  if(to==='drivers')gpLast=0;
  
  if(to==='home'||to==='events')gpInvited=false;
- if(to==='title'){ $('enter').innerHTML=gpInvited?'Choose driver · '+gpInviteCode.toUpperCase():'Tap to start <span aria-hidden="true">›</span>';musicLobby=false;stopClubMusic();lastTrackTime=trackOffset=lastBeat=lastBeatTime=0;if(clubMusic.readyState)clubMusic.currentTime=0}
+ if(to==='title'){ $('enter').innerHTML=gpInvited?'Choose driver · '+gpInviteCode.toUpperCase():'Press Start <span aria-hidden="true">›</span>';musicLobby=false;stopClubMusic();lastTrackTime=trackOffset=lastBeat=lastBeatTime=0;if(clubMusic.readyState)clubMusic.currentTime=0}
  if(to==='pace'&&trail[menuIndex-1]?.panel==='home')$('pacePanel').querySelector('[data-back]').textContent='← Home';
  if(to==='home')$('pitQuick').textContent='Quick play   ›   '+courses[val('track')];
  if(to==='records'){clubSummary();trophyCase()}
