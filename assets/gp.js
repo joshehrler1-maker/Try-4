@@ -2051,6 +2051,10 @@ function reverseCircuit(line,id){
 function reverseSplits(id,road){
  const src=road.original,n=road.length,map=i=>(n+3-i)%n;
  src.forEach((p,i)=>p.h=p.rail??angle(src[(i+n-1)%n],src[(i+1)%n]));roundEdges(src);
+ // End the reversed landing run before the cloud fork opens.
+ if(id===10)for(const p of src)if(p.extraEnd!=null){
+   while(road[map(p.extraEnd)]?.glideExit)p.extraEnd--;
+ }
  const cuts=makeCut(id,false,src);
  const flip=mask=>((mask&1)<<1)|((mask&2)>>1);
  for(let i=0;i<n;i++)road[i].junction=flip(src[map(i+1)].junction);
@@ -2732,6 +2736,7 @@ function raceGuide(k,district){
   return [arrow+' '+c.name+' · '+(k.driftSide?'Drifting':Math.round(c.speed/MPH)+' MPH'),'merge']
  }
  if(danger<Infinity)return ['Moving obstacle · '+metres(danger),'warn'];
+ if(path.transit&&!W.trial&&a.spanT!=null&&a.spanT<.28)return [W.id===4?'Traffic left · Keep centre':'Traffic right · Keep centre','warn'];
  if(a.spanT!=null&&!W.trial)return [circuitActs[W.id][0]+' · '+(['Centre','Left','Right'][targetLane(tourLap(k),W.id)===0?0:targetLane(tourLap(k),W.id)<0?1:2])+' boost','flight'];
  const range=lim(2.5*v,125,390);
  let nearest=null,delta=Infinity;
@@ -4355,7 +4360,7 @@ function routeHazards(road,id){
    const j=road.findIndex((p,i)=>i>25&&!p.junction&&!p.gridZone&&!p.type&&!p.runway&&!p.glideZone&&!p.glideExit&&!p.magnet&&p.bend==null&&!feature(i,id,road));
    if(j>0){road[j].crossing=true;sites.push(j)}
  }
- road.gates=sites;
+ road.gates=sites;if([0,4,9].includes(id))road.transit=road.filter(p=>p.spanT!=null);
 }
 function smashed(i){return W.breaks?.[i]?.until>W.time}
 function breakGate(i,k){
@@ -4371,7 +4376,26 @@ function approachHazard(m,v){
  }
  return Infinity
 }
-function targetLane(lap,id){return lap===0?0:(lap===1?-1:1)*(id%2?-1:1)*4}
+const lanePlans=[[0,-4,4],[-4,4,0],[4,0,-4],[0,5,-3],[-5,0,4],[3,-5,0],[0,-5,2],[4,-2,-5],[-4,2,5],[0,3,-5],[-3,5,1],[5,-4,2]];
+function targetLane(lap,id){return lanePlans[id][lap]}
+function trafficAt(road,id,time){
+ if(!road.transit)return null;
+ const f=((time*.109+id*.23)%1+1)%1*23,i=Math.floor(f),u=f-i;
+ const a=road.transit[i],b=road.transit[i+1];if(!a||!b)return null;
+ const side=id===4?-1:1, h=a.h+wrap(b.h-a.h)*u,width=a.width+(b.width-a.width)*u;
+ const d=side*(width*16.7-(width*16.7-9)*ease01((f-1)/6)*ease01((22-f)/6));
+ const x=a.x+(b.x-a.x)*u,z=a.z+(b.z-a.z)*u;
+ return {x,z,h,width,d,y:(a.y||0)+((b.y||0)-(a.y||0))*u,spanT:f/24}
+}
+function checkTransit(k,p){
+ if(!path.transit||W.trial||p.spanT==null||k.air||k.fall||k.cutT!=null||k.v<15||k.transitUntil>W.time)return;
+ const a=trafficAt(path,W.id,W.time);if(!a)return;
+ const dx=k.x-a.x,dz=k.z-a.z;
+ if(Math.abs(dx*cos(a.h)-dz*sin(a.h)-a.d)<2.48&&Math.abs(dx*sin(a.h)+dz*cos(a.h))<4.9){
+   k.transitUntil=W.time+1.6;if(!k.shield&&!k.immune){k.v*=.84;emitFX('bump',13,k)}
+ }
+}
+
 function bridgeChallenge(k,p){
  if(W.trial||p.spanT==null||k.air||k.fall||k.v<16||k.cutT!=null)return;
  const lap=tourLap(k);
@@ -4761,7 +4785,7 @@ function battleTick(dt){
   if(p&&W.time>=p.at){for(const k of W.k)if(k!==boss&&dist(k,p)<13&&Math.abs(k.battleY-p.y)<5)impact(k,{owner:11,i:6,h:angle(boss,k),power:1});comicEvent(1,6,0,p);W.strike=null}
  }
 }
-function raceWeather(){return W.trial||W.bowl?0:.5+.5*sin(Math.max(0,W.time)*.102+W.id*2)}
+function raceWeather(){return W.trial||W.bowl||W.clearSky?0:.5+.5*sin(Math.max(0,W.time)*.102+W.id*2)}
 function raceSkill(k,a,p,dt,off){
  const speed=Math.abs(k.v),wet=[1,2,6,8,9].includes(W.id)?raceWeather():0;
  k.brakeHeat=lim((k.brakeHeat||0)+dt*(a.b&&speed>18?2:-.55),0,1);
@@ -4816,7 +4840,7 @@ function startSignal(time){
  return left>START_COUNT?null:Math.max(0,left);
 }
 function begin(id,bowl,difficulty,site=0,rule=0,bonus=0){
- circuit(id,bowl,site,bonus);W={bonus,site,rule,id,bowl,difficulty,time:-(GRID_INTRO+START_COUNT),shots:[],cool:boxes.map(()=>0),done:false,finish:null,round,k:Array.from({length:12},(_,i)=>{
+ circuit(id,bowl,site,bonus);W={clearSky:typeof weatherOn!=='undefined'&&!weatherOn,bonus,site,rule,id,bowl,difficulty,time:-(GRID_INTRO+START_COUNT),shots:[],cool:boxes.map(()=>0),done:false,finish:null,round,k:Array.from({length:12},(_,i)=>{
  let q=bowl?i*10:-1-i,p=path[(N+q)%N],pos=bowl?arenaDeck.starts[i]:offset(p,gridLane(i)*p.width);
  return {...pos,h:bowl?pos.h:p.h,v:0,slide:0,turn:0,q,score:0,boost:0,shield:0,stun:0,immune:0,charge:0,item:-1,...(bowl?{rack:[null,null,null],selected:0,lock:-1,gunAt:0,scanAt:0}: {}),mag:0,slot:i,d:grid[i]?.d??grid.held?.[i]?.d??i%8,c:grid[i]?.c??grid.held?.[i]?.c??(i*3)%8,bot:!grid[i],end:null,stall:0}})};if(bowl){W.pops=[];W.drops=[];W.pits=[];W.k.forEach(setupCombat)}
  if(bowl){W.teams=[0,0];W.flags=[-1,-1];W.barrage=5;W.salvo=0;W.leg=0}
@@ -5701,7 +5725,7 @@ function step(dt,inputs){
  else if(dist(k,p)>Math.max(50,dist(p,next)+24)||(k.bot&&k.stall>7)){Object.assign(k,{x:p.x,z:p.z,h:angle(p,next),v:4,stall:0,air:0,airY:0})}
  if(!k.fall&&!k.air)roadEdge(k,trackIndex(k.q));
  markLap(k);if(k.q>=(W.trial?1:3)*N){k.end=W.time;W.finish??=W.time;if(!k.bot)W.playerFinish??=W.time}}
- if(!W.bowl)bridgeChallenge(k,p);
+ if(!W.bowl){bridgeChallenge(k,p);checkTransit(k,p)}
  if(!W.bowl&&!k.air)for(let i of [q,(q+1)%N]){let kind=feature(i);if(kind&&(kind==='gate'?hitsCourseHazard(k,i):dist(k,featurePos(i))<3)){if(kind==='pad')k.boost=Math.max(k.boost,.85);else if(!k.immune){if(!W.trial)breakGate(i,k);if(!k.shield){if(W.trial)emitFX('bump',13,k);k.v*=.57;k.immune=1;k.stun=.28}}}}
  if((!k.air||W.bowl&&W.site&&k.air===3)&&(W.bowl||k.item<0)&&!W.trial){
    const range2=k.mag?144:16;
@@ -10684,12 +10708,13 @@ function festival(k,model){
      const z=(t*.114+j/3)%1,f=(s<0?z:1-z)*22,i=Math.floor(f),a=festival.span[i],b=festival.span[i+1],u=f-i;
      if(!a||!b)continue;
      const p={x:a.x+(b.x-a.x)*u,z:a.z+(b.z-a.z)*u,h:a.h+wrap(b.h-a.h)*u,width:a.width+(b.width-a.width)*u,y:(a.y||0)+((b.y||0)-(a.y||0))*u,spanT:a.spanT+(b.spanT-a.spanT)*u};
+     const mover=!W.trial&&s===(id===4?-1:1)&&j===0?trafficAt(path,id,W.time):null;
      const body=['#ff6965','#ffe272','#45e5fa'][j];
      at(model('transit'+j,()=>{
        block(0,1.28,0,1.26,.75,2.93,body,.81);block(0,2.28,0,1.14,.48,1.94,'#24405f',.73);
        block(0,2.79,0,1,.08,1.77,body);
        for(const side of [-1,1]){for(const d of [-1,1])orb(1.1*side,.66,d*1.8,.33,.6,.6,'#101829',8,5);block(side*.86,1.19,2.95,.29,.15,.06,'#fffce4');block(side*.86,1.19,-2.95,.28,.16,.06,'#ff3930')}
-     }),p,s*16.7*p.width,.09,0,s<0?0:Math.PI)
+     }),mover||p,mover?mover.d:s*16.7*p.width,.09,0,mover||s<0?0:Math.PI)
    }
  }
  if(lap===2&&dist(k,path[0])<400&&!quiet){
@@ -17373,7 +17398,7 @@ try{
 }catch{}
 $('gpQuality').value=String(detail);$('gpWeather').checked=weatherOn;
 $('gpWeather').onchange=$('gpQuality').onchange=()=>{
- detail=$('gpQuality').value==='2'?2:3;weatherOn=$('gpWeather').checked;
+ detail=$('gpQuality').value==='2'?2:3;weatherOn=$('gpWeather').checked;if(W&&!guest)W.clearSky=!weatherOn;
  try{localStorage.setItem('gp.detail',String(detail));localStorage.setItem('gp.weather',+weatherOn)}catch{}
  preview()
 };
@@ -18299,7 +18324,7 @@ async function launch(resumeData=null){
  const ticket=gridLoad={id,site:settings.site,number:++loadNumber,waiting:new Set([...clients.keys()].filter(c=>grid[clients.get(c)]))};
  const current=()=>gridLoad===ticket;
  const peers=new Promise(resolve=>{ticket.release=resolve;if(!ticket.waiting.size)resolve()});
- ticket.count=ticket.waiting.size;ticket.bonus=settings.bonus||0;
+ ticket.count=ticket.waiting.size;ticket.bonus=settings.bonus>=3?3+settings.id+round:settings.bonus||0;
  openGrid(ticket);
  try{
    if(ticket.waiting.size)all(gridInvite(ticket));
@@ -18310,7 +18335,7 @@ async function launch(resumeData=null){
    if(!current())return;
    loadProgress(id===12?'Building arena':'Building course',62);
    await paintLoad();if(!current())return;
-   gpLastResult=null;   inputs=[];stamp=[];endFilm();acc=0;prior=null;gridFrame=true;begin(settings.id+round,settings.bowl,settings.level,settings.site,settings.rule,settings.bonus);W.gridRun=ticket.number;W.career=settings.career;W.k[0].hiddenPilot=settings.pilot;W.cup=!!settings.cup;if(W.cup&&round)W.cupBoard=settings.board;W.practice=!!settings.practice;if(W.practice)W.k.length=1;W.trial=!!settings.trial;if(W.trial){W.k.length=1;boxes=[];W.cool=[]}resetTiming();const entering=!active;
+   gpLastResult=null;   inputs=[];stamp=[];endFilm();acc=0;prior=null;gridFrame=true;begin(settings.id+round,settings.bowl,settings.level,settings.site,settings.rule,ticket.bonus);W.gridRun=ticket.number;W.career=settings.career;W.k[0].hiddenPilot=settings.pilot;W.cup=!!settings.cup;if(W.cup&&round)W.cupBoard=settings.board;W.practice=!!settings.practice;if(W.practice)W.k.length=1;W.trial=!!settings.trial;if(W.trial){W.k.length=1;boxes=[];W.cool=[]}resetTiming();const entering=!active;
    // Expose the render surface behind the overlay without starting the race clock or accepting input.
    if(entering){$('play').hidden=false;$('menu').hidden=true}
    toggleGear(false);clear();
@@ -18364,7 +18389,7 @@ async function launch(resumeData=null){
  }
 }
 $('start').onclick=()=>{if(gridLoad||active||arming||mode>=2&&!peer)return;if([...clients.values()].some(i=>!grid[i])){say('A driver is connecting. Please wait a moment.');return}if(guest||pending){say('Waiting for room');return}if(nextHeat){nextHeat=false;clearStandings();startWithAudio();return}let format=val('eventMode'),id=val('track');grid[0]=choice();if(maskedPilot&&mode===0)grid[0].d=maskedPilot===1?2:4;clearStandings();saveGrid();const career=careerRun&&mode===0&&format===1,stage=Math.min(2,tour.career||0);if(career){id=4*stage;$('track').selectedIndex=id}if(format===0&&bonusRun>0&&bonusRun<3&&mode===0)id=bonusRun===1?4:6;
- settings={site:format===2?venueChoice:0,rule:format===2&&!(mode!==1&&ruleChoice===6)?ruleChoice:0,bonus:format===0&&mode===0?bonusRun:0,pilot:mode===0?maskedPilot:0,career,practice:mode===0&&format===4,trial:mode===0&&format===3,id:format===1?id-id%4:id,bowl:format===2,cup:format===1,scores:[],level:career?stage+1:val('level')};points=Array(12).fill(0);round=0;startWithAudio()};
+ settings={site:format===2?venueChoice:0,rule:format===2&&!(mode!==1&&ruleChoice===6)?ruleChoice:0,bonus:bonusRun>=3&&[0,1].includes(format)&&!career?3+id:format===0&&mode===0?bonusRun:0,pilot:mode===0?maskedPilot:0,career,practice:mode===0&&format===4,trial:mode===0&&format===3,id:format===1?id-id%4:id,bowl:format===2,cup:format===1,scores:[],level:career?stage+1:val('level')};points=Array(12).fill(0);round=0;startWithAudio()};
 function result(str){show(false);pitMixer.finish();$('heading').textContent='Standings';$('result').textContent=str;openPanel('setup',false);roomButtons()}
 function finish(){forgetSolo();let sorted=order();sorted.forEach((k,i)=>points[k.slot]+=12-i);if(settings.cup){
    const earned=[];
@@ -18886,7 +18911,7 @@ function cupResults(rows){
  if(!W.cup||!rows.every(r=>Array.isArray(r.scores)&&r.scores.length===4&&r.scores.every(v=>Number.isInteger(v)&&v>=1&&v<=12)))return;
  const container=$('result'),index=W.id>>2,table=document.createElement('table');
  table.className='cupTable';table.style.setProperty('--cup',cupColors[index]);
- table.createCaption().textContent=cups[index]+' · Cup final';
+ table.createCaption().textContent=(W.bonus>=3?'Reverse · ':'')+cups[index]+' · Cup final';
  const header=table.createTHead().insertRow();
  for(const title of ['#','Driver','R1','R2','R3','R4','Pts']){
    const th=document.createElement('th');th.scope='col';th.textContent=title;header.append(th)
@@ -18923,7 +18948,7 @@ function awardResult(rows,trial=false){
  if(finished)badge('First finish');if(tour.wins)badge('Race winner');if(trial&&finished)badge('Against the clock');
  if(finished&&W.bowl)badge('Arena ace');if(Object.keys(tour.times).length>=12)badge('Twelve records');
  if(peer&&!trial)rows.forEach((r,i)=>{if(!r.bot&&r.done)tour.standings[r.d]=(tour.standings[r.d]||0)+12-i});
- if(finished&&!trial&&rank<3){let key=W.bowl?'arena'+W.site:W.bonus?'bonus'+W.bonus:W.cup?'cup'+(W.id>>2):'track'+W.id;
+ if(finished&&!trial&&rank<3){let key=W.bowl?'arena'+W.site:W.cup?(W.bonus>=3?'reverseCup':'cup')+(W.id>>2):W.bonus?'bonus'+W.bonus:'track'+W.id;
  if(!guest){tour.ribbons??={};tour.ribbons[key]=Math.min(tour.ribbons[key]??3,rank)}}
  if(finished)earnLeague(W.k[me],rank,badge);const saved=persistTour();clubSummary();rankList=rows;
  $('gpCeremony').hidden=false;
@@ -19894,7 +19919,7 @@ function preview(){garage();$('difficulty').hidden=val('eventMode')===3&&$('diff
  if(mode===1)id=cup*4;
  gallery(mode===2?12:id);document.querySelector('header').style.backgroundPosition='center,'+(id%3*50)+'% '+(Math.floor(id/3)*100/3)+'%';$('route').textContent=mode===4?'Practice · three giant shots per lap · pickups enabled · no records':mode===3?'One timed lap · personal ghost · no traffic':mode===2?grounds[venueChoice]+' · '+eventsGP[ruleChoice]+' · 5 minutes · Hold F for Pulse, Space for weapons. 1–3 select, Q cycles, T targets. C selects a combo, fire both to use it. R fires your special.':mode===1?'':cups[cup]+' · 3 laps · 340 mph boost';
  const route=$('route');route.classList.toggle('cupPlan',mode===1);
- if(mode===0&&bonusRun>=3)route.textContent='Reverse · '+route.textContent;
+ if(bonusRun>=3)route.textContent='Reverse · '+route.textContent;
  if(mode!==1&&mode!==2)route.textContent+=' · Tap gas in the last 0.48s for a perfect start. Tap drift in the air up to three times.';
  if(mode===1){
    route.style.setProperty('--cup',cupColors[cup]);
@@ -19909,7 +19934,7 @@ function preview(){garage();$('difficulty').hidden=val('eventMode')===3&&$('diff
  }
 }
 $('track').onchange=$('eventMode').onchange=()=>{
- if(val('eventMode')!==0||mode!==0)bonusRun=0;
+ if(![0,1].includes(val('eventMode'))||![0,2].includes(mode)||careerRun)bonusRun=0;
  else if(bonusRun>=3)bonusRun=3+val('track');
  else if(bonusRun&&val('track')!==[4,6][bonusRun-1])bonusRun=0;
  preview()
@@ -21280,7 +21305,7 @@ function centerVenue(card){
 $('venueTitle').insertAdjacentHTML('afterend','<button id="gpDirection" hidden type="button" aria-pressed="false" style="margin:4px 0 8px;min-height:44px;background:#102446;color:#85ffef;border:2px solid currentColor;padding:6px 16px;border-radius:24px"></button>');
 function venues(){
  const bowl=mode%2,cup=raceFormat===1,step=cup?4:1,items=bowl?grounds:cup?cups:[...courses,...(mode===0&&raceFormat===0?bonusNames.slice(1,1+Math.min(2,tour.career||0)):[])];
- const direction=$('gpDirection'),canReverse=mode===0&&raceFormat===0;
+ const direction=$('gpDirection'),canReverse=(mode===0||mode===2)&&!careerRun&&(raceFormat===0||raceFormat===1);
  direction.hidden=!canReverse;
  const reverse=canReverse&&bonusRun>=3;
  if(reverse)items.splice(12);
@@ -21293,7 +21318,7 @@ function venues(){
  $('leagueRules').hidden=!bowl;$('leagueMode').options[6].disabled=mode!==1;if(mode!==1&&ruleChoice===6)ruleChoice=0;
  $('leagueMode').selectedIndex=ruleChoice;$('leagueGoal').textContent=rulesGP[ruleChoice];festRules();
  function choose(i){
-  if(bowl){venueChoice=i;preview()}else{bonusRun=reverse?3+i:i>=12?i-11:0;$('track').selectedIndex=i>=12?[4,6][i-12]:i*step;$('track').dispatchEvent(new Event('change'))}
+  if(bowl){venueChoice=i;preview()}else{bonusRun=reverse?3+i*step:i>=12?i-11:0;$('track').selectedIndex=i>=12?[4,6][i-12]:i*step;$('track').dispatchEvent(new Event('change'))}
   saveGrid();festChoice=-1;festDraw=-1;festAt=performance.now();
   Array.from(list.children).forEach((b,j)=>b.setAttribute('aria-pressed',i===j));
   centerVenue(list.children[i]);

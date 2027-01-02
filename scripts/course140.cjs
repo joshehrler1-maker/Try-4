@@ -9,6 +9,8 @@ for(let id=0;id<12;id++){
  console.log("STAT",id,rev,gate,shortcuts.length,path.filter(p=>p.lip).map(p=>p.y),shortcuts.filter(c=>path[c.start].glideExit).length,courseTurns.length,loopStage.first,loopStage.end);
  assert(path.every(p=>[p.x,p.z,p.h,p.y??0,p.width].every(Number.isFinite)));
  assert(shortcuts.every(c=>c.start<c.end&&c.pts.every(p=>[p.x,p.z,p.h].every(Number.isFinite))));
+ assert.equal(shortcuts.length,5);assert(!shortcuts.some(c=>path[c.start].glideExit));W.clearSky=true;assert.equal(raceWeather(),0);W.clearSky=false;
+ if(path.transit){W.time=4;const t=trafficAt(path,id,W.time),kart={...W.k[0],...offset(t,t.d),v:100};checkTransit(kart,t);assert(kart.v<100);W.time=1}
  assert.equal(path.filter(p=>p.magnet).length,2);
  const starter=W.k[0]; const failed=[];
  for(let car=0;car<8;car++){
