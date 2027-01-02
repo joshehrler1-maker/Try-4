@@ -9410,18 +9410,18 @@ function build(){contactDeck.clear();contactKey=null;if(!W.bowl)foundation();
      groundFace(pt(p,s*27,-.42),pt(q,s*27,-.42),pt(q,s*48,-1),pt(p,s*48,-1));
      groundFace(pt(p,s*48,-1),pt(q,s*48,-1),pt(q,s*55,-8.5),pt(p,s*55,-8.5));
    }
-   continue}
+   continue}strip(p,q,s*11.6,s*11.8,.026,.026,white);if(i%2===0&&(!roundBend||.34*cuts>j))strip(p,mix(roundBend?Math.min(1,.34*cuts-j):.34),s*12.32,s*12.51,.265,.265,'#60fffc');
+ let paint=roadFinishes[W.id][2],n=roundBend?Math.max(1,Math.min(3,Math.round(lengthXZ*2/(9*cuts)))):Math.max(2,Math.min(6,2*Math.round(dist(p,q)/9)));
+ for(let m=0;m<n;m++){let u=mix(m/n),v=mix((m+1)/n),c=(m+(roundBend?j*n:0))%2?white:paint;strip(u,v,s*11.92,s*12.25,.035,.24,c);strip(u,v,s*12.25,s*13.4,.24,.21,c);strip(u,v,s*12.25,s*12.32,.25,.25,'#e3f4ff');strip(u,v,s*13.4,s*13.4,.21,-.08,deep)}
+
  // A dashed taper replaces the barrier only where the shuttle joins or exits.
  if(path.transit&&a.spanT!=null&&s===(W.id===4?-1:1)&&(a.spanT<.3||a.spanT>.64)){
-   strip(p,q,s*11.6,s*14.2,.027,.027,'#23395c');
-   strip(p,mix(.62),s*11.62,s*11.86,.066,.066,'#ffdc69');
+   strip(p,q,s*13.4,s*14.2,.21,.03,'#23395c');
+   strip(p,mix(.62),s*13.42,s*13.56,.229,.214,'#ffdc69');
    strip(p,q,s*19.32,s*19.32,.1,1.04,deep);
    strip(p,q,s*19.31,s*19.31,.87,1.11,accent);
    continue
  }
- strip(p,q,s*11.6,s*11.8,.026,.026,white);if(i%2===0&&(!roundBend||.34*cuts>j))strip(p,mix(roundBend?Math.min(1,.34*cuts-j):.34),s*12.32,s*12.51,.265,.265,'#60fffc');
- let paint=roadFinishes[W.id][2],n=roundBend?Math.max(1,Math.min(3,Math.round(lengthXZ*2/(9*cuts)))):Math.max(2,Math.min(6,2*Math.round(dist(p,q)/9)));
- for(let m=0;m<n;m++){let u=mix(m/n),v=mix((m+1)/n),c=(m+(roundBend?j*n:0))%2?white:paint;strip(u,v,s*11.92,s*12.25,.035,.24,c);strip(u,v,s*12.25,s*13.4,.24,.21,c);strip(u,v,s*12.25,s*12.32,.25,.25,'#e3f4ff');strip(u,v,s*13.4,s*13.4,.21,-.08,deep)}
  const barrierStart=mesh.length;
  if(railPlan()[i]===s||rails[i]===2){let d=s*13.25;
  if(rails[i]===s&&j===0&&i%4===1&&!a.glideZone&&!a.gridZone&&!a.junction)bendBoard(p,s);

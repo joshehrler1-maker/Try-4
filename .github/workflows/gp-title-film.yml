@@ -9,7 +9,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        suite: [0]
+        suite: [checks,simulation,0]
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
