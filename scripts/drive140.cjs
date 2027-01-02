@@ -10,15 +10,15 @@ try{
  await p.locator('#enter').click();
  const start=+process.argv[2];
  if(start===0){
- for(const selector of ['[data-play="0"]','#gpEvents [data-format="0"]','[data-pace="1"]','#gpConfirm','#take','#gpDirection'])await p.locator(selector).click();
+ for(const selector of ['[data-play="0"]','#gpEvents [data-format="0"]','[data-pace="1"]','#gpConfirm','#take','#gpDirection']){console.log("STEP",selector);await p.locator(selector).click()}
  const list=p.locator('#pitChoices button');if(await list.count()!==12)throw Error("direction total "+await list.count());
  await list.nth(9).click();await p.locator('#pitReady').click();await p.locator('#start').click();
  await p.waitForFunction(()=>active&&W&&path.reverseTour);
- console.log('PASS reverse start',await p.evaluate(()=>[W.id,W.bonus]));
+ console.log('PASS reverse start',await p.evaluate(()=>[W.id,W.bonus]));await p.evaluate(()=>{active=false});
  }
  await p.setViewportSize({width:640,height:360});
  for(let id=start;id<start+4;id++){
- await p.evaluate(async id=>{
+ console.log('STEP render',id);await p.evaluate(async id=>{
  active=false;await loadGiant(id);
  grid=[{d:0,c:0}];begin(id,false,2,0,0,id+3);me=0;show(true);active=false;W.time=45;
  const k=W.k[0];

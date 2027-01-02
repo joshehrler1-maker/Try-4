@@ -10606,10 +10606,29 @@ function festival(k,model){
      }
    }
  }
+ const festivalRod=(a,b,r,c,n)=>{
+   const x=b[0]-a[0],y=b[1]-a[1],len=Math.hypot(x,y)||1;
+   const point=(p,u)=>[p[0]-r*cos(u)*y/len,p[1]+r*cos(u)*x/len,p[2]+r*sin(u)];
+   for(let j=0;j<n;j++){
+     const u=TAU*j/n,v=TAU*(j+1)/n;
+     quad(point(a,u),point(b,u),point(b,v),point(a,v),c,[-cos(u)*y/len,cos(u)*x/len,sin(u)])
+   }
+ };
  // The arch, glow and lane test share the same span sample and lap.
  const lap=tourLap(k),tone=lap===2?'#ffce4e':lap===1?'#74fff1':circuitActs[id][4];
  const mid=festival.span[12],lane=targetLane(lap,id);
  if(mid&&!W.trial&&dist(mid,k)<405){
+   // Mark the lane before the crest can hide the arch.
+   const light=model('lane light '+tone,()=>block(0,.13,0,.16,.09,.67,tone));
+   const beacon=model('lane beacon '+tone,()=>{block(0,1,0,.14,1,.14,'#1d2943');orb(0,2.2,0,.36,.47,.36,tone,6,4)});
+   for(let j=1;j<=11;j++){
+     const a=festival.span[j];if(!a)continue;
+     const near=dist(a,k)<42;
+     for(const side of [-1,1]){
+       at(light,a,lane+side*3.33,.03);
+       if(j%2&&near)at(beacon,a,side*12.54*a.width,0)
+     }
+   }
    const hot=W.time-(k.archAt??-10)<1;
    const ring=model('turbo hoop '+tone,()=>{
      for(let j=0;j<18;j++){
@@ -10626,18 +10645,18 @@ function festival(k,model){
    at(ring,mid,lane,hot&&!quiet?2.2*sin((W.time-k.archAt)*Math.PI):0);
    // Each circuit has a different moving landmark flanking the stunt.
    const set=model('stunt-marker'+id,()=>{
-     const edge=circuitActs[id][4],rod=(a,b,r,c)=>coachRod(a,b,r,c,7);
+     const edge=circuitActs[id][4],rod=(a,b,r,c)=>festivalRod(a,b,r,c,7);
      const ring=(R,count,ink)=>{for(let j=0;j<count;j++){let a=j*TAU/count,b=(j+1)*TAU/count;rod([R*cos(a),R*sin(a),0],[R*cos(b),R*sin(b),0],.32,ink)}};
-     if(id===0){ring(6,24,edge);for(let i=0;i<12;i++)orb(6*cos(i*TAU/12),6*sin(i*TAU/12),0,.78,.78,.56,'#b47629',6,4);rod([0,0,0],[0,4,0],.44,white);rod([0,0,0],[3,-1,0],.37,white)}
-     if(id===1){for(let j=0;j<7;j++){let a=j*TAU/7;orb(3*cos(a),3*sin(a),0,2.2,2.2,.74,j%2?edge:'#ffe5f2',10,5)}orb(0,0,-.4,2,2,1,gold)}
-     if(id===2||id===8){for(let j=0;j<13;j++){const a=j*.27;orb(4*sin(a),4*cos(a),j*.53,2.7-j*.14,2.8-j*.15,1.44,j<3?white:j<8?edge:'#1263a1',8,5)}}
+     if(id===0){ring(6,24,edge);for(let i=0;i<12;i++)orb(6*cos(i*TAU/12),6*sin(i*TAU/12),0,.78,.78,.56,'#b47629',6,4);rod([0,0,0],[0,4,0],.44,'#fffce4');rod([0,0,0],[3,-1,0],.37,'#fffce4')}
+     if(id===1){for(let j=0;j<7;j++){let a=j*TAU/7;orb(3*cos(a),3*sin(a),0,2.2,2.2,.74,j%2?edge:'#ffe5f2',10,5)}orb(0,0,-.4,2,2,1,'#ffce4e')}
+     if(id===2||id===8){for(let j=0;j<13;j++){const a=j*.27;orb(4*sin(a),4*cos(a),j*.53,2.7-j*.14,2.8-j*.15,1.44,j<3?'#fffce4':j<8?edge:'#1263a1',8,5)}}
      if(id===3||id===6){for(let j=-2;j<=2;j++){const h=6-1.8*Math.abs(j);rod([j*1.9,-4,0],[j*2.6,h,0],1.12,j%2?edge:'#f6fcff');orb(j*2.6,h,0,1.19,2.31,1.19,edge,4,2)}}
      if(id===4){block(0,-5,0,1.3,6,1.3,'#778395');for(let j=0;j<4;j++)block(0,j-1,0,3,.47,3,j%2?edge:'#2d334e',.78)}
-     if(id===5){ring(5,24,gold);orb(0,0,0,3,3,1,edge);for(let j=0;j<12;j++){const a=j*TAU/12;rod([5*cos(a),5*sin(a),0],[7*cos(a),7*sin(a),0],.41,gold)}}
+     if(id===5){ring(5,24,'#ffce4e');orb(0,0,0,3,3,1,edge);for(let j=0;j<12;j++){const a=j*TAU/12;rod([5*cos(a),5*sin(a),0],[7*cos(a),7*sin(a),0],.41,'#ffce4e')}}
      if(id===7){orb(0,-1,0,1.4,3.5,1.4,'#fbe54b');for(const s of [-1,1])for(const j of [-1,1])orb(s*3,j*2,0,2.9,2.16,.5,j===1?edge:'#33cfc4',9,5)}
-     if(id===9){for(let j=0;j<3;j++){let y=5-j*4;rod([2,y,0],[-2,y-3,0],.62,edge);rod([-2,y-3,0],[2,y-4,0],.36,white)}}
-     if(id===10){for(let j=-3;j<=3;j++)orb(j*1.92,Math.cos(j)*1.7,0,3.14,2.53,2.75,j%2?white:'#fedabb');orb(0,5,0,2.5,2.5,1,gold)}
-     if(id===11){ring(6,24,edge);orb(0,0,0,3.6,3.6,3.6,'#7365d3');orb(-6,0,0,1.3,1.3,1.3,gold)}
+     if(id===9){for(let j=0;j<3;j++){let y=5-j*4;rod([2,y,0],[-2,y-3,0],.62,edge);rod([-2,y-3,0],[2,y-4,0],.36,'#fffce4')}}
+     if(id===10){for(let j=-3;j<=3;j++)orb(j*1.92,Math.cos(j)*1.7,0,3.14,2.53,2.75,j%2?'#fffce4':'#fedabb');orb(0,5,0,2.5,2.5,1,'#ffce4e')}
+     if(id===11){ring(6,24,edge);orb(0,0,0,3.6,3.6,3.6,'#7365d3');orb(-6,0,0,1.3,1.3,1.3,'#ffce4e')}
    });
    for(const s of [-1,1]){
      const u=t*(.68+id*.08)+s*.5;
@@ -10669,7 +10688,7 @@ function festival(k,model){
      at(model('transit'+j,()=>{
        block(0,1.28,0,1.26,.75,2.93,body,.81);block(0,2.28,0,1.14,.48,1.94,'#24405f',.73);
        block(0,2.79,0,1,.08,1.77,body);
-       for(const side of [-1,1]){for(const d of [-1,1])orb(1.1*side,.66,d*1.8,.33,.6,.6,'#101829',8,5);block(side*.86,1.19,2.95,.29,.15,.06,white);block(side*.86,1.19,-2.95,.28,.16,.06,'#ff3930')}
+       for(const side of [-1,1]){for(const d of [-1,1])orb(1.1*side,.66,d*1.8,.33,.6,.6,'#101829',8,5);block(side*.86,1.19,2.95,.29,.15,.06,'#fffce4');block(side*.86,1.19,-2.95,.28,.16,.06,'#ff3930')}
      }),p,s*16.7*p.width,.09,0,s<0?0:Math.PI)
    }
  }
@@ -10677,7 +10696,7 @@ function festival(k,model){
    const p=path[0];
    for(const side of [-1,1])for(let j=0;j<3;j++){
      const u=(t*.54+j/3)%1;
-     at(model('victory flare'+j,()=>{for(let n=0;n<14;n++){const a=n*TAU/14;coachRod([4*cos(a),4*sin(a),0],[7*cos(a),7*sin(a),0],.19,[gold,white,circuitActs[id][4]][j],4)}}),p,side*(17+4*j),17+14*u,-8+j*8,0,t*.42)
+     at(model('victory flare'+j,()=>{for(let n=0;n<14;n++){const a=n*TAU/14;festivalRod([4*cos(a),4*sin(a),0],[7*cos(a),7*sin(a),0],.19,['#ffce4e','#fffce4',circuitActs[id][4]][j],4)}}),p,side*(17+4*j),17+14*u,-8+j*8,0,t*.42)
    }
  }
 
