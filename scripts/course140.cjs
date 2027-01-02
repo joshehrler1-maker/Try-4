@@ -3,7 +3,7 @@ const fs=require('fs'),assert=require('node:assert/strict');
 const sim=fs.readFileSync('assets/gp.js','utf8').split('const $=')[0];
 new Function('assert',sim+'\n'+String.raw`
 for(let id=0;id<12;id++){
- for(let rev=1;rev<=1;rev++){
+ for(let rev=0;rev<=1;rev++){
  grid=[{d:0,c:0}];begin(id,false,2,0,0,rev?id+3:0);W.time=1;
  const gate=path.filter((p,i)=>feature(i)==='gate').length;
  console.log("STAT",id,rev,gate,shortcuts.length,path.filter(p=>p.lip).map(p=>p.y),shortcuts.filter(c=>path[c.start].glideExit).length,courseTurns.length,loopStage.first,loopStage.end);
@@ -19,6 +19,15 @@ for(let id=0;id<12;id++){
   if(!kart.end||hit>=0)failed.push([car,hit,kart.q,!!kart.end])
  }
  if(failed.length)console.log('CHECK',id,rev,JSON.stringify(failed));
+ if(!gate)console.log("CHECK no gate",id,rev);
+ const k=W.k[0];W.trial=false;
+ for(let j=0;j<3;j++){
+   const p=path.find(p=>p.spanT!=null&&Math.abs(p.spanT-.5)<.01);
+   Object.assign(k,{q:N*j+path.indexOf(p),...offset(p,targetLane(j,id)),v:95,cutT:null,fall:0,air:0,boost:0});
+   bridgeChallenge(k,p);assert(k.boost>0)
+ }
+ for(const i of path.gates){Object.assign(k,featurePos(i));assert(hitsCourseHazard(k,i));breakGate(i,k);assert(!hitsCourseHazard(k,i));W.time+=5;assert(!smashed(i))}
+ 
  assert(W.k.every(k=>Number.isFinite(k.x+k.z+k.h+k.v)));
  }
 }

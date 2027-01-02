@@ -1980,6 +1980,7 @@ function reverseCircuit(line,id){
    const p=line[index(j)],q={...p};
    for(const key of ['rail','magnet','runway','glideExit','gridSlot','extraEnd','detour','pad','lip'])delete q[key];
    if(j>=n-12)q.gridSlot=n-1-j;
+   if(p.spanT!=null)q.spanT=23/24-p.spanT;
    if(p.bank)q.bank=-p.bank;
    if(p.turnIn||p.turnOut){q.turnIn=p.turnOut;q.turnOut=p.turnIn}
    if(p.type==='loop'){q.rail=wrap(p.rail+Math.PI);q.pitch=-(p.pitch||0);q.phase=1-p.phase}
@@ -2040,6 +2041,11 @@ function reverseCircuit(line,id){
      }
    }
  }
+ // Ease the pavement out from the reverse Frostbell junction before the descent.
+ if(id===6)for(let j=0;j<n;j++)if(line[j].detour!=null){
+   const at=index(j);
+   for(let d=1;d<=11;d++){const p=back[at+d];if(!p||p.bend!=null||p.type)break;p.width+=.83*sin(Math.PI*d/12)**2}
+ }
  back.original=line;return back
 }
 function reverseSplits(id,road){
@@ -2054,7 +2060,7 @@ function reverseSplits(id,road){
    pts[0].h=road[start].h;pts[last].h=road[end].h;
    const window=w=>({lo:last-w.hi,hi:last-w.lo,roads:w.roads.map(i=>map(i+1))});
    return {...c,start,end,side:-c.side,pts,inlet:window(c.merge),merge:window(c.inlet)}
- }).sort((a,b)=>a.start-b.start)
+ }).filter(c=>!road[c.start].glideExit).sort((a,b)=>a.start-b.start)
 }
 bonusNames.push(...courses.map(name=>name+" · Reverse"));
 function routePoints(id,bowl,reverse=false){const N=bowl?120:360;
@@ -2080,7 +2086,9 @@ function routePoints(id,bowl,reverse=false){const N=bowl?120:360;
   }else if(type==='bridge'){
    for(let j=0;j<24;j++){
      const t=j/24,crown=sin(Math.PI*t)**2;
-     emit(D*t,0,(16+id%4*3)*crown*(1+[0,.17,-.13,.08,.21,-.2,.12,-.08,.18,-.16,.16,-.1][id]*sin(TAU*t)),{spanT:t})
+     const [,lift,skew,count]=circuitActs[id],sway=sin(Math.PI*t*count),envelope=crown*crown;
+     const rise=lift*envelope*(count===1?1:sway*sway)*(1+skew*sin(TAU*t));
+     emit(D*t,skew*13*envelope*sin(TAU*t),rise+(16+id%4*3)*crown*(1+[0,.17,-.13,.08,.21,-.2,.12,-.08,.18,-.16,.16,-.1][id]*sin(TAU*t)),{spanT:t})
    }
   }
   else if(type==='glider'){
@@ -2521,7 +2529,7 @@ function cornerGrip(k,drift){
  const limit=safe*(drift?1.42:1)*Math.sqrt(handling[k.c].grip);
  const overspeed=ease01((Math.abs(k.v)/limit-1)/.78);
  // Overspeed still widens the line, but never takes away most of the wheel.
- return 1-(k.bot?.84:drift?.21:.36)*load*overspeed
+ return (1-(k.bot?.84:drift?.21:.36)*load*overspeed)*(1-(k.rain||0)*(drift?.026:.048)*load)
 }
 function raceBotTurn(k,i,a,top){
  if(k.air||k.cutT!=null||k.assist||stunt(path[i]))return top;
@@ -2706,6 +2714,8 @@ function raceGuide(k,district){
  if(a.runway||a.magnet)return ['Magnet pad · Hold speed','flight'];
  if(stunt(a))return [a.type==='screw'?signatures[W.id]:'Sky loop · Hold speed','flight'];
  const m=a.floorMetres+Math.hypot(dist(a,b),(b.y||0)-(a.lip?0:a.y||0))*t;
+ const danger=approachHazard(m,v);
+ if(danger<Math.max(85,v*1.35))return ['Moving obstacle · '+metres(danger),'warn'];
  for(const c of courseTurns){
   const d=c.entry-m,arrow=c.side>0?'◀':'▶';
   const brake=Math.max(0,(v*v-c.speed*c.speed)/(2*handling[k.c].brake));
@@ -2714,6 +2724,8 @@ function raceGuide(k,district){
   if(v>c.speed*1.08&&!k.driftSide)return [arrow+' Brake or drift · '+Math.round(c.speed/MPH)+' MPH','warn'];
   return [arrow+' '+c.name+' · '+(k.driftSide?'Drifting':Math.round(c.speed/MPH)+' MPH'),'merge']
  }
+ if(danger<Infinity)return ['Moving obstacle · '+metres(danger),'warn'];
+ if(a.spanT!=null&&!W.trial)return [circuitActs[W.id][0]+' · '+(['Centre','Left','Right'][targetLane(tourLap(k),W.id)===0?0:targetLane(tourLap(k),W.id)<0?1:2])+' boost','flight'];
  const range=lim(2.5*v,125,390);
  let nearest=null,delta=Infinity;
  for(const c of shortcuts){
@@ -2731,7 +2743,7 @@ function raceGuide(k,district){
    const p=path[i],d=p.floorMetres-m;
    if(p.runway||p.magnet)return ['Magnet pad · '+metres(d),'flight'];
    if(p.type&&labels[p.type])return [(p.type==='hairpin'?'Hairpin':labels[p.type])+' · '+metres(d),p.type==='hairpin'?'merge':''];
-   if(feature(i)==='gate'&&d<range)return ['Moving obstacle · '+metres(d),'warn']
+   if(feature(i)==='gate'&&!smashed(i)&&d<range)return ['Moving obstacle · '+metres(d),'warn']
  }
  return [district,'']
 }
@@ -4169,7 +4181,7 @@ function circuit(id,bowl,site=0,bonus=0){arenaDeck=courtyard(bowl?site:0);arenaC
    }
  }
  loopStage=bowl?null:mapLoop();
- shortcuts=makeCut(id,bowl);
+ shortcuts=makeCut(id,bowl);if(!bowl)routeHazards(path,id);
  if(loopStage)loopStage.site=giantSite(loopStage);
  // Reserve room for the full road width, including the outside of the longest detour.
  let extent=1;
@@ -4314,13 +4326,80 @@ function placeRaceRows(id){
    return [-spread,0,spread].map(d=>({...offset(p,d*cos(p.bank||0)),at:j,y:(p.y||0)+d*sin(p.bank||0),h:p.h}))
  })
 }
-function feature(i,id=W.id,road=path){if(road[i].bend!=null||road[i].junction||road[i].glideZone||road[i].glideExit||road[i].gridZone||road[i].type||road[i].runway)return "";let n=(i+id*3)%45;return n===16?'pad':n===24?'gate':''}
+// All interaction positions use the race clock shared by the host and guests.
+const circuitActs=[
+ ['Pendulum vault', 8, .32, 1, '#ffbd50'], ['Petal double crest',6,-.29,2,'#ff81b5'],
+ ['Breaker dive',-8,.18,1,'#62ebff'], ['Crystal staircase',9,.36,3,'#ca9aff'],
+ ['Piston drop',12,-.41,1,'#ff773d'], ['Dune skip',7,.12,2,'#ffdc65'],
+ ['Avalanche ridge',13,.28,1,'#a8efff'], ['Canopy bounce',5,-.43,2,'#8aff7d'],
+ ['Storm trough',-9,-.2,1,'#66dfff'], ['Voltage double dip',-6,.26,2,'#ff6ee8'],
+ ['Cloud leap',14,-.18,1,'#fff2bc'], ['Orbital wave',6,.05,3,'#ad98ff']
+];
+function tourLap(k){return W.trial?0:lim(Math.floor(k.q/N),0,2)}
+function leadPhase(){return W.bowl||W.trial?0:lim((W.guardianLine?.lap||0),0,2)}
+function roadNight(){
+ if(W.bowl||W.trial)return 0;
+ const first=W.k[me]||W.k[0];return ease01((first.q/N-.28)/2.28)
+}
+function routeHazards(road,id){
+ const sites=[];
+ for(let i=0;i<road.length;i++)if(feature(i,id,road)==='gate')sites.push(i);
+ if(!sites.length){
+   const j=road.findIndex((p,i)=>i>25&&!p.junction&&!p.gridZone&&!p.type&&!p.runway&&!p.glideZone&&!p.glideExit&&!p.magnet&&p.bend==null&&!feature(i,id,road));
+   if(j>0){road[j].crossing=true;sites.push(j)}
+ }
+ road.gates=sites;
+}
+function smashed(i){return W.breaks?.[i]?.until>W.time}
+function breakGate(i,k){
+ const pos=featurePos(i);W.breaks??={};
+ W.breaks[i]={x:pos.x,z:pos.z,at:W.time,until:W.time+4.2};
+ emitFX('bump',13,k)
+}
+function approachHazard(m,v){
+ const range=lim(v*2.65,125,410);
+ for(const i of path.gates||[]){
+   const d=path[i].floorMetres-m;if(d<0||d>range||smashed(i))continue;
+   return d
+ }
+ return Infinity
+}
+function targetLane(lap,id){return lap===0?0:(lap===1?-1:1)*(id%2?-1:1)*4}
+function bridgeChallenge(k,p){
+ if(W.trial||p.spanT==null||k.air||k.fall||k.v<16||k.cutT!=null)return;
+ const lap=tourLap(k);
+ if(k.archLap===lap||Math.abs(p.spanT-.5)>.045)return;
+ const lane=(k.x-p.x)*cos(p.h)-(k.z-p.z)*sin(p.h);
+ if(Math.abs(lane-targetLane(lap,W.id))>3.3)return;
+ k.archLap=lap;k.archAt=W.time;
+ k.boost=Math.max(k.boost,.48+.22*lap);
+ emitFX('use',0,k)
+}
+function feature(i,id=W.id,road=path){if(road[i].crossing)return 'gate';if(road[i].bend!=null||road[i].junction||road[i].glideZone||road[i].glideExit||road[i].gridZone||road[i].type||road[i].runway)return "";let n=(i+id*3)%45;return n===16?'pad':n===24?'gate':''}
 function featurePos(i){
  const p=path[i];if(feature(i)==='pad')return offset(p,((i+W.id)%3-1)*6);
  const sweep=Math.max(0,Math.min(7,12*p.width-3.8));
- return offset(p,sweep*sin(W.time*(.7+.04*W.id)+i))
+ const id=W.id,t=W.time*(.67+.035*id)+i;
+ const f=sin(t),c=cos(t);
+ let lane;
+ switch(id){
+ case 0:lane=sin(1.53*f);break;
+ case 1:lane=.76*f+.22*sin(3*t);break;
+ case 2:lane=sin(t+.52*sin(t*.64));break;
+ case 3:lane=Math.tanh(2.4*f);break;
+ case 4:lane=f*f*f;break;
+ case 5:lane=.63*f+.35*sin(2*t+.8);break;
+ case 6:lane=1-2*c*c;break;
+ case 7:lane=f*(.62+.38*sin(.37*t));break;
+ case 8:lane=sin(t+.44*sin(2*t));break;
+ case 9:lane=.52*f+.46*cos(t*.45);break;
+ case 10:lane=.67*c-.32*sin(t*.36);break;
+ default:lane=sin(1.16*t+.56*c);
+ }
+ return offset(p,sweep*lane)
 }
 function hitsCourseHazard(k,i){
+ if(smashed(i)||k.cutT!=null)return false;
  const p=path[i],o=featurePos(i),dx=k.x-o.x,dz=k.z-o.z;
  const lateral=dx*cos(p.h)-dz*sin(p.h),forward=dx*sin(p.h)+dz*cos(p.h);
  // Rounded corners and a kart-sized margin around the visible trailer.
@@ -4677,7 +4756,7 @@ function battleTick(dt){
 }
 function raceWeather(){return W.trial||W.bowl?0:.5+.5*sin(Math.max(0,W.time)*.102+W.id*2)}
 function raceSkill(k,a,p,dt,off){
- const speed=Math.abs(k.v),wet=[2,6,8,9].includes(W.id)?raceWeather():0;
+ const speed=Math.abs(k.v),wet=[1,2,6,8,9].includes(W.id)?raceWeather():0;
  k.brakeHeat=lim((k.brakeHeat||0)+dt*(a.b&&speed>18?2:-.55),0,1);
  k.grime=lim((k.grime||0)+dt*(off&&speed>6?.28:wet*.026),0,.84);
  if(k.air&&!k.stun&&a.d&&!k.driftHeld&&k.airY>3&&W.time-(k.spinAt??-10)>.46){
@@ -5615,7 +5694,8 @@ function step(dt,inputs){
  else if(dist(k,p)>Math.max(50,dist(p,next)+24)||(k.bot&&k.stall>7)){Object.assign(k,{x:p.x,z:p.z,h:angle(p,next),v:4,stall:0,air:0,airY:0})}
  if(!k.fall&&!k.air)roadEdge(k,trackIndex(k.q));
  markLap(k);if(k.q>=(W.trial?1:3)*N){k.end=W.time;W.finish??=W.time;if(!k.bot)W.playerFinish??=W.time}}
- if(!W.bowl&&!k.air)for(let i of [q,(q+1)%N]){let kind=feature(i);if(kind&&(kind==='gate'?hitsCourseHazard(k,i):dist(k,featurePos(i))<3)){if(kind==='pad')k.boost=Math.max(k.boost,.85);else if(!k.immune&&!k.shield){emitFX("bump",13,k);k.v*=.57;k.immune=1;k.stun=.28}}}
+ if(!W.bowl)bridgeChallenge(k,p);
+ if(!W.bowl&&!k.air)for(let i of [q,(q+1)%N]){let kind=feature(i);if(kind&&(kind==='gate'?hitsCourseHazard(k,i):dist(k,featurePos(i))<3)){if(kind==='pad')k.boost=Math.max(k.boost,.85);else if(!k.immune){if(!W.trial)breakGate(i,k);if(!k.shield){if(W.trial)emitFX('bump',13,k);k.v*=.57;k.immune=1;k.stun=.28}}}}
  if((!k.air||W.bowl&&W.site&&k.air===3)&&(W.bowl||k.item<0)&&!W.trial){
    const range2=k.mag?144:16;
    const nearby=W.bowl?null:pickupRows(q);
@@ -17249,7 +17329,7 @@ function circuitCard(id){
  for(const p of pts)if(p.lip){
    c.beginPath();c.arc(X(p),Y(p),2.8,0,TAU);c.fillStyle='#ff9557';c.fill();c.strokeStyle='#081632';c.lineWidth=1;c.stroke()
  }
- clubMap(c,pts,X,Y,el,id);
+ routeHazards(pts,id);clubMap(c,pts,X,Y,el,id);
  c.translate(X(pts[0]),Y(pts[0]));c.beginPath();c.arc(0,0,7.8,0,TAU);c.fillStyle='#ffcb57';c.fill();
  for(let j=0;j<3;j++)for(let n=0;n<3;n++){c.fillStyle=(j+n)%2?'#fffaf0':'#101a32';c.fillRect(n*3-4.5,j*3-4.5,3,3)}
  c.restore();
@@ -18620,14 +18700,16 @@ function raceInfo(k,w,h,hudRank){
    if(wrong){hudFlag(bar,'hidden',false);hudText(bar,'WRONG WAY  ·  Turn around');return}
    parts.push(clockTime(k.end!=null&&k.split!=null?k.split:W.time-(k.lapStart||0)));
    const best=tour.times[W.bonus?'bonus'+W.bonus:(W.trial?'trial':'race')+W.id];if(best)parts.push('Best '+clockTime(best));
-   if(W.time<noticeUntil)parts=[notice];
+   if(W.time-(k.archAt??-10)<1.38)parts=[circuitActs[W.id][0]+' • Turbo'];
+   else if(!W.trial&&k.laps===2&&W.time-k.lapStart<4)parts=['FINAL LAP  •  Gold boost gates'];
+   else if(W.time<noticeUntil)parts=[notice];
    else if(W.cup&&W.time<5)parts=[cups[W.id>>2]+' · Race '+(W.id%4+1)+'/4'];
    if(!W.trial&&!W.practice){const rank=hudRank||racePosition(k);
      if(position&&rank!==position){positionNote=(position>rank?'▲ ':'▼ ')+Math.abs(rank-position);positionUntil=W.time+1.7}
      position=rank;if(positionUntil>W.time)parts.push(positionNote)
    }else if(ghostRun)parts.push('Ghost '+clockTime(ghostRun.time));
    const remaining=giantTime(k);
- if(W.time<splitUntil)parts=[splitText];
+ if(W.time<splitUntil&&!(k.laps===2&&W.time-k.lapStart<3))parts=[splitText];
  if(k.perfect&&W.time<1.75)parts=['Perfect launch'];
  if(k.combo)parts=['Air trick ×'+k.combo];else if(W.time-(k.trickAt??-3)<1.5)parts=['Landing boost'];
  if(k.draft>.18&&!k.boost)parts.push('Draft '+Math.round(k.draft*100)+'%');
