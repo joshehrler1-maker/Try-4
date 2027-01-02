@@ -6,7 +6,7 @@ const {chromium}=require('playwright-core'),assert=require('node:assert/strict')
  const p=await b.newPage({viewport:mode==='desktop'?{width:1280,height:720}:{width:844,height:390},hasTouch:mode==='phone',reducedMotion:mode==='reduced'?'reduce':'no-preference'});
  if(mode==='desktop')await p.addInitScript(()=>{if(navigator.connection)Object.defineProperty(navigator.connection,'downlink',{value:20})});const errors=[];p.on('pageerror',e=>errors.push(e.message));
  let req=0;
- await p.route('**/gp-opening-135*.mp4',r=>{req++;if(mode==='pending')return;if(mode==='offline')return r.abort();return r.continue()});
+ await p.route('**/gp-opening-135*.mp4*',r=>{req++;if(mode==='pending')return;if(mode==='offline')return r.abort();return r.continue()});
  await p.goto('http://127.0.0.1:9011/pawtopia-grand-prix.html',{waitUntil:'domcontentloaded'});
  await p.locator('#enter').waitFor({state:'visible'});
  if(mode==='desktop'||mode==='phone'){
