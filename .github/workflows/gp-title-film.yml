@@ -13,9 +13,9 @@ jobs:
         with:
           persist-credentials: false
       - run: |
-          pip install imageio-ffmpeg
-          FF=$(python -c 'import imageio_ffmpeg as f;print(f.get_ffmpeg_exe())')
-          for t in 1.42 2.92 6.05 6.77 7.48 11.30 16 19 22 43; do
-            "$FF" -loglevel error -ss $t -i assets/gp-opening-135.mp4 -vf scale=800:450 -frames:v 1 -q:v 4 -y shot.jpg
-            echo "LOOK$t@$(base64 -w0 shot.jpg)"
-          done
+          npm install --prefix "$RUNNER_TEMP/cine" playwright-core
+          pip install imageio-ffmpeg numpy pillow
+          export NODE_PATH="$RUNNER_TEMP/cine/node_modules"
+          export FF=$(python -c 'import imageio_ffmpeg as f;print(f.get_ffmpeg_exe())')
+          python -m http.server 9011 --bind 127.0.0.1 >/tmp/server 2>&1 &
+          node scripts/cine.cjs
