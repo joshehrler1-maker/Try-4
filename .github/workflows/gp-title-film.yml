@@ -6,6 +6,10 @@ permissions:
   contents: read
 jobs:
   track:
+    strategy:
+      fail-fast: false
+      matrix:
+        suite: [simulation,checks]
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
@@ -14,5 +18,4 @@ jobs:
           persist-credentials: false
       - run: |
           node --check assets/gp.js
-          node scripts/course140.cjs
-          node scripts/gp-check.cjs
+          if [ "${{matrix.suite}}" = checks ];then node scripts/gp-check.cjs;else node scripts/course140.cjs;fi

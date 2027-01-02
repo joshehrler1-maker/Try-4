@@ -1987,6 +1987,7 @@ function reverseCircuit(line,id){
    return q
  });
  back.reverseTour=true;
+ line.forEach((p,j)=>{for(const key of ['detour','extraEnd'])if(p[key]!=null)back[index(p[key])][key]=index(j)});
  for(let i=0;i<n;i++){
    const p=back[i];if(!stunt(p)||back[i-1]?.type===p.type)continue;
    const m=back[i-1];m.magnet=p.type;m.runway=1;
@@ -2033,6 +2034,7 @@ function reverseSplits(id,road){
    return {...c,start,end,side:-c.side,pts,inlet:window(c.merge),merge:window(c.inlet)}
  }).sort((a,b)=>a.start-b.start)
 }
+bonusNames.push(...courses.map(name=>name+" · Reverse"));
 function routePoints(id,bowl,reverse=false){const N=bowl?120:360;
  const specs=[[240,190,2,.14,3],[195,255,4,.19,2],[290,165,3,.22,4],[215,220,5,.14,2],[270,200,3,.29,5],[285,185,2,.25,4],[190,280,4,.20,3],[220,220,3,.32,6],[310,170,2,.23,5],[235,245,4,.18,6],[260,230,5,.16,3],[245,270,3,.28,5]][id];
  const [rx,rz,n,amp,m]=specs;
@@ -15961,9 +15963,9 @@ const salon=(()=>{
   return true
  }
  function track(id,t,ink){
-  const route=festRoutes[id]??=(()=>{const ps=routePoints(id,false);return {ps,scale:260/Math.max(...ps.map(p=>Math.hypot(p.x,p.z))),high:Math.round(Math.max(...ps.map(p=>p.y||0))-Math.min(...ps.map(p=>p.y||0)))}})();
+  const slot=id+(bonusRun>=3?12:0),route=festRoutes[slot]??=(()=>{const ps=routePoints(id,false,bonusRun>=3);return {ps,scale:260/Math.max(...ps.map(p=>Math.hypot(p.x,p.z))),high:Math.round(Math.max(...ps.map(p=>p.y||0))-Math.min(...ps.map(p=>p.y||0)))}})();
   const {ps}=route,S=route.scale/52;
-  const pt=(p,offset=0)=>[p.x*S*(bonusRun?-1:1),.23+(p.y||0)*S*1.55+offset,p.z*S];
+  const pt=(p,offset=0)=>[p.x*S*(bonusRun>0&&bonusRun<3?-1:1),.23+(p.y||0)*S*1.55+offset,p.z*S];
   place(asset('island',()=>{
    lathe(0,0,0,[[.01,-1.47],[2.7,-1.06,'#242252'],[4.4,-.63,'#33427d'],[5.28,-.41,ink],[5.34,-.09,navy],[5.31,0,ice],[0,0,['#277175','#356253','#1b6699','#4b4082'][id%4]]],38);
    for(let i=0;i<32;i++){
@@ -17170,7 +17172,7 @@ gpStyle.textContent+=`
 document.head.append(gpStyle);
 function circuitCard(id){
  if(id===12)loadStadiumArt();
- const el=$('gpPreview'),bowl=id===12,pts=routePoints(bowl?8:id,bowl),c=el.querySelector('canvas').getContext('2d');
+ const el=$('gpPreview'),bowl=id===12,pts=routePoints(bowl?8:id,bowl,!bowl&&bonusRun>=3),c=el.querySelector('canvas').getContext('2d');
  el.style.backgroundImage='linear-gradient(90deg,#080d24cb,#0d122dcf 65%,#0d122d66),url("assets/gp-vistas/'+(bowl?venueSky(venueChoice):id)+'.webp")';
  el.querySelector('small').textContent=bowl?'BATTLE ARENA':'CIRCUIT  '+String(id+1).padStart(2,'0');
  el.querySelector('strong').textContent=bowl?grounds[venueChoice]:bonusNames[bonusRun]||courses[id];
@@ -17198,7 +17200,7 @@ function circuitCard(id){
    for(const t of previewDeck.towers){c.fillStyle=t.color;c.fillRect(t.x-previewDeck.half,t.z-previewDeck.half,2*previewDeck.half,2*previewDeck.half);c.strokeStyle='#f6e8cb';c.lineWidth=2;c.strokeRect(t.x-previewDeck.half,t.z-previewDeck.half,2*previewDeck.half,2*previewDeck.half);c.fillStyle='#edb658';c.fillRect(t.x-23*previewDeck.scale,t.z-23*previewDeck.scale,46*previewDeck.scale,7*previewDeck.scale);}
    c.strokeStyle='#ffe89a';c.lineWidth=2;c.setLineDash([4,3]);for(const p of previewDeck.pads){c.beginPath();c.moveTo(p.x,p.z);c.lineTo(p.x+p.dx*50*previewDeck.scale,p.z+p.dz*50*previewDeck.scale);c.stroke()}c.restore();return;
  }
- if(bonusRun)for(const p of pts){p.x=-p.x;if(p.rail!=null)p.rail=-p.rail;if(p.bank)p.bank=-p.bank}
+ if(bonusRun>0&&bonusRun<3)for(const p of pts){p.x=-p.x;if(p.rail!=null)p.rail=-p.rail;if(p.bank)p.bank=-p.bank}
  pts.forEach((p,i)=>p.h=p.rail??angle(pts[(i+pts.length-1)%pts.length],pts[(i+1)%pts.length]));
  roundEdges(pts);
  const routes=makeCut(id,false,pts),length=lapMetres(pts),size=(length/1609.344).toFixed(2)+' mi';
@@ -19640,6 +19642,7 @@ function preview(){garage();$('difficulty').hidden=val('eventMode')===3&&$('diff
  if(mode===1)id=cup*4;
  gallery(mode===2?12:id);document.querySelector('header').style.backgroundPosition='center,'+(id%3*50)+'% '+(Math.floor(id/3)*100/3)+'%';$('route').textContent=mode===4?'Practice · three giant shots per lap · pickups enabled · no records':mode===3?'One timed lap · personal ghost · no traffic':mode===2?grounds[venueChoice]+' · '+eventsGP[ruleChoice]+' · 5 minutes · Hold F for Pulse, Space for weapons. 1–3 select, Q cycles, T targets. C selects a combo, fire both to use it. R fires your special.':mode===1?'':cups[cup]+' · 3 laps · 340 mph boost';
  const route=$('route');route.classList.toggle('cupPlan',mode===1);
+ if(mode===0&&bonusRun>=3)route.textContent='Reverse · '+route.textContent;
  if(mode!==1&&mode!==2)route.textContent+=' · Tap gas in the last 0.48s for a perfect start. Tap drift in the air up to three times.';
  if(mode===1){
    route.style.setProperty('--cup',cupColors[cup]);
@@ -19653,7 +19656,12 @@ function preview(){garage();$('difficulty').hidden=val('eventMode')===3&&$('diff
    }
  }
 }
-$('track').onchange=$('eventMode').onchange=preview;
+$('track').onchange=$('eventMode').onchange=()=>{
+ if(val('eventMode')!==0||mode!==0)bonusRun=0;
+ else if(bonusRun>=3)bonusRun=3+val('track');
+ else if(bonusRun&&val('track')!==[4,6][bonusRun-1])bonusRun=0;
+ preview()
+};
 
 function gallery(id){circuitCard(id);artwork(id);$('tour').textContent=districts[id].join(' → ');$('art').src=artPath(id);$('art').alt=(courses[id]||'Skydeck Clash')+' decoration collection, six exhibits per district in route order'}
 
@@ -20742,7 +20750,7 @@ function festVenue(t){
  for(let i=0;i<45;i++)festStar(g,(i*127.8)%800,(i*67.2)%400,1.9+sin(t*3+i),'#faffff',4);
  if(race3D.salon.venue(c,id,battle,t,u,ink)){
   if(!battle){
-   festCaption(g,(cup?'R'+(id%4+1)+'  /  ':'')+(bonusNames[bonusRun]||courses[id]),'↕ '+festRoutes[id].high+' m   ·   '+sentinels[id][0],ink)
+   festCaption(g,(cup?'R'+(id%4+1)+'  /  ':'')+(bonusNames[bonusRun]||courses[id]),'↕ '+festRoutes[id+(bonusRun>=3?12:0)].high+' m   ·   '+sentinels[id][0],ink)
   }else festCaption(g,grounds[id],id?worldStyles[id][0]:eventsGP[ruleChoice]+'   •   '+['Rocket','Mortar','Burner'][Math.floor(t)%3],ink);
   return
  }
@@ -21017,15 +21025,23 @@ function centerVenue(card){
  const list=card.parentElement;
  list.scrollLeft=card.offsetLeft-(list.clientWidth-card.offsetWidth)/2
 }
+$('venueTitle').insertAdjacentHTML('afterend','<button id="gpDirection" hidden type="button" aria-pressed="false" style="margin:4px 0 8px;min-height:44px;background:#102446;color:#85ffef;border:2px solid currentColor;padding:6px 16px;border-radius:24px"></button>');
 function venues(){
  const bowl=mode%2,cup=raceFormat===1,step=cup?4:1,items=bowl?grounds:cup?cups:[...courses,...(mode===0&&raceFormat===0?bonusNames.slice(1,1+Math.min(2,tour.career||0)):[])];
+ const direction=$('gpDirection'),canReverse=mode===0&&raceFormat===0;
+ direction.hidden=!canReverse;
+ const reverse=canReverse&&bonusRun>=3;
+ if(reverse)items.splice(12);
+ direction.textContent=reverse?'↶ Reverse · switch to forward':'↷ Forward · switch to reverse';
+ direction.setAttribute('aria-pressed',String(reverse));
+ direction.onclick=()=>{bonusRun=reverse?0:3+val('track');venues();direction.focus({preventScroll:true})};
  const list=$('pitChoices');list.replaceChildren();
  $('venueTitle').textContent=bowl?'Battle arena':cup?'Choose a cup':'Choose a circuit';
  list.className=bowl?'courses':cup?'series':'courses';
  $('leagueRules').hidden=!bowl;$('leagueMode').options[6].disabled=mode!==1;if(mode!==1&&ruleChoice===6)ruleChoice=0;
  $('leagueMode').selectedIndex=ruleChoice;$('leagueGoal').textContent=rulesGP[ruleChoice];festRules();
  function choose(i){
-  if(bowl){venueChoice=i;preview()}else{bonusRun=i>=12?i-11:0;$('track').selectedIndex=bonusRun?[4,6][bonusRun-1]:i*step;$('track').dispatchEvent(new Event('change'))}
+  if(bowl){venueChoice=i;preview()}else{bonusRun=reverse?3+i:i>=12?i-11:0;$('track').selectedIndex=i>=12?[4,6][i-12]:i*step;$('track').dispatchEvent(new Event('change'))}
   saveGrid();festChoice=-1;festDraw=-1;festAt=performance.now();
   Array.from(list.children).forEach((b,j)=>b.setAttribute('aria-pressed',i===j));
   centerVenue(list.children[i]);
@@ -21034,13 +21050,13 @@ function venues(){
  items.forEach((name,i)=>{
   const n=bowl?[8,6,4,1,2,11][i]:i>=12?[4,6][i-12]:i*step,b=document.createElement('button');
   b.style.setProperty('--scene',n%3*50+'% '+Math.floor(n/3)*100/3+'%');
-  const best=tour.times[(raceFormat===3?'trial':'race')+n];
-  b.innerHTML='<small>'+(bowl?'05 MIN':cup?'CUP 0'+(i+1):i>=12?'MIRROR':'TRACK '+String(i+1).padStart(2,'0'))+'</small><strong>'+name+'</strong><span>'+(pitBadge(bowl?'arena'+i:cup?'cup'+i:i>=12?'bonus'+(i-11):'track'+n)||'')+' '+(bowl?courtTips[i]:cup?'4 races':best?'PB '+clockTime(best):(meters[n]/1609.344).toFixed(2)+' mi')+'</span>';
+  const best=tour.times[reverse?'bonus'+(3+n):i>=12?'bonus'+(i-11):(raceFormat===3?'trial':'race')+n];
+  b.innerHTML='<small>'+(bowl?'05 MIN':cup?'CUP 0'+(i+1):i>=12?'MIRROR':reverse?'REVERSE '+String(i+1).padStart(2,'0'):'TRACK '+String(i+1).padStart(2,'0'))+'</small><strong>'+name+'</strong><span>'+(pitBadge(bowl?'arena'+i:cup?'cup'+i:i>=12?'bonus'+(i-11):reverse?'bonus'+(3+n):'track'+n)||'')+' '+(bowl?courtTips[i]:cup?'4 races':best?'PB '+clockTime(best):(meters[n]/1609.344).toFixed(2)+' mi')+'</span>';
   if(careerRun&&cup&&i!==Math.min(2,tour.career||0))b.disabled=true;
   b.onclick=()=>choose(i);list.append(b)
  });
  venueRail(list);
- choose(bowl?venueChoice:careerRun&&cup?Math.min(2,tour.career||0):bonusRun&&items.length>11+bonusRun?11+bonusRun:Math.floor(val('track')/step))
+ choose(bowl?venueChoice:careerRun&&cup?Math.min(2,tour.career||0):bonusRun>0&&bonusRun<3&&items.length>11+bonusRun?11+bonusRun:Math.floor(val('track')/step))
 }
 function clubPanel(to){
  if(to!=='title')titleFilm.stop();

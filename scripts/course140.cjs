@@ -10,7 +10,15 @@ for(let id=0;id<12;id++){
  assert(path.every(p=>[p.x,p.z,p.h,p.y??0,p.width].every(Number.isFinite)));
  assert(shortcuts.every(c=>c.start<c.end&&c.pts.every(p=>[p.x,p.z,p.h].every(Number.isFinite))));
  assert.equal(path.filter(p=>p.magnet).length,2);
- for(let j=0;j<150;j++)step(1/60,[]);
+ const starter=W.k[0]; const failed=[];
+ for(let car=0;car<8;car++){
+  const kart={...starter,...offset(path[N-1],0),c:car,d:car,bot:true};
+  W={...W,k:[kart],time:0,trial:true,done:false,finish:null,fx:[],shots:[]};
+  let hit=-1;
+  while(!W.done&&kart.end==null&&W.time<175){step(1/60,[]);if(hit<0&&(kart.fall||kart.wallHits||kart.spinUntil))hit=kart.q}
+  if(!kart.end||hit>=0)failed.push([car,hit,kart.q,!!kart.end])
+ }
+ if(failed.length)console.log('CHECK',id,rev,JSON.stringify(failed));
  assert(W.k.every(k=>Number.isFinite(k.x+k.z+k.h+k.v)));
  }
 }
