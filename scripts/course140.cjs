@@ -15,7 +15,7 @@ for(let id=0;id<12;id++){
   const kart={...starter,...offset(path[N-1],0),c:car,d:car,bot:true};
   W={...W,k:[kart],time:0,trial:true,done:false,finish:null,fx:[],shots:[]};
   let hit=-1;
-  while(!W.done&&kart.end==null&&W.time<175){step(1/60,[]);if(hit<0&&(kart.fall||kart.wallHits||kart.spinUntil))hit=kart.q}
+  while(!W.done&&kart.end==null&&W.time<175){step(1/60,[]);if(hit<0&&(kart.fall||kart.wallHits||kart.spinUntil)){hit=kart.q;console.log('CHECK CONTACT',id,rev,car,kart.q,kart.cutT,kart.v,kart.x,kart.z,path[kart.q].width)}}
   if(!kart.end||hit>=0)failed.push([car,hit,kart.q,!!kart.end])
  }
  if(failed.length)console.log('CHECK',id,rev,JSON.stringify(failed));

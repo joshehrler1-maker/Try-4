@@ -1617,7 +1617,7 @@ function roadDetails(id,i,segment,mark){
    mark(.17,.34,s*7.9,s*11.7,tone);mark(.35,.41,s*7.9,s*11.7,'#fff8db')
   }
  if(segment.bend!=null){
- const c=courseTurns[segment.bend];
+ const c=courseTurns.find(o=>o.num===segment.bend);
   if(segment.load>.1)for(const s of [-1,1]){
    mark(.01,.99,s*10.85,s*11.88,(i+c.num)%2?'#fff8df':s===c.side?'#ff6438':ink);
    mark(.01,.99,s*10.58,s*10.8,'#ffca4e')
@@ -2042,9 +2042,9 @@ function reverseCircuit(line,id){
    }
  }
  // Ease the pavement out from the reverse Frostbell junction before the descent.
- if(id===6)for(let j=0;j<n;j++)if(line[j].detour!=null){
-   const at=index(j);
-   for(let d=1;d<=11;d++){const p=back[at+d];if(!p||p.bend!=null||p.type)break;p.width+=.83*sin(Math.PI*d/12)**2}
+ if(id===6||id===9){
+   const at=id===6?723:635;
+   for(let d=1;d<=15;d++){const p=back[at+d];if(p&&!p.type)p.width+=1.42*sin(Math.PI*d/16)**2}
  }
  back.original=line;return back
 }
@@ -2088,7 +2088,7 @@ function routePoints(id,bowl,reverse=false){const N=bowl?120:360;
      const t=j/24,crown=sin(Math.PI*t)**2;
      const [,lift,skew,count]=circuitActs[id],sway=sin(Math.PI*t*count),envelope=crown*crown;
      const rise=lift*envelope*(count===1?1:sway*sway)*(1+skew*sin(TAU*t));
-     emit(D*t,skew*13*envelope*sin(TAU*t),rise+(16+id%4*3)*crown*(1+[0,.17,-.13,.08,.21,-.2,.12,-.08,.18,-.16,.16,-.1][id]*sin(TAU*t)),{spanT:t})
+     emit(D*t,0,rise+(16+id%4*3)*crown*(1+[0,.17,-.13,.08,.21,-.2,.12,-.08,.18,-.16,.16,-.1][id]*sin(TAU*t)),{spanT:t})
    }
   }
   else if(type==='glider'){
@@ -2535,6 +2535,13 @@ function raceBotTurn(k,i,a,top){
  if(k.air||k.cutT!=null||k.assist||stunt(path[i]))return top;
  const p=path[i],m=p.floorMetres+dist(p,path[(i+1)%N])*segment(k).t;
  const brake=brakeRate(handling[k.c],false);
+ if(path.reverseTour&&(W.id===6||W.id===9))for(const c of shortcuts){
+   const d=path[c.end].floorMetres-m;
+   if(c.end>N*.7&&d> -180&&d<280){
+     const safe=Math.sqrt(65**2+brake*1.55*Math.max(0,d-52));
+     top=Math.min(top,safe);if(k.v>safe+1)a.b=true
+   }
+ }
  for(const c of courseTurns){
   const d=c.entry-m;
   if(d>340||m>c.release+14)continue;
@@ -4379,7 +4386,7 @@ function feature(i,id=W.id,road=path){if(road[i].crossing)return 'gate';if(road[
 function featurePos(i){
  const p=path[i];if(feature(i)==='pad')return offset(p,((i+W.id)%3-1)*6);
  const sweep=Math.max(0,Math.min(7,12*p.width-3.8));
- const id=W.id,t=W.time*(.67+.035*id)+i;
+ if(W.trial)return offset(p,sweep*sin(W.time*(.7+.04*W.id)+i));const id=W.id,t=W.time*(.67+.035*id)+i;
  const f=sin(t),c=cos(t);
  let lane;
  switch(id){
