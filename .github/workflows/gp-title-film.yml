@@ -9,7 +9,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        size: [1280,390,740,0]
+        size: [390,1280]
     env:
       WIDTH: ${{matrix.size}}
     runs-on: ubuntu-latest

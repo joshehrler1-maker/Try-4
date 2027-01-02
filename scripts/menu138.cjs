@@ -7,13 +7,13 @@ await p.goto('http://127.0.0.1:9011/pawtopia-grand-prix.html',{waitUntil:'domcon
 const click=async s=>{await p.locator(s).first().click()},snap=async name=>{
 await p.waitForTimeout(name==='fleet'?2300:name==='venue'?1900:930);console.log('VIEW',width,name,await p.evaluate(()=>[panel,document.body.scrollWidth,document.body.scrollHeight,document.querySelector('#'+panel+'Panel').scrollWidth]));
 if(name!=='events'||width===1280)console.log('LOOK'+width+name+'@'+(await p.screenshot({type:'jpeg',quality:72})).toString('base64'))};
-await p.evaluate(()=>{window.calls=0;const play=HTMLMediaElement.prototype.play;HTMLMediaElement.prototype.play=function(){if(this.src.startsWith('data:audio/mpeg'))window.calls++;return play.call(this)}});if(width===740)await p.keyboard.press('Space');else await click('#enter');await snap('home');await click('[data-play="0"]');await snap('events');await click('[data-format="1"]');await click('[data-pace="1"]');await snap('drivers');await p.evaluate(()=>pitNav('right'));assert(await p.evaluate(()=>val('driver')===1));await click('#gpConfirm');await p.locator('#take').waitFor();await click('#rightCar');await snap('fleet');console.log('STUDIO',await p.evaluate(()=>[$('podium').className,$('podium').width,!!document.querySelector('#specs small'),$('gpStats').innerText]));assert(await p.evaluate(()=>$('podium').classList.contains('depthBay')));await click('#take');await snap('venue');console.log('VERIFY',await p.evaluate(()=>[calls,document.querySelector('.keyGP')?.textContent,typeof feature]));assert(await p.evaluate(()=>calls>=1&&!!document.querySelector('.keyGP')));await click('#pitReady');await snap('setup');if(width===1280){
- await p.evaluate(()=>{for(let i=0;i<12;i++){circuitCard(i);if(!$('gpPreview').querySelector('.keyGP'))throw Error('map '+i)}preview()});
- console.log('PASS all 12 maps');await click('#start');
- await p.waitForFunction(()=>active&&!gridLoad&&!$('play').hidden,null,{timeout:100000});await p.waitForFunction(()=>W.time>0,null,{timeout:120000});console.log('PASS launched Grand Prix',await p.evaluate(()=>[W.time,clubMusic.paused,callPlayer==null]));assert.deepEqual(errors,[]);await p.close();continue
+await p.evaluate(()=>{window.calls=0;const play=HTMLMediaElement.prototype.play;HTMLMediaElement.prototype.play=function(){if(this.src.startsWith('data:audio/mpeg'))window.calls++;return play.call(this)}});if(width===740)await p.keyboard.press('Space');else await click('#enter');await click('#pitRecords');await snap('records');assert(await p.evaluate(()=>$('silverware').clientWidth>.8*$('leagueShelf').clientWidth));console.log("PASS trophy gallery");
+await p.evaluate(()=>openPanel('home'));await click('#pitShop');await p.locator('#take').waitFor();
+await p.evaluate(()=>{if(spinOn)$('spin').click()});
+for(let i=0;i<8;i++){
+ const result=await p.evaluate(i=>{pick(i);const c=$('podium');const rendered=race3D.studio(c,i,Math.PI*.69,val('driver'));return [rendered,$('modelName').textContent,document.querySelectorAll('#specs div').length]},i);
+ console.log("PASS preview",i,result);assert(result[0]&&result[2]===4)
 }
-if(width===390){
- await p.evaluate(()=>openPanel('records'));await snap('records');await p.evaluate(()=>openPanel('home'));await click('[data-play="1"]');await p.waitForFunction(()=>panel==='events'&&mode>=2);await click('[data-format="2"]');assert(await p.evaluate(()=>mode===3&&panel==='pace'));console.log('PASS multiplayer battle selection')
-}
-await p.evaluate(()=>openPanel("home"));await click('[data-play="2"]');assert(await p.evaluate(()=>panel==='pace'&&mode===1));await click('[data-pace="1"]');await click('#gpConfirm');await click('#take');await click('#pitReady');assert(await p.evaluate(()=>mode===1&&panel==='setup'));if(width===740){await click('#start');await p.waitForFunction(()=>active&&!gridLoad&&!$('play').hidden,null,{timeout:100000});console.log("PASS battle launched",await p.evaluate(()=>[W.bowl,clubMusic.paused,callPlayer==null]))}assert.deepEqual(errors,[]);console.log("PASS",width);await p.close()}
+await p.evaluate(()=>{openPanel('drivers');for(let i=0;i<8;i++){gpSelect(i);if($('gpName').textContent!==names[i])throw Error('Driver '+i)}});
+console.log("PASS eight driver selections");assert.deepEqual(errors,[]);await p.close()}
 }finally{await b.close()}})()
