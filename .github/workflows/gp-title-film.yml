@@ -9,7 +9,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        width: [1280,740]
+        width: [1280,740,-1280,0,1]
     env:
       WIDTH: ${{matrix.width}}
     runs-on: ubuntu-latest
@@ -22,4 +22,8 @@ jobs:
           npm install --prefix "$RUNNER_TEMP/film" playwright-core serve-handler
           export NODE_PATH="$RUNNER_TEMP/film/node_modules"
           node -e "require('http').createServer((req,res)=>require('serve-handler')(req,res,{cleanUrls:false})).listen(9011,'127.0.0.1')" >/tmp/server 2>&1 &
-          node scripts/film-clock.cjs
+          case "$WIDTH" in
+            0) node scripts/checkfilm.cjs ;;
+            1) node scripts/film-regress.cjs ;;
+            *) node scripts/film-clock.cjs ;;
+          esac
