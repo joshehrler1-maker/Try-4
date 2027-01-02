@@ -6,6 +6,12 @@ permissions:
   contents: read
 jobs:
   render:
+    strategy:
+      fail-fast: false
+      matrix:
+        size: [1280,390,740,0]
+    env:
+      WIDTH: ${{matrix.size}}
     runs-on: ubuntu-latest
     timeout-minutes: 45
     steps:
@@ -17,4 +23,4 @@ jobs:
           npm install --prefix "$RUNNER_TEMP/cine" playwright-core serve-handler
           export NODE_PATH="$RUNNER_TEMP/cine/node_modules"
           node -e "require('http').createServer((req,res)=>require('serve-handler')(req,res,{cleanUrls:false})).listen(9011,'127.0.0.1')" >/tmp/server 2>&1 &
-          node scripts/menu138.cjs
+          if [ "$WIDTH" = 0 ];then node scripts/checkfilm.cjs && node scripts/film-regress.cjs;else node scripts/menu138.cjs;fi
