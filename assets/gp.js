@@ -2426,10 +2426,10 @@ function summitRoad(line){
      p.width+=.16*u;
    }
    if(p.lip){
-     for(let d=1;d<=12&&line[j+d];d++){
+     for(let d=1;d<=8&&line[j+d];d++){
        const q=line[j+d];if(q.bend!=null||q.magnet||stunt(q))break;
        q.touchdown=d;
-       if(!q.glideZone)q.width+=.21*sin(Math.PI*d/13)**2
+       if(!q.glideZone)q.width+=.21*sin(Math.PI*d/9)**2
      }
    }
  }
@@ -5574,7 +5574,7 @@ function contactEdge(k,side,dir,branch=false){
      for(const j of [i,(i+1)%N]){
        const p=path[j];if(!p?.softPost)continue;
        if(dist(k,offset(p,side*13.1*p.width*cos(p.bank||0)))<5){
-         k.postHit={j,side,time:W.time};break
+         k.postHit={j,side,time:W.time};if(!W.trial){W.brokenPanels??={};W.brokenPanels[j*2+(side>0?1:0)]=W.time}break
        }
      }
    }
@@ -7207,10 +7207,12 @@ void main(){
       color=mix(color,env,(.08+.075*sheen)*smoothstep(2.,19.,depth));
     }
    if(climate.x>.5){
-      float pools=smoothstep(.38,.86,sheen*.7+.3*sin(tex.y*6.283+tex.x*12.566));
-      vec3 sky=reflected(mirrorRay+vec3(.013*sin(tex.y*100.),.008*sheen,0.));
-      color=mix(color,color*.78+.14*sky, smoothstep(1.,12.,depth));
-      color=mix(color,sky,reflectionPower*.41*pools*smoothstep(2.,9.,depth));
+      float surge=smoothstep(.5,.97,climate.x);
+      float ripple=sin(tex.y*48.+climate.z*4.+sin(tex.x*26.));
+      float pools=smoothstep(.35,.86,sheen*.7+.3*sin(tex.y*6.283+tex.x*12.566)+.058*ripple);
+      vec3 sky=reflected(mirrorRay+vec3(.013*sin(tex.y*100.)+.01*ripple,.008*sheen+.006*ripple,0.));
+      color=mix(color,color*.78+.14*sky, surge*smoothstep(1.,12.,depth));
+      color=mix(color,sky,reflectionPower*(.21+.34*surge)*pools*smoothstep(2.,9.,depth));
     }
  }}else if(tex.b< -3.5){vec4 t=texture2D(shops,tex.xy);if(t.a<.5)discard;color=t.rgb;}else if(tex.b< -2.5){vec4 t=texture2D(hall,tex.b< -3.1?tex.xy:vec2(tex.x*.5,tex.y));if(t.a<.5)discard;color=t.rgb;
  if(arenaMode>1.5&&tex.b< -3.23&&tex.b> -3.28){
@@ -9320,7 +9322,7 @@ function build(){contactDeck.clear();contactKey=null;if(!W.bowl)foundation();
      }
    }
  }
- if(a.landingLight){
+ if(a.landingLight||a.touchdown&&a.touchdown%2===1){
    for(const s of [-1,1]){
      for(const k of [0,.42]){
        quad(pt(mix(k),s*7.1,.086),pt(mix(k+.12),s*7.1,.086),pt(mix(k+.46),s*9.35,.086),pt(mix(k+.34),s*9.35,.086),k?white:'#55ffe1');
@@ -10529,6 +10531,15 @@ function cheerSections(k,model){
    if(o.driver<0){
     place(model('monument/'+W.id+'/'+c.num,()=>bendLandmark(W.id,c)),o.x,y,o.z,o.h);continue
    }
+   if(distance<145&&o.index%2===0){
+     const phase=quiet?0:Math.floor(tick*6+o.driver)%4;
+     const flag=model('pilot flag'+o.driver+'/'+phase,()=>{
+       block(0,2,0,.043,2,.043,'#ede9ce');
+       const P=(j,h)=>[j*.4,h+.08*sin(phase+j),.24*sin(phase*1.57+j)];
+       for(let j=0;j<4;j++)quad(P(j,3),P(j+1,3),P(j+1,4),P(j,4),j===1?'#fff9da':paints[o.driver%8])
+     });
+     place(flag,o.x+1.16*cos(o.h),y+.28,o.z-1.16*sin(o.h),o.h)
+   }
    const low=distance>near,phase=tick*((roar?7:4.3)+.23*(o.driver%4))+o.index*1.48+c.num,energy=roar?1.6:ease01((115-distance)/89);
    const lift=quiet?0:(.45+.49*energy)*(.5+.5*sin(phase)),sway=quiet?0:.46*sin(phase*.62);
    gl.uniform4f(u.supporter,lift,sway,quiet?0:.34*sin(phase*1.29),1);
@@ -10664,6 +10675,15 @@ function festival(k,model){
    const p=path[j];if(dist(k,p)>115)continue;
    for(const s of [-1,1]){
      const d=s*13.1*p.width,hit=W.k.find(a=>a.postHit?.j===j&&a.postHit.side===s&&W.time-a.postHit.time<3);
+     const age=W.time-(W.brokenPanels?.[j*2+(s>0?1:0)]??-100);
+     if(age>6){
+       at(model('sponsor glass'+id,()=>{
+         block(0,0,0,.12,.72,2.54,'#132342');
+         for(let z=-2;z<=2;z++)block(0,0,z,.15,.48,.32,z%2?circuitActs[id][4]:'#fffad1')
+       }),p,d+s*.35,2.65)
+     }else if(!quiet&&age<.9)for(let n=-2;n<=2;n++){
+       at(model('panel chip'+id,()=>block(0,0,0,.16,.41,.39,circuitActs[id][4])),p,d+s*age*(3+n),2.7+4*age-9*age*age,n*(1+age),n*age,age*7)
+     }
      if(!hit)at(model('foam',()=>{
        block(0,.7,0,.31,.7,.31,'#ff6931',.79);
        for(const y of [.55,1.1])block(0,y,0,.316,.12,.316,'#fffadc')
@@ -10736,6 +10756,22 @@ function festival(k,model){
    for(const start of [true,false]){
      const anchor=path[start?c.start:c.end];
      if(dist(k,anchor)>310)continue;
+     if(!routeOpen(c,k)){
+       if(start){
+         const stop=model('fork-closed',()=>{
+           for(const s of [-1,1])festivalRod([-1.44,1.44*s,0],[1.44,-1.44*s,0],.31,'#ff5138',6);
+           block(0,-1.7,0,2.1,.15,.16,'#fff7df')
+         });
+         at(stop,c.pts[5],0,2.22)
+       }
+       continue
+     }
+     if(c.hiddenCut&&!W.trial&&!(k.foundCuts&(1<<c.slot))){
+       if(start)at(model('secret spark',()=>{
+         orb(0,0,0,.44,.79,.44,'#fff4a7',4,2)
+       }),c.pts[5],0,1.88+.3*sin(t*3),0,t);
+       continue
+     }
      const ink=c.extraRows?'#ffc34f':'#45ffe0',dir=start?c.side:-c.side;
      const marker=model('cut-chevron'+ink+dir,()=>{
        for(const s of [-1,1])quad([dir*.9,0,0],[-dir*.4,s*.96,0],[-dir*1.04,s*.96,0],[dir*.21,0,0],ink)
@@ -10770,6 +10806,50 @@ function festival(k,model){
  }
 
  const gallery=festival.gallery;
+ // Light the exits in sequence, keeping the centre of the tunnel clear.
+ for(let j=0;j<gallery.length;j+=2){
+   const p=gallery[j];if(dist(k,p)>195)continue;
+   const stripe=(j+Math.floor(t*5))%8<2?'#fffad5':circuitActs[id][4];
+   const lamp=model('vaultLight'+stripe,()=>{
+     block(0,0,0,.46,.7,1.45,'#18263c',.74);
+     block(0,-.08,0,.5,.24,1.54,stripe);
+     for(const d of [-1,1])block(0,.62,d,.52,.22,.17,'#a7c4ed')
+   });
+   for(const s of [-1,1])at(lamp,p,s*12.78*p.width,4.1)
+ }
+ if([1,6,8].includes(id)&&mid&&dist(mid,k)<235){
+   const water=id===6?'#b8f9ff':id===8?'#61baff':'#6de8de';
+   const fall=model('water veil'+id,()=>{
+     for(let n=0;n<9;n++){
+       const f=n/9,g=(n+1)/9;
+       const P=(u,z)=>[u*38,16-5*u*u,z+.35*sin(u*11)];
+       quad(P(f,-2),P(f,2),P(g,2),P(g,-2),n%2?water:'#e1ffff')
+     }
+     for(let n=-2;n<=2;n++)block(38,4,n*.92,.74,7.35,.61,n%2?water:'#dbfbff');
+     orb(38,.3,0,3.2,1.25,4,'#d7ffff',9,4)
+   });
+   for(const s of [-1,1]){
+     at(fall,mid,0,0,0,s===1?0:Math.PI);
+     for(let j=0;j<6;j++){
+       const u=(t*.7+j*.167)%1;
+       at(model('crest spray',()=>orb(0,0,0,.62,.44,.57,'#f8ffff',6,3)),mid,s*38*u,16.28-5*u*u,1.5*cos(j*3))
+     }
+   }
+ }
+ if(lap===2&&dist(k,path[0])<285){
+   const p=path[0];
+   for(const s of [-1,1]){
+     const mast=model('finish wings'+id,()=>{
+       for(let j=0;j<5;j++)block(0,j*2.5,0,.51,1.26,.53,j%2?'#fff5db':circuitActs[id][4]);
+       for(let j=0;j<8;j++){
+         const a=j*TAU/8;
+         festivalRod([0,13,0],[2.9*cos(a),13+2.9*sin(a),0],.24,j%2?'#ffce41':circuitActs[id][4],5)
+       }
+     });
+     at(mast,p,s*(14*p.width+2),0)
+   }
+ }
+
  for(let j=1;j<gallery.length;j+=3){
    const p=gallery[j];if(dist(p,k)>185)continue;
    if(id===2||id===8){
@@ -14901,6 +14981,34 @@ function leagueScene(model,k,t){
  for(const m of W.scars||[]){
   const age=W.time-m.until+4;if(age<0||age>4||Math.abs(k.q-m.q)>30)continue;
   const p=loopMark(m.q,m.lane),ink=sentinels[W.id][1];
+  if(t&&detail&&age<2.3){
+    const id=W.id,kind=id%4;
+    const sigil=model('element scar'+id,()=>{
+      for(let j=0;j<5+id%5;j++){
+        const a=j*TAU/(5+id%5);
+        let x=0,z=0;
+        for(let n=1;n<=3;n++){
+          const h=a+.34*sin(j*37+n*2+id),r=1+n*.34;
+          const X=x+cos(h)*r,Z=z+sin(h)*r,w=(4-n)*(id===4?.18:.068);
+          quad([x-w,.14,z-w],[x+w,.14,z+w],[X+w,.14,Z+w],[X-w,.14,Z-w],(n+j)%3?ink:'#fff1c9');x=X;z=Z
+        }
+      }
+    });
+    place(sigil,p.x,p.y,p.z,p.h,p.pitch);
+    const debris=model('guardian residue'+id,()=>{
+      if(id===6||id===3)orb(0,.7,0,.53,1.9,.55,ink,5,2);
+      else if(id===4) {orb(0,0,0,.77,.95,.77,'#ff5623',7,4);orb(0,.46,0,.56,.67,.56,'#ffe441',6,3)}
+      else if(id===1||id===7)orb(0,0,0,.91,.14,.52,ink,7,4);
+      else if(id===10||id===9)block(0,0,0,.16,1.28,.19,ink);
+      else if(id===0||id===5)block(0,0,0,.69,.38,.71,ink,.55);
+      else orb(0,0,0,.73,.77,.71,ink,7,4)
+    });
+    for(let n=0;n<7;n++){
+      const a=n*2.4+id,r=2+age*(1+kind*.6),u=(age*(.64+.11*kind)+n*.41)%1;
+      const h=(id===6||id===3)?1.2-1.9*age:4*u*(1-u)*(id===4?9:4)-age;
+      place(debris,p.x+r*cos(a),p.y+h,p.z+r*sin(a),a+t,0,id===6?.32*sin(a):a+age*4)
+    }
+  }
   if(t&&detail&&age<1.25&&m.side){
     const edge=impactRailMark(m);
     const rail=model('rail92/'+W.id,()=>{
@@ -15129,8 +15237,8 @@ function render(k,w,h){
 const speed=lim(k.v/MAX,0,1),subdued=calm()||!!photo,intro=subdued?0:lim((-W.time-START_COUNT)/GRID_INTRO,0,1),travel=intro*intro*(3-2*intro),cut=replay&&!subdued?lim((W.time-film[0].time)/Math.max(.01,film[film.length-1].time-film[0].time),0,1):0,
  orbit=replay&&replay.view? [0,0,1.32,Math.PI][replay.view]:photo?photo.angle:replay&&!subdued?(-.65+2.7*ease01(cut)):(1.28+(!W.bowl?.28*sin(Math.PI*intro):0))*sin(intro*Math.PI)*travel*(W.id%2?-1:1);
  if(W.bowl&&!W.site&&!stadiumMaterialsUploaded&&stadiumMaterialsArt.naturalWidth){gl.activeTexture(gl.TEXTURE5);gl.bindTexture(gl.TEXTURE_2D,floorTextures[0]);gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,gl.RGBA,gl.UNSIGNED_BYTE,stadiumAtlas());gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_S,gl.CLAMP_TO_EDGE);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_T,gl.CLAMP_TO_EDGE);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,gl.LINEAR);for(const [unit,texture,index] of [[7,floorTextures[2],4],[6,floorTextures[1],5]]){gl.activeTexture(gl.TEXTURE0+unit);gl.bindTexture(gl.TEXTURE_2D,texture);gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,gl.RGBA,gl.UNSIGNED_BYTE,stadiumTile(index));gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_S,gl.REPEAT);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_T,gl.REPEAT);gl.generateMipmap(gl.TEXTURE_2D);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,gl.LINEAR_MIPMAP_LINEAR);}gl.activeTexture(gl.TEXTURE0);stadiumMaterialsUploaded=true;}
- const wet=weatherOn&&[8,9].includes(W.id)&&!W.bowl, mist=weatherOn&&[2,3,5,6,8,10].includes(W.id);
- gl.uniform3f(u.climate,W.bowl&&detail&&(W.site===4||W.site===1)?.65:wet?.28+.72*raceWeather():0,mist?.61+.32*raceWeather():0,subdued?0:W.time%90);
+ const wet=weatherOn&&!W.clearSky&&[1,2,6,8,9].includes(W.id)&&!W.bowl, mist=weatherOn&&!W.clearSky&&[2,3,5,6,8,10].includes(W.id),storm=W.bowl?0:localRain(path[trackIndex(k.q)]);
+ gl.uniform3f(u.climate,W.bowl&&detail&&(W.site===4||W.site===1)?.65:wet?.28+.72*storm:0,mist?.61+.32*storm:0,subdued?0:W.time%90);
  const [half,rear,front]=runningGear[k.c];
  gl.uniform2f(u.tirePair,half,k.air||k.fall||hopHeight(k)>.06?-10:(front-rear)/2);
  gl.uniform4f(u.driver,k.x,height(k.x,k.z)+poseRoad(k).y,k.z,k.h);
@@ -16923,7 +17031,7 @@ function atmosphere(k,w,h){
  if(calm()||detail===0)return;
  const id=W.bowl?12:W.id,t=Math.max(0,W.time),speed=lim(k.v/MAX,0,1),rain=id===8||id===9;
  ctx.save();
- const exposure=(1-ease01(galleryLight(k)))*(id===12?1:.24+.76*raceWeather());
+ const exposure=(1-ease01(galleryLight(k)))*(id===12?1:W.clearSky?0:.24+.76*localRain(path[trackIndex(k.q)]));
  if(weatherOn&&exposure>0){
    const ink=['#ffdc89','#ffadc8','#cefbff','#a7f2ff','#ff9b40','#efc379','#f5ffff','#ecff74','#cdefff','#96eaff','#fffede','#bad3ff','#deffff'][id];
    if(id===5||id===6||id===10||id===3){const fog=ctx.createLinearGradient(0,h*.16,0,h*.65);fog.addColorStop(0,'transparent');fog.addColorStop(.55,ink);fog.addColorStop(1,'transparent');ctx.globalAlpha=exposure*(.11+.045*sin(t*.8));ctx.fillStyle=fog;ctx.fillRect(0,0,w,h)}
