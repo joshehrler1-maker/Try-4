@@ -11,7 +11,7 @@ function moviePatch(s){
    const reverse=[P(half,foot,.78),P(-half,foot,.78),P(-half,top,.78),P(half,top,.78)];
    if(start)for(const n of [0,1,2,0,2,3])mesh.push(...reverse[n],...facing.map(v=>-v),(n===0||n===3?1028:2044)/2048,(n<2?252:4)/2048,-3.375);
    const corners=[P(-half,foot,-.77)`).replace('if(!W.bowl&&dist(path[0],k)<130){','if(!W.bowl&&dist(path[0],k)<130&&!(window.clock>=15&&window.clock<24)){');
- return s
+ return s.replace("if(a.boost||a.charge){const type=a.boost?", "if(!a.boost&&a.charge){const type=a.boost?")
 }
 const {chromium}=require('playwright-core'),fs=require('fs'),cp=require('child_process');
 (async()=>{
