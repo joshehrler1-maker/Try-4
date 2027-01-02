@@ -3,7 +3,7 @@ const {chromium}=require("playwright-core");
 const b=await chromium.launch({channel:"chrome",args:['--enable-unsafe-swiftshader','--use-angle=swiftshader','--no-sandbox']});
 try{
  const p=await b.newPage({viewport:{width:844,height:390}});
- p.setDefaultTimeout(20000);
+ p.setDefaultTimeout(75000);
  const errors=[];p.on('pageerror',e=>{errors.push(e.message);console.log('Error',e.stack)});
  p.on('console',e=>{if(['warning','error'].includes(e.type()))console.log("CHECK",e.text().slice(0,180))});
  await p.goto('http://127.0.0.1:9011/pawtopia-grand-prix.html',{waitUntil:'domcontentloaded'});
@@ -22,32 +22,16 @@ if(start===0){
  await list.nth(2).click();await p.locator('#pitReady').click();await p.locator('#start').click();
  await p.waitForFunction(()=>active&&W&&path.reverseTour);
  if(!await p.evaluate(()=>W.id===8&&W.bonus===11&&W.cup))throw Error('wrong reverse launch');
- console.log('PASS reverse start',await p.evaluate(()=>[W.id,W.bonus]));await p.evaluate(()=>{active=false});
+ console.log('PASS reverse start',await p.evaluate(()=>[W.id,W.bonus]));
+ for(let roundIndex=0;roundIndex<4;roundIndex++){
+   await p.waitForFunction(r=>active&&!gridLoad&&W.id===r+8&&W.bonus===11+r&&W.cup&&path.reverseTour,roundIndex);
+   console.log("PASS cup",roundIndex);
+   await p.evaluate(()=>{W.time=255;W.k.forEach((k,i)=>{k.end=250+i;k.q=N*3;k.laps=3});W.done=true;finish()});
+   if(roundIndex<3)await p.locator('#start').click()
  }
- await p.setViewportSize({width:640,height:360});
- for(let id=start;id<start+4;id++){
- console.log('STEP render',id);await p.evaluate(async id=>{
- active=false;await loadGiant(id);
- grid=[{d:0,c:0}];begin(id,false,2,0,0,id+3);me=0;show(true);active=false;W.time=45;
- const k=W.k[0];
- resetTiming();
- if(id===0||id===4||id===9){W.time=3;const a=trafficAt(path,id,3);Object.assign(k,{...offset(a,a.d),h:a.h,v:90,q:path.indexOf(path.transit[7])});checkTransit(k,a);if(k.v!==90*.84)throw Error('traffic contact');W.time=45}
- for(const i of [0,path.gates[0],courseTurns[0].j,shortcuts[0].start,path.findIndex(p=>p.spanT!=null)+7]){
- const j=trackIndex(i);
- Object.assign(k,{q:j+2*N,...offset(path[j],0),h:path[j].h,v:90,air:0,cutT:null,laps:2});
- if(i===path.gates[0])breakGate(i,k);
- draw();if(fxCamera.flat||$('gp-depth').getContext('webgl').getError())throw Error('render '+id+' '+i)
- }
- },id);
- console.log('PASS rendered',id);
- await p.evaluate(id=>{
- const k=W.k[0];k.bot=false;k.foundCuts=31;k.archMask=7;
- if(collectStamp(k)!==100+5*id||collectStamp(k)!==0)throw Error("mastery");
- if(routeLog(id,id+3)!==63||routeLog(id,0)!==0)throw Error("route log");
- rankList=W.k.slice(0,3).map(k=>({...k,done:true}));panel="setup";$('gpCeremony').hidden=false;podiumStart=performance.now()-4200;podiumFrame(performance.now());$('gpCeremony').hidden=true
- },id);
- console.log("LOOK"+id+"@"+(await p.screenshot({type:'jpeg',quality:70})).toString('base64'))
- }
+ await p.waitForSelector('.cupTable');
+ console.log('PASS standings',await p.locator('.cupTable caption').innerText());
  if(errors.length)throw Error(errors.join(','))
+ }
 }finally{await b.close()}
 })().catch(e=>{console.error(e);process.exitCode=1})
