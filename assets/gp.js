@@ -1958,8 +1958,8 @@ function paceNotes(id){
    // Lower entry targets for tightening corners, with more speed on open banks.
    const speed=Math.round(lim(51+(radius-51)*1.08-(degrees-90)*.095+[2,4,-2,-2,3,1,-3,-1,0][style],48,81));
   for(let i=a+1;i<b;i++)path[i].safe=speed;
-  return {a,b,j,num,name,side,style,degrees,inlet,exit,at,entry,release,speed}
- });
+  return {a,b,j,num,name,side:path.reverseTour?-side:side,style,degrees,inlet,exit,at,entry,release,speed}
+ }).sort((a,b)=>a.entry-b.entry);
 }
 function extraFork(path,id,sites){
  const N=path.length;
@@ -1974,7 +1974,66 @@ function extraFork(path,id,sites){
  }
  return extra
 }
-function routePoints(id,bowl){const N=bowl?120:360;
+// Trace the same road backwards. Keep the start line inside the 32-slot straight.
+function reverseCircuit(line,id){
+ const n=line.length,index=i=>(n+3-i)%n,back=line.map((_,j)=>{
+   const p=line[index(j)],q={...p};
+   for(const key of ['rail','magnet','runway','glideExit','gridSlot','extraEnd','detour','pad','lip'])delete q[key];
+   if(j>=n-12)q.gridSlot=n-1-j;
+   if(p.bank)q.bank=-p.bank;
+   if(p.turnIn||p.turnOut){q.turnIn=p.turnOut;q.turnOut=p.turnIn}
+   if(p.type==='loop'){q.rail=wrap(p.rail+Math.PI);q.pitch=-(p.pitch||0);q.phase=1-p.phase}
+   if(p.type==='screw')q.bank=wrap(-p.bank);
+   return q
+ });
+ back.reverseTour=true;
+ for(let i=0;i<n;i++){
+   const p=back[i];if(!stunt(p)||back[i-1]?.type===p.type)continue;
+   const m=back[i-1];m.magnet=p.type;m.runway=1;
+   if(p.type==='loop'){
+     for(let j=1;j<=9;j++)back[(n+i-j)%n].runway=j;
+     m.rail=p.rail
+   }
+ }
+ // Rebuild launch profiles on the new approach, never drive up the old cliff.
+ for(let i=0;i<n;i++){
+   const p=back[i],flight=p.glideZone;
+   if(!flight&&p.type!=='jump')continue;
+   let end=i;while(end+1<n&&(flight?back[end+1].glideZone:back[end+1].type==='jump'))end++;
+   const old=line[index(i)],first=flight?i+8:i;
+   const high=flight?23+id*.77:old.y;
+   for(let j=i;j<=end;j++){
+     const a=back[j];a.y=0;
+     if(flight){a.type='';a.landingLight=false}
+   }
+   const lip=flight?Math.min(first+12,end):end;
+   for(let j=first;j<=lip;j++){
+     const p=back[j],u=(j-first)/Math.max(1,lip-first);
+     p.type=flight?'glider':'jump';p.y=high*u**1.45;p.pad=j>=lip-2;p.lip=j===lip
+   }
+   if(flight){
+     for(let j=lip+1;j<=end;j++)back[j].landingLight=(j-lip)%4===0;
+     for(let j=end+1,d=0;d<230&&j<n;j++){back[j].glideExit=true;d+=dist(back[j],back[(j+1)%n])}
+   }
+   i=end
+ }
+ back.original=line;return back
+}
+function reverseSplits(id,road){
+ const src=road.original,n=road.length,map=i=>(n+3-i)%n;
+ src.forEach((p,i)=>p.h=p.rail??angle(src[(i+n-1)%n],src[(i+1)%n]));roundEdges(src);
+ const cuts=makeCut(id,false,src);
+ const flip=mask=>((mask&1)<<1)|((mask&2)>>1);
+ for(let i=0;i<n;i++)road[i].junction=flip(src[map(i+1)].junction);
+ return cuts.map(c=>{
+   const start=map(c.end),end=map(c.start),last=c.pts.length-1;
+   const pts=c.pts.map((_,j)=>{const p=c.pts[last-j];return {...p,h:wrap(p.h+Math.PI),junction:flip(c.pts[last-j-1]?.junction)}});
+   pts[0].h=road[start].h;pts[last].h=road[end].h;
+   const window=w=>({lo:last-w.hi,hi:last-w.lo,roads:w.roads.map(i=>map(i+1))});
+   return {...c,start,end,side:-c.side,pts,inlet:window(c.merge),merge:window(c.inlet)}
+ }).sort((a,b)=>a.start-b.start)
+}
+function routePoints(id,bowl,reverse=false){const N=bowl?120:360;
  const specs=[[240,190,2,.14,3],[195,255,4,.19,2],[290,165,3,.22,4],[215,220,5,.14,2],[270,200,3,.29,5],[285,185,2,.25,4],[190,280,4,.20,3],[220,220,3,.32,6],[310,170,2,.23,5],[235,245,4,.18,6],[260,230,5,.16,3],[245,270,3,.28,5]][id];
  const [rx,rz,n,amp,m]=specs;
  const base=Array.from({length:N},(_,i)=>{let t=i*TAU/N,r=1+amp*cos(n*t+id)+.075*sin(m*t+.5*id);return {x:cos(t)*(bowl?72*arenaDeck.scale:4.35*rx*r),z:sin(t)*(bowl?72*arenaDeck.scale:4.35*rz*r)}});
@@ -2074,7 +2133,7 @@ function routePoints(id,bowl){const N=bowl?120:360;
    const h=p.rail??angle(m,p),len=dist(m,p);
    m.x=p.x-len*sin(h);m.z=p.z-len*cos(h);m.rail=p.rail=h;
  }
- return layOutBends(circuitPoints,id);
+ const road=layOutBends(circuitPoints,id);return reverse?reverseCircuit(road,id):road;
 }
 const signatures=["Pendulum Spiral","Petal Ribbon","Regatta Wake","Prism Helix","Piston Twist","Scarab Ascent","Avalanche Curl","Fiddlehead Spin","Gale Roll","Voltage Coil","Crown Gyre","Orbital Transfer"];
 const rollProfiles=[
@@ -2141,7 +2200,7 @@ function skyVisitors(id,time,emit){
 }
 function makeCut(id,bowl,points=path){
  const path=points,N=path.length,shortcuts=[];
- if(bowl)return shortcuts;
+ if(bowl)return shortcuts;if(path.reverseTour)return reverseSplits(id,path);
  const hair=path.findIndex(p=>p.type==='hairpin'),sites=[];
  for(let i=0;i<N;i++){const end=i===hair?i+48:path[i].detour;if(end!=null&&!path.slice(i,end+1).some(p=>p.glideZone||p.glideExit))sites.push([i,end])}
  const extra=path.findIndex(p=>p.extraEnd!=null);
@@ -4072,8 +4131,8 @@ function guardLoop(){
  W.volley={...plan,weak,serial,finale,chain,lap,count:count+1,slot:leader.slot,lane,q,start:front,time:W.time,flight,run,speed,bearing:angle(loopMark(q,lane),site),elevation:0};
  emitFX('warning',W.id,leader)
 }
-function circuit(id,bowl,site=0,bonus=0){arenaDeck=courtyard(bowl?site:0);arenaCameraBoxes=null;path=routePoints(id,bowl);N=path.length;
- if(bonus)for(const p of path){p.x=-p.x;if(p.rail!=null)p.rail=-p.rail;if(p.bank)p.bank=-p.bank}
+function circuit(id,bowl,site=0,bonus=0){arenaDeck=courtyard(bowl?site:0);arenaCameraBoxes=null;path=routePoints(id,bowl,!bowl&&bonus>=3);N=path.length;
+ if(bonus&&bonus<3)for(const p of path){p.x=-p.x;if(p.rail!=null)p.rail=-p.rail;if(p.bank)p.bank=-p.bank}
  path.forEach((p,i)=>p.h=p.rail??angle(path[(i+N-1)%N],path[(i+1)%N]));
  if(!bowl){
    roundEdges(path);
