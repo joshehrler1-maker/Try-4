@@ -15643,7 +15643,7 @@ function drawDancer(m,d,pose,ox=0,oy=0,oz=0){
 // Motor Club display models. A single depth buffer holds all visible cards in a grid.
 const salon=(()=>{
  const pi=Math.PI, navy='#101633',black='#080d24',chrome='#97b4df',sun='#ffac21',ice='#63fffc',pink='#ff3986',violet='#633acf';
- let group='',failed=false;
+ let group='',failed='';
  function asset(name,build,size=1){
   const id='salon/'+name;
   if(!models.has(id)){
@@ -15659,7 +15659,7 @@ const salon=(()=>{
   }
  }
  function start(name,w,h,t){
-  if(dead||failed)return false;
+  if(dead||failed===name)return false;
   frustum=null;if(!gl)init();if(!gl||gl.isContextLost())return false;
   if(group!==name){release();group=name}
   if(canvas.width!==w)canvas.width=w;if(canvas.height!==h)canvas.height=h;
@@ -16041,7 +16041,7 @@ const salon=(()=>{
  }
  function run(fn,...args){
 
-  try{return fn(...args)}catch(err){failed=true;console.warn('Menu 3D fallback',err);return false}
+  try{return fn(...args)}catch(err){failed=group;console.warn('Menu 3D fallback',err);return false}
   finally{if(gl&&!dead){gl.disable(gl.SCISSOR_TEST);gl.uniform2f(u.titan,0,0);gl.uniform4f(u.motion,0,0,0,0);gl.activeTexture(gl.TEXTURE0);gl.bindTexture(gl.TEXTURE_2D,texture)}}
  }
  return {stage:(...args)=>run(stage,...args),cards:(...args)=>run(cards,...args),venue:(...args)=>run(venue,...args),trailer:(...args)=>run(trailer,...args),workshop,release}
@@ -17736,8 +17736,8 @@ function openGrid(ticket){
  const name=arena?grounds[site]:(bonusNames[ticket.bonus]||courses[id]);
  $('loadName').textContent=name;
  $('gridPortrait').hidden=true;
- $('gridTip').textContent=arena?'Collect a pickup before engaging. Use cover to break line of sight.':
-   sentinels[id][0]+' · '+['Watch the attack marker and leave a clear lane.','Hold a shield for the guardian’s next strike.','Look for the open lane beyond the debris.'][id%3];
+ $('gridTip').textContent=arena?courtTips[site]+' · Collect a pickup before engaging.':
+   sentinels[id][0]+' · '+['Watch the attack marker and leave a clear lane.','Hold a shield for the guardian’s next strike.','Look for the open lane beyond the debris.','Follow turquoise branches for a shorter route.','Take the amber branch to earn a shield.','Line up with the jump before you leave the ramp.'][(id+tour.events)%6];
  $('gpLoad').style.setProperty('--gridVista','url("assets/gp-vistas/'+sky+'.webp")');
  $('gpLoad').hidden=false;$('menu').inert=true;$('play').inert=true;$('loadCancel').hidden=!!peer;
  loadProgress('Checking race assets',0)
@@ -19854,11 +19854,11 @@ for(const [id,title,options] of kitOptions){
 }
 let highlight=0,yaw=2.38,spinOn=!still.matches,studioRAF=0,lastStudio=0,down=null;
 const enamel=['#ff5473','#ad8aff','#29dcea','#ffc448','#68adff','#ff87ba','#e89561','#9896d7'],editions=['Beetle-style cabriolet','Midsize pickup','Trail 4×4','Touring SUV','Lifted monster truck','Sport motorcycle','Hero kart · driver colors','Cruiser motorcycle'];
-function studioFrame(t){studioRAF=0;if(panel!=='fleet'||document.hidden||!$('play').hidden)return;
+function studioFrame(t){studioRAF=0;if(panel!=='fleet'||active||gridLoad||arming||document.hidden||!$('play').hidden)return;
  if(!lastStudio||t-lastStudio>=(detail?32:42)){if(spinOn&&!festDown&&lastStudio)yaw+=Math.min(.06,(t-lastStudio)*.00042);lastStudio=t;
  let c=$('podium'),density=Math.min(1.65,Math.max(detail>1?1.18:1,devicePixelRatio||1));
- let w=Math.max(1,Math.round(c.clientWidth*density)),h=Math.max(1,Math.round(c.clientHeight*density));if(c.width!==w||c.height!==h){c.width=w;c.height=h}let ctx=c.getContext('2d');ctx.clearRect(0,0,w,h);let drawn=race3D.studio(c,highlight,yaw,val('driver'));c.classList.toggle('depthBay',drawn);if(drawn)pitLights(ctx,w,h,highlight,yaw);if(!drawn){ctx.fillStyle='white';ctx.textAlign='center';ctx.fillText('3D preview unavailable',w/2,h/2)}}
- if(spinOn||!ready)studioRAF=requestAnimationFrame(studioFrame)}
+ let w=Math.max(1,Math.round(c.clientWidth*density)),h=Math.max(1,Math.round(c.clientHeight*density));if(c.width!==w||c.height!==h){c.width=w;c.height=h}let ctx=c.getContext('2d');ctx.clearRect(0,0,w,h);let drawn=race3D.studio(c,highlight,yaw,val('driver'));c.classList.toggle('depthBay',drawn);if(drawn){pitLights(ctx,w,h,highlight,yaw);ctx.save();ctx.scale(h/420,h/420);studioMeter(ctx,enamel[highlight]);ctx.restore()}if(!drawn){ctx.fillStyle='white';ctx.textAlign='center';ctx.fillText('3D preview unavailable',w/2,h/2)}}
+ if((spinOn||!ready)&&!gridLoad&&!arming)studioRAF=requestAnimationFrame(studioFrame)}
 function redrawStudio(){lastStudio=0;if(!studioRAF&&panel==='fleet')studioRAF=requestAnimationFrame(studioFrame)}
 function pick(n){highlight=(n+cars.length)%cars.length;for(let i=1;i<=2;i++)$('kitjet').options[i].disabled=!(tour.xp>=60*i);for(const [id,t] of [['rim',2],['primary',4],['jet',6]])$('kit'+id).options[$('kit'+id).options.length-1].disabled=(tour.mastery?.[highlight]||0)<t;for(let [key] of kitOptions)$('kit'+key).selectedIndex=garageKit(highlight)[key]||0;let i=highlight,battle=gpBattleStats,speed=(battle?37+i*.65:cruise(i))/MPH,t=handling[i],acc=launchRate(t,battle)*drivePull[i],steer=(battle?t.yaw:t.fast)*180/Math.PI;
  $('fleetMode').textContent=battle?'Battle ⇄':'Race ⇄';$('fleetMode').setAttribute('aria-label',battle?'Showing battle stats. Show race stats':'Showing race stats. Show battle stats');$('ghost').textContent='0'+(i+1);$('serial').textContent='CHASSIS / 0'+(i+1)+' OF 08';$('modelName').textContent=cars[i];$('modelClass').textContent=editions[i]+' · '+t.feel;$('take').textContent=garageOnly?'Save vehicle':'Select '+cars[i]+' →';$('fleetPanel').style.setProperty('--lac',enamel[i]);$('specs').innerHTML=[[battle?'Top speed':'Cruise speed',Math.round(speed)+' mph',speed/(battle?93:340)],['Launch acceleration',acc.toFixed(1)+' m/s²',acc/(launchRate(handling[5],battle)*drivePull[5])],[battle?'Low-speed steering':'High-speed steering',Math.round(steer)+'°/s',steer/(battle?134:149)],['Braking',Math.round(brakeRate(t,battle))+' m/s²',t.brake/80]].map(([k,v,f])=>'<div><strong>'+v+'</strong>'+k+'<i style="--fill:'+Math.min(100,f*100)+'%"></i></div>').join('');
@@ -20698,7 +20698,10 @@ function festGarage(t){
   festPath(g,[[x,0],[x-k*300,339],[x+k*66,339]],light);
   }}
  g.save();g.translate(0,667);g.scale(1,-1);g.globalAlpha=.18;g.drawImage($('podium'),0,0,720,420);g.restore();
- const speed=gpBattleStats?(37+highlight*.65)/MPH:cruise(highlight)/MPH,v=Math.min(1,festAge()*1.4),a=3.1+v*3.2*(speed/(gpBattleStats?93:360));
+ if(!$('podium').classList.contains('depthBay'))studioMeter(g,ink)
+}
+function studioMeter(g,ink){
+ const speed=gpBattleStats?(37+highlight*.65)/MPH:cruise(highlight)/MPH,v=spinOn?Math.min(1,festAge()*1.4):1,a=3.1+v*3.2*(speed/(gpBattleStats?93:360));
  festOval(g,93,102,61,61,'#081432cb',ink,3);
  for(let i=0;i<=16;i++){let b=Math.PI*(1+i/16);festPath(g,[[93+47*cos(b),102+47*sin(b)],[93+55*cos(b),102+55*sin(b)]],i>13?'#ff4f70':ink,3)}
  festPath(g,[[93,102],[93+45*cos(a),102+45*sin(a)]],'#fff',4);
@@ -20786,7 +20789,7 @@ function festCelebrate(d,pose){
  if(!festWin||calm())return pose;
  let f=lim((performance.now()-festWin)/520,0,1),k=d%2?1:-1;
  if(f>=1)return pose;
- const u=ease01(Math.min(1,f*3));pose.yaw+=sin(f*pi)*[.16,-.3,.32,-.17,.22,-.44,.38,-.25][d];pose.root[1]+=.29*sin(f*Math.PI);pose.roll+=k*u*.17;
+ const u=ease01(Math.min(1,f*3));pose.yaw+=sin(f*Math.PI)*[.16,-.3,.32,-.17,.22,-.44,.38,-.25][d];pose.root[1]+=.29*sin(f*Math.PI);pose.roll+=k*u*.17;
  pose.nod-=.23*u;pose.yaw+=.28*u*k;
  for(const arm of pose.limbs)if(arm.k===k||d===5||d===3){
   let a=2.48+.4*sin(f*13+d);arm.upper=[arm.k*sin(a),-cos(a),0];arm.lower=[.24*arm.k,.95,.2]
@@ -20951,7 +20954,7 @@ function clubPanel(to){
  if(to==='home'||to==='events')gpInvited=false;
  if(to==='title'){ $('enter').innerHTML=gpInvited?'Choose driver · '+gpInviteCode.toUpperCase():'Tap to start <span aria-hidden="true">›</span>';musicLobby=false;stopClubMusic();lastTrackTime=trackOffset=lastBeat=lastBeatTime=0;if(clubMusic.readyState)clubMusic.currentTime=0}
  if(to==='pace'&&trail[menuIndex-1]?.panel==='home')$('pacePanel').querySelector('[data-back]').textContent='← Home';
- if(to==='home')$('pitQuick').textContent='Quick play   ›   '+names[val('driver')]+'  ·  '+courses[val('track')];
+ if(to==='home')$('pitQuick').textContent='Quick play   ›   '+courses[val('track')];
  if(to==='records'){clubSummary();trophyCase()}
  if(to==='setup'||to==='venue'){
   if(to==='venue'){$('pitMap').append($('gpPreview'));$('pitRoute').append($('route'));venues()}
