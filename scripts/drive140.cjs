@@ -1,0 +1,37 @@
+const {chromium}=require("playwright-core");
+(async()=>{
+const b=await chromium.launch({channel:"chrome",args:['--enable-unsafe-swiftshader','--use-angle=swiftshader','--no-sandbox']});
+try{
+ const p=await b.newPage({viewport:{width:844,height:390}});
+ p.setDefaultTimeout(20000);
+ const errors=[];p.on('pageerror',e=>{errors.push(e.message);console.log('Error',e.stack)});
+ p.on('console',e=>{if(['warning','error'].includes(e.type()))console.log("CHECK",e.text().slice(0,180))});
+ await p.goto('http://127.0.0.1:9011/pawtopia-grand-prix.html',{waitUntil:'domcontentloaded'});
+ await p.locator('#enter').click();
+ const start=+process.argv[2];
+ if(start===0){
+ for(const selector of ['[data-play="0"]','#gpEvents [data-format="0"]','[data-pace="1"]','#gpConfirm','#take','#gpDirection'])await p.locator(selector).click();
+ const list=p.locator('#pitChoices button');if(await list.count()!==12)throw Error("direction total "+await list.count());
+ await list.nth(9).click();await p.locator('#pitReady').click();await p.locator('#start').click();
+ await p.waitForFunction(()=>active&&W&&path.reverseTour);
+ console.log('PASS reverse start',await p.evaluate(()=>[W.id,W.bonus]));
+ }
+ await p.setViewportSize({width:640,height:360});
+ for(let id=start;id<start+4;id++){
+ await p.evaluate(async id=>{
+ active=false;await loadGiant(id);
+ grid=[{d:0,c:0}];begin(id,false,2,0,0,id+3);me=0;show(true);active=false;W.time=45;
+ const k=W.k[0];
+ for(const i of [0,path.gates[0],courseTurns[0].j,shortcuts[0].start,path.findIndex(p=>p.spanT!=null)+7]){
+ const j=trackIndex(i);
+ Object.assign(k,{q:j+2*N,...offset(path[j],0),h:path[j].h,v:90,air:0,cutT:null,laps:2});
+ if(i===path.gates[0])breakGate(i,k);
+ draw();if(fxCamera.flat||$('gp-depth').getContext('webgl').getError())throw Error('render '+id+' '+i)
+ }
+ },id);
+ console.log('PASS rendered',id);
+ console.log("LOOK"+id+"@"+(await p.screenshot({type:'jpeg',quality:70})).toString('base64'))
+ }
+ if(errors.length)throw Error(errors.join(','))
+}finally{await b.close()}
+})().catch(e=>{console.error(e);process.exitCode=1})
