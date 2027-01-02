@@ -9,7 +9,8 @@ for(let id=0;id<12;id++){
  console.log("STAT",id,rev,gate,shortcuts.length,path.filter(p=>p.lip).map(p=>p.y),shortcuts.filter(c=>path[c.start].glideExit).length,courseTurns.length,loopStage.first,loopStage.end);
  assert(path.every(p=>[p.x,p.z,p.h,p.y??0,p.width].every(Number.isFinite)));
  assert(shortcuts.every(c=>c.start<c.end&&c.pts.every(p=>[p.x,p.z,p.h].every(Number.isFinite))));
- assert.equal(shortcuts.length,5);assert(!shortcuts.some(c=>path[c.start].glideExit));W.clearSky=true;assert.equal(raceWeather(),0);W.clearSky=false;
+ assert.equal(shortcuts.length,5);assert.equal(shortcuts.filter(c=>c.hiddenCut).length,1);
+ for(let lap=0;lap<3;lap++)assert.equal(shortcuts.filter(c=>routeOpen(c,{q:lap*N})).length,lap?4:5);assert(!shortcuts.some(c=>path[c.start].glideExit));W.clearSky=true;assert.equal(raceWeather(),0);W.clearSky=false;
  if(path.transit){W.time=4;const t=trafficAt(path,id,W.time),kart={...W.k[0],...offset(t,t.d),v:100};checkTransit(kart,t);assert(kart.v<100);W.time=1}
  assert.equal(path.filter(p=>p.magnet).length,2);
  const starter=W.k[0]; const failed=[];
@@ -25,7 +26,7 @@ for(let id=0;id<12;id++){
  const k=W.k[0];W.trial=false;
  for(let j=0;j<3;j++){
    const p=path.find(p=>p.spanT!=null&&Math.abs(p.spanT-.5)<.01);
-   Object.assign(k,{q:N*j+path.indexOf(p),...offset(p,targetLane(j,id)),v:95,cutT:null,fall:0,air:0,boost:0});
+   Object.assign(k,{q:N*j+path.indexOf(p),...offset(p,bridgeLane(j,id)),v:95,cutT:null,fall:0,air:0,boost:0});
    bridgeChallenge(k,p);assert(k.boost>0)
  }
  for(const i of path.gates){Object.assign(k,featurePos(i));assert(hitsCourseHazard(k,i));breakGate(i,k);assert(!hitsCourseHazard(k,i));W.time+=5;assert(!smashed(i))}
