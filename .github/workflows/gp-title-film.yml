@@ -3,65 +3,31 @@ on:
   push:
     branches: [gp-trailer-production-133]
 permissions:
-  contents: write
-  actions: read
+  contents: read
 jobs:
   render:
     runs-on: ubuntu-latest
     timeout-minutes: 45
     steps:
       - uses: actions/checkout@v4
-      - uses: actions/download-artifact@v4
         with:
-          run-id: 53239454260
-          github-token: ${{github.token}}
-          pattern: shot-*
-          merge-multiple: true
-      - uses: actions/download-artifact@v4
-        with:
-          run-id: 53239569191
-          github-token: ${{github.token}}
-          pattern: shot-*
-          merge-multiple: true
-          path: clean
+          persist-credentials: false
       - run: |
-          npm install --prefix "$RUNNER_TEMP/cine" playwright-core serve-handler
-          pip install imageio-ffmpeg numpy pillow
-          export NODE_PATH="$RUNNER_TEMP/cine/node_modules"
-          export FF=$(python -c 'import imageio_ffmpeg as f;print(f.get_ffmpeg_exe())')
-          node -e "require('http').createServer((req,res)=>require('serve-handler')(req,res,{cleanUrls:false})).listen(9011,'127.0.0.1')" >/tmp/server 2>&1 &
+          origin=https://joshehrler1-maker.github.io/Try-4
+          for n in {1..24};do
+            if curl -fsS --max-time 20 "$origin/pawtopia-grand-prix.html?v=film-137&check=$n" -o /tmp/home && cmp /tmp/home pawtopia-grand-prix.html; then break; fi
+            sleep 10
+          done
+          cmp /tmp/home pawtopia-grand-prix.html
+          curl -fsS "$origin/assets/gp.js?v=film-137" -o /tmp/js
+          cmp /tmp/js assets/gp.js
+          echo "PASS public menu and game script match"
 
           set -o pipefail
-          for n in 3 4 5 6 7 13 14;do cp "clean/clip$n.mp4" "clip$n.mp4";done
-          "$FF" -v error -i assets/gp-opening-135.mp4 -map 0:a:0 -vn -c:a copy mix.m4a
-          for i in {0..14}; do test -s "clip$i.mp4"; echo "file clip$i.mp4" >> list;done
-          out=assets/gp-opening-135.mp4
-          mobile=assets/gp-opening-135-720.mp4
-          "$FF" -v error -f concat -safe 0 -i list -i mix.m4a -map 0:v -map 1:a -c copy master.mp4
-          "$FF" -y -v error -i master.mp4 -vf 'fps=1,scale=192:108,tile=5x9' -frames:v 1 -q:v 6 sheet.jpg
-          echo "SHEET_$(base64 -w0 sheet.jpg)"
-          "$FF" -y -v error -i master.mp4 -c:v libx264 -preset medium -crf 18 -maxrate 12300k -bufsize 16000k -g 120 -pix_fmt yuv420p -c:a copy -movflags +faststart "$out"
-          "$FF" -y -v error -i master.mp4 -vf scale=1280:720:flags=lanczos -c:v libx264 -preset medium -crf 20 -maxrate 3750k -bufsize 5100k -g 120 -pix_fmt yuv420p -c:a copy -movflags +faststart "$mobile"
-          for f in "$out" "$mobile"; do
-            test "$(stat -c %s "$f")" -lt 99000000
-            "$FF" -nostats -xerror -i "$f" -f null - 2>&1 | grep -E 'Duration|Stream #|frame='
-            "$FF" -v error -i "$f" -map 0:a:0 -c:a copy -f adts - | sha256sum > after
-            "$FF" -v error -i mix.m4a -map 0:a:0 -c:a copy -f adts - | sha256sum > before
-            cmp before after
-            echo "PASS unchanged audio $f"
-            ls -lh "$f"
+          for movie in gp-opening-135.mp4 gp-opening-135-720.mp4;do
+            curl -fsS --retry 2 "$origin/assets/$movie?v=137" -o /tmp/movie
+            cmp /tmp/movie "assets/$movie"
+            curl -fsS --range 0-127 -D - "$origin/assets/$movie?v=137" -o /tmp/chunk | grep -iE 'HTTP|content-type|content-range'
+            test "$(wc -c </tmp/chunk)" -eq 128
+            echo "PASS $movie"
           done
-          for t in 1.5 2.9 6.8 11.3 19 22;do
-            "$FF" -y -loglevel error -ss "$t" -i "$out" -vf scale=720:405 -frames:v 1 -q:v 3 proof.jpg
-            echo "LOOK$t@$(base64 -w0 proof.jpg)"
-          done
-          node scripts/checkfilm.cjs
-          node scripts/film-regress.cjs
-          git config user.name 'github-actions[bot]'
-          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
-          git add "$out" "$mobile"
-          git commit -m 'Master original Grand Prix title sequence'
-          git rev-parse HEAD
-          echo "FILM_$(git rev-parse HEAD:$out)"
-          echo "SMALL_$(git rev-parse HEAD:$mobile)"
-          git push origin HEAD:gp-trailer-production-133
