@@ -12,8 +12,10 @@ try{
  if(start===0){
  for(const selector of ['[data-play="0"]','#gpEvents [data-format="0"]','[data-pace="1"]','#gpConfirm','#take','#gpDirection']){console.log("STEP",selector);await p.locator(selector).click()}
  const list=p.locator('#pitChoices button');if(await list.count()!==12)throw Error("direction total "+await list.count());
+ await p.evaluate(()=>{const all=document.querySelectorAll('#pitChoices button');for(let j=0;j<12;j++){all[j].click();if(val('track')!==j||bonusRun!==3+j)throw Error('wrong track '+j)}});
  await list.nth(9).click();await p.locator('#pitReady').click();await p.locator('#start').click();
  await p.waitForFunction(()=>active&&W&&path.reverseTour);
+ if(!await p.evaluate(()=>W.id===9&&W.bonus===12))throw Error('wrong reverse launch');
  console.log('PASS reverse start',await p.evaluate(()=>[W.id,W.bonus]));await p.evaluate(()=>{active=false});
  }
  await p.setViewportSize({width:640,height:360});
