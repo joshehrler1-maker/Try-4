@@ -20450,6 +20450,39 @@ const titleFilm=(()=>{
  sound.id='gpFilmSound';sound.type='button';sound.hidden=true;
  root.append(v,sound);
  let failed=false,running=false,key=0,lastTime=0,progressAt=0,retried=false;
+ let ramp=0,priming=false,deadline=0;
+ const cancelRamp=()=>{cancelAnimationFrame(ramp);ramp=0};
+ const level=n=>{try{v.volume=n}catch{}};
+ // Keep one decoder and one media clock for both sound states.
+ function toggleSound(){
+   if(!running||document.hidden||sound.hidden)return;
+   cancelRamp();
+   if(!v.muted){v.muted=true;level(1)}
+   else{
+     level(.015);v.muted=false;
+     const start=performance.now();
+     function fade(t){
+       ramp=0;if(!running||v.muted)return;
+       const f=Math.min(1,Math.max(0,(t-start)/115));
+       level(.015+.985*f*f*(3-2*f));
+       if(f<1)ramp=requestAnimationFrame(fade)
+     }
+     ramp=requestAnimationFrame(fade)
+   }
+   label();
+   if(v.paused&&!v.seeking)play()
+ }
+ // Build a small lead before starting. Never block the menu or wait for a full download.
+ function begin(){
+   if(!priming||!running||document.hidden)return;
+   priming=false;clearTimeout(deadline);resetClock();play()
+ }
+ function buffered(){
+   if(!priming||!v.buffered.length)return;
+   if(v.buffered.start(0)<.1&&v.buffered.end(0)>=1.5)begin()
+ }
+ v.addEventListener('progress',buffered);
+ v.addEventListener('canplay',buffered);
  // Sample the media clock from the existing menu loop. Ignore time spent in the background.
  const resetClock=()=>{lastTime=v.currentTime;progressAt=performance.now();retried=false};
  sound.setAttribute('aria-label','Opening sound');
@@ -20457,22 +20490,27 @@ const titleFilm=(()=>{
  const clear=()=>{root.classList.remove('playingFilm');sound.hidden=true};
  const stop=()=>{
    if(!running)return;
-   key++;running=false;clear();v.pause();v.muted=true;v.removeAttribute('src');v.load()
+   key++;running=priming=false;clearTimeout(deadline);cancelRamp();clear();v.pause();v.muted=true;level(1);v.removeAttribute('src');v.load();v.preload='none'
  };
  const error=()=>{if(running){failed=true;stop()}};
  const play=()=>{
    const id=key;
-   try{v.play()?.catch(()=>{if(id===key&&!document.hidden)error()})}catch{error()}
+   const reject=err=>{
+     if(id!==key||!running||document.hidden||!v.paused)return;
+     if(!v.muted&&err?.name==='NotAllowedError'){cancelRamp();v.muted=true;level(1);label();play();return}
+     error()
+   };
+   try{v.play()?.catch(reject)}catch(e){reject(e)}
  };
  v.onplaying=()=>{
    if(!running||document.hidden||v.paused)return;
    $('pitDemo').hidden=true;root.classList.add('playingFilm');sound.hidden=false;label()
  };
  v.onerror=()=>{if(v.error)error()};
- sound.onclick=()=>{v.muted=!v.muted;label();if(v.paused)play()};
+ sound.onclick=toggleSound;
  document.addEventListener('visibilitychange',()=>{
    if(!running)return;
-   if(document.hidden){key++;v.pause()}else if(panel==='title'&&!calm()){resetClock();play()}else stop()
+   if(document.hidden){key++;cancelRamp();level(1);v.pause()}else if(panel==='title'&&!calm()){if(priming)begin();else{resetClock();play()}}else stop()
  });
  window.addEventListener('pagehide',stop);
  return {stop,show(quiet){
@@ -20483,9 +20521,11 @@ const titleFilm=(()=>{
      // Pick one rendition on entry. Rotation must not restart the movie.
      const link=navigator.connection,smallView=Math.min(innerWidth,innerHeight)<620;
      const limited=link&&(link.effectiveType==='3g'||(link.downlink>0&&link.downlink<6));
+     priming=true;v.preload='auto';deadline=setTimeout(begin,950);
      v.src=smallView||limited?'assets/gp-opening-135-720.mp4?v=137':'assets/gp-opening-135.mp4?v=137';
-     resetClock();play()
-   }else if(v.currentTime!==lastTime){
+     resetClock();buffered()
+   }else if(priming)return true;
+   else if(v.currentTime!==lastTime){
      resetClock()
    }else{
      const idle=performance.now()-progressAt;
@@ -20765,7 +20805,7 @@ function festRules(){
 }
 $('leagueMode').addEventListener('change',festRules);
 $('menu').addEventListener('click',e=>{
- let b=e.target.closest('button,summary');if(!b||active||!wantEffects)return;
+ let b=e.target.closest('button,summary');if(!b||active||!wantEffects||b.id==='gpFilmSound')return;
  if(b.hasAttribute('data-pace'))festSound('ready',Number(b.dataset.pace)+1);
  else if(b.closest('#samples')||['leftCar','rightCar','spin'].includes(b.id))return;
  else if(b.id==='gpConfirm'||b.id==='take'||b.id==='start')festSound('go',b.id==='gpConfirm'?-1:val('car'));
