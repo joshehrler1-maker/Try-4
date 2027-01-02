@@ -2169,7 +2169,7 @@ function routePoints(id,bowl,reverse=false){const N=bowl?120:360;
    const h=p.rail??angle(m,p),len=dist(m,p);
    m.x=p.x-len*sin(h);m.z=p.z-len*cos(h);m.rail=p.rail=h;
  }
- const road=layOutBends(circuitPoints,id);return summitRoad(reverse?reverseCircuit(road,id):road);
+ const road=layOutBends(circuitPoints,id);rallyLine(road,id);return summitRoad(reverse?reverseCircuit(road,id):road);
 }
 const signatures=["Pendulum Spiral","Petal Ribbon","Regatta Wake","Prism Helix","Piston Twist","Scarab Ascent","Avalanche Curl","Fiddlehead Spin","Gale Roll","Voltage Coil","Crown Gyre","Orbital Transfer"];
 const rollProfiles=[
@@ -2413,6 +2413,45 @@ const surfaceSlip=[.013,.018,.014,.012,.022,.026,.043,.024,.02,.021,.015,.01];
 function localRain(p){
  if(!p||p.type==='tunnel')return 0;
  return raceWeather()*(.62+.38*cos((p.floorMetres||0)*.0037+W.time*.08+W.id))
+}
+const rallyEvents=['Midnight Express','Petal Flood','Harbour Lift','Prism Spiral','Furnace Eruption','Dust Cyclone','Snow Break','Canopy Fall','Rogue Wave','Midnight Metro','Skyfall','Meteor Shower'];
+const apexCount=[1,2,1,2,1,2,3,2,0,3,2,1];
+function rallyRoutes(road,choices,id){
+ let best=null,shortest=1;
+ for(const c of choices){
+   lapMetres(c.pts);const metres=c.pts[c.pts.length-1].floorMetres,ratio=metres/(road[c.end].floorMetres-road[c.start].floorMetres);
+   if(ratio<shortest){shortest=ratio;best=c}
+ }
+ if(best)best.hiddenCut=true;
+ const pair=choices.filter(c=>choices.some(o=>o!==c&&o.start===c.start));
+ const solo=choices.filter(c=>!pair.includes(c)&&c!==best);
+ for(let lap=1;lap<=2;lap++){
+   const side=(id%2?1:-1)*(lap===1?1:-1);
+   const pool=(id%3===0||id%3===lap)?pair:solo;
+   const pick=pool.find(c=>c.side===side&&c.restLap==null&&!c.hiddenCut)||pool.find(c=>c.restLap==null&&!c.hiddenCut)||choices.find(c=>!c.hiddenCut&&c.restLap==null);
+   if(pick)pick.restLap=lap
+ }
+}
+function rallyLine(road,id){
+ const tube=road.filter(p=>p.type==='tunnel'),count=apexCount[id];
+ for(let j=0;j<tube.length;j++){
+  const p=tube[j],t=j/(tube.length-1),e=sin(Math.PI*t)**2;
+  p.tube=t;
+  if(j>0&&j<tube.length-1){
+   const heading=angle(tube[j-1],tube[j+1]);
+   const shift=[9,14,12,10,13,12,16,11,0,10,13,12][id]*sin(Math.PI*t*count)*e;
+   p.x+=cos(heading)*shift;p.z-=sin(heading)*shift;
+   if(id===2||id===8)p.y-=e*(id===2?36:21);
+   if(id===6||id===10||id===5)p.y+=[0,0,0,0,0,31,57,0,0,0,47,0][id]*e;
+   if(id===3||id===11)p.bank+=.33*sin(TAU*t)*e
+  }
+ }
+ for(let j=0;j<count;j++)tube[Math.round((tube.length-1)*(j+.5)/count)].sweepPoint=j+1;
+ return road
+}
+function boostSide(k){
+ const d=bridgeLane(tourLap(k),W.id);
+ return Math.abs(d)<1.2?'Centre':d<0?'Left':'Right'
 }
 function summitRoad(line){
  for(let j=1;j<line.length-1;j++){
@@ -2775,7 +2814,8 @@ function raceGuide(k,district){
  }
  if(danger<Infinity)return ['Moving obstacle · '+metres(danger),'warn'];
  if(path.transit&&!W.trial&&a.spanT!=null&&a.spanT<.28)return [W.id===4?'Traffic left · Keep centre':'Traffic right · Keep centre','warn'];
- if(a.spanT!=null&&!W.trial)return [circuitActs[W.id][0]+' · '+(['Centre','Left','Right'][targetLane(tourLap(k),W.id)===0?0:targetLane(tourLap(k),W.id)<0?1:2])+' boost','flight'];
+ if(a.tube!=null&&apexCount[W.id])return [apexCount[W.id]+' gallery '+(apexCount[W.id]===1?'bend':'bends')+' · '+rallyEvents[W.id],'merge'];
+ if(a.spanT!=null&&!W.trial)return [circuitActs[W.id][0]+' · '+boostSide(k)+' boost','flight'];
  const range=lim(2.5*v,125,390);
  let nearest=null,delta=Infinity;
  for(const c of shortcuts){
@@ -4276,14 +4316,13 @@ function circuit(id,bowl,site=0,bonus=0){arenaDeck=courtyard(bowl?site:0);arenaC
  }
  boxes=bowl?arenaDeck.boxes.map(b=>({...b})):placeRaceRows(id);
  if(!bowl){
-   const options=shortcuts.filter(c=>!shortcuts.some(o=>o!==c&&o.start===c.start));
-   const secret=options[id%options.length];if(secret)secret.hiddenCut=true
+   rallyRoutes(path,shortcuts,id)
  }
  for(const [index,c] of shortcuts.entries()){
    const ratio=c.pts[c.pts.length-1].floorMetres/(path[c.end].floorMetres-path[c.start].floorMetres);
    c.pickups=[];c.lengthRatio=ratio;
    c.slot=index;
-   if(shortcuts.some(o=>o!==c&&o.start===c.start))c.restLap=c.side<0?1:2;
+   
    c.tight=c.pts.filter((p,j)=>j&&Math.abs(wrap(p.h-c.pts[j-1].h))>.012*dist(p,c.pts[j-1])).length>=10;
    c.nextTurn=courseTurns.find(t=>t.entry>=path[c.end].floorMetres);
    c.extraRows=ratio>1;
@@ -17643,9 +17682,7 @@ function circuitCard(id){
  const routes=makeCut(id,false,pts),length=lapMetres(pts),size=(length/1609.344).toFixed(2)+' mi';
  el.querySelector('span').firstChild.nodeValue=size+' per lap · '+(weatherOn?atmospheres[id]:'Clear')+' · '+stageNames[id];
  el.querySelector('canvas').setAttribute('aria-label',courses[id]+', '+size+' per lap. Five hard turns marked in gold. Turquoise cuts distance. Amber routes grant a shield. '+routes.map(c=>c.name).join(', '));
- const singles=routes.filter(c=>!routes.some(o=>o!==c&&o.start===c.start));
- const secret=singles[id%singles.length];if(secret)secret.hiddenCut=true;
- for(const c of routes)if(!singles.includes(c))c.restLap=c.side<0?1:2;
+ rallyRoutes(pts,routes,id);
  const log=routeLog(id,bonusRun);
  if($('gpBook'))$('gpBook').routes=routes;
 
@@ -17664,7 +17701,7 @@ function circuitCard(id){
  for(const route of visibleRoutes)line(route.pts,5.5,'#06102b');
  line(pts,8.5,'#06102b');line(pts,5.4,colors[id]);line(pts,2.85,'#fffbef');
  for(const route of visibleRoutes){lapMetres(route.pts);line(route.pts,2.6,route.pts[route.pts.length-1].floorMetres>pts[route.end].floorMetres-pts[route.start].floorMetres?'#ffb447':'#51ffe7')}
- for(const p of pts)if(p.pivot){
+ for(const p of pts)if(p.pivot||p.sweepPoint){
    c.beginPath();c.arc(X(p),Y(p),3.8,0,TAU);c.fillStyle='#ffdc4a';c.fill();c.strokeStyle='#281736';c.lineWidth=1.5;c.stroke()
  }
  for(const p of pts)if(p.lip){
@@ -18560,7 +18597,7 @@ async function launch(resumeData=null){
  }
 }
 $('start').onclick=()=>{if(gridLoad||active||arming||mode>=2&&!peer)return;if([...clients.values()].some(i=>!grid[i])){say('A driver is connecting. Please wait a moment.');return}if(guest||pending){say('Waiting for room');return}if(nextHeat){nextHeat=false;clearStandings();startWithAudio();return}let format=val('eventMode'),id=val('track');grid[0]=choice();if(maskedPilot&&mode===0)grid[0].d=maskedPilot===1?2:4;clearStandings();saveGrid();const career=careerRun&&mode===0&&format===1,stage=Math.min(2,tour.career||0);if(career){id=4*stage;$('track').selectedIndex=id}if(format===0&&bonusRun>0&&bonusRun<3&&mode===0)id=bonusRun===1?4:6;
- settings={site:format===2?venueChoice:0,rule:format===2&&!(mode!==1&&ruleChoice===6)?ruleChoice:0,bonus:bonusRun>=3&&[0,1].includes(format)&&!career?3+id:format===0&&mode===0?bonusRun:0,pilot:mode===0?maskedPilot:0,career,practice:mode===0&&format===4,trial:mode===0&&format===3,id:format===1?id-id%4:id,bowl:format===2,cup:format===1,scores:[],level:career?stage+1:val('level')};points=Array(12).fill(0);round=0;startWithAudio()};
+ settings={site:format===2?venueChoice:0,rule:format===2&&!(mode!==1&&ruleChoice===6)?ruleChoice:0,bonus:bonusRun>=3&&[0,1,3,4].includes(format)&&!career?3+id:format===0&&mode===0?bonusRun:0,pilot:mode===0?maskedPilot:0,career,practice:mode===0&&format===4,trial:mode===0&&format===3,id:format===1?id-id%4:id,bowl:format===2,cup:format===1,scores:[],level:career?stage+1:val('level')};points=Array(12).fill(0);round=0;startWithAudio()};
 function result(str){show(false);pitMixer.finish();$('heading').textContent='Standings';$('result').textContent=str;openPanel('setup',false);roomButtons()}
 function finish(){forgetSolo();let sorted=order();sorted.forEach((k,i)=>points[k.slot]+=12-i);if(settings.cup){
    const earned=[];
@@ -18992,7 +19029,7 @@ function resetTiming(){
  splitIndex=splitAt=splitUntil=0;splitText='';
  trialLayout=W.trial?layoutStamp():'';
  sessionLap=0;tape=[];tapeAt=0;ghostRun=null;position=0;positionUntil=0;wrongSince=null;noticeUntil=0;
- if(W.trial)try{let saved=JSON.parse(localStorage.getItem('gp.ghost.'+W.id));if(saved&&saved.layout===trialLayout&&Number.isFinite(saved.time)&&saved.time>0&&[saved.d,saved.c].every(v=>Number.isInteger(v)&&v>=0&&v<8)&&Array.isArray(saved.frames)&&saved.frames.length&&saved.frames.every(f=>Array.isArray(f)&&f.length===7&&f.every(Number.isFinite)))ghostRun=saved}catch{}
+ if(W.trial)try{let saved=JSON.parse(localStorage.getItem('gp.ghost.'+(W.bonus>=3?'rev.':'')+W.id));if(saved&&saved.layout===trialLayout&&Number.isFinite(saved.time)&&saved.time>0&&[saved.d,saved.c].every(v=>Number.isInteger(v)&&v>=0&&v<8)&&Array.isArray(saved.frames)&&saved.frames.length&&saved.frames.every(f=>Array.isArray(f)&&f.length===7&&f.every(Number.isFinite)))ghostRun=saved}catch{}
 }
 function ghostPose(){
  if(!W.trial||!ghostRun||W.time<0||W.time>ghostRun.time)return;
@@ -19059,14 +19096,14 @@ function watchLap(){
  }
  if(k.laps>sessionLap){
    sessionLap=k.laps;
-   const name=W.bonus?'bonus'+W.bonus:(W.trial?'trial':'race')+W.id;
+   const name=W.trial&&W.bonus>=3?'reverseTrial'+W.id:W.bonus?'bonus'+W.bonus:(W.trial?'trial':'race')+W.id;
    if(!k.bot&&Number.isFinite(k.split)&&k.split>0&&k.split<(tour.times[name]||Infinity)){
      tour.times[name]=k.split;const saved=persistTour();
      notice=(saved?'Personal best  ':'Session best  ')+clockTime(k.split);
    }else notice='Lap '+sessionLap+'  '+clockTime(k.split);
    // Preserve the all-time record even if the first lap on a revised layout is slower.
    if(W.trial&&!k.bot&&tape.length&&Number.isFinite(k.split)&&k.split>0&&(!ghostRun||k.split<ghostRun.time)){
-     try{localStorage.setItem('gp.ghost.'+W.id,JSON.stringify({layout:trialLayout,frames:tape,time:k.split,d:k.d,c:k.c}))}catch{notice+=' · Ghost storage full'}
+     try{localStorage.setItem('gp.ghost.'+(W.bonus>=3?'rev.':'')+W.id,JSON.stringify({layout:trialLayout,frames:tape,time:k.split,d:k.d,c:k.c}))}catch{notice+=' · Ghost storage full'}
    }
    noticeUntil=W.time+3;
  }
@@ -19082,7 +19119,7 @@ function raceInfo(k,w,h,hudRank){
    bar.classList.toggle('warn',wrong);
    if(wrong){hudFlag(bar,'hidden',false);hudText(bar,'WRONG WAY  ·  Turn around');return}
    parts.push(clockTime(k.end!=null&&k.split!=null?k.split:W.time-(k.lapStart||0)));
-   const best=tour.times[W.bonus?'bonus'+W.bonus:(W.trial?'trial':'race')+W.id];if(best)parts.push('Best '+clockTime(best));
+   const best=tour.times[W.trial&&W.bonus>=3?'reverseTrial'+W.id:W.bonus?'bonus'+W.bonus:(W.trial?'trial':'race')+W.id];if(best)parts.push('Best '+clockTime(best));
    if(W.time-(k.secretAt??-10)<1.45)parts=['Secret route • Turbo'];else if(W.time-(k.archAt??-10)<1.38)parts=[circuitActs[W.id][0]+' • Turbo'];
    else if(!W.trial&&k.laps===2&&W.time-k.lapStart<4)parts=['FINAL LAP  •  Gold boost gates'];
    else if(W.time<noticeUntil)parts=[notice];
@@ -20173,7 +20210,7 @@ function preview(){garage();$('difficulty').hidden=val('eventMode')===3&&$('diff
  }
 }
 $('track').onchange=$('eventMode').onchange=()=>{
- if(![0,1].includes(val('eventMode'))||![0,2].includes(mode)||careerRun)bonusRun=0;
+ if(![0,1,3,4].includes(val('eventMode'))||![0,2].includes(mode)||careerRun)bonusRun=0;
  else if(bonusRun>=3)bonusRun=3+val('track');
  else if(bonusRun&&val('track')!==[4,6][bonusRun-1])bonusRun=0;
  preview()
@@ -21548,7 +21585,7 @@ $('gpDirection').insertAdjacentHTML('afterend','<button type="button" id="routeB
  $('routeBook').onclick=showRouteBook;
 function venues(){
  const bowl=mode%2,cup=raceFormat===1,step=cup?4:1,items=bowl?grounds:cup?cups:[...courses,...(mode===0&&raceFormat===0?bonusNames.slice(1,1+Math.min(2,tour.career||0)):[])];
- const direction=$('gpDirection'),canReverse=(mode===0||mode===2)&&!careerRun&&(raceFormat===0||raceFormat===1);
+ const direction=$('gpDirection'),canReverse=(mode===0||mode===2)&&!careerRun&&(raceFormat===0||raceFormat===1||mode===0&&[3,4].includes(raceFormat));
  direction.hidden=!canReverse;$('routeBook').hidden=!!bowl||cup||raceFormat!==0;
  const reverse=canReverse&&bonusRun>=3;
  if(reverse)items.splice(12);
@@ -21570,7 +21607,7 @@ function venues(){
  items.forEach((name,i)=>{
   const n=bowl?[8,6,4,1,2,11][i]:i>=12?[4,6][i-12]:i*step,b=document.createElement('button');
   b.style.setProperty('--scene',n%3*50+'% '+Math.floor(n/3)*100/3+'%');
-  const best=tour.times[reverse?'bonus'+(3+n):i>=12?'bonus'+(i-11):(raceFormat===3?'trial':'race')+n];
+  const best=tour.times[reverse&&raceFormat===3?'reverseTrial'+n:reverse?'bonus'+(3+n):i>=12?'bonus'+(i-11):(raceFormat===3?'trial':'race')+n];
   b.innerHTML='<small>'+(bowl?'05 MIN':cup?(reverse?'REV CUP 0':'CUP 0')+(i+1):i>=12?'MIRROR':reverse?'REVERSE '+String(i+1).padStart(2,'0'):'TRACK '+String(i+1).padStart(2,'0'))+'</small><strong>'+name+'</strong><span>'+(pitBadge(bowl?'arena'+i:cup?(reverse?'reverseCup':'cup')+i:i>=12?'bonus'+(i-11):reverse?'bonus'+(3+n):'track'+n)||'')+' '+(bowl?courtTips[i]:cup?'4 races':best?'PB '+clockTime(best):(meters[n]/1609.344).toFixed(2)+' mi')+'</span>';
   if(careerRun&&cup&&i!==Math.min(2,tour.career||0))b.disabled=true;
   b.onclick=()=>choose(i);list.append(b)
